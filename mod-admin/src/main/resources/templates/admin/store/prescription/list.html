@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>验光处置单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('验光处置单管理')}"></div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">验光处置单</div>
+                    <div class="sp-sub">每张单记录一次验光的球镜、柱镜、瞳距与处置结论，可直接关联加工</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/prescription/create}"><i class="fas fa-plus"></i>新建验光单</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card" style="margin-bottom:12px">
+                <div class="card-body">
+                    <form method="get" th:action="@{/admin/store/prescription}" style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+                        <div style="flex:0 1 420px;min-width:240px">
+                            <label class="form-label" style="font-size:12px;color:var(--sp-ink-3);font-weight:600">搜索</label>
+                            <input class="form-control" name="keyword" th:value="${keyword}" placeholder="患者姓名 / 电话">
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="min-width:96px"><i class="fas fa-magnifying-glass"></i>搜索</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(prescriptions)}">
+                <div class="card-body p-0" style="overflow-x:auto">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:64px">ID</th>
+                            <th>患者</th>
+                            <th style="width:140px">电话</th>
+                            <th style="width:130px">球镜 R / L</th>
+                            <th style="width:130px">柱镜 R / L</th>
+                            <th style="width:80px">瞳距</th>
+                            <th style="width:96px">类型</th>
+                            <th style="width:110px">验光师</th>
+                            <th style="width:110px">时间</th>
+                            <th style="width:200px;text-align:right">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${prescriptions}">
+                            <td class="num" th:text="${p.id}">1</td>
+                            <td style="font-weight:650" th:text="${p.memberName ?: '-'}">患者</td>
+                            <td class="num" th:text="${p.memberPhone ?: '-'}">138xxx</td>
+                            <td class="num" style="font-size:12.5px"
+                                th:text="${(p.sphRight != null ? p.sphRight : '-') + ' / ' + (p.sphLeft != null ? p.sphLeft : '-')}">-2.00 / -1.50</td>
+                            <td class="num" style="font-size:12.5px"
+                                th:text="${(p.cylRight != null ? p.cylRight : '-') + ' / ' + (p.cylLeft != null ? p.cylLeft : '-')}">-0.50 / -0.75</td>
+                            <td class="num" th:text="${p.pdTotal ?: '-'}">63</td>
+                            <td><span class="badge-tag is-blue"
+                                  th:text="${p.prescType == 'SINGLE' ? '单光' :
+                                           p.prescType == 'PROGRESSIVE' ? '渐进' :
+                                           p.prescType == 'ANTI_FATIGUE' ? '抗疲劳' :
+                                           p.prescType == 'DML' ? '离焦' : p.prescType ?: '-'}">单光</span></td>
+                            <td th:text="${p.staffName ?: '-'}">验光师</td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd')}">2026-07-20</td>
+                            <td style="text-align:right;white-space:nowrap">
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" title="查看详情" th:href="@{/admin/store/prescription/detail/{id}(id=${p.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm btn-outline-primary" title="编辑" th:href="@{/admin/store/prescription/edit/{id}(id=${p.id})}"><i class="fas fa-pen"></i></a>
+                                    <form method="post" th:action="@{/admin/store/prescription/delete/{id}(id=${p.id})}" style="display:inline" onsubmit="return confirm('确认删除该验光处置单?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" title="删除" style="color:var(--sp-danger);border-color:rgba(214,44,31,.38)"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(prescriptions)}">
+                <div class="sp-empty" style="padding:56px 24px">
+                    <div class="e-ico"><i class="fas fa-file-medical"></i></div>
+                    <div class="e-title">还没有验光单</div>
+                    <div class="e-desc">验光完成后在这里录入球镜、柱镜和瞳距，可直接开配镜单送加工</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/prescription/create}"><i class="fas fa-plus"></i>新建验光单</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

@@ -1,0 +1,371 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" href="/static/admin/css/cropper.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title th:text="${product != null ? '编辑产品' : '添加产品'} + ' - LensCabin Admin'">添加产品 - LensCabin Admin</title>
+    <style>
+    /* 2026-10-24 表单分区：原为所有字段在单卡内平铺无层次，按业务分四区。
+       仅插入标题条，字段 DOM 不动 */
+    .pf-sec {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 13px; font-weight: 700; color: var(--text-2, #6b6357);
+        margin: 20px 0 12px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--line, #e8e2d3);
+    }
+    .pf-sec:first-child { margin-top: 0; }
+    .pf-sec i { color: var(--accent); font-size: 12px; }
+    .pf-sec .hint { font-size: 11px; font-weight: 500; color: var(--text-3, #6b6357); margin-left: auto; }
+    /* 2026-12-13 像素君重设计：分栏式表单，仅视觉层，不动字段/JS */
+    .pf2-layout { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(280px,1fr); gap: 16px; align-items: start; }
+    .pf2-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .pf2-card { border: 1px solid var(--oc-line, #DFEAE7); border-radius: 12px; background: var(--oc-card, #fff); overflow: hidden; }
+    .pf2-card-hd { display: flex; align-items: center; gap: 9px; padding: 13px 18px; border-bottom: 1px solid var(--oc-line, #DFEAE7); background: var(--oc-soft2, #F4F9F7); }
+    .pf2-card-hd .pf2-ico { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--oc-soft, #EAF4F1); color: var(--oc-brand, #0E7A6B); font-size: 12px; }
+    .pf2-card-hd h3 { margin: 0; font-size: 13px; font-weight: 700; color: var(--oc-ink, #0F1728); }
+    .pf2-card-hd .pf2-sub { margin-left: auto; font-size: 11px; color: var(--oc-ink-3, #5C7570); }
+    .pf2-card-bd { padding: 18px; }
+    .pf2-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px 16px; }
+    .pf2-grid .pf2-span2 { grid-column: span 2; }
+    .pf2-f label { font-size: 12px; font-weight: 600; color: var(--oc-ink-2, #527168); margin-bottom: 6px; display: block; }
+    .pf2-f label .req { color: var(--oc-danger, #C62828); margin-left: 2px; }
+    .pf2-f .form-control, .pf2-f .form-select { width: 100%; border-color: var(--oc-line-2, #C7D8D3); border-radius: 8px; font-size: 12.5px; min-height: 36px; background: var(--oc-card, #fff); color: var(--oc-ink, #0F1728); }
+    .pf2-f .form-control:focus, .pf2-f .form-select:focus { border-color: var(--oc-brand, #0E7A6B); box-shadow: 0 0 0 3px rgba(14,122,107,.12); }
+    .pf2-f .form-check { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+    .pf2-f .form-check-label { margin: 0; font-weight: 500; }
+    .pf2-faces { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+    .pf2-face { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--oc-line, #DFEAE7); border-radius: 8px; font-size: 12px; cursor: pointer; transition: .15s; }
+    .pf2-face:hover { border-color: var(--oc-brand, #0E7A6B); background: var(--oc-soft2, #F4F9F7); }
+    .pf2-face .form-check { min-height: auto; }
+    .pf2-upload { border: 1px dashed var(--oc-line-2, #C7D8D3); border-radius: 10px; padding: 14px; text-align: center; background: var(--oc-soft2, #F4F9F7); }
+    .pf2-upload .main-preview { width: 100%; aspect-ratio: 1; max-height: 150px; object-fit: contain; border-radius: 8px; background: var(--oc-card, #fff); margin-bottom: 10px; }
+    .pf2-upload .ph { width: 100%; aspect-ratio: 1; max-height: 150px; border-radius: 8px; background: var(--oc-soft, #EAF4F1); display: grid; place-items: center; color: var(--oc-ink-3, #5C7570); font-size: 30px; margin-bottom: 10px; }
+    .pf2-upload .input-group { display: flex; width: 100%; }
+    .pf2-upload .input-group .form-control { flex: 1; width: auto; min-width: 0; }
+    .pf2-gallery { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .pf2-gallery:empty { display: none; }
+    .pf2-gallery img { width: 46px; height: 46px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid var(--oc-line, #DFEAE7); }
+    .pf2-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--oc-line, #DFEAE7); border-radius: 9px; background: var(--oc-soft2, #F4F9F7); }
+    .pf2-switch-row .t { font-size: 12px; font-weight: 600; color: var(--oc-ink, #0F1728); }
+    .pf2-switch-row .d { font-size: 11px; color: var(--oc-ink-3, #5C7570); margin-top: 2px; }
+    .pf2-tip { font-size: 11px; color: var(--oc-ink-3, #5C7570); line-height: 1.6; margin-top: 10px; padding: 9px 11px; background: var(--oc-info-soft, #E6F4F7); border-radius: 7px; }
+    html[data-theme="dark"] .pf2-card-hd { background: rgba(255,255,255,.02); }
+    html[data-theme="dark"] .pf2-upload { background: rgba(255,255,255,.02); }
+    @media (max-width: 991.98px) { .pf2-layout { grid-template-columns: 1fr; } }
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${product != null ? '编辑产品' : '添加产品'})}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${product != null ? '编辑产品' : '添加产品'}">添加产品</h1>
+                <p class="pv2-sub" th:text="${product != null ? '修改商品资料、图片与 AI 试戴推荐配置' : '填写商品资料、上传图片并配置 AI 试戴推荐'}">填写商品资料、上传图片并配置 AI 试戴推荐</p>
+              </div>
+              <div class="pv2-head-actions">
+                <span class="pv2-tag-ok" th:text="${product != null ? '编辑中' : '新建'}">新建</span>
+              </div>
+            </div>
+
+            <form method="post" th:action="@{/admin/products/save}">
+                <input type="hidden" name="id" th:value="${product?.id}">
+                <input type="hidden" name="images" id="imagesField" th:value="${product?.images}">
+
+                <div class="pf2-layout">
+                    <!-- ============ 左主栏 ============ -->
+                    <div class="pf2-col">
+                        <!-- 基本信息 -->
+                        <section class="pf2-card">
+                            <div class="pf2-card-hd"><span class="pf2-ico"><i class="fas fa-info-circle"></i></span><h3>基本信息</h3><span class="pf2-sub">站点 · 分类 · 名称</span></div>
+                            <div class="pf2-card-bd">
+                                <div class="pf2-grid">
+                                    <div class="pf2-f">
+                                        <label>所属站点<span class="req">*</span></label>
+                                        <select class="form-select" name="siteId" required>
+                                            <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.siteName}" th:selected="${s.id == product?.siteId}">站点</option>
+                                        </select>
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>分类<span class="req">*</span></label>
+                                        <select class="form-select" name="categoryId" required>
+                                            <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}" th:attr="data-site-id=${c.siteId}" th:selected="${c.id == product?.categoryId}">分类</option>
+                                        </select>
+                                    </div>
+                                    <div class="pf2-f pf2-span2">
+                                        <label>产品名称<span class="req">*</span></label>
+                                        <input class="form-control" name="name" th:value="${product?.name}" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 规格与定价 -->
+                        <section class="pf2-card">
+                            <div class="pf2-card-hd"><span class="pf2-ico"><i class="fas fa-glasses"></i></span><h3>规格与定价</h3><span class="pf2-sub">价格 · 材质 · 库存</span></div>
+                            <div class="pf2-card-bd">
+                                <div class="pf2-grid">
+                                    <div class="pf2-f">
+                                        <label>价格<span class="req">*</span></label>
+                                        <input class="form-control" type="number" name="price" step="0.01" th:value="${product?.price}" required>
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>原价</label>
+                                        <input class="form-control" type="number" name="originalPrice" step="0.01" th:value="${product?.originalPrice}">
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>品牌</label>
+                                        <input class="form-control" name="brand" th:value="${product?.brand}">
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>库存</label>
+                                        <input class="form-control" type="number" name="stock" th:value="${product?.stock}">
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>镜框材质</label>
+                                        <input class="form-control" name="frameMaterial" th:value="${product?.frameMaterial}">
+                                    </div>
+                                    <div class="pf2-f">
+                                        <label>镜框颜色</label>
+                                        <input class="form-control" name="frameColor" th:value="${product?.frameColor}">
+                                    </div>
+                                    <div class="pf2-f pf2-span2">
+                                        <label>镜框形状</label>
+                                        <select class="form-select" name="frameShape">
+                                            <option value="">-</option>
+                                            <option th:selected="${product?.frameShape == '圆形'}">圆形</option><option th:selected="${product?.frameShape == '方形'}">方形</option><option th:selected="${product?.frameShape == '半框'}">半框</option>
+                                            <option th:selected="${product?.frameShape == '飞行员'}">飞行员</option><option th:selected="${product?.frameShape == '猫眼'}">猫眼</option><option th:selected="${product?.frameShape == '矩形'}">矩形</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 商品文案 -->
+                        <section class="pf2-card">
+                            <div class="pf2-card-hd"><span class="pf2-ico"><i class="fas fa-align-left"></i></span><h3>商品文案</h3><span class="pf2-sub">描述信息</span></div>
+                            <div class="pf2-card-bd">
+                                <div class="pf2-f">
+                                    <label>描述</label>
+                                    <textarea class="form-control" name="description" rows="4" th:text="${product?.description}"></textarea>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- ============ 右侧配置栏 ============ -->
+                    <div class="pf2-col">
+                        <!-- 图片素材 -->
+                        <section class="pf2-card">
+                            <div class="pf2-card-hd"><span class="pf2-ico"><i class="fas fa-images"></i></span><h3>图片素材</h3><span class="pf2-sub">主图 1:1</span></div>
+                            <div class="pf2-card-bd">
+                                <div class="pf2-upload">
+                                    <img id="previewImg" class="main-preview" th:if="${product?.mainImage != null}"
+                                         th:src="${product?.mainImage}" style="display:none;" onload="this.style.display='block'">
+                                    <div class="ph" id="mainPh" th:unless="${product?.mainImage != null}"><i class="fas fa-image"></i></div>
+                                    <div class="input-group">
+                                        <input class="form-control" name="mainImage" id="mainImage" th:value="${product?.mainImage}" placeholder="/img/placeholder.svg">
+                                        <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('fileInput').click()" title="上传主图"><i class="fas fa-upload"></i></button>
+                                    </div>
+                                    <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="uploadImage(this)">
+                                    <small class="text-muted upload-status" id="uploadStatus"></small>
+                                </div>
+                                <div style="margin-top:14px">
+                                    <label style="font-size:12px;font-weight:600;color:var(--oc-ink-2,#527168);display:block;margin-bottom:7px">多图 <span style="font-weight:400;color:var(--oc-ink-3,#5C7570)">（可选）</span></label>
+                                    <div class="pf2-gallery" id="imageGallery"></div>
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" onclick="document.getElementById('multiFileInput').click()"><i class="fas fa-images me-1"></i>添加图片</button>
+                                    <input type="file" id="multiFileInput" accept="image/*" style="display:none" onchange="uploadMultiImage(this)">
+                                    <div class="pf2-form-help">点击图片可移除</div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- AI 试戴推荐 -->
+                        <section class="pf2-card">
+                            <div class="pf2-card-hd"><span class="pf2-ico"><i class="fas fa-magic"></i></span><h3>AI 试戴推荐</h3><span class="pf2-sub">镜架适配脸型</span></div>
+                            <div class="pf2-card-bd">
+                                <div class="pf2-switch-row">
+                                    <div><div class="t">支持 AI 试戴</div><div class="d">开启后可配置推荐脸型</div></div>
+                                    <div class="form-check form-switch" style="margin:0">
+                                        <input class="form-check-input" type="checkbox" name="aiTryon" value="true" role="switch" id="aiTryon" th:checked="${product?.aiTryon}">
+                                    </div>
+                                </div>
+                                <div id="faceShapeConfig" style="display:none;margin-top:14px">
+                                    <label style="font-size:12px;font-weight:600;color:var(--oc-ink-2,#527168);display:block;margin-bottom:8px">适合脸型</label>
+                                    <div class="pf2-faces">
+                                        <label class="pf2-face"><input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="OVAL" id="fs-oval"><span>鹅蛋脸</span></label>
+                                        <label class="pf2-face"><input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="ROUND" id="fs-round"><span>圆脸</span></label>
+                                        <label class="pf2-face"><input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="SQUARE" id="fs-square"><span>方脸</span></label>
+                                        <label class="pf2-face"><input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="HEART" id="fs-heart"><span>心形脸</span></label>
+                                        <label class="pf2-face pf2-span2"><input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="DIAMOND" id="fs-diamond"><span>菱形脸</span></label>
+                                    </div>
+                                    <div class="pf2-tip"><i class="fas fa-info-circle me-1"></i>勾选该镜框适合的脸型，AI 试戴机将据此向顾客推荐对应镜架。</div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="mt-4 pv2-formfoot">
+                    <a class="btn btn-outline-secondary" th:href="@{/admin/products}">取消</a>
+                    <button class="btn btn-accent" type="submit"><i class="fas fa-check me-1"></i>保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<!-- 裁剪弹窗 -->
+<div id="cropModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;padding:20px;max-width:600px;width:90%;position:relative;">
+        <h6 style="margin-bottom:12px;font-weight:700">裁剪图片（框选需要的区域）</h6>
+        <div style="max-height:400px;overflow:hidden;background:#000;">
+            <img id="cropImage" style="max-width:100%;display:block;">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+            <button onclick="closeCropModal()" style="padding:8px 20px;border:1px solid #ccc;border-radius:6px;cursor:pointer;">取消</button>
+            <button onclick="doCropAndUpload()" style="padding:8px 20px;background:#1a1a1a;color:#fff;border:none;border-radius:6px;cursor:pointer;">裁剪并上传</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/admin/js/cropper.min.js"></script>
+<script>
+var cropperInstance = null;
+var pendingFile = null;
+
+function uploadImage(input) {
+    var file = input.files[0];
+    if (!file) return;
+    pendingFile = file;
+    var statusEl = document.getElementById('uploadStatus');
+    statusEl.textContent = '';
+
+    // 读取文件并在弹窗中显示裁剪框
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var cropImg = document.getElementById('cropImage');
+        cropImg.src = e.target.result;
+        document.getElementById('cropModal').style.display = 'flex';
+        if (cropperInstance) cropperInstance.destroy();
+        cropperInstance = new Cropper(cropImg, {
+            aspectRatio: 1,
+            viewMode: 1,
+            autoCropArea: 0.8,
+            ready: function() {}
+        });
+    };
+    reader.readAsDataURL(file);
+    input.value = '';
+}
+
+function closeCropModal() {
+    document.getElementById('cropModal').style.display = 'none';
+    if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
+    pendingFile = null;
+}
+
+function doCropAndUpload() {
+    if (!cropperInstance || !pendingFile) return;
+    var canvas = cropperInstance.getCroppedCanvas({width: 800, height: 800, fillColor: '#fff'});
+    canvas.toBlob(function(blob) {
+        if (!blob) return;
+        var statusEl = document.getElementById('uploadStatus');
+        statusEl.textContent = '上传中...';
+        var formData = new FormData();
+        formData.append('file', blob, pendingFile.name.replace(/(\.\w+)$/, '_cropped$1'));
+        fetch('/api/upload', { method: 'POST', body: formData })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                document.getElementById('mainImage').value = data.url;
+                var img = document.getElementById('previewImg');
+                img.src = data.url;
+                img.style.display = 'inline';
+                statusEl.textContent = '裁剪上传成功!';
+                statusEl.className = 'text-success upload-status';
+            } else {
+                statusEl.textContent = data.message || '上传失败';
+                statusEl.className = 'text-danger upload-status';
+            }
+            closeCropModal();
+        })
+        .catch(function() {
+            statusEl.textContent = '上传失败';
+            statusEl.className = 'text-danger upload-status';
+            closeCropModal();
+        });
+    }, 'image/jpeg', 0.85);
+}
+
+// 点击背景关闭弹窗
+document.getElementById('cropModal').addEventListener('click', function(e) {
+    if (e.target === this) closeCropModal();
+});
+
+// Multi-image upload
+function uploadMultiImage(input) {
+    var file = input.files[0];
+    if (!file) return;
+    var fd = new FormData();
+    fd.append('file', file);
+    fetch('/api/upload', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        if (d.success) {
+            var gallery = document.getElementById('imageGallery');
+            var img = document.createElement('img');
+            img.src = d.url;
+            img.style.cssText = 'width:50px;height:50px;object-fit:cover;border-radius:4px;cursor:pointer;margin:2px;';
+            img.title = '\u70b9\u51fb\u79fb\u9664';
+            img.onclick = function() { this.remove(); updateImagesField(); };
+            gallery.appendChild(img);
+            updateImagesField();
+        }
+    });
+    input.value = '';
+}
+function updateImagesField() {
+    var urls = [];
+    document.getElementById('imageGallery').querySelectorAll('img').forEach(function(img) { urls.push(img.src); });
+    document.getElementById('imagesField').value = urls.join(',');
+}
+// Site change filters categories
+var siteSelect = document.querySelector('select[name="siteId"]');
+if (siteSelect) {
+    siteSelect.addEventListener('change', function() {
+        var catSelect = document.querySelector('select[name="categoryId"]');
+        var selectedSite = this.value;
+        var options = catSelect.querySelectorAll('option');
+        options.forEach(function(opt, index) {
+            if (index === 0) return;
+            var siteId = opt.getAttribute('data-site-id');
+            if (siteId && siteId !== selectedSite) { opt.style.display = 'none'; }
+            else { opt.style.display = ''; }
+        });
+        var firstVisible = Array.from(options).find(function(o) { return o.style.display !== 'none' && o.value; });
+        if (firstVisible) catSelect.value = firstVisible.value;
+    });
+}
+// 显示/隐藏脸型配置（仅当支持AI试戴时显示）
+document.addEventListener('DOMContentLoaded', function() {
+    var aiTryon = document.getElementById('aiTryon');
+    var faceConfig = document.getElementById('faceShapeConfig');
+    if (aiTryon && faceConfig) {
+        aiTryon.addEventListener('change', function() {
+            faceConfig.style.display = this.checked ? 'block' : 'none';
+        });
+        if (aiTryon.checked) faceConfig.style.display = 'block';
+    }
+});
+</script>
+</body>
+</html>

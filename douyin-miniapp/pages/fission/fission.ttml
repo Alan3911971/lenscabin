@@ -1,0 +1,264 @@
+<!--pages/fission/fission.ttml — 知遇会员（抖音端 · 对齐微信 2026-12-01 版）-->
+<view class="page">
+  <view tt:if="{{loading}}" class="loading-state">
+    <view class="spinner"></view>
+    <text>加载中...</text>
+  </view>
+
+  <!-- 拦截层：未登录 / 未入会，页面内渲染，不弹原生弹窗 -->
+  <view tt:if="{{!loading && denyType}}" class="deny-mask">
+    <view class="deny-card">
+      <view class="deny-icon">
+        <text tt:if="{{denyType === 'login'}}">锁</text>
+        <text tt:else>会</text>
+      </view>
+      <text class="deny-title">{{denyType === 'login' ? '请先登录' : '暂不可进入'}}</text>
+      <text class="deny-desc">{{denyType === 'login' ? '查看知遇会员需要先登录账号' : (denyMsg || '需先购买知遇会员活动商品才能进入')}}</text>
+      <view class="deny-btns">
+        <view tt:if="{{denyType === 'login'}}" class="deny-btn deny-btn-primary" bindtap="goLogin">
+          <text>去登录</text>
+        </view>
+        <view class="deny-btn" bindtap="goBack">
+          <text>返回</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <block tt:if="{{!loading && !denyType}}">
+    <!-- Masthead -->
+    <view class="masthead">
+      <view class="masthead-eyebrow">ISSUE NO.{{planPrice}} · ZHIYU MEMBER</view>
+      <view class="masthead-title">知遇 <text class="em">·</text> ZHIYU</view>
+      <view class="masthead-sub">— 终身相守 · 一朝相遇 —</view>
+      <view class="masthead-meta">
+        <text class="meta-item">¥{{planPrice}} ENTRY</text>
+        <text class="meta-item">2-7-9</text>
+        <text class="meta-item">LIFETIME</text>
+      </view>
+      <view class="fnum">
+        <view class="fnum-item">
+          <text class="fnum-num">2</text>
+          <text class="fnum-lab">人回本</text>
+        </view>
+        <view class="fnum-item">
+          <text class="fnum-num">7</text>
+          <text class="fnum-lab">人成团</text>
+        </view>
+        <view class="fnum-item">
+          <text class="fnum-num">9</text>
+          <text class="fnum-lab">人分红</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 余额 + KPI -->
+    <view class="bento">
+      <view class="card card-balance">
+        <view class="b-label">WITHDRAWABLE · 可提现</view>
+        <view class="b-amount"><text class="b-sup">¥</text>{{member ? (member.balance || 0) : 0}}</view>
+        <view class="b-row">
+          <text class="b-status">{{joined ? 'ACTIVE · 已开通' : 'NOT JOINED · 未开通'}}</text>
+          <view tt:if="{{joined}}" class="b-withdraw" bindtap="applyWithdraw">申请提现 →</view>
+          <view tt:else class="b-withdraw" bindtap="goJoin">立即入会 →</view>
+        </view>
+        <view class="b-fee-tip">提现手续费 1.3% · 实际到账 = 申请额 × 98.7%</view>
+      </view>
+
+      <view class="bento-row">
+        <view class="card kpi">
+          <view class="k-num">{{member ? (member.teamCount || 0) : 0}}</view>
+          <view class="k-label">TEAM · 团队</view>
+          <view class="k-sub">7 人成团</view>
+        </view>
+        <view class="card kpi">
+          <view class="k-num">{{member ? (member.directCount || 0) : 0}}</view>
+          <view class="k-label">DIRECT · 直推</view>
+          <view class="k-sub">9 人分红</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 三张迷你卡 -->
+    <view class="mini-row">
+      <view class="mini {{detail === 'groups' ? 'mini-on' : ''}}" bindtap="toggleDetail" data-key="groups">
+        <view class="m-num">{{member ? (member.teamCount || 0) : 0}}<text class="m-total">/7</text></view>
+        <view class="m-label">成团进度</view>
+      </view>
+      <view class="mini {{detail === 'bonus' ? 'mini-on' : ''}}" bindtap="toggleDetail" data-key="bonus">
+        <view class="m-num">¥{{member ? (member.totalEarned || 0) : 0}}</view>
+        <view class="m-label">累计收益</view>
+      </view>
+      <view class="mini {{detail === 'dividend' ? 'mini-on' : ''}}" bindtap="toggleDetail" data-key="dividend">
+        <view class="m-num">{{member ? (member.directCount || 0) : 0}}<text class="m-total">/9</text></view>
+        <view class="m-label">直推分红</view>
+      </view>
+    </view>
+
+    <!-- 店主入口：本页内嵌登录 -->
+    <view class="owner-entry">
+      <block tt:if="{{ownerLoggedIn}}">
+        <view class="oe-head">
+          <view class="oe-t">已登录店主后台</view>
+          <view class="oe-sub">继续查看本店经营数据</view>
+        </view>
+        <view class="oe-btn2" bindtap="goOwnerAdmin">进入店主后台 →</view>
+      </block>
+      <block tt:else>
+        <view class="oe-head">
+          <view class="oe-t">我是店主</view>
+          <view class="oe-sub">输门店账号密码，登录后看本店业绩</view>
+        </view>
+        <input class="oe-input" type="text" placeholder="门店账号" placeholder-class="oe-ph" value="{{ownerUser}}" bindinput="onOwnerUser" />
+        <input class="oe-input" type="text" password="true" placeholder="登录密码" placeholder-class="oe-ph" value="{{ownerPwd}}" bindinput="onOwnerPwd" bindconfirm="doOwnerLogin" />
+        <view class="oe-err" tt:if="{{ownerErr}}">{{ownerErr}}</view>
+        <view class="oe-btn2 {{ownerLoading ? 'oe-btn2-off' : ''}}" bindtap="doOwnerLogin">{{ownerLoading ? '登录中…' : '登录店主后台'}}</view>
+      </block>
+    </view>
+
+    <!-- 明细面板 -->
+    <view class="detail-panel" tt:if="{{detail}}">
+      <view class="detail-head">
+        <text class="detail-title">{{detailTitle}}</text>
+        <text class="detail-close" catch:tap="toggleDetail" data-key="">收起 ✕</text>
+      </view>
+
+      <block tt:if="{{detail === 'groups'}}">
+        <view class="detail-row" tt:for="{{teams}}" tt:key="id">
+          <text class="d-name">{{item.name || '知遇会员'}}</text>
+          <text class="d-tag">{{item.levelName || '成员'}}</text>
+          <text class="d-time">{{item.joinedAt}}</text>
+        </view>
+        <view class="detail-empty" tt:if="{{teams.length === 0}}">暂无团队成员，邀请好友加速成团</view>
+      </block>
+
+      <block tt:if="{{detail === 'bonus'}}">
+        <view class="detail-row" tt:for="{{rewards}}" tt:key="id">
+          <text class="d-name">{{item.reason || item.desc || '裂变奖励'}}</text>
+          <text class="d-amt">+¥{{item.amount}}</text>
+          <text class="d-time">{{item.createdAt || item.time}}</text>
+        </view>
+        <view class="detail-empty" tt:if="{{rewards.length === 0}}">暂无收益记录</view>
+      </block>
+
+      <block tt:if="{{detail === 'dividend'}}">
+        <view class="detail-row" tt:for="{{directList}}" tt:key="id">
+          <text class="d-name">{{item.name || '知遇会员'}}</text>
+          <text class="d-tag">{{item.levelName || '直推'}}</text>
+          <text class="d-time">{{item.joinedAt}}</text>
+        </view>
+        <view class="detail-empty" tt:if="{{directList.length === 0}}">暂无直推成员，直推满 9 人解锁分红</view>
+      </block>
+    </view>
+
+    <!-- 邀请码入口 -->
+    <view class="cta-promo" bindtap="goZhiyuPromo">
+      <view class="cta-row">
+        <view class="cta-left">
+          <view class="cta-eyebrow">YOUR REFERRAL · 一键分享</view>
+          <view class="cta-t">生成AI试戴邀请码</view>
+          <view class="cta-sub">点进去扫码 / 直接转发好友</view>
+        </view>
+        <view class="cta-right">→</view>
+      </view>
+    </view>
+
+    <!-- 玩法说明 -->
+    <view class="editorial">
+      <view class="editorial-tag">CHAPTER 02 · 玩法</view>
+      <view class="editorial-h2">四个数字，一条回报链。</view>
+      <view class="editorial-lede">知遇会员的玩法可以浓缩为四个数字——<text class="hl">2、7、9、{{planPrice}}</text>，它们构成完整的回报链条。</view>
+
+      <view class="rules">
+        <view class="rule">
+          <view class="r-num">01 / 2 人回本</view>
+          <view class="r-t">推 2 人回本</view>
+          <view class="r-v">
+            <view>第 1 人 <text class="b">20%</text> = ¥59.4</view>
+            <view>第 2 人 <text class="b">80%</text> = ¥237.6</view>
+            <view>累计 <text class="b">¥{{planPrice}}</text></view>
+          </view>
+        </view>
+        <view class="rule">
+          <view class="r-num">02 / 7 人成团</view>
+          <view class="r-t">7 人自动成团</view>
+          <view class="r-v">
+            <view>你直推 2 人占 2/3 号位</view>
+            <view>4-7 号位系统补位</view>
+            <view>成团奖 <text class="b">¥150-200</text></view>
+          </view>
+        </view>
+        <view class="rule">
+          <view class="r-num">03 / 自动补位</view>
+          <view class="r-t">系统帮你凑人</view>
+          <view class="r-v">
+            <view>没人脉也能成团</view>
+            <view>上级 + 平台自动补位</view>
+            <view>滑落 = <text class="b">成团进度</text></view>
+          </view>
+        </view>
+        <view class="rule">
+          <view class="r-num">04 / 9 人分红</view>
+          <view class="r-t">长期分红</view>
+          <view class="r-v">
+            <view><text class="b">3 团</text>或 <text class="b">9 直推</text>解锁</view>
+            <view>每日流水 <text class="b">1%-3%</text> 分红</view>
+            <view><text class="b">10 团</text>可升级 3%-5%</view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 我的团队 -->
+    <view class="team-section" tt:if="{{teams.length > 0}}">
+      <view class="section-title">我的团队</view>
+      <view class="team">
+        <view class="team-row" tt:for="{{teams}}" tt:key="id">
+          <view class="avatar">
+            <image tt:if="{{item.avatar}}" src="{{item.avatar}}" mode="aspectFill"></image>
+            <text tt:else>👤</text>
+          </view>
+          <view class="info">
+            <view class="name">{{item.name || '知遇会员'}}</view>
+            <view class="time">{{item.joinedAt}}</view>
+          </view>
+          <view class="tag {{item.levelName === '直推' ? 'tag-gold' : 'tag-cream'}}">{{item.levelName || 'DIRECT'}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 奖励明细 -->
+    <view class="rewards-section" tt:if="{{rewards.length > 0}}">
+      <view class="section-title">奖励明细</view>
+      <view class="rewards">
+        <view class="reward-row" tt:for="{{rewards}}" tt:key="id">
+          <view class="r-label">
+            <view>{{item.reason || item.desc || '裂变奖励'}}</view>
+            <text class="sub">{{item.createdAt || item.time}}</text>
+          </view>
+          <view class="amt">+¥{{item.amount}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 提现记录 -->
+    <view class="rewards-section" tt:if="{{withdraws.length > 0}}">
+      <view class="section-title">提现记录</view>
+      <view class="rewards">
+        <view class="reward-row" tt:for="{{withdraws}}" tt:key="id">
+          <view class="r-label">
+            <view>{{item.statusName || item.status || '提现'}}</view>
+            <text class="sub">{{item.createdAt || item.time}}</text>
+          </view>
+          <view class="amt">-¥{{item.amount}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="compliance">
+      <view class="mark">— ZHIYU · {{planPrice}} —</view>
+      <view class="cp">知遇会员为 LensCabin 会员权益计划</view>
+      <view class="cp">收益以实际成交为准，不构成收益承诺</view>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,92 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>额度消耗报表 - LensCabin SaaS</title>
+    <script src="/static/admin/js/chart.umd.min.js"></script></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('额度消耗报表')}"></div><div class="admin-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="'额度消耗报表'">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全平台消耗流水全量，不受下方筛选影响 -->
+<div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+    <div class="pv2-panel-hd">
+        <span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span>
+    </div>
+    <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get">
+            <div class="col-auto">
+                <label class="small text-muted">商家</label>
+                <select name="factoryId" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}" th:selected="${f.id == selectedFactoryId}">商家</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="small text-muted">类型</label>
+                <select name="quotaType" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="" th:selected="${selectedType == null or selectedType == ''}">全部</option>
+                    <option value="TRYON" th:selected="${selectedType == 'TRYON'}">AI试戴额</option>
+                    <option value="MODEL" th:selected="${selectedType == 'MODEL'}">模型Token</option>
+                </select>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 原两张自定义消耗 KPI 卡已替换为顶部标准指标卡 -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6"><div class="pv2-panel card border-0 shadow-sm core-v2"><div class="pv2-panel-hd card-header core-v2 bg-white py-2"><h6 class="mb-0 small fw-bold">AI试戴额消耗趋势</h6></div><div class="pv2-panel-bd card-body core-v2"><canvas id="tryonChart" height="150"></canvas></div></div></div>
+    <div class="col-md-6"><div class="pv2-panel card border-0 shadow-sm core-v2"><div class="pv2-panel-hd card-header core-v2 bg-white py-2"><h6 class="mb-0 small fw-bold">模型Token消耗趋势</h6></div><div class="pv2-panel-bd card-body core-v2"><canvas id="modelChart" height="150"></canvas></div></div></div>
+</div>
+
+<div class="pv2-panel"><div class="pv2-panel-hd card-header core-v2 bg-white py-2"><h6 class="mb-0 small fw-bold">消耗明细</h6></div>
+<div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0"><thead><tr><th>时间</th><th>类型</th><th>门店</th><th>Agent</th><th>数量</th><th>来源</th><th>备注</th><th style="width:96px">操作</th></tr></thead>
+<tbody><tr th:each="r : ${records}">
+    <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+    <td><span class="badge" th:classappend="${r.quotaType == 'TRYON' ? 'bg-primary' : 'bg-info'}" th:text="${r.quotaType}">TRYON</span></td>
+    <td class="small" th:text="${r.storeId}">1</td>
+    <td class="small" th:text="${r.agentType ?: '-'}">-</td>
+    <td class="fw-bold" th:text="${r.quotaType == 'TRYON' ? r.tryonCount + '次' : r.modelTokens + ' T'}">0</td>
+    <td class="small" th:text="${r.source ?: '-'}">-</td>
+    <td class="small text-muted" th:text="${r.remark ?: '-'}">-</td>
+    <td>
+        <span class="so-actions">
+            <span class="so-readonly" title="消耗流水只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+        </span>
+    </td>
+</tr>
+<tr th:if="${#lists.isEmpty(records)}">
+    <td colspan="8" class="text-center text-muted py-4">暂无消耗记录</td>
+</tr></tbody></table></div></div></div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+var tryonData = {labels:[],data:[]};
+/*[# th:each="e : ${dailyTryon}"]*/
+try {tryonData.labels.push([[${e.key}]]);tryonData.data.push([[${e.value}]]);}catch(e){}
+/*[/]*/
+var modelData = {labels:[],data:[]};
+/*[# th:each="e : ${dailyModel}"]*/
+try {modelData.labels.push([[${e.key}]]);modelData.data.push([[${e.value}]]);}catch(e){}
+/*[/]*/
+if(tryonData.labels.length){new Chart(document.getElementById('tryonChart'),{type:'line',data:{labels:tryonData.labels,datasets:[{label:'AI试戴(次)',data:tryonData.data,borderColor:'#3b82f6',fill:false}]},options:{responsive:true,plugins:{legend:{display:false}}}})}
+if(modelData.labels.length){new Chart(document.getElementById('modelChart'),{type:'line',data:{labels:modelData.labels,datasets:[{label:'Token',data:modelData.data,borderColor:'#8b5cf6',fill:false}]},options:{responsive:true,plugins:{legend:{display:false}}}})}
+</script>
+</body></html>

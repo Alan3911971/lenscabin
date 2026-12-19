@@ -1,0 +1,169 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title th:text="|${pageTitle} - LensCabin|">门店消耗明细</title></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">门店消耗明细</h1>
+              </div>
+            </div>
+            <!-- 指标卡：口径为该门店全量双账本数据，不受下方标签页切换影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <div class="mb-3">
+                <a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/quota}"><i class="fas fa-arrow-left me-1"></i>返回额度管理</a>
+                <span class="ms-3 text-muted">门店ID: <strong th:text="${storeId}">1</strong></span>
+            </div>
+            <div class="alert mb-3"
+                 th:classappend="${modelCheck == 'OK' and tryonCheck == 'OK' ? 'alert-success' : 'alert-danger'}">
+                <i class="fas fa-balance-scale me-1"></i>
+                <strong>账本校验</strong>（balance = ∑充值台账 − ∑消耗流水）：
+                <span th:text="|模型Token：${modelTopupSum} − ${modelPaySum} = ${modelBalance}（${modelCheck}）|">-</span>
+                <span class="mx-2">|</span>
+                <span th:text="|AI试戴：${tryonTopupSum} − ${tryonPaySum} = ${tryonBalance}（${tryonCheck}）|">-</span>
+                <span th:if="${modelCheck != 'OK' or tryonCheck != 'OK'}" class="ms-2 text-danger fw-bold">
+                    ← 账实不符，说明仍有代码绕过了 QuotaLedgerService 直接改余额
+                </span>
+            </div>
+            <ul class="nav nav-tabs mb-3" id="consumptionTab" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="topup-tab" data-bs-toggle="tab" data-bs-target="#topup" type="button">充值台账</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tryon-tab" data-bs-toggle="tab" data-bs-target="#tryon" type="button">AI试戴消耗</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="model-tab" data-bs-toggle="tab" data-bs-target="#model" type="button">模型API消耗</button>
+                </li>
+            </ul>
+            <div class="tab-content">
+                <!-- ===== 充值台账：每笔「钱进来」的凭证，与消耗流水配对构成双账本 ===== -->
+                <div class="tab-pane fade show active" id="topup">
+                    <div class="pv2-panel card border-0 shadow-sm core-v2">
+                        <div class="pv2-panel-bd card-body core-v2 p-0">
+                            <table class="table admin-table mb-0">
+                                <thead><tr>
+                                    <th>ID</th><th>类型</th><th>数量</th><th>渠道</th>
+                                    <th>实付(元)</th><th>支付单号</th><th>入账后余额</th><th>操作人</th><th>说明</th><th>时间</th>
+                                    <th style="width:96px">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="t : ${topupLogs}">
+                                    <td th:text="${t.id}">1</td>
+                                    <td>
+                                        <span class="badge" th:classappend="${t.quotaType == 'TRYON' ? 'bg-info' : 'bg-primary'}"
+                                              th:text="${t.quotaType}">MODEL</span>
+                                    </td>
+                                    <td class="fw-bold" th:text="${t.amount}">0</td>
+                                    <td>
+                                        <!-- 三元必须整条写在最外层 ${} 内，内嵌 ${} 会触发 EL1059E（坑 22 铁律） -->
+                                        <span class="badge"
+                                              th:classappend="${t.channel == 'WECHAT_PAY' ? 'bg-success' : (t.channel == 'SAAS_MANUAL' ? 'bg-warning text-dark' : 'bg-secondary')}"
+                                              th:text="${t.channel}">WECHAT_PAY</span>
+                                    </td>
+                                    <td class="small" th:text="${t.totalAmount} ?: '-'">-</td>
+                                    <td class="small text-muted" th:text="${t.paymentRef} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.balanceAfter} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.operator} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.remark} ?: '-'">-</td>
+                                    <td class="small text-muted" th:text="${t.createdAt}">2026-07-20</td>
+                                    <td>
+                                        <span class="so-actions">
+                                            <span class="so-readonly" title="充值台账为只读凭证，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(topupLogs)}">
+                                    <td colspan="11" class="text-center text-muted py-4">该门店尚无任何充值凭证（余额增长都必须有台账，为空说明余额为 0）</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="tab-pane fade" id="tryon">
+                    <div class="pv2-panel card border-0 shadow-sm core-v2">
+                        <div class="pv2-panel-bd card-body core-v2 p-0">
+                            <table class="table admin-table mb-0">
+                                <thead><tr>
+                                    <th>ID</th><th>来源</th><th>消耗次数</th><th>备注</th><th>业务ID</th><th>时间</th>
+                                    <th style="width:96px">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="c : ${tryonLogs}">
+                                    <td th:text="${c.id}">1</td>
+                                    <td th:text="${c.source}">STORE_TRYON</td>
+                                    <td th:text="${c.tryonCount}">1</td>
+                                    <td class="small" th:text="${c.remark}">AI试戴</td>
+                                    <td class="small text-muted" th:text="${c.refId}">-</td>
+                                    <td class="small text-muted" th:text="${c.createdAt}">2026-07-20</td>
+                                    <td>
+                                        <span class="so-actions">
+                                            <span class="so-readonly" title="消耗流水只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(tryonLogs)}">
+                                    <td colspan="7" class="text-center text-muted py-4">暂无 AI 试戴消耗流水</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="tab-pane fade" id="model">
+                    <div class="pv2-panel card border-0 shadow-sm core-v2">
+                        <div class="pv2-panel-bd card-body core-v2 p-0">
+                            <table class="table admin-table mb-0">
+                                <thead><tr>
+                                    <th>ID</th><th>Agent类型</th><th>消耗Token</th><th>备注</th><th>业务ID</th><th>时间</th>
+                                    <th style="width:96px">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="c : ${modelLogs}">
+                                    <td th:text="${c.id}">1</td>
+                                    <td th:text="${c.agentType}">MAVIS</td>
+                                    <td th:text="${c.modelTokens}">0</td>
+                                    <td class="small" th:text="${c.remark}">数字员工办公</td>
+                                    <td class="small text-muted" th:text="${c.refId}">-</td>
+                                    <td class="small text-muted" th:text="${c.createdAt}">2026-07-20</td>
+                                    <td>
+                                        <span class="so-actions">
+                                            <span class="so-readonly" title="消耗流水只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(modelLogs)}">
+                                    <td colspan="7" class="text-center text-muted py-4">暂无模型API消耗流水</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

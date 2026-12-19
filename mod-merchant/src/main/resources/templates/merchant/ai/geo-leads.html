@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO 线索归因 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+.card { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:#7c3aed;color:#fff; }
+.btn.gray { background:var(--surface-2);color:var(--text-3); }
+table { width:100%;border-collapse:collapse;font-size:13px; }
+th { text-align:left;padding:10px;background:var(--surface);color:var(--text-3);font-weight:500;border-bottom:1px solid var(--border); }
+td { padding:10px;border-bottom:1px solid #f4f4f5;color:var(--text); }
+.tag { padding:2px 8px;border-radius:6px;font-size:11px;background:var(--surface-2);color:var(--text-3); }
+.tag.h { background:#fef2f2;color:#dc2626; }
+.tag.m { background:#fff7ed;color:#d97706; }
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">GEO 第七步 · 流量承接与线索归因</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">被提到之后，看看到底是哪个模型、哪个问句把人带来了。手机号中间四位打码显示。</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
+        <div>
+            <div th:replace="~{ai/geo-frag :: gtabs('leads')}"></div>
+            <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+
+            <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div id="geoProjBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;"></div>
+                <button class="btn gray" onclick="loadLeads()">刷新</button>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:14px;">来源模型归因</div>
+                <div id="byModel" style="font-size:13px;color:var(--text-3);">暂无数据</div>
+                <div style="margin-top:10px;font-size:12px;color:var(--text-3);">归因建立在带 UTM 标记的落地页上：utm_source 记模型名，utm_campaign 记问句。没有标记的流量不会出现在表里。</div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                    <div style="font-size:15px;font-weight:600;color:var(--text);">线索列表</div>
+                    <div id="lCount" style="font-size:12px;color:var(--text-3);"></div>
+                </div>
+                <table>
+                    <thead><tr><th>来源模型</th><th>来源问句</th><th>姓名</th><th>手机</th><th>微信</th><th>意向</th><th>状态</th><th>负责人</th><th>落地页</th></tr></thead>
+                    <tbody id="leadList"><tr><td colspan="9" style="color:var(--text-3);">加载中…</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function maskPhone(p) {
+    if (!p) { return '-'; }
+    var s = String(p);
+    if (s.length < 7) { return s; }
+    return s.substring(0, 3) + '****' + s.substring(s.length - 4);
+}
+
+function loadLeads() {
+    var pid = window.GEO.pid;
+    if (!pid) { document.getElementById('leadList').innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">请先建项目</td></tr>'; return; }
+    window.GEO.get('/merchant/api/geo/leads?projectId=' + pid).then(function (res) {
+        var tb = document.getElementById('leadList');
+        var bm = document.getElementById('byModel');
+        if (!res || !res.success) {
+            tb.innerHTML = '<tr><td colspan="9" style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</td></tr>';
+            return;
+        }
+        var list = res.list || [];
+        document.getElementById('lCount').textContent = '共 ' + list.length + ' 条';
+        if (!list.length) {
+            tb.innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">还没有线索。给落地页带上 utm_source=模型名 的参数后，来源可追溯的线索会出现在这里</td></tr>';
+        } else {
+            var h = '';
+            for (var i = 0; i < list.length; i++) {
+                var x = list[i];
+                var lv = x.intent_level || '-';
+                var cls = (lv === 'HIGH' || lv === '高') ? 'tag h' : ((lv === 'MID' || lv === '中') ? 'tag m' : 'tag');
+                h += '<tr><td>' + window.GEO.esc(x.source_model || '-') + '</td>'
+                    + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(x.source_question || '-') + '</td>'
+                    + '<td>' + window.GEO.esc(x.name || '-') + '</td>'
+                    + '<td>' + window.GEO.esc(maskPhone(x.phone)) + '</td>'
+                    + '<td style="font-size:12px;">' + window.GEO.esc(x.wechat || '-') + '</td>'
+                    + '<td><span class="' + cls + '">' + window.GEO.esc(lv) + '</span></td>'
+                    + '<td>' + window.GEO.esc(x.status || '-') + '</td>'
+                    + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(x.assigned_to || '未分配') + '</td>'
+                    + '<td style="font-size:12px;color:var(--text-3);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + window.GEO.esc(x.landing_url || '-') + '</td></tr>';
+            }
+            tb.innerHTML = h;
+        }
+        var byModel = res.byModel || [];
+        if (!byModel.length) { bm.innerHTML = '暂无数据'; return; }
+        var maxV = 1;
+        for (var j = 0; j < byModel.length; j++) { if (Number(byModel[j].cnt) > maxV) { maxV = Number(byModel[j].cnt); } }
+        var mh = '';
+        for (var k = 0; k < byModel.length; k++) {
+            var b = byModel[k];
+            var pct = Math.round(Number(b.cnt) * 100 / maxV);
+            mh += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">'
+                + '<div style="width:90px;font-size:12px;color:var(--text);">' + window.GEO.esc(b.model) + '</div>'
+                + '<div style="flex:1;background:var(--surface-2);border-radius:6px;height:18px;overflow:hidden;">'
+                + '<div style="height:100%;width:' + pct + '%;background:#7c3aed;"></div></div>'
+                + '<div style="width:40px;font-size:12px;text-align:right;color:var(--text);">' + b.cnt + '</div></div>';
+        }
+        bm.innerHTML = mh;
+    });
+}
+
+window.GEO.onReady(function (pid) { loadLeads(); });
+</script>
+</body>
+</html>

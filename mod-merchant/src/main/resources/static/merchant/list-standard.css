@@ -1,0 +1,160 @@
+/* ============================================================================
+   列表页「标准块」通用样式（2026-12-17 像素君）
+   ============================================================================
+   背景：订单页确立的列表页视觉标准（Hero 页头 → 指标卡 → 规范筛选区 → 宽松表格
+         → 「详情 + ⋯更多」操作列）要推广到全站。此前 .row-act / .row-more-menu
+         这套操作列样式只内联在 orders.html 里，其它页面用不了。
+
+   本文件把这套规则提到公共层，各页面只需在 HTML 里用对类名即可获得一致外观。
+   引入位置：merchant/layout.html 的 head 片段，排在 design-ybg-v3.css 之后
+            （保证能覆盖既有配色）。
+
+   类名沿用订单页已验证的一套（.row-actions / .row-act / .row-more-menu），
+   并去掉 .order-table 前缀限制，改成 :where() 低特异性 + 变体提升的方式，
+   避免与页面私有样式打架。
+   ========================================================================== */
+
+/* ── 指标卡色调补充（is-warn / is-danger）──────────────────────────────── */
+/* layout-v2.css / design-ybg-v3.css 只定义了 .is-accent 与 .is-ok，
+   warn / danger 两种色调没有对应规则，指标卡上的数字会退化成默认色。
+   这里补齐，让 ListStats.stat(label, value, "warn"|"danger") 真正生效。 */
+.pv2-stat-val.is-warn   { color: var(--warning-text, #7f5408); }
+.pv2-stat-val.is-danger { color: var(--danger-text, #D62C1F); }
+
+/* ── 操作列容器 ─────────────────────────────────────────────────────────── */
+.row-actions {
+  white-space: nowrap;
+  min-width: 96px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+/* ── 操作按钮 ───────────────────────────────────────────────────────────── */
+.row-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  margin-right: 4px;
+  flex: none;                 /* 不允许被表格挤压成扁块 */
+  white-space: nowrap;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-body-s);
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.row-act i { font-size: 11px; flex: none; }
+.row-act:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  background: var(--accent-hover);
+}
+.row-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 主按钮（详情）：前景色必须显式给，否则继承 --text-2 深灰绿 = 深绿底深绿字 */
+.row-act.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  gap: 6px;
+  padding: 0 11px;
+}
+.row-act.is-primary:hover {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+  color: var(--on-accent);
+}
+.row-act.is-primary span { color: var(--on-accent); }
+.row-act.is-primary i { color: var(--on-accent); font-size: 11.5px; line-height: 1; }
+
+/* 更多按钮（⋯）：固定方形，只有图标 */
+.row-act.is-more {
+  width: 32px;
+  padding: 0;
+  color: var(--text-2);
+  flex: none;
+}
+.row-act.is-more i { font-size: 13px; color: var(--text-2); }
+
+/* ── 更多下拉菜单（fixed 挂 body，避开表格 overflow 裁剪）──────────────── */
+.row-more-menu {
+  position: fixed;
+  z-index: 1080;
+  min-width: 168px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-lg);
+}
+.row-more-menu .menu-hd {
+  padding: 5px 9px 6px;
+  margin-bottom: 3px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--line);
+}
+.row-more-menu .menu-sep {
+  height: 1px;
+  margin: 4px 5px;
+  background: var(--line);
+}
+.row-more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-body-s);
+  font-weight: 500;
+  text-align: left;
+}
+.row-more-menu button i { width: 14px; text-align: center; color: var(--text-3); }
+.row-more-menu button:hover { background: var(--accent-hover); color: var(--accent-text); }
+.row-more-menu button:hover i { color: var(--accent-text); }
+.row-more-menu button.is-danger { color: var(--danger-text); }
+.row-more-menu button.is-danger i { color: var(--danger-text); }
+.row-more-menu button.is-danger:hover { background: var(--danger-dim); }
+.row-more-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── 只读行标识（2026-12-18 像素君）──────────────────────────────────────────
+   问题：约 54 个页面没有详情页，却复用了 .row-act.is-primary 渲染成
+        「👁详情」深绿底主按钮 —— 看着能点，点了什么也不会发生。
+   修法：没有详情页的行，改用 .row-readonly 渲染成灰色只读标识，
+        明确表达「该行没有独立详情页」，不再用主按钮样式误导。 */
+.row-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  flex: none;
+  white-space: nowrap;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-body-s);
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: default;
+}
+.row-readonly i { font-size: 11px; flex: none; opacity: .75; }
+.row-readonly span { color: var(--text-3); }

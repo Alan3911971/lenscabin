@@ -1,0 +1,230 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">退款详情</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2 pv2-form">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <!-- 返回按钮 -->
+    <div class="mb-3">
+      <a href="/merchant/refunds" class="btn btn-outline-secondary btn-sm">← 返回退款列表</a>
+    </div>
+
+    <div class="row g-3">
+      <!-- 左侧：退款信息 -->
+      <div class="col-md-8">
+        <!-- 基本信息 -->
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-header bg-white">
+            <h6 class="mb-0">退款信息</h6>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <div class="text-muted small">售后单号</div>
+                <div class="fw-bold font-monospace" th:text="'TK' + ${refund.id}">TK0001</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">关联订单</div>
+                <div class="fw-bold font-monospace" th:text="${refund.orderNo} ?: ${refund.orderId}">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">退款状态</div>
+                <div>
+                  <span th:if="${refund.status == 'SUBMITTED'}" class="badge bg-warning">待审核</span>
+                  <span th:if="${refund.status == 'APPROVED'}" class="badge bg-info">待退货</span>
+                  <span th:if="${refund.status == 'RETURN_SHIPPED'}" class="badge bg-primary">退货中</span>
+                  <span th:if="${refund.status == 'COMPLETED'}" class="badge bg-success">已完成</span>
+                  <span th:if="${refund.status == 'REJECTED'}" class="badge bg-danger">已驳回</span>
+                  <span th:if="${refund.status == 'PROCESSING'}" class="badge bg-primary">处理中</span>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">顾客姓名</div>
+                <div th:text="${refund.customerName} ?: '-'">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">联系电话</div>
+                <div class="font-monospace" th:text="${refund.customerPhone} ?: '-'">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">退款金额</div>
+                <div class="fw-bold text-danger fs-5" th:text="'¥' + ${refund.refundAmount} ?: '0'">¥0.00</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">售后类型</div>
+                <div>
+                  <span th:if="${refund.afterSaleType == 'ONLY_REFUND'}" class="badge bg-info">仅退款</span>
+                  <span th:if="${refund.afterSaleType == 'RETURN_REFUND'}" class="badge bg-warning">退货退款</span>
+                  <span th:if="${refund.afterSaleType == 'REMAKE'}" class="badge bg-danger">度数重配</span>
+                  <span th:if="${refund.afterSaleType == 'REPAIR'}" class="badge bg-secondary">镜框维修</span>
+                  <span th:if="${refund.afterSaleType == 'LENS_CHANGE'}" class="badge bg-purple">镜片更换</span>
+                  <span th:if="${refund.afterSaleType == 'CARE'}" class="badge bg-gilt">售后保养</span>
+                  <span th:if="${refund.afterSaleType == null or refund.afterSaleType == ''}" class="badge bg-secondary text-white">常规售后</span>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">申请时间</div>
+                <div class="small" th:text="${#temporals.format(refund.createdAt, 'yyyy-MM-dd HH:mm:ss')}">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">处理人</div>
+                <div th:text="${refund.handledBy} ?: '-'">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 退款原因 -->
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-header bg-white">
+            <h6 class="mb-0">退款原因</h6>
+          </div>
+          <div class="card-body">
+            <p th:text="${refund.reason} ?: '无'" class="mb-0">无</p>
+          </div>
+        </div>
+
+        <!-- 驳回原因 -->
+        <div class="card border-0 shadow-sm mb-3" th:if="${refund.status == 'REJECTED'}">
+          <div class="card-header bg-white">
+            <h6 class="mb-0 text-danger">驳回原因</h6>
+          </div>
+          <div class="card-body">
+            <p th:text="${refund.rejectReason} ?: '无'" class="mb-0 text-danger">无</p>
+          </div>
+        </div>
+
+        <!-- 退货物流信息 -->
+        <div class="card border-0 shadow-sm mb-3" th:if="${refund.returnExpressNo != null or refund.status == 'RETURN_SHIPPED' or refund.status == 'COMPLETED'}">
+          <div class="card-header bg-white">
+            <h6 class="mb-0">退货物流信息</h6>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <div class="text-muted small">退货快递公司</div>
+                <div th:text="${refund.returnExpressCompany} ?: '-'">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">退货快递单号</div>
+                <div class="font-monospace" th:text="${refund.returnExpressNo} ?: '-'">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">退货发货时间</div>
+                <div class="small" th:text="${refund.returnShippedAt != null ? #temporals.format(refund.returnShippedAt, 'yyyy-MM-dd HH:mm:ss') : '-'}">-</div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-muted small">确认收货时间</div>
+                <div class="small" th:text="${refund.returnReceivedAt != null ? #temporals.format(refund.returnReceivedAt, 'yyyy-MM-dd HH:mm:ss') : '-'}">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧：支付信息和操作 -->
+      <div class="col-md-4">
+        <!-- 支付对账信息 -->
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-header bg-white">
+            <h6 class="mb-0">支付对账信息</h6>
+          </div>
+          <div class="card-body">
+            <div class="mb-3">
+              <div class="text-muted small">支付单号</div>
+              <div class="font-monospace small" th:text="${refund.transactionId} ?: '-'">-</div>
+            </div>
+            <div class="mb-3">
+              <div class="text-muted small">退款单号</div>
+              <div class="font-monospace small" th:text="${refund.refundTransactionId} ?: '-'">-</div>
+            </div>
+            <div class="alert alert-info small mb-0">
+              <i class="bi bi-info-circle"></i> 退款完成后，退款单号将自动写入，便于与微信/支付宝对账。
+            </div>
+          </div>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white">
+            <h6 class="mb-0">操作</h6>
+          </div>
+          <div class="card-body">
+            <!-- 待审核：通过 / 驳回 -->
+            <div th:if="${refund.status == 'SUBMITTED'}">
+              <form method="post" th:action="@{/merchant/refunds/audit/{id}(id=${refund.id})}" class="mb-2">
+                <input type="hidden" name="action" value="approve">
+                <button type="submit" class="btn btn-success w-100 mb-2" onclick="return confirm('确定通过该退款申请吗？通过后将进入退款流程。')">
+                  <i class="bi bi-check-circle"></i> 审核通过
+                </button>
+              </form>
+              <button type="button" class="btn btn-outline-danger w-100" onclick="showRejectForm()">
+                <i class="bi bi-x-circle"></i> 驳回申请
+              </button>
+              <form method="post" th:action="@{/merchant/refunds/audit/{id}(id=${refund.id})}" id="rejectForm" class="mt-2" style="display:none;">
+                <div class="mb-2">
+                  <textarea name="rejectReason" class="form-control form-control-sm" rows="3" placeholder="请输入驳回原因" required></textarea>
+                </div>
+                <input type="hidden" name="action" value="reject">
+                <button type="submit" class="btn btn-danger w-100 btn-sm">确认驳回</button>
+              </form>
+            </div>
+
+            <!-- 待退货：提醒用户发货 -->
+            <div th:if="${refund.status == 'APPROVED'}">
+              <div class="alert alert-info small">
+                <i class="bi bi-truck"></i> 等待顾客寄回商品。顾客发货后状态将变为"退货中"。
+              </div>
+            </div>
+
+            <!-- 退货中：确认收货 -->
+            <div th:if="${refund.status == 'RETURN_SHIPPED'}">
+              <form method="post" th:action="@{/merchant/refunds/receive/{id}(id=${refund.id})}">
+                <button type="submit" class="btn btn-success w-100" onclick="return confirm('确认已收到退货？确认后将自动完成退款。')">
+                  <i class="bi bi-box-seam"></i> 确认收货并退款
+                </button>
+              </form>
+            </div>
+
+            <!-- 已完成 -->
+            <div th:if="${refund.status == 'COMPLETED'}">
+              <div class="alert alert-success mb-0">
+                <i class="bi bi-check-circle-fill"></i> 退款已完成
+              </div>
+            </div>
+
+            <!-- 已驳回 -->
+            <div th:if="${refund.status == 'REJECTED'}">
+              <div class="alert alert-danger mb-0">
+                <i class="bi bi-x-circle-fill"></i> 申请已驳回
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function showRejectForm() {
+  document.getElementById('rejectForm').style.display = 'block';
+}
+</script>
+
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>品牌初始化 - LensCabin AI</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--surface); color:var(--text); margin: 0; }
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar { width: 220px; background: #FFFFFF; color: #475467; flex-shrink: 0; border-right: 1px solid #EBEDF0; }
+        .sidebar .brand { padding: 20px 24px; border-bottom: 1px solid #EBEDF0; }
+        .sidebar .brand h3 { color: #0F1728; font-size: 16px; margin: 0; }
+        .sidebar .brand small { color: #0A5F54; font-size: 11px; display: block; margin-top: 4px; }
+        .sidebar .menu { padding: 12px 0; }
+        .sidebar .menu a { display: flex; align-items: center; gap: 12px; padding: 10px 24px; color: #475467; text-decoration: none; font-size: 14px; }
+        .sidebar .menu a:hover { background: #F3FAF8; color: #0A5F54; }
+        .sidebar .menu a.active { background: #E9F5F2; color: #0A5F54; border-right: 3px solid #0E7A6B; }
+        .sidebar .menu i { width: 18px; text-align: center; }
+        .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .topbar { height: 60px; background: var(--surface); border-bottom: 1px solid #e2e8f0; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; }
+        .topbar h1 { font-size: 17px; font-weight: 600; margin: 0; }
+        .topbar .actions { display: flex; gap: 10px; align-items: center; }
+        .topbar .actions .btn { padding: 6px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; border:1px solid var(--border); background: var(--surface); color:var(--text); font-weight: 500; }
+        .topbar .actions .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        .subnav { height: 52px; background: var(--surface); border-bottom: 1px solid #e2e8f0; padding: 0 32px; display: flex; align-items: center; gap: 6px; }
+        .subnav a { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 80px; height: 44px; border-radius: 8px; text-decoration: none; color:var(--text-3); font-size: 11px; gap: 2px; }
+        .subnav a:hover { background: #f0f2ff; color: #667eea; }
+        .subnav a.active { background: #fce7f3; color: #db2777; }
+        .subnav a span.emoji { font-size: 17px; }
+        .content { flex: 1; padding: 32px; background: var(--surface); overflow-y: auto; }
+        .wizard { max-width: 880px; margin: 0 auto; }
+        .wizard-header { text-align: center; margin-bottom: 28px; }
+        .wizard-header h2 { font-size: 26px; font-weight: 700; margin: 0 0 8px; color:var(--text); letter-spacing: -0.025em; }
+        .wizard-header p { color:var(--text-3); font-size: 14px; margin: 0; }
+        .stepper { display: flex; justify-content: space-between; margin-bottom: 32px; padding: 0 20px; position: relative; }
+        .stepper::before { content: ""; position: absolute; top: 18px; left: 40px; right: 40px; height: 2px; background: #e4e4e7; z-index: 0; }
+        .stepper .step { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; flex: 1; }
+        .stepper .step .circle { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); border:2px solid var(--border); color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+        .stepper .step.active .circle { background: #7c3aed; border-color: #7c3aed; color: #fff; box-shadow: 0 0 0 4px rgba(124,58,237,.15); }
+        .stepper .step.done .circle { background: #22c55e; border-color: #22c55e; color: #fff; }
+        .stepper .step .label { margin-top: 8px; font-size: 12px; color:var(--text-3); font-weight: 500; }
+        .stepper .step.active .label { color: #7c3aed; font-weight: 600; }
+        .stepper .step.done .label { color: #22c55e; }
+        .step-card { background: var(--surface); border:1px solid var(--border); border-radius: 14px; padding: 36px 40px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+        .step-card h3 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+        .step-card .sub { color:var(--text-3); font-size: 14px; margin-bottom: 24px; }
+        .form-row { display: flex; gap: 16px; margin-bottom: 16px; }
+        .form-group { flex: 1; margin-bottom: 0; }
+        .form-group label { display: block; font-size: 13px; font-weight: 500; color:var(--text-2); margin-bottom: 6px; }
+        .form-group label .req { color: #ef4444; margin-left: 2px; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px 12px; border:1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; font-family: inherit; transition: border-color 0.15s; background: var(--surface); box-sizing: border-box; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.1); }
+        .form-group textarea { resize: vertical; min-height: 80px; }
+        .form-group .hint { font-size: 12px; color:var(--text-3); margin-top: 4px; }
+        .step-actions { display: flex; justify-content: space-between; margin-top: 28px; padding-top: 24px; border-top: 1px solid #f4f4f5; }
+        .step-actions .btn { padding: 10px 22px; border-radius: 8px; font-size: 14px; cursor: pointer; border:1px solid var(--border); background: var(--surface); color:var(--text); font-weight: 500; transition: all 0.15s; }
+        .step-actions .btn:hover { background:var(--surface-2); }
+        .step-actions .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        .step-actions .btn-primary:hover { background: #6d28d9; }
+        .step-actions .btn-ghost { border-color: transparent; color:var(--text-3); }
+        .step-panel { display: none; }
+        .step-panel.active { display: block; }
+        .product-list { margin-bottom: 16px; }
+        .product-item { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border:1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: var(--surface); }
+        .product-item input { flex: 1; }
+        .product-item .del { background: none; border: none; color: #ef4444; cursor: pointer; padding: 4px 8px; }
+        .add-product { background:var(--surface-2); border:1px dashed var(--border); padding: 10px; text-align: center; border-radius: 8px; cursor: pointer; color:var(--text-3); font-size: 13px; }
+        .add-product:hover { background: #e4e4e7; color:var(--text-2); }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .chip { padding: 6px 14px; border:1px solid var(--border); border-radius: 20px; font-size: 13px; cursor: pointer; background: var(--surface); color:var(--text-2); user-select: none; }
+        .chip:hover { border-color: #7c3aed; color: #7c3aed; }
+        .chip.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        .platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .platform-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border:1px solid var(--border); border-radius: 10px; cursor: pointer; }
+        .platform-card:hover { border-color: #7c3aed; }
+        .platform-card.active { border-color: #7c3aed; background: #faf5ff; }
+        .platform-card .p-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+        .platform-card .p-name { font-size: 14px; font-weight: 500; }
+        .platform-card .p-desc { font-size: 12px; color:var(--text-3); }
+        .check-icon { width: 20px; height: 20px; border-radius: 50%; background: #e4e4e7; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; margin-left: auto; }
+        .platform-card.active .check-icon { background: #7c3aed; }
+        .summary-box { background: var(--surface); border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; }
+        .summary-row { display: flex; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+        .summary-row:last-child { border-bottom: none; }
+        .summary-row .k { width: 110px; color:var(--text-3); font-size: 13px; }
+        .summary-row .v { flex: 1; font-size: 14px; color:var(--text); }
+        .toast { position: fixed; top: 24px; right: 24px; background: #09090b; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(-12px); transition: all 0.2s; z-index: 9999; }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.error { background: #ef4444; }
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    </style></head>
+<body>
+<div class="layout">
+    <div class="sidebar">
+        <div class="brand"><h3>LensCabin</h3><small>Merchant Console</small></div>
+        <div class="menu">
+            <a href="/merchant/dashboard"><i class="fas fa-gauge"></i> 工作台</a>
+            <a href="/merchant/products"><i class="fas fa-box"></i> 商品</a>
+            <a href="/merchant/orders"><i class="fas fa-receipt"></i> 订单</a>
+            <a href="/merchant/brands"><i class="fas fa-tag"></i> 品牌</a>
+            <a href="/merchant/ai/workbench" class="active"><i class="fas fa-wand-magic-sparkles"></i> AI 工作台</a>
+            <a href="/merchant/marketing"><i class="fas fa-bullhorn"></i> 营销</a>
+            <a href="/merchant/settings"><i class="fas fa-gear"></i> 设置</a>
+        </div>
+    </div>
+    <div class="main">
+        <div class="topbar">
+            <h1>AI 工作台 / 品牌初始化</h1>
+            <div class="actions">
+                <button class="btn" onclick="skipOnboarding()">稍后再说</button>
+                <button class="btn btn-primary" id="topFinishBtn" onclick="finishOnboarding()"><i class="fas fa-rocket"></i> 完成初始化</button>
+            </div>
+        </div>
+        <div class="subnav">
+            <a href="/merchant/ai/pipeline"><span class="emoji">&#x1F9E0;</span>创作</a>
+            <a href="/merchant/ai/monitor"><span class="emoji">&#x1F4CA;</span>监测</a>
+            <a href="/merchant/ai/automation"><span class="emoji">&#x2699;&#xFE0F;</span>自动化</a>
+            <a href="/merchant/ai/config" class="active"><span class="emoji">&#x1F527;</span>配置</a>
+            <a href="/merchant/ai/member"><span class="emoji">&#x1F3E0;</span>成员</a>
+            <a href="/merchant/ai/distribute"><span class="emoji"><i class="fa-solid fa-paper-plane"></i></span>分发</a>
+            <a href="/merchant/ai/launch"><span class="emoji">&#x1F4E2;</span>投放</a>
+        </div>
+        <div class="content">
+            <div class="wizard">
+                <div class="wizard-header">
+                    <h2>欢迎使用 LensCabin AI</h2>
+                    <p>完成 5 步快速初始化，让 AI 帮你自动生成品牌内容</p>
+                </div>
+                <div class="stepper" id="stepper">
+                    <div class="step active" data-step="1"><div class="circle">1</div><div class="label">品牌信息</div></div>
+                    <div class="step" data-step="2"><div class="circle">2</div><div class="label">主营商品</div></div>
+                    <div class="step" data-step="3"><div class="circle">3</div><div class="label">目标客户</div></div>
+                    <div class="step" data-step="4"><div class="circle">4</div><div class="label">分发平台</div></div>
+                    <div class="step" data-step="5"><div class="circle">5</div><div class="label">确认完成</div></div>
+                </div>
+                <div class="step-card">                    <div class="step-panel active" data-panel="1">
+                        <h3>基本信息</h3>
+                        <p class="sub">告诉我们你的品牌叫什么、属于哪个行业。AI 会基于此生成符合行业调性的内容。</p>
+                        <div class="form-row">
+                            <div class="form-group"><label>品牌名称<span class="req">*</span></label><input type="text" id="brandName" placeholder="例如：抓词眼镜 / 亮视眼镜" maxlength="40"><div class="hint">建议 4-20 字，AI 会按此生成品牌人格</div></div>
+                            <div class="form-group"><label>所属行业<span class="req">*</span></label><select id="brandIndustry"><option value="">-- 请选择 --</option><option>眼镜零售</option><option>眼镜批发</option><option>视光中心</option><option>眼科诊所</option><option>镜片制造</option><option>镜架制造</option><option>配镜服务</option><option>其它</option></select></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group"><label>品牌定位</label><input type="text" id="brandPosition" placeholder="例如：高端定制 / 工厂直销 / 青少年防控"></div>
+                            <div class="form-group"><label>成立年份</label><input type="number" id="brandYear" min="1900" max="2100" placeholder="例如：2018"></div>
+                        </div>
+                        <div class="form-group"><label>品牌简介</label><textarea id="brandDesc" placeholder="一句话介绍你的品牌（不超过 200 字），AI 会据此生成营销文案" maxlength="200"></textarea></div>
+                        <div class="step-actions">
+                            <button class="btn btn-ghost" onclick="skipOnboarding()">跳过</button>
+                            <button class="btn btn-primary btn-next" onclick="gotoStep(2)">下一步：主营商品 <i class="fas fa-arrow-right"></i></button>
+                        </div>
+                    </div>                    <div class="step-panel" data-panel="2">
+                        <h3>主营商品</h3>
+                        <p class="sub">添加你工厂店的核心商品分类，AI 会按品类生成针对性内容。</p>
+                        <div class="product-list" id="productList">
+                            <div class="product-item"><input type="text" placeholder="商品名称，例如：近视镜、太阳镜、儿童镜" value="近视镜"><button class="del" onclick="this.parentNode.remove()">删除</button></div>
+                            <div class="product-item"><input type="text" placeholder="商品名称，例如：近视镜、太阳镜、儿童镜" value="太阳镜"><button class="del" onclick="this.parentNode.remove()">删除</button></div>
+                            <div class="product-item"><input type="text" placeholder="商品名称，例如：近视镜、太阳镜、儿童镜" value="儿童镜"><button class="del" onclick="this.parentNode.remove()">删除</button></div>
+                        </div>
+                        <div class="add-product" onclick="addProduct()">+ 添加商品分类</div>
+                        <div class="step-actions">
+                            <button class="btn" onclick="gotoStep(1)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                            <button class="btn btn-primary btn-next" onclick="gotoStep(3)">下一步：目标客户 <i class="fas fa-arrow-right"></i></button>
+                        </div>
+                    </div>
+                    <div class="step-panel" data-panel="3">
+                        <h3>目标客户</h3>
+                        <p class="sub">选择你主要服务的客户群体（可多选），AI 会按人群画像调整文案风格。</p>
+                        <div class="chips" id="audienceChips">
+                            <div class="chip active" onclick="toggleChip(this)">青少年学生</div>
+                            <div class="chip active" onclick="toggleChip(this)">年轻白领</div>
+                            <div class="chip" onclick="toggleChip(this)">中老年</div>
+                            <div class="chip" onclick="toggleChip(this)">户外运动</div>
+                            <div class="chip" onclick="toggleChip(this)">高度近视</div>
+                            <div class="chip" onclick="toggleChip(this)">时尚女性</div>
+                            <div class="chip" onclick="toggleChip(this)">商务男士</div>
+                            <div class="chip" onclick="toggleChip(this)">儿童家长</div>
+                            <div class="chip" onclick="toggleChip(this)">设计师</div>
+                            <div class="chip" onclick="toggleChip(this)">司机</div>
+                            <div class="chip" onclick="toggleChip(this)">程序员</div>
+                            <div class="chip" onclick="toggleChip(this)">电竞玩家</div>
+                        </div>
+                        <div class="form-group" style="margin-top:20px;"><label>补充描述（选填）</label><textarea id="audienceDesc" placeholder="例如：30-45 岁女性，注重颜值与轻奢感" maxlength="150"></textarea></div>
+                        <div class="step-actions">
+                            <button class="btn" onclick="gotoStep(2)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                            <button class="btn btn-primary btn-next" onclick="gotoStep(4)">下一步：分发平台 <i class="fas fa-arrow-right"></i></button>
+                        </div>
+                    </div>                    <div class="step-panel" data-panel="4">
+                        <h3>分发平台</h3>
+                        <p class="sub">选择 AI 将内容发布到的目标平台（可多选）。每个平台需要单独授权账号。</p>
+                        <div class="platform-grid">
+                            <div class="platform-card active" data-platform="wechat" onclick="togglePlatform(this)"><div class="p-icon" style="background:#07c160;color:#fff;">&#x1F4AC;</div><div><div class="p-name">微信公众号</div><div class="p-desc">长文 + 图文</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card active" data-platform="weibo" onclick="togglePlatform(this)"><div class="p-icon" style="background:#e6162d;color:#fff;">W</div><div><div class="p-name">微博</div><div class="p-desc">短文 + 话题</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="xiaohongshu" onclick="togglePlatform(this)"><div class="p-icon" style="background:#ff2442;color:#fff;">&#x1F4F2;</div><div><div class="p-name">小红书</div><div class="p-desc">图文笔记</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="douyin" onclick="togglePlatform(this)"><div class="p-icon" style="background:#000;color:#fff;">&#x1F3AC;</div><div><div class="p-name">抖音</div><div class="p-desc">短视频</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="kuaishou" onclick="togglePlatform(this)"><div class="p-icon" style="background:#ff6633;color:#fff;">K</div><div><div class="p-name">快手</div><div class="p-desc">短视频</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="zhihu" onclick="togglePlatform(this)"><div class="p-icon" style="background:#0084ff;color:#fff;">Z</div><div><div class="p-name">知乎</div><div class="p-desc">问答 + 长文</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="bilibili" onclick="togglePlatform(this)"><div class="p-icon" style="background:#fb7299;color:#fff;">B</div><div><div class="p-name">B 站</div><div class="p-desc">视频 + 动态</div></div><div class="check-icon">&#x2713;</div></div>
+                            <div class="platform-card" data-platform="baijiahao" onclick="togglePlatform(this)"><div class="p-icon" style="background:#3983ff;color:#fff;">&#x1F4F0;</div><div><div class="p-name">百家号</div><div class="p-desc">图文资讯</div></div><div class="check-icon">&#x2713;</div></div>
+                        </div>
+                        <div class="step-actions">
+                            <button class="btn" onclick="gotoStep(3)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                            <button class="btn btn-primary btn-next" onclick="gotoStep(5)">下一步：确认 <i class="fas fa-arrow-right"></i></button>
+                        </div>
+                    </div>                    <div class="step-panel" data-panel="5">
+                        <h3>确认信息</h3>
+                        <p class="sub">检查下面 5 项，确认无误后点击完成。后续可在配置中心随时修改。</p>
+                        <div class="summary-box">
+                            <div class="summary-row"><div class="k">品牌名称</div><div class="v" id="sum-name">-</div></div>
+                            <div class="summary-row"><div class="k">所属行业</div><div class="v" id="sum-industry">-</div></div>
+                            <div class="summary-row"><div class="k">主营商品</div><div class="v" id="sum-products">-</div></div>
+                            <div class="summary-row"><div class="k">目标客户</div><div class="v" id="sum-audience">-</div></div>
+                            <div class="summary-row"><div class="k">分发平台</div><div class="v" id="sum-platforms">-</div></div>
+                        </div>
+                        <div class="step-actions">
+                            <button class="btn" onclick="gotoStep(4)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                            <button class="btn btn-primary" onclick="finishOnboarding()"><i class="fas fa-rocket"></i> 完成初始化</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+var OB = { step: 1, finished: false };
+function gotoStep(n) {
+    if (n < 1 || n > 5) return;
+    if (n === 5) buildSummary();
+    document.querySelectorAll('.step-panel').forEach(function(p){ p.classList.remove('active'); });
+    var target = document.querySelector('.step-panel[data-panel="' + n + '"]');
+    if (target) target.classList.add('active');
+    document.querySelectorAll('.stepper .step').forEach(function(s){
+        var sn = parseInt(s.getAttribute('data-step'));
+        s.classList.remove('active','done');
+        if (sn === n) s.classList.add('active');
+        else if (sn < n) s.classList.add('done');
+    });
+    OB.step = n;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function addProduct() {
+    var list = document.getElementById('productList');
+    if (!list) return;
+    var div = document.createElement('div');
+    div.className = 'product-item';
+    div.innerHTML = '<input type="text" placeholder="商品名称"><button class="del" onclick="this.parentNode.remove()">删除</button>';
+    list.appendChild(div);
+    div.querySelector('input').focus();
+}
+function toggleChip(el) { el.classList.toggle('active'); }
+function togglePlatform(el) { el.classList.toggle('active'); }
+function buildSummary() {
+    var name = (document.getElementById('brandName') || {}).value || '-';
+    var ind = (document.getElementById('brandIndustry') || {}).value || '-';
+    var products = [];
+    document.querySelectorAll('#productList input').forEach(function(i){
+        var v = (i.value || '').trim();
+        if (v) products.push(v);
+    });
+    var audiences = [];
+    document.querySelectorAll('#audienceChips .chip.active').forEach(function(c){ audiences.push(c.textContent); });
+    var platforms = [];
+    document.querySelectorAll('.platform-card.active').forEach(function(p){
+        var n = p.querySelector('.p-name');
+        if (n) platforms.push(n.textContent);
+    });
+    var set = function(i, v) { var el = document.getElementById(i); if (el) el.textContent = v || '-'; };
+    set('sum-name', name);
+    set('sum-industry', ind);
+    set('sum-products', products.length ? products.join('、') : '（未填写）');
+    set('sum-audience', audiences.length ? audiences.join('、') : '（未选择）');
+    set('sum-platforms', platforms.length ? platforms.join('、') : '（未选择）');
+}
+function showToast(msg, type) {
+    var t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.className = 'toast show' + (type === 'error' ? ' error' : '');
+    setTimeout(function(){ t.className = 'toast' + (type === 'error' ? ' error' : ''); }, 2200);
+}
+function collectData() {
+    var products = [];
+    document.querySelectorAll('#productList input').forEach(function(i){ var v = (i.value || '').trim(); if (v) products.push(v); });
+    var audiences = [];
+    document.querySelectorAll('#audienceChips .chip.active').forEach(function(c){ audiences.push(c.textContent); });
+    var platforms = [];
+    document.querySelectorAll('.platform-card.active').forEach(function(p){ var n = p.querySelector('.p-name'); if (n) platforms.push(n.textContent); });
+    return {
+        brandName: (document.getElementById('brandName') || {}).value || '',
+        brandIndustry: (document.getElementById('brandIndustry') || {}).value || '',
+        brandPosition: (document.getElementById('brandPosition') || {}).value || '',
+        brandYear: (document.getElementById('brandYear') || {}).value || '',
+        brandDesc: (document.getElementById('brandDesc') || {}).value || '',
+        products: products,
+        audiences: audiences,
+        audienceDesc: (document.getElementById('audienceDesc') || {}).value || '',
+        platforms: platforms
+    };
+}
+function finishOnboarding() {
+    if (OB.finished) return;
+    var data = collectData();
+    if (OB.step === 1 && !data.brandName) {
+        showToast('请填写品牌名称', 'error');
+        return;
+    }
+    if (OB.step === 1 && !data.brandIndustry) {
+        showToast('请选择所属行业', 'error');
+        return;
+    }
+    OB.finished = true;
+    showToast('初始化完成，已为你生成专属品牌内容！');
+    setTimeout(function(){
+        window.location.href = '/merchant/ai/pipeline';
+    }, 1200);
+}
+function skipOnboarding() {
+    if (confirm('确认跳过品牌初始化吗？后续可在配置中心随时补填。')) {
+        window.location.href = '/merchant/ai/workbench';
+    }
+}
+</script>
+</body>
+</html>

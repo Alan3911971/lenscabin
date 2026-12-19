@@ -1,0 +1,723 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|${pageTitle} - LensCabin|">加工管理</title>
+  
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">  
+  <style th:fragment="pageStyle">
+    .processing-table th { white-space: nowrap; font-size: 12px; }
+    .processing-table td { font-size: 13px; vertical-align: middle; }
+    .text-truncate-cell { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .amount-cell { text-align: right; font-variant-numeric: tabular-nums; }
+    .empty-state { padding: 60px 20px; text-align: center; color: #999; }
+    .empty-state i { font-size: 48px; margin-bottom: 12px; display: block; }
+    .status-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; display: inline-block; }
+    .status-pending, .status-PENDING, .status-CREATED { background: #ff9800; color: #fff; }
+    .status-paid, .status-PAID { background: #4caf50; color: #fff; }
+    .status-processing, .status-PROCESSING, .status-PENDING_PROCESS { background: #2196f3; color: #fff; }
+    .status-completed, .status-COMPLETED { background: #2e7d32; color: #fff; }
+    .status-refunded, .status-REFUNDED { background: #f44336; color: #fff; }
+    .status-delivery, .status-PENDING_DELIVERY { background: #9c27b0; color: #fff; }
+    .processing-status-PRESCRIPTION_PENDING { background: #ff9800; color: #fff; }
+    .processing-status-PENDING { background: #ffc107; color: #333; }
+    .processing-status-PROCESSING { background: #2196f3; color: #fff; }
+    .processing-status-QC { background: #00bcd4; color: #fff; }
+    .processing-status-READY { background: #4caf50; color: #fff; }
+    .progress-bar { height: 6px; background: #e0e0e0; border-radius: 3px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #2196f3, #4caf50); transition: width 0.3s; }
+    .filter-card { margin-bottom: 16px; }
+    .action-btn { padding: 2px 8px; font-size: 12px; }
+  
+</style>
+</head>
+<body>
+
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <!-- 成功/错误提示 -->
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+      <span th:text="${success}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+      <span th:text="${error}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+
+    <!-- 扫码加工区域 -->
+    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+      <div class="card-body">
+        <div class="row align-items-center">
+          <div class="col-md-2 text-center text-white">
+            <i class="bi bi-upc-scan" style="font-size: 48px;"></i>
+            <div class="fw-bold mt-2">扫码加工</div>
+          </div>
+          <div class="col-md-7">
+            <div class="input-group input-group-lg">
+              <span class="input-group-text bg-white"><i class="bi bi-qr-code-scan"></i></span>
+              <input type="text" id="scanInput" class="form-control" placeholder="请使用扫描机扫描小票上的订单二维码，或手动输入订单号后按回车" autofocus>
+              <button class="btn btn-light" type="button" onclick="processScan()">
+                <i class="bi bi-play-circle"></i> 开始扫描
+              </button>
+            </div>
+            <div class="text-white-50 small mt-2">
+              <i class="bi bi-info-circle"></i> 扫描流程：第一次扫码 → 自动开始加工；第二次扫码 → 自动完成加工
+            </div>
+          </div>
+          <div class="col-md-3 text-center">
+            <div id="scanStatus" class="text-white">
+              <div class="small">等待扫描...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 筛选栏 -->
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/processing}">
+          <div class="col-md-2 col-6">
+            <label class="form-label small">加工状态</label>
+            <select name="processingStatus" class="form-select form-select-sm">
+              <option value="">全部状态</option>
+              <option value="PRESCRIPTION_PENDING" th:selected="${processingStatus == 'PRESCRIPTION_PENDING'}">待确认验光处置单</option>
+              <option value="PENDING" th:selected="${processingStatus == 'PENDING'}">待加工</option>
+              <option value="PROCESSING" th:selected="${processingStatus == 'PROCESSING'}">加工中</option>
+              <option value="QC" th:selected="${processingStatus == 'QC'}">质检完成</option>
+              <option value="READY" th:selected="${processingStatus == 'READY'}">待取货</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small">订单状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部状态</option>
+              <option value="PAID" th:selected="${status == 'PAID'}">已支付待加工</option>
+              <option value="PENDING_PROCESS" th:selected="${status == 'PENDING_PROCESS'}">待加工</option>
+              <option value="PROCESSING" th:selected="${status == 'PROCESSING'}">加工中</option>
+              <option value="PENDING_DELIVERY" th:selected="${status == 'PENDING_DELIVERY'}">待交付</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="REFUNDED" th:selected="${status == 'REFUNDED'}">已退款</option>
+            </select>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small">关键词搜索</label>
+            <input type="text" name="keyword" class="form-control form-control-sm" placeholder="订单号/客户姓名/手机号/镜架/镜片" th:value="${keyword}">
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small">开始日期</label>
+            <input type="date" name="startDate" class="form-control form-control-sm" th:value="${startDate}">
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small">结束日期</label>
+            <input type="date" name="endDate" class="form-control form-control-sm" th:value="${endDate}">
+          </div>
+          <div class="col-md-1 col-12">
+            <button type="submit" class="btn btn-primary btn-sm w-100">筛选</button>
+          </div>
+          <div class="col-md-1 col-12">
+            <a th:href="@{/merchant/processing/export(processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" class="btn btn-outline-secondary btn-sm w-100"><i class="fas fa-download me-1"></i>导出</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="pv2-stats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">总订单数</span>
+        <span class="pv2-stat-val" th:text="${total}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">待加工</span>
+        <span class="pv2-stat-val" th:text="${pendingCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">加工中</span>
+        <span class="pv2-stat-val" th:text="${processingCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">质检完成</span>
+        <span class="pv2-stat-val" th:text="${qcCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">待取货</span>
+        <span class="pv2-stat-val is-ok" th:text="${readyCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已完成加工</span>
+        <span class="pv2-stat-val" th:text="${completedProcessingCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">平均加工时长</span>
+        <span class="pv2-stat-val">
+              <span th:text="${avgProcessingHours}">0</span>h<span th:text="${avgProcessingRemainMinutes}">0</span>m
+            </span>
+      </div>
+    </div>
+
+    <!-- 加工人员绩效排行榜 -->
+    <div class="pv2-panel" th:if="${!#lists.isEmpty(processorRanking)}">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-trophy me-2 text-warning"></i>加工人员绩效排行榜</h6>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>排名</th>
+                <th>加工人员</th>
+                <th>加工数量</th>
+                <th>总加工时长</th>
+                <th>平均加工时长</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="entry, stat : ${processorRanking}">
+                <td>
+                  <span th:if="${stat.index == 0}" class="badge bg-warning">🥇 第1名</span>
+                  <span th:if="${stat.index == 1}" class="badge bg-secondary">🥈 第2名</span>
+                  <span th:if="${stat.index == 2}" class="badge bg-info">🥉 第3名</span>
+                  <span th:if="${stat.index > 2}" class="text-muted" th:text="'第' + (stat.index + 1) + '名'">第4名</span>
+                </td>
+                <td class="fw-bold" th:text="${entry.key}">加工人员</td>
+                <td><span class="badge bg-primary" th:text="${entry.value} + ' 副'">0 副</span></td>
+                <td>
+                  <span th:text="${processorMinutesMap[entry.key] / 60}">0</span>h
+                  <span th:text="${processorMinutesMap[entry.key] % 60}">0</span>m
+                </td>
+                <td>
+                  <span th:text="${(processorMinutesMap[entry.key] / entry.value) / 60}">0</span>h
+                  <span th:text="${(processorMinutesMap[entry.key] / entry.value) % 60}">0</span>m
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 订单列表（上半部分） -->
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white">
+        <h6 class="mb-0 fw-bold">待加工订单列表</h6>
+      </div>
+      <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+        <div class="table-responsive">
+          <table class="table table-hover processing-table">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>订单号</th>
+                <th>客户信息</th>
+                <th>镜架</th>
+                <th>镜片</th>
+                <th>度数</th>
+                <th>加工状态</th>
+                <th>加工进度</th>
+                <th>订单状态</th>
+                <th>下单时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="order : ${orders}" th:classappend="${order.id == selectedOrderId ? 'table-primary' : ''}" style="cursor: pointer;" th:onclick="'selectOrder(' + ${order.id} + ', event)'">
+                <td>
+                  <a th:href="@{/merchant/orders/{id}(id=${order.id})}" class="text-decoration-none" th:text="${order.orderNo}" onclick="event.stopPropagation()">订单号</a>
+                </td>
+                <td>
+                  <div th:text="${order.consumerName}">客户姓名</div>
+                  <small class="text-muted" th:text="${order.consumerPhone}">手机号</small>
+                </td>
+                <td class="text-truncate-cell" th:text="${order.frameName}">镜架</td>
+                <td class="text-truncate-cell" th:text="${order.lensName}">镜片</td>
+                <td>
+                  <small class="text-muted">
+                    <span th:if="${order.leftSph != null}">左:[[${order.leftSph}]]</span>
+                    <span th:if="${order.rightSph != null}"> 右:[[${order.rightSph}]]</span>
+                    <span th:if="${order.leftSph == null and order.rightSph == null}">-</span>
+                  </small>
+                </td>
+                <td>
+                  <span class="status-badge" th:classappend="'processing-status-' + ${order.processingStatus}" 
+                        th:text="${order.processingStatus == 'PRESCRIPTION_PENDING' ? '待确认验光处置单' : 
+                                  order.processingStatus == 'PENDING' ? '待加工' : 
+                                  order.processingStatus == 'PROCESSING' ? '加工中' : 
+                                  order.processingStatus == 'QC' ? '质检完成' : 
+                                  order.processingStatus == 'READY' ? '待取货' : 
+                                  order.processingStatus ?: '待加工'}">加工状态</span>
+                </td>
+                <td style="min-width: 100px;">
+                  <div class="progress-bar">
+                    <div class="progress-bar-fill" th:style="'width: ' + (${order.processingProgress ?: 0}) + '%'"></div>
+                  </div>
+                  <small class="text-muted" th:text="${order.processingProgress ?: 0} + '%'">0%</small>
+                </td>
+                <td>
+                  <span class="status-badge" th:classappend="'status-' + ${order.status}"
+                        th:text="${order.status == 'PAID' ? '已支付' : 
+                                  order.status == 'PENDING_PROCESS' ? '待加工' : 
+                                  order.status == 'PROCESSING' ? '加工中' : 
+                                  order.status == 'PENDING_DELIVERY' ? '待交付' : 
+                                  order.status == 'COMPLETED' ? '已完成' : 
+                                  order.status == 'REFUNDED' ? '已退款' : 
+                                  order.status ?: '未知'}">订单状态</span>
+                </td>
+                <td>
+                  <small class="text-muted" th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'MM-dd HH:mm') : '-'}">下单时间</small>
+                </td>
+                <td>
+                  <button class="row-act action-btn"
+                    安排加工
+                  </button>
+                </td>
+              </tr>
+              <tr th:if="${orders == null or #lists.isEmpty(orders)}">
+                <td colspan="10" class="empty-state">
+                  <i class="bi bi-inbox"></i>
+                  <div>暂无加工订单</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="d-flex justify-content-end align-items-center mt-3" th:if="${totalPages > 1}">
+          <span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${totalPages} + ' 页'">-</span>
+          <div class="d-flex align-items-center gap-2 me-3">
+            <span class="small text-muted">每页显示：</span>
+            <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+              <option value="10" th:selected="${size == 10}">10条</option>
+              <option value="20" th:selected="${size == 20}">20条</option>
+              <option value="50" th:selected="${size == 50}">50条</option>
+              <option value="100" th:selected="${size == 100}">100条</option>
+              <option value="200" th:selected="${size == 200}">200条</option>
+              <option value="500" th:selected="${size == 500}">500条</option>
+              <option value="1000" th:selected="${size == 1000}">1000条</option>
+            </select>
+          </div>
+          <nav aria-label="Page navigation">
+            <ul class="pagination pagination-sm mb-0">
+              <li class="page-item" th:classappend="${page == 1 ? 'disabled' : ''}">
+                <a class="page-link" th:href="@{/merchant/processing(page=${page - 1}, size=${size}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
+              </li>
+              <li class="page-item active">
+                <span class="page-link" th:text="${page} + ' / ' + ${totalPages}">1 / 10</span>
+              </li>
+              <li class="page-item" th:classappend="${page == totalPages ? 'disabled' : ''}">
+                <a class="page-link" th:href="@{/merchant/processing(page=${page + 1}, size=${size}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <script>
+        function changePageSize(size) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('size', size);
+          url.searchParams.set('page', '1');
+          window.location.href = url.toString();
+        }
+        </script>
+      </div>
+    </div>
+
+    <!-- 加工安排面板（下半部分） -->
+    <div class="card border-0 shadow-sm" id="processingPanel" style="display: none;">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold">加工安排</h6>
+        <button type="button" class="btn-close" onclick="closeProcessingPanel()"></button>
+      </div>
+      <div class="card-body">
+        <form method="post" th:action="@{/merchant/processing/update-status}" id="processingForm">
+          <input type="hidden" name="orderId" id="processingOrderId">
+          
+          <div class="row g-3">
+            <!-- 订单基本信息 -->
+            <div class="col-md-4">
+              <label class="form-label small text-muted">订单号</label>
+              <input type="text" class="form-control form-control-sm" id="processingOrderNo" readonly>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-muted">客户</label>
+              <input type="text" class="form-control form-control-sm" id="processingCustomer" readonly>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-muted">下单时间</label>
+              <input type="text" class="form-control form-control-sm" id="processingOrderTime" readonly>
+            </div>
+            
+            <!-- 商品信息 -->
+            <div class="col-md-4">
+              <label class="form-label small text-muted">镜架</label>
+              <input type="text" class="form-control form-control-sm" id="processingFrame" readonly>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-muted">镜片品牌</label>
+              <input type="text" class="form-control form-control-sm" id="processingLensBrand" readonly>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small text-muted">镜片规格</label>
+              <input type="text" class="form-control form-control-sm" id="processingLensSpec" readonly>
+            </div>
+            
+            <!-- 度数信息 -->
+            <div class="col-md-3">
+              <label class="form-label small text-muted">左眼度数(SPH)</label>
+              <input type="text" class="form-control form-control-sm" id="processingLeftSph" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">右眼度数(SPH)</label>
+              <input type="text" class="form-control form-control-sm" id="processingRightSph" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">左眼散光(CYL)</label>
+              <input type="text" class="form-control form-control-sm" id="processingLeftCyl" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">右眼散光(CYL)</label>
+              <input type="text" class="form-control form-control-sm" id="processingRightCyl" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">左眼轴位(AXIS)</label>
+              <input type="text" class="form-control form-control-sm" id="processingLeftAxis" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">右眼轴位(AXIS)</label>
+              <input type="text" class="form-control form-control-sm" id="processingRightAxis" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">是否散光</label>
+              <input type="text" class="form-control form-control-sm" id="processingHasAstigmatism" readonly>
+            </div>
+            
+            <!-- 加工状态更新 -->
+            <div class="col-md-3">
+              <label class="form-label small text-muted">当前加工状态</label>
+              <input type="text" class="form-control form-control-sm" id="processingCurrentStatus" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small text-muted">当前加工进度</label>
+              <input type="text" class="form-control form-control-sm" id="processingCurrentProgress" readonly>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">新加工状态 <span class="text-danger">*</span></label>
+              <select name="processingStatus" class="form-select form-select-sm" required>
+                <option value="">请选择加工状态</option>
+                <option value="PRESCRIPTION_PENDING">待确认验光处置单 (10%)</option>
+                <option value="PENDING">待加工 (20%)</option>
+                <option value="PROCESSING">加工中 (50%)</option>
+                <option value="QC">质检完成 (80%)</option>
+                <option value="READY">待取货 (100%)</option>
+              </select>
+              <div class="form-text">状态变为"待取货"时，订单状态将自动更新为"待交付"</div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">加工人员</label>
+              <input type="text" name="processingWorker" class="form-control form-control-sm" placeholder="可选，填写加工人员">
+            </div>
+            
+            <!-- 备注 -->
+            <div class="col-md-12">
+              <label class="form-label small">加工备注</label>
+              <textarea name="processingNote" class="form-control form-control-sm" rows="2" placeholder="可选，填写加工备注信息"></textarea>
+            </div>
+          </div>
+          
+          <div class="mt-3 d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeProcessingPanel()">取消</button>
+            <button type="submit" class="btn btn-primary btn-sm">确认更新加工状态</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 未选中订单提示 -->
+    <div class="card border-0 shadow-sm" id="noOrderSelected">
+      <div class="card-body text-center py-5">
+        <i class="bi bi-arrow-up-circle" style="font-size: 48px; color: #ccc;"></i>
+        <div class="text-muted mt-3">请点击上方订单列表中的"安排加工"按钮，选择需要加工的订单</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script th:inline="javascript">
+// 扫码处理
+var scanInput = document.getElementById('scanInput');
+var scanStatus = document.getElementById('scanStatus');
+
+// 监听扫码输入框的回车事件
+if (scanInput) {
+  scanInput.addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+      processScan();
+    }
+  });
+  
+  // 自动聚焦
+  scanInput.focus();
+}
+
+// 处理扫码
+function processScan() {
+  var orderNo = scanInput.value.trim();
+  if (!orderNo) {
+    showScanStatus('warning', '请输入订单号或扫描二维码');
+    return;
+  }
+  
+  showScanStatus('info', '正在识别订单: ' + orderNo + '...');
+  
+  // 在订单数据中查找订单
+  var order = ordersData.find(function(o) { 
+    return o.orderNo === orderNo || o.orderNo.indexOf(orderNo) !== -1; 
+  });
+  
+  if (!order) {
+    showScanStatus('error', '未找到订单: ' + orderNo + '，请检查订单号是否正确');
+    scanInput.value = '';
+    scanInput.focus();
+    return;
+  }
+  
+  // 根据当前加工状态决定下一步操作
+  var currentStatus = order.processingStatus;
+  var nextStatus = '';
+  var actionText = '';
+  
+  if (currentStatus === 'PENDING' || currentStatus === 'PRESCRIPTION_PENDING' || currentStatus === '' || currentStatus == null) {
+    // 待加工 → 开始加工
+    nextStatus = 'PROCESSING';
+    actionText = '开始加工';
+  } else if (currentStatus === 'PROCESSING') {
+    // 加工中 → 完成加工（质检完成 → 待取货）
+    nextStatus = 'READY';
+    actionText = '完成加工';
+  } else if (currentStatus === 'QC') {
+    // 质检完成 → 待取货
+    nextStatus = 'READY';
+    actionText = '完成加工';
+  } else if (currentStatus === 'READY') {
+    // 已完成
+    showScanStatus('success', '订单 ' + order.orderNo + ' 已完成加工，等待取货');
+    scanInput.value = '';
+    scanInput.focus();
+    return;
+  } else {
+    showScanStatus('warning', '订单 ' + order.orderNo + ' 当前状态: ' + (processingStatusMap[currentStatus] || currentStatus) + '，无法自动处理');
+    scanInput.value = '';
+    scanInput.focus();
+    return;
+  }
+  
+  showScanStatus('info', '订单 ' + order.orderNo + ' 当前状态: ' + (processingStatusMap[currentStatus] || currentStatus) + ' → ' + actionText + '...');
+  
+  // 提交表单更新加工状态
+  var form = document.createElement('form');
+  form.method = 'post';
+  form.action = '/merchant/processing/update-status';
+  
+  var orderIdInput = document.createElement('input');
+  orderIdInput.type = 'hidden';
+  orderIdInput.name = 'orderId';
+  orderIdInput.value = order.id;
+  form.appendChild(orderIdInput);
+  
+  var statusInput = document.createElement('input');
+  statusInput.type = 'hidden';
+  statusInput.name = 'processingStatus';
+  statusInput.value = nextStatus;
+  form.appendChild(statusInput);
+  
+  var noteInput = document.createElement('input');
+  noteInput.type = 'hidden';
+  noteInput.name = 'processingNote';
+  noteInput.value = '扫码' + actionText;
+  form.appendChild(noteInput);
+  
+  document.body.appendChild(form);
+  form.submit();
+}
+
+// 显示扫码状态
+function showScanStatus(type, message) {
+  if (!scanStatus) return;
+  
+  var icon = '';
+  var color = '';
+  
+  switch(type) {
+    case 'success':
+      icon = '<i class="bi bi-check-circle-fill"></i>';
+      color = 'text-white';
+      break;
+    case 'error':
+      icon = '<i class="bi bi-x-circle-fill"></i>';
+      color = 'text-white';
+      break;
+    case 'warning':
+      icon = '<i class="bi bi-exclamation-triangle-fill"></i>';
+      color = 'text-white';
+      break;
+    case 'info':
+    default:
+      icon = '<i class="bi bi-info-circle-fill"></i>';
+      color = 'text-white';
+      break;
+  }
+  
+  scanStatus.innerHTML = '<div class="' + color + '">' + icon + ' ' + message + '</div>';
+}
+
+// 订单数据（从Thymeleaf模板中获取）
+var ordersData = /*[[${orders}]]*/ [];
+
+// 加工状态映射
+var processingStatusMap = {
+  'PRESCRIPTION_PENDING': '待确认验光处置单',
+  'PENDING': '待加工',
+  'PROCESSING': '加工中',
+  'QC': '质检完成',
+  'READY': '待取货'
+};
+
+// 选择订单
+function selectOrder(orderId, event) {
+  var order = ordersData.find(function(o) { return Number(o.id) === Number(orderId); });
+  if (!order) {
+    console.error('未找到订单，orderId:', orderId, 'ordersData:', ordersData);
+    alert('未找到订单，请刷新页面重试');
+    return;
+  }
+  
+  // 显示加工安排面板
+  document.getElementById('processingPanel').style.display = 'block';
+  document.getElementById('noOrderSelected').style.display = 'none';
+  
+  // 填充订单信息
+  document.getElementById('processingOrderId').value = order.id;
+  document.getElementById('processingOrderNo').value = order.orderNo;
+  document.getElementById('processingCustomer').value = order.consumerName + ' (' + order.consumerPhone + ')';
+  document.getElementById('processingOrderTime').value = order.createdAt;
+  document.getElementById('processingFrame').value = order.frameName || '-';
+  
+  // 镜片信息
+  document.getElementById('processingLensBrand').value = order.lensBrand || '-';
+  document.getElementById('processingLensSpec').value = order.lensSpec || '-';
+  
+  // 度数信息
+  document.getElementById('processingLeftSph').value = order.leftSph != null ? order.leftSph : '-';
+  document.getElementById('processingRightSph').value = order.rightSph != null ? order.rightSph : '-';
+  document.getElementById('processingLeftCyl').value = order.leftCyl != null ? order.leftCyl : '-';
+  document.getElementById('processingRightCyl').value = order.rightCyl != null ? order.rightCyl : '-';
+  document.getElementById('processingLeftAxis').value = order.leftAxis != null ? order.leftAxis : '-';
+  document.getElementById('processingRightAxis').value = order.rightAxis != null ? order.rightAxis : '-';
+  
+  // 是否散光
+  var hasAstigmatism = (order.leftCyl != null && order.leftCyl != 0) || (order.rightCyl != null && order.rightCyl != 0);
+  document.getElementById('processingHasAstigmatism').value = hasAstigmatism ? '是' : '否';
+  
+  // 当前加工状态和进度
+  document.getElementById('processingCurrentStatus').value = processingStatusMap[order.processingStatus] || order.processingStatus || '未设置';
+  document.getElementById('processingCurrentProgress').value = (order.processingProgress || 0) + '%';
+  
+  // 高亮选中的订单行
+  document.querySelectorAll('tbody tr').forEach(function(tr) {
+    tr.classList.remove('table-primary');
+  });
+  if (event && event.target) {
+    event.target.closest('tr').classList.add('table-primary');
+  }
+  
+  // 滚动到加工安排面板
+  document.getElementById('processingPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// 关闭加工安排面板
+function closeProcessingPanel() {
+  document.getElementById('processingPanel').style.display = 'none';
+  document.getElementById('noOrderSelected').style.display = 'block';
+  
+  // 取消高亮
+  document.querySelectorAll('tbody tr').forEach(function(tr) {
+    tr.classList.remove('table-primary');
+  });
+}
+
+// 确保弹窗显示和关闭按钮可以正常工作
+document.addEventListener('DOMContentLoaded', function() {
+    // 自动聚焦到扫码输入框，方便扫码查询
+    var scanInput = document.getElementById('scanInput');
+    if (scanInput) {
+        scanInput.focus();
+    }
+    
+    // 为所有关闭按钮绑定点击事件
+    document.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var modal = this.closest('.modal');
+            if (modal) {
+                modal.classList.remove('show');
+                modal.style.display = 'none';
+                // 移除背景遮罩
+                var backdrop = document.querySelector('.modal-backdrop');
+                if (backdrop) {
+                    backdrop.remove();
+                }
+                // 移除body的modal-open类
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+            }
+        });
+    });
+
+    // 点击弹窗背景关闭弹窗
+    document.querySelectorAll('.modal').forEach(function(modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                modal.classList.remove('show');
+                modal.style.display = 'none';
+                var backdrop = document.querySelector('.modal-backdrop');
+                if (backdrop) {
+                    backdrop.remove();
+                }
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+            }
+        });
+    });
+
+    // Esc键关闭弹窗
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal.show').forEach(function(modal) {
+                modal.classList.remove('show');
+                modal.style.display = 'none';
+                var backdrop = document.querySelector('.modal-backdrop');
+                if (backdrop) {
+                    backdrop.remove();
+                }
+                document.body.classList.remove('modal-open');
+                document.body.style.overflow = '';
+            });
+        }
+    });
+});
+</script>
+
+</body>
+</html>

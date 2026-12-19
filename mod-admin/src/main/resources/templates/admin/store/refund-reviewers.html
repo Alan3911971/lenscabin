@@ -1,0 +1,105 @@
+<!-- 列表页标准块（2026-12-17）跳过说明：
+     本页是「退款审核成员绑定」配置表单页（勾选店员 chip + 保存绑定），不是数据列表页；
+     下方「已绑定成员」表是随表单保存的只读附属清单，无独立详情页、无行级操作，
+     故不添加指标卡与「操作」列，避免与表单口径混淆。 -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">退款审核成员</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .staff-chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--sp-line-2);
+                      border-radius: 999px; padding: 7px 13px; margin: 0 8px 8px 0; cursor: pointer;
+                      font-size: 13px; background: #fff; color: var(--sp-ink); transition: .15s; }
+        .staff-chip:hover { border-color: var(--sp-brand); }
+        .staff-chip.active { border-color: var(--sp-brand); background: var(--sp-brand-soft); color: var(--sp-brand-deep); font-weight: 600; }
+        .staff-chip input { display: none; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">退款审核成员</div>
+                    <div class="sp-sub">AI 初审完成后定向推送审核任务给所选成员</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/refunds}"><i class="fas fa-arrow-left"></i> 退款管理</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card">
+                <div class="sx"><span class="sx-n">1</span><span class="sx-t">选择接收人</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form method="post" th:action="@{/admin/store/refunds/reviewers/save}">
+                        <div>
+                            <label class="staff-chip" th:each="s : ${allStaff}" th:classappend="${boundStaffIds.contains(s.id) ? 'active' : ''}">
+                                <input type="checkbox" name="staffIds" th:value="${s.id}" th:checked="${boundStaffIds.contains(s.id)}">
+                                <i class="fas" th:classappend="${s.role eq 'MANAGER' ? 'fa-user-tie' : (s.role eq 'OPTICIAN' ? 'fa-user-md' : 'fa-user')}" style="color:var(--sp-brand)"></i>
+                                    <span th:text="${s.realName != null ? s.realName : s.username}">店员</span>
+                                <span style="font-size:11px;color:var(--sp-ink-3)" th:text="${s.role}">STAFF</span>
+                                <span th:if="${s.phone != null}" style="font-size:11px;color:var(--sp-ink-3)" th:text="${s.phone}">-</span>
+                            </label>
+                        </div>
+                        <div th:if="${#lists.isEmpty(allStaff)}" class="sp-empty" style="padding:24px 0">
+                            <div class="e-title">当前门店暂无店员</div>
+                            <div class="e-desc">请先在「店员管理」中添加成员，再回来指定退款审核人。</div>
+                            <a class="btn btn-sm mt-3" th:href="@{/admin/store/staff}"><i class="fas fa-user-plus me-1"></i>去店员管理</a>
+                        </div>
+                        <div class="sp-hint">已绑定 <strong th:text="${#lists.size(bound)}">0</strong> 人。保存后，新退款申请 AI 初审完成即推送任务给所选成员，由其进入退款管理人工终审。</div>
+                        <div style="margin-top:14px" th:if="${!#lists.isEmpty(allStaff)}">
+                            <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> 保存绑定</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px" th:if="${!#lists.isEmpty(bound)}">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">已绑定成员</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(bound)} 人|">共 0 人</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>成员</th><th>店员 ID</th><th>手机号</th><th>绑定时间</th></tr></thead>
+                        <tbody>
+                        <tr th:each="b : ${bound}">
+                            <td style="font-weight:600" th:text="${b.staffName}">—</td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${b.staffId}">—</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${b.phone != null ? b.phone : '—'}">—</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${b.createdAt != null ? #temporals.format(b.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    // chip 选中态：勾选时给 label 加 active
+    document.querySelectorAll('.staff-chip input').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+            cb.closest('.staff-chip').classList.toggle('active', cb.checked);
+        });
+    });
+</script>
+</body>
+</html>
+

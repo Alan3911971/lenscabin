@@ -1,0 +1,171 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">设备管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body py-2 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0"><i class="fas fa-tablet-alt me-2"></i>AI试戴机设备</h6>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#deviceModal" onclick="resetForm()">
+          <i class="fas fa-plus me-1"></i>新增设备
+        </button>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr>
+                <th>设备编号</th>
+                <th>设备名称</th>
+                <th>所属门店</th>
+                <th>型号</th>
+                <th>摆放位置</th>
+                <th>备注</th>
+                <th>状态</th>
+                <th>累计试戴</th>
+                <th>最后心跳</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="d : ${devices}">
+                <td class="font-monospace small" th:text="${d.deviceSn}">-</td>
+                <td th:text="${d.deviceName} ?: '-'">-</td>
+                <td th:text="${storeNames[d.storeId]} ?: ('门店#' + ${d.storeId})">-</td>
+                <td class="small" th:text="${d.model} ?: '-'">-</td>
+                <td class="small" th:text="${d.location} ?: '-'">-</td>
+                <td class="small" th:text="${d.remark} ?: '-'">-</td>
+                <td>
+                  <span th:if="${d.status} == 'ONLINE'" class="badge bg-success">在线</span>
+                  <span th:if="${d.status} == 'OFFLINE'" class="badge bg-secondary">离线</span>
+                  <span th:if="${d.status} == 'MAINTENANCE'" class="badge bg-warning">维护中</span>
+                  <span th:if="${d.status} == 'ERROR'" class="badge bg-danger">故障</span>
+                </td>
+                <td class="small" th:text="${d.totalTryonCount}">0</td>
+                <td class="small text-muted" th:text="${d.lastHeartbeat != null} ? ${#temporals.format(d.lastHeartbeat, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                <td>
+                  <span class="row-actions">
+                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                    th:attr="data-id=${d.id},data-sn=${d.deviceSn},data-name=${d.deviceName},data-store=${d.storeId},data-model=${d.model},data-location=${d.location},data-status=${d.status},data-remark=${d.remark}"
+                    onclick="editDevice(this)" data-bs-toggle="modal" data-bs-target="#deviceModal">编辑</button>
+                  <form method="post" th:action="@{/merchant/devices/delete}" class="d-inline">
+                    <input type="hidden" name="id" th:value="${d.id}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('确认删除该设备?')">删除</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(devices)}">
+                <td colspan="10" class="text-center text-muted py-4">暂无设备</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设备编辑弹窗 -->
+    <div class="modal fade" id="deviceModal" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <form method="post" th:action="@{/merchant/devices/save}">
+            <div class="modal-header">
+              <h5 class="modal-title">设备信息</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <input type="hidden" name="id" id="fld-id">
+              <div class="mb-3">
+                <label class="form-label">设备编号 *</label>
+                <input type="text" name="deviceSn" id="fld-sn" class="form-control" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">设备名称 *</label>
+                <input type="text" name="deviceName" id="fld-name" class="form-control" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">所属门店 *</label>
+                <select name="storeId" id="fld-store" class="form-select" required>
+                  <option value="">请选择门店</option>
+                  <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"></option>
+                </select>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">型号</label>
+                <input type="text" name="model2" id="fld-model" class="form-control">
+              </div>
+              <div class="mb-3">
+                <label class="form-label">摆放位置</label>
+                <input type="text" name="location" id="fld-location" class="form-control">
+              </div>
+              <div class="mb-3">
+                <label class="form-label">备注</label>
+                <textarea name="remark" id="fld-remark" class="form-control" rows="2"></textarea>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">设备状态</label>
+                <select name="status" id="fld-status" class="form-select">
+                  <option value="OFFLINE">离线</option>
+                  <option value="ONLINE">在线</option>
+                  <option value="MAINTENANCE">维护中</option>
+                  <option value="ERROR">故障</option>
+                </select>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+              <button type="submit" class="btn btn-primary">保存</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function resetForm() {
+  document.getElementById('fld-id').value = '';
+  document.getElementById('fld-sn').value = '';
+  document.getElementById('fld-name').value = '';
+  document.getElementById('fld-store').value = '';
+  document.getElementById('fld-model').value = '';
+  document.getElementById('fld-location').value = '';
+  document.getElementById('fld-remark').value = '';
+  document.getElementById('fld-status').value = 'OFFLINE';
+}
+function editDevice(btn) {
+  document.getElementById('fld-id').value = btn.dataset.id || '';
+  document.getElementById('fld-sn').value = btn.dataset.sn || '';
+  document.getElementById('fld-name').value = btn.dataset.name || '';
+  document.getElementById('fld-store').value = btn.dataset.store || '';
+  document.getElementById('fld-model').value = btn.dataset.model || '';
+  document.getElementById('fld-location').value = btn.dataset.location || '';
+  document.getElementById('fld-remark').value = btn.dataset.remark || '';
+  document.getElementById('fld-status').value = btn.dataset.status || 'OFFLINE';
+}
+</script>
+</body>
+</html>

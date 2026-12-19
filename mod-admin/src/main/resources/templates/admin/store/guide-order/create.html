@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>手动开单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('手动开单')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">手动开单</div>
+                    <div class="sp-sub">为到店顾客直接创建导购订单，成交后计入导购业绩</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/guide-order/}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <form th:action="@{/admin/store/guide-order/save}" method="post" id="goForm">
+                <div class="row">
+                    <div class="col-md-8">
+
+                        <div class="card">
+                            <div class="sp-sec"><i class="fas fa-user-tie"></i> 归属与来源</div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">归属导购 <span style="color:var(--sp-danger)">*</span></label>
+                                        <select name="guideId" class="form-select" required>
+                                            <option value="">— 请选择导购 —</option>
+                                            <option th:each="g : ${guides}" th:value="${g.id}" th:text="|导购 #${g.id}|">导购</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">订单来源</label>
+                                        <select name="orderSource" class="form-select">
+                                            <option value="WALK_IN">直接到店</option>
+                                            <option value="TRYON_CONVERT">试戴转化</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card" style="margin-top:16px">
+                            <div class="sp-sec"><i class="fas fa-user"></i> 消费者信息</div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">姓名 <span style="color:var(--sp-danger)">*</span></label>
+                                        <input type="text" name="consumerName" class="form-control" placeholder="顾客姓名" required>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">电话 <span style="color:var(--sp-danger)">*</span></label>
+                                        <input type="text" name="consumerPhone" class="form-control" placeholder="手机号" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card" style="margin-top:16px">
+                            <div class="sp-sec"><i class="fas fa-glasses"></i> 商品</div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">镜架</label>
+                                        <select name="frameId" id="frameSel" class="form-select">
+                                            <option value="" data-price="0">— 不选 —</option>
+                                            <option th:each="f : ${frames}" th:value="${f.id}"
+                                                    th:attr="data-price=${f.retailPrice}"
+                                                    th:text="|${f.name}　¥${f.retailPrice}|">镜架</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">镜片</label>
+                                        <select name="lensId" id="lensSel" class="form-select">
+                                            <option value="" data-price="0">— 不选 —</option>
+                                            <option th:each="l : ${lenses}" th:value="${l.id}"
+                                                    th:attr="data-price=${l.retailPrice}"
+                                                    th:text="|${l.name}　¥${l.retailPrice}|">镜片</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <div class="card" style="position:sticky;top:84px">
+                            <div class="sp-sec"><i class="fas fa-receipt"></i> 金额</div>
+                            <div class="card-body">
+                                <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sp-ink-2);padding:6px 0">
+                                    <span>镜架</span><span id="sumFrame" class="num">¥0.00</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--sp-ink-2);padding:6px 0">
+                                    <span>镜片</span><span id="sumLens" class="num">¥0.00</span>
+                                </div>
+                                <div style="border-top:1px solid var(--sp-line);margin:10px 0 0;padding-top:12px;display:flex;justify-content:space-between;align-items:baseline">
+                                    <span style="font-size:13px;color:var(--sp-ink-3)">合计</span>
+                                    <span id="sumTotal" style="font-size:30px;font-weight:750;color:var(--sp-brand-deep);font-variant-numeric:tabular-nums">¥0.00</span>
+                                </div>
+                                <div class="sp-note" style="margin-top:12px">
+                                    <i class="fas fa-circle-info"></i>
+                                    <div>订单按零售价成交并直接置为已付款，不再走支付流程。</div>
+                                </div>
+                                <button type="submit" class="btn btn-primary" style="width:100%;margin-top:14px;height:40px">
+                                    <i class="fas fa-check"></i> 创建订单
+                                </button>
+                                <a th:href="@{/admin/store/guide-order/}" class="btn" style="width:100%;margin-top:8px">取消</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+    (function () {
+        var fs = document.getElementById('frameSel');
+        var ls = document.getElementById('lensSel');
+        function money(n) { return '¥' + (Number(n) || 0).toFixed(2); }
+        function priceOf(sel) {
+            if (!sel || sel.selectedIndex < 0) return 0;
+            var opt = sel.options[sel.selectedIndex];
+            return parseFloat(opt.getAttribute('data-price')) || 0;
+        }
+        function recalc() {
+            var f = priceOf(fs), l = priceOf(ls);
+            document.getElementById('sumFrame').textContent = money(f);
+            document.getElementById('sumLens').textContent = money(l);
+            document.getElementById('sumTotal').textContent = money(f + l);
+        }
+        if (fs) fs.addEventListener('change', recalc);
+        if (ls) ls.addEventListener('change', recalc);
+        recalc();
+        document.getElementById('goForm').addEventListener('submit', function (e) {
+            if (e.submitter && e.submitter.disabled) return;
+            if (e.submitter) e.submitter.disabled = true;
+        });
+    })();
+</script>
+</body>
+</html>
+

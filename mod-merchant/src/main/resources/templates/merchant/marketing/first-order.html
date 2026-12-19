@@ -1,0 +1,198 @@
+﻿<!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）本轮跳过：本页是「新用户首单优惠」配置表单页（单个配置对象 + 保存表单），
+  不是列表页，没有可聚合的全量列表数据；页内表格是静态的「三端落点说明」，非数据列表，
+  故按规范加注释说明后跳过。
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">首单优惠</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+      <span th:text="${success}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+      <span th:text="${error}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- ★ 一次配置，三端同时生效 -->
+    <div class="alert alert-primary border-0 shadow-sm py-2 small mb-4">
+      <i class="fas fa-layer-group me-1"></i>
+      <b>本配置一个开关同时管控全部终端</b>，保存后以下三端立即同步生效，无需分别设置：
+      <span class="badge bg-success ms-1">微信小程序</span>
+      <span class="badge bg-primary ms-1">PC 官网 lenscabin.com</span>
+      <span class="badge bg-dark ms-1">门店后台手动开单</span>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap">
+        <h6 class="mb-0"><i class="fas fa-gift me-2 text-primary"></i>新用户首单优惠配置（全终端通用）</h6>
+        <span th:if="${active}" class="badge bg-success">三端生效中</span>
+        <span th:unless="${active}" class="badge bg-secondary">未生效</span>
+      </div>
+      <div class="card-body">
+        <form method="post" th:action="@{/merchant/marketing/first-order/save}">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-bold">是否启用</label>
+              <select name="enabled" class="form-select form-select-sm">
+                <option value="1" th:selected="${cfg.enabled == 1}">启用</option>
+                <option value="0" th:selected="${cfg.enabled != 1}">停用</option>
+              </select>
+              <div class="form-text">停用后三端同时失效：各端首页公告隐藏，下单不再打折</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-danger">折扣率（0.80 = 8 折）</label>
+              <input type="number" step="0.01" min="0.01" max="0.99" name="discountRate"
+                     class="form-control form-control-sm border-danger"
+                     th:value="${cfg.discountRate}" required>
+              <div class="form-text">首单客户整单打折：应付 = 原价 × 折扣率</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-danger">活动到期时间</label>
+              <input type="datetime-local" name="endTime" class="form-control form-control-sm border-danger"
+                     th:value="${endTimeStr}">
+              <div class="form-text">留空 = 长期有效；到期后三端自动失效，无需人工关闭<br>
+                <b class="text-primary">填了到期时间后，前台公告会自动在末尾追加「限时至 X月X日 XX:XX 截止」</b>，与此处严格一致；留空则不追加</div>
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-bullhorn me-2"></i>首页公告（小程序首页 + PC 官网首页，同一份文案）</h6></div>
+            <div class="col-md-12">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" value="1" id="noticeEnabled" name="noticeEnabled"
+                       th:checked="${cfg.noticeEnabled == 1}">
+                <label class="form-check-label small fw-bold" for="noticeEnabled">在首页显示该公告（微信小程序 + PC 官网 同时生效）</label>
+              </div>
+              <label class="form-label small fw-bold">首页公告文案</label>
+              <input type="text" name="noticeText" maxlength="200" class="form-control form-control-sm"
+                     th:value="${cfg.noticeText}" placeholder="例如：🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换">
+              <div class="form-text text-danger">改这里 = 同时改「小程序首页」和「PC 官网首页」顶部公告；不勾选上方开关则两端都不显示</div>
+            </div>
+
+            <div class="col-12 mt-3">
+              <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存配置</button>
+              <a th:href="@{/merchant/marketing}" class="btn btn-outline-secondary ms-2">返回营销中心</a>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-network-wired me-2 text-primary"></i>本配置在三端的落点</h6>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 align-middle small">
+            <thead class="table-light">
+              <tr><th style="width:130px">终端</th><th>首页公告</th><th>下单自动打折</th><th style="width:80px" class="text-center">状态</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><i class="fab fa-weixin text-success me-1"></i><b>微信小程序</b></td>
+                <td>首页顶部横幅</td>
+                <td>提交订单时后端按 userId 判首单并打折</td>
+                <td class="text-center">
+                  <span th:if="${active}" class="badge bg-success">已生效</span>
+                  <span th:unless="${active}" class="badge bg-secondary">未生效</span>
+                </td>
+              </tr>
+              <tr>
+                <td><i class="fas fa-desktop text-primary me-1"></i><b>PC 官网</b><br><span class="text-muted" style="font-size:11px">lenscabin.com</span></td>
+                <td>首页顶部横幅（与小程序同一份文案）</td>
+                <td>结算页显示「立减」行，后端按手机号判首单并打折</td>
+                <td class="text-center">
+                  <span th:if="${active}" class="badge bg-success">已生效</span>
+                  <span th:unless="${active}" class="badge bg-secondary">未生效</span>
+                </td>
+              </tr>
+              <tr>
+                <td><i class="fas fa-store text-dark me-1"></i><b>门店后台手动开单</b></td>
+                <td><span class="text-muted">不适用（无前台页面）</span></td>
+                <td>导购开单页默认勾选「新客户首单优惠」，<b>操作员可手动取消勾选</b></td>
+                <td class="text-center">
+                  <span th:if="${active}" class="badge bg-success">已生效</span>
+                  <span th:unless="${active}" class="badge bg-secondary">未生效</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-eye me-2 text-primary"></i>当前生效效果</h6>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="small text-muted mb-1"><i class="fab fa-weixin text-success me-1"></i>小程序首页公告栏</div>
+            <div th:if="${active and cfg.noticeEnabled == 1 and cfg.noticeText != null}"
+                 class="alert alert-warning py-2 mb-0 small">
+              <div th:text="${noticePreview}"></div>
+              <div class="text-muted mt-1" style="font-size:11px">
+                ↑ 实际展示文案（已自动拼接活动截止时间）
+                <span th:if="${cfg.endTime != null}">· 截止时间取自上方「活动到期时间」</span>
+                <span th:unless="${cfg.endTime != null}">· 到期时间留空 = 长期有效，不追加时限</span>
+              </div>
+            </div>
+            <div th:unless="${active and cfg.noticeEnabled == 1 and cfg.noticeText != null}"
+                 class="alert alert-light border py-2 mb-0 small text-muted">
+              不显示（原因：
+              <span th:if="${cfg.enabled != 1}">活动已停用</span>
+              <span th:if="${cfg.enabled == 1 and !active}">活动已过到期时间</span>
+              <span th:if="${active and cfg.noticeEnabled != 1}">未勾选显示公告</span>
+              <span th:if="${active and cfg.noticeEnabled == 1 and cfg.noticeText == null}">公告文案为空</span>
+              ）
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted mb-1"><i class="fas fa-desktop text-primary me-1"></i>PC 官网首页公告栏（同一份文案）</div>
+            <div th:if="${active and cfg.noticeEnabled == 1 and cfg.noticeText != null}"
+                 class="alert py-2 mb-0 small text-white border-0"
+                 style="background:#1a1a1a" th:text="${noticePreview}"></div>
+            <div th:unless="${active and cfg.noticeEnabled == 1 and cfg.noticeText != null}"
+                 class="alert alert-light border py-2 mb-0 small text-muted">不显示（原因同上，与小程序同开同关）</div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted mb-1"><i class="fas fa-percent text-danger me-1"></i>下单折扣（三端一致）</div>
+            <div class="small">
+              首单客户（在本店<b>没有已支付订单</b>的用户）下单时，整单
+              <b class="text-danger" th:text="'× ' + ${cfg.discountRate}">× 0.80</b>
+              <span th:if="${active}">，<b class="text-success">当前三端均生效</b></span>
+              <span th:unless="${active}">，<b class="text-muted">当前不打折</b></span>
+            </div>
+            <div class="small text-muted mt-2">举例：原价 ¥1,280.00，8 折后应付 ¥1,024.00（立减 ¥256.00）</div>
+          </div>
+        </div>
+        <div class="alert alert-info small mt-3 mb-0">
+          <i class="fas fa-info-circle me-1"></i>
+          折扣在三端各自的<b>后端下单接口</b>计算并落库（不信任前端传价），微信实际收款金额按折后价执行；到期或停用后三端同时恢复原价。
+          PC 网站因登录信息不含用户 id，首单按<b>收货手机号</b>判定，与小程序按 userId 判定结果一致。
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

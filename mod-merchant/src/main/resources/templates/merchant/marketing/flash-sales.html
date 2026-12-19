@@ -1,0 +1,173 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">秒杀活动</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本店全量秒杀活动，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/flash-sales}">
+          <div class="col-md-2">
+            <label class="form-label small">秒杀品类</label>
+            <select name="seckillType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="GOODS" th:selected="${seckillType == 'GOODS'}">成品</option>
+              <option value="SERVICE" th:selected="${seckillType == 'SERVICE'}">服务</option>
+              <option value="LENS" th:selected="${seckillType == 'LENS'}">镜片</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">渠道</label>
+            <select name="channel" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="商品名/活动号" th:value="${keyword}">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/marketing/flash-sales/export(seckillType=${seckillType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
+            <a th:href="@{/merchant/marketing/flash-sales}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+            <button type="button" class="btn btn-danger btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增秒杀</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>秒杀活动列表</h6></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>活动号</th><th>商品名称</th><th>品类</th><th>原价</th><th>秒杀价</th><th>总库存</th><th>已售</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+            <tbody>
+              <tr th:each="s : ${sales}"
+                  th:attr="data-id=${s.id},data-name=${s.productName},data-org=${s.originalPrice},data-price=${s.seckillPrice},data-stype=${s.seckillType},data-channel=${s.channel},data-stock=${s.totalStock},data-per=${s.limitPerPerson},data-redeem=${s.storeRedeemOnly},data-deadline=${s.customDegreeDeadlineHours},data-start=${s.startTime},data-end=${s.endTime},data-degree=${s.supportCustomDegree},data-remark=${s.remark},data-status=${s.status}">
+                <td class="small font-monospace" th:text="${s.activityNo} ?: '-'">-</td>
+                <td class="fw-semibold" th:text="${s.productName}">-</td>
+                <td th:switch="${s.seckillType}">
+                  <span th:case="'GOODS'" class="badge bg-primary">成品</span>
+                  <span th:case="'SERVICE'" class="badge bg-info">服务</span>
+                  <span th:case="'LENS'" class="badge bg-success">镜片</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td class="text-decoration-line-through text-muted" th:text="'¥' + ${s.originalPrice}">0</td>
+                <td class="text-danger fw-bold" th:text="'¥' + ${s.seckillPrice}">0</td>
+                <td th:text="${s.totalStock}">0</td>
+                <td class="text-success" th:text="${s.soldStock}">0</td>
+                <td th:text="${s.channel}">-</td>
+                <td th:text="${s.supportCustomDegree == 'Y'} ? '支持' : '不支持'">-</td>
+                <td th:switch="${s.status}">
+                  <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                  <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                  <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td class="text-nowrap">
+                  <span class="row-actions">
+                    <span class="row-readonly" title="秒杀活动编辑使用右侧抽屉，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
+                  <form method="post" th:action="@{/merchant/marketing/flash-sales/toggle/{id}(id=${s.id})}" style="display:inline" th:if="${s.status == 'ACTIVE' or s.status == 'DRAFT'}">
+                    <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
+                  </form>
+                  <form method="post" th:action="@{/merchant/marketing/flash-sales/delete/{id}(id=${s.id})}" style="display:inline" onsubmit="return confirm('确定删除秒杀活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(sales)}"><td colspan="11" class="text-center text-muted py-4">暂无秒杀活动</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<div id="flashDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
+  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>新增/编辑秒杀活动</h5><button class="btn-close" onclick="closeFlash()"></button></div>
+  <form method="post" th:action="@{/merchant/marketing/flash-sales/save}">
+    <input type="hidden" name="id" id="flashId">
+    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" id="fName" class="form-control" required></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" id="fOrg" class="form-control"></div><div class="col-6"><label class="form-label">秒杀价(¥)</label><input type="number" step="0.01" name="seckillPrice" id="fPrice" class="form-control" required></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">品类</label><select name="seckillType" id="fType" class="form-select"><option value="GOODS">成品</option><option value="SERVICE">服务</option><option value="LENS">镜片</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" id="fChannel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">总库存</label><input type="number" name="totalStock" id="fStock" class="form-control" value="100"></div><div class="col-6"><label class="form-label">每人限购</label><input type="number" name="limitPerPerson" id="fPer" class="form-control" value="1"></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">仅门店自提</label><select name="storeRedeemOnly" id="fRedeem" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div><div class="col-6"><label class="form-label">定制度数时限(小时)</label><input type="number" name="customDegreeDeadlineHours" id="fDeadline" class="form-control" value="24"></div></div>
+    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="fStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="fEnd" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">支持度数定制</label><select name="supportCustomDegree" id="fDegree" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div>
+    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="fRemark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="fStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
+    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeFlash()">取消</button></div>
+  </form>
+</div>
+<script>
+function openCreate(){document.getElementById('flashDrawer').style.display='flex';resetFlashForm();}
+function closeFlash(){document.getElementById('flashDrawer').style.display='none';}
+function resetFlashForm(){
+  ['fName','fOrg','fPrice','fStart','fEnd','fRemark'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('flashId').value='';
+  document.getElementById('fType').value='GOODS';
+  document.getElementById('fChannel').value='ALL';
+  document.getElementById('fStock').value=100;
+  document.getElementById('fPer').value=1;
+  document.getElementById('fRedeem').value='N';
+  document.getElementById('fDeadline').value=24;
+  document.getElementById('fDegree').value='N';
+  document.getElementById('fStatus').value='DRAFT';
+}
+function openEdit(btn){
+  var d=btn.closest('tr').dataset;
+  document.getElementById('flashId').value=d.id||'';
+  document.getElementById('fName').value=d.name||'';
+  document.getElementById('fOrg').value=d.org||'';
+  document.getElementById('fPrice').value=d.price||'';
+  document.getElementById('fType').value=d.stype||'GOODS';
+  document.getElementById('fChannel').value=d.channel||'ALL';
+  document.getElementById('fStock').value=d.stock||100;
+  document.getElementById('fPer').value=d.per||1;
+  document.getElementById('fRedeem').value=d.redeem==='Y'?'Y':'N';
+  document.getElementById('fDeadline').value=d.deadline||24;
+  document.getElementById('fStart').value=(d.start||'').substring(0,16);
+  document.getElementById('fEnd').value=(d.end||'').substring(0,16);
+  document.getElementById('fDegree').value=d.degree==='Y'?'Y':'N';
+  document.getElementById('fRemark').value=d.remark||'';
+  document.getElementById('fStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';
+  document.getElementById('flashDrawer').style.display='flex';
+}
+</script>
+</body>
+</html>

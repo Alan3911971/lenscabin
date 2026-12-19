@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>流程详情 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <style>
+        .wd-bar { height: 10px; border-radius: 999px; background: var(--sp-line); overflow: hidden; margin: 10px 0 6px; }
+        .wd-bar .fill { height: 100%; border-radius: 999px; background: var(--sp-brand); }
+        .wd-cap { font-size: 12px; color: var(--sp-ink-3); font-variant-numeric: tabular-nums; }
+        .wd-steps { font-family: Consolas, Menlo, monospace; font-size: 12px; color: var(--sp-ink-2);
+                    background: var(--sp-brand-softer); border: 1px solid var(--sp-line); border-radius: 9px;
+                    padding: 12px 14px; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('流程详情')}"></div>
+        <div class="admin-content pv2">
+
+            <div th:if="${workflow == null}" class="card">
+                <div class="sp-empty">
+                    <div class="e-title">流程不存在</div>
+                    <div class="e-desc">该流程可能已被删除，请返回列表重新选择。</div>
+                    <a th:href="@{/admin/store/mavis2}" class="btn btn-sm mt-3"><i class="fas fa-arrow-left me-1"></i>返回流程列表</a>
+                </div>
+            </div>
+
+            <div th:if="${workflow != null}">
+                <div class="sp-pagehead">
+                    <div>
+                        <div class="sp-title" th:text="${workflow.workflowName}">流程名称</div>
+                        <div class="sp-sub">
+                            <span class="badge-tag is-blue" th:text="${workflow.workflowType}">TYPE</span>
+                            <span class="ms-2" th:text="|流程 #${workflow.id}|">流程</span>
+                        </div>
+                    </div>
+                    <div class="sp-actions">
+                        <a th:href="@{/admin/store/mavis2}" class="btn btn-sm"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+                        <a th:if="${workflow.agentTaskId != null}" th:href="@{/admin/store/agent/detail/{id}(id=${workflow.agentTaskId})}" class="btn btn-sm"><i class="fas fa-list-check me-1"></i>关联任务</a>
+                    </div>
+                </div>
+
+                <div class="sp-kpi-grid mb-3">
+                    <div class="sp-kpi is-mint">
+                        <div class="k-label">状态</div>
+                        <div class="k-value" style="font-size:17px"
+                             th:text="${workflow.status == 'RUNNING' ? '进行中' : (workflow.status == 'PAUSED' ? '已暂停' : (workflow.status == 'COMPLETED' ? '已完成' : '失败'))}">状态</div>
+                    </div>
+                    <div class="sp-kpi is-blue">
+                        <div class="k-label">当前步骤</div>
+                        <div class="k-value" th:text="|${workflow.currentStep} / ${workflow.totalSteps}|">0 / 0</div>
+                    </div>
+                    <div class="sp-kpi">
+                        <div class="k-label">创建时间</div>
+                        <div class="k-value" style="font-size:15px"
+                             th:text="${workflow.createdAt != null ? #temporals.format(workflow.createdAt, 'MM-dd HH:mm') : '—'}">—</div>
+                    </div>
+                    <div class="sp-kpi is-amber">
+                        <div class="k-label">完成时间</div>
+                        <div class="k-value" style="font-size:15px"
+                             th:text="${workflow.completedAt != null ? #temporals.format(workflow.completedAt, 'MM-dd HH:mm') : '—'}">—</div>
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="sp-sec"><i class="fas fa-bars-progress me-1"></i>执行进度</div>
+                    <div style="padding:0 18px 16px">
+                        <div class="wd-bar">
+                            <div class="fill" th:style="|width:${workflow.totalSteps > 0 ? (workflow.currentStep * 100 / workflow.totalSteps) : 0}%|"></div>
+                        </div>
+                        <div class="wd-cap" th:text="|已完成 ${workflow.currentStep} 步，共 ${workflow.totalSteps} 步|">进度</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="sp-sec"><i class="fas fa-list-ol me-1"></i>步骤明细</div>
+                    <div style="padding:0 18px 18px">
+                        <div th:if="${workflow.stepDetails != null and !#strings.isEmpty(workflow.stepDetails)}"
+                             class="wd-steps" th:text="${workflow.stepDetails}">step details</div>
+                        <div th:if="${workflow.stepDetails == null or #strings.isEmpty(workflow.stepDetails)}" class="sp-empty" style="padding:24px 0">
+                            <div class="e-title">暂无步骤明细</div>
+                            <div class="e-desc">流程开始执行后，每一步的执行结果会写入这里。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sp-note mt-3">
+                    <i class="fas fa-circle-info"></i>步骤明细为 Agent 上报的原始 JSON，用于排查失败步骤；不影响业务单据。
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>
+

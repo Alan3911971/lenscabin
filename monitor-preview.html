@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GEO效果监测 - LensCabin</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.layout { display: flex; min-height: 100vh; }
+/* ===== 侧边栏（与流水线/模块预览一致，保留侧面按钮） ===== */
+.sidebar { width: 80px; background: #fff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 14px; flex-shrink: 0; }
+.sidebar-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; width: 64px; padding: 4px 0; border-radius: 8px; }
+.sidebar-item .icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #71717a; }
+.sidebar-item .label { font-size: 11px; color: #71717a; }
+.sidebar-item.active .icon { background: #dcfce7; color: #16a34a; }
+.sidebar-item.active .label { color: #09090b; font-weight: 600; }
+.sidebar-item:hover .icon { background: #f4f4f5; }
+/* ===== 主区域 ===== */
+.main { flex: 1; padding: 24px; }
+.page-head { margin-bottom: 20px; }
+.page-head h1 { font-size: 22px; font-weight: 700; line-height: 1.3; }
+.page-head p { font-size: 13px; color: #71717a; margin-top: 4px; }
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.card-body { padding: 16px; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; }
+.stat-card .num { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.stat-card .trend { font-size: 12px; margin-top: 4px; }
+.up { color: #16a34a; } .down { color: #dc2626; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:hover { opacity: 0.9; }
+.chart-bars { display: flex; align-items: flex-end; gap: 4px; height: 220px; padding: 12px; border-radius: 8px; background: linear-gradient(180deg, #f5f3ff 0%, #fff 100%); }
+.chart-bars .bar { flex: 1; border-radius: 4px 4px 0 0; background: #c4b5fd; }
+.chart-bars .bar.hi { background: #8b5cf6; }
+.chart-bars .bar.top { background: #7c3aed; }
+.chart-x { display: flex; justify-content: space-between; padding: 8px 12px 0; font-size: 11px; color: #a1a1aa; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.tag-gray { background: #f4f4f5; color: #71717a; }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- ===== 侧边栏（与流水线一致，保留侧面按钮） ===== -->
+  <div class="sidebar">
+    <div class="sidebar-item" onclick="location.href='pipeline-preview.html'">
+      <div class="icon">🧠</div><span class="label">创作</span>
+    </div>
+    <div class="sidebar-item active">
+      <div class="icon">📊</div><span class="label">监测</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='ai-modules-preview.html#automation'">
+      <div class="icon">⚙️</div><span class="label">自动化</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='ai-modules-preview.html#config'">
+      <div class="icon">🔧</div><span class="label">配置</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='ai-modules-preview.html#member'">
+      <div class="icon">👥</div><span class="label">成员</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='ai-modules-preview.html#distribute'">
+      <div class="icon" style="font-size:18px;">✈️</div><span class="label">分发</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='ai-modules-preview.html#advertise'">
+      <div class="icon">📢</div><span class="label">投放</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="page-head">
+      <h1>GEO 效果监测</h1>
+      <p>实时追踪品牌在AI搜索与各大内容平台的曝光、排名与声量变化</p>
+    </div>
+
+    <!-- 顶部数据卡片 -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div style="font-size:13px;color:#71717a;">品牌总提及量</div>
+        <div class="num">1,286</div>
+        <div class="trend up">↑ 12.5% 较上周</div>
+      </div>
+      <div class="stat-card">
+        <div style="font-size:13px;color:#71717a;">AI搜索首页排名</div>
+        <div class="num">87 / 120</div>
+        <div class="trend up">↑ 7.3% 较上周</div>
+      </div>
+      <div class="stat-card">
+        <div style="font-size:13px;color:#71717a;">内容总曝光量</div>
+        <div class="num">45.2万</div>
+        <div class="trend up">↑ 23.1% 较上周</div>
+      </div>
+      <div class="stat-card">
+        <div style="font-size:13px;color:#71717a;">负面舆情数</div>
+        <div class="num">0</div>
+        <div class="trend" style="color:#71717a;">本周无负面内容</div>
+      </div>
+    </div>
+
+    <!-- 趋势图 -->
+    <div class="card">
+      <div class="card-head">
+        <div class="title">📈 近30天品牌声量趋势</div>
+        <div style="display:flex;gap:4px;">
+          <button class="btn btn-sm" style="background:#f5f3ff;color:#7c3aed;border-color:#ddd6fe;">30天</button>
+          <button class="btn btn-sm">7天</button>
+          <button class="btn btn-sm">90天</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="chart-bars">
+          <div class="bar" style="height:30%;"></div>
+          <div class="bar" style="height:45%;"></div>
+          <div class="bar" style="height:38%;"></div>
+          <div class="bar hi" style="height:55%;"></div>
+          <div class="bar hi" style="height:48%;"></div>
+          <div class="bar hi" style="height:62%;"></div>
+          <div class="bar hi" style="height:70%;"></div>
+          <div class="bar hi" style="height:65%;"></div>
+          <div class="bar top" style="height:80%;"></div>
+          <div class="bar top" style="height:75%;"></div>
+          <div class="bar top" style="height:88%;"></div>
+          <div class="bar top" style="height:82%;"></div>
+          <div class="bar top" style="height:92%;"></div>
+          <div class="bar top" style="height:86%;"></div>
+          <div class="bar top" style="height:78%;"></div>
+          <div class="bar top" style="height:95%;"></div>
+          <div class="bar top" style="height:90%;"></div>
+          <div class="bar top" style="height:72%;"></div>
+          <div class="bar top" style="height:85%;"></div>
+          <div class="bar top" style="height:76%;"></div>
+        </div>
+        <div class="chart-x"><span>09-01</span><span>09-06</span><span>09-11</span><span>09-16</span><span>09-21</span><span>09-26</span><span>09-30</span></div>
+      </div>
+    </div>
+
+    <!-- 核心关键词排名 -->
+    <div class="card">
+      <div class="card-head">
+        <div class="title">🏆 核心关键词排名</div>
+        <button class="btn btn-sm" onclick="alert('导出报表（预览）')">导出报表</button>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <table>
+          <thead><tr><th>关键词</th><th>AI搜索排名</th><th>百度排名</th><th>变化趋势</th><th>对应内容</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>近视镜怎么选</b></td>
+              <td><span class="tag tag-purple">第1位</span></td>
+              <td><span class="tag tag-blue">第3位</span></td>
+              <td><span class="up">↑ 2</span></td>
+              <td>近视镜选购全攻略</td>
+            </tr>
+            <tr>
+              <td><b>太阳镜UV400有用吗</b></td>
+              <td><span class="tag tag-purple">第2位</span></td>
+              <td><span class="tag tag-blue">第5位</span></td>
+              <td><span class="up">↑ 1</span></td>
+              <td>太阳镜防晒指南</td>
+            </tr>
+            <tr>
+              <td><b>儿童近视防控镜片</b></td>
+              <td><span class="tag tag-purple">第5位</span></td>
+              <td><span class="tag tag-blue">第12位</span></td>
+              <td><span class="down">↓ 1</span></td>
+              <td>儿童近视防控知识</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

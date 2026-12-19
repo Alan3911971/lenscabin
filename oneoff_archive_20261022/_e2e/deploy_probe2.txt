@@ -1,0 +1,44 @@
+===== nginx_sites =====
+
+
+===== p8080 =====
+3782657 17-10:26:25 java -jar mod-site-frontend.jar --spring.profiles.active=prod --spring.config.additional-location=file:/opt/lenscabin/config/application-prod.yml
+LISTEN 0      100    [::ffff:127.0.0.1]:8080             *:*    users:(("java",pid=3782657,fd=28))
+
+===== admin_cwd =====
+lrwxrwxrwx 1 root root 0 Oct  1 23:45 /proc/1424917/cwd -> /opt/lenscabin
+java -Xms256m -Xmx768m -Dserver.address=127.0.0.1 -Dspring.profiles.active=admin-prod -jar mod-admin.jar --spring.config.additional-location=file:/opt/lenscabin/config/application-admin-prod.yml
+
+===== merchant_unit =====
+[Unit]
+Description=LensCabin Merchant Admin
+After=network.target mysql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lenscabin
+ExecStart=/usr/bin/java -jar /opt/lenscabin/mod-merchant.jar --spring.profiles.active=prod --spring.config.additional-location=file:/opt/lenscabin/config/application-factory-prod.yml --spring.jpa.hibernate.ddl-auto=update
+Restart=always
+RestartSec=8
+Environment=JAVA_HOME=/usr/bin
+
+[Install]
+WantedBy=multi-user.target
+===
+[Unit]
+Description=LensCabin Site API
+After=network.target mysql.service mysqld.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lenscabin
+ExecStart=/usr/bin/java -jar mod-site-api.jar --spring.profiles.active=prod --spring.config.additional-location=file:/opt/lenscabin/config/application-prod.yml
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/lenscabin/logs/api.log
+StandardError=append:/opt/lenscabin/logs/api.log
+
+[Install]
+WantedBy=multi-user.target
+

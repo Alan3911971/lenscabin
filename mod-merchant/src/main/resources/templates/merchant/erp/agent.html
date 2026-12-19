@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>AI智能分析</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<!-- 智能摘要 -->
+<div class="card border-0 shadow-sm mb-4" style="border-left:4px solid #8b5cf6;">
+    <div class="card-body">
+        <div class="d-flex align-items-center gap-3">
+            <div style="width:48px;height:48px;border-radius:12px;background:#f3e8ff;display:flex;align-items:center;justify-content:center;">
+                <i class="fas fa-robot" style="color:#8b5cf6;font-size:22px;"></i>
+            </div>
+            <div>
+                <div class="fw-bold small text-muted">AI 生产摘要</div>
+                <div th:text="${summary}">摘要内容</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- 生产排程建议 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                <i class="fas fa-calendar-alt text-primary"></i>
+                <h6 class="mb-0 fw-bold">生产排程建议</h6>
+                <span class="badge bg-primary ms-auto" th:text="${#lists.size(schedule)}">0</span>
+            </div>
+            <div class="card-body p-0">
+                <div th:if="${#lists.isEmpty(schedule)}" class="text-center py-5 text-muted small">
+                    <i class="fas fa-check-circle fa-2x mb-2 d-block text-success"></i>暂无待排产工单
+                </div>
+                <div th:each="s : ${schedule}" class="border-bottom px-3 py-2">
+                    <div class="d-flex justify-content-between">
+                        <strong class="small" th:text="${s.workOrderNo}">WO</strong>
+                        <span class="badge" th:classappend="${s.urgency == '紧急' ? 'bg-danger' : s.urgency == '优先' ? 'bg-warning' : 'bg-info'}" th:text="${s.urgency}">正常</span>
+                    </div>
+                    <div class="small text-muted" th:text="${s.productName + ' × ' + s.qty}">产品×数量</div>
+                    <div class="small" th:text="${s.suggestion}">建议</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 质检分析 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                <i class="fas fa-chart-bar text-danger"></i>
+                <h6 class="mb-0 fw-bold">质检分析</h6>
+            </div>
+            <div class="card-body">
+                <div class="row text-center mb-3">
+                    <div class="col-4"><small class="text-muted">检验数</small><div class="fs-5 fw-bold" th:text="${quality.totalInspected}">0</div></div>
+                    <div class="col-4"><small class="text-muted">不良数</small><div class="fs-5 fw-bold text-danger" th:text="${quality.totalDefective}">0</div></div>
+                    <div class="col-4"><small class="text-muted">不良率</small><div class="fs-5 fw-bold text-warning" th:text="${quality.defectRate}">0%</div></div>
+                </div>
+                <div th:if="${quality.advice}" class="alert alert-warning py-2 small mb-0">
+                    <i class="fas fa-lightbulb me-1"></i><span th:text="${quality.advice}">建议</span>
+                </div>
+                <div th:if="${quality.defectByCategory}" class="mt-2">
+                    <small class="text-muted">不良分类:</small>
+                    <div th:each="e : ${quality.defectByCategory}" class="d-flex justify-content-between small border-bottom py-1">
+                        <span th:text="${e.key}">SCRATCH</span><span class="badge bg-danger" th:text="${e.value}">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 库存补货建议 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                <i class="fas fa-truck text-success"></i>
+                <h6 class="mb-0 fw-bold">库存补货建议</h6>
+                <span class="badge bg-success ms-auto" th:text="${#lists.size(replenish)}">0</span>
+            </div>
+            <div class="card-body p-0">
+                <div th:if="${#lists.isEmpty(replenish)}" class="text-center py-4 text-muted small">
+                    <i class="fas fa-check-circle fa-2x mb-2 d-block text-success"></i>库存充足
+                </div>
+                <div th:each="r : ${replenish}" class="border-bottom px-3 py-2">
+                    <div class="d-flex justify-content-between">
+                        <strong class="small" th:text="${r.materialName}">物料</strong>
+                        <span class="badge bg-danger" th:text="|库存 ${r.currentStock}|">0</span>
+                    </div>
+                    <div class="small text-muted" th:text="${r.suggestion}">建议</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 报价参考 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                <i class="fas fa-tag text-warning"></i>
+                <h6 class="mb-0 fw-bold">报价参考</h6>
+            </div>
+            <div class="card-body">
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" id="priceProduct" class="form-control" placeholder="输入产品名称查询历史报价">
+                    <button class="btn btn-outline-primary" onclick="queryPrice()">查询</button>
+                </div>
+                <div id="priceResult" class="small"></div>
+                <small class="text-muted">基于已完成订单同类产品历史报价</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function queryPrice() {
+    var name = document.getElementById('priceProduct').value.trim();
+    if (!name) return;
+    fetch('/merchant/erp/agent/price-suggest?productName=' + encodeURIComponent(name))
+        .then(r => r.json()).then(data => {
+            var el = document.getElementById('priceResult');
+            el.innerHTML = '<div class="alert alert-info py-2 mb-0 mt-2">' + data.suggestion + '</div>';
+        });
+}
+</script>
+</body></html>

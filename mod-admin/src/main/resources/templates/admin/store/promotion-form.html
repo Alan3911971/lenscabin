@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">活动编辑</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .pm-form-card { max-width: 860px; }
+        .sp-sec .hint { font-weight: 400; font-size: 12px; color: var(--sp-ink-3); margin-left: 8px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">活动编辑</div>
+                    <div class="sp-sub">活动生效后前台按 promoType 分流展示，同一商品不要同时挂两个活动</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/promotion}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <div class="card border-0 pm-form-card">
+                <div class="card-body" style="padding:20px 22px">
+                    <!-- 2026-10-23：三元必须写在 ${} 外（Thymeleaf 条件表达式语法，商户端 product-form 同款生产验证过）。
+                         原来 ${promotion != null ? @{...} : @{...}} 把 @{} 塞进 SpEL 三元，解析抛 EL1059E 整页 500。 -->
+                    <form th:action="${promotion != null} ? @{/admin/store/promotion/update/{id}(id=${promotion.id})} : @{/admin/store/promotion/save}" method="post" th:with="startVal=${promotion != null and promotion.startTime != null ? #temporals.format(promotion.startTime, 'yyyy-MM-dd''T''HH:mm') : ''},endVal=${promotion != null and promotion.endTime != null ? #temporals.format(promotion.endTime, 'yyyy-MM-dd''T''HH:mm') : ''}">
+
+                        <div class="sp-sec">活动信息</div>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">活动类型 <span style="color:var(--sp-danger)">*</span></label>
+                                <select name="promoType" class="form-select">
+                                    <option value="COUPON" th:selected="${promotion?.promoType == 'COUPON'}">优惠券</option>
+                                    <option value="FULL_REDUCTION" th:selected="${promotion?.promoType == 'FULL_REDUCTION'}">满减</option>
+                                    <option value="SECKILL" th:selected="${promotion?.promoType == 'SECKILL'}">秒杀</option>
+                                    <option value="GROUP_BUY" th:selected="${promotion?.promoType == 'GROUP_BUY'}">拼团</option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">活动标题 <span style="color:var(--sp-danger)">*</span></label>
+                                <input type="text" name="title" class="form-control" th:value="${promotion?.title}" required placeholder="如 双十二满 300 减 60">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">状态</label>
+                                <select name="status" class="form-select">
+                                    <option value="DRAFT" th:selected="${promotion?.status == null or promotion?.status == 'DRAFT'}">草稿</option>
+                                    <option value="ACTIVE" th:selected="${promotion?.status == 'ACTIVE'}">进行中</option>
+                                    <option value="ENDED" th:selected="${promotion?.status == 'ENDED'}">已结束</option>
+                                    <option value="CANCELLED" th:selected="${promotion?.status == 'CANCELLED'}">已取消</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="sp-sec">优惠规则<span class="hint">按类型填写对应字段，其余留空</span></div>
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label">优惠金额（元）</label>
+                                <input type="number" name="discountAmount" class="form-control" step="0.01" min="0" th:value="${promotion?.discountAmount}" placeholder="券 / 满减用">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">满减门槛（元）</label>
+                                <input type="number" name="thresholdAmount" class="form-control" step="0.01" min="0" th:value="${promotion?.thresholdAmount}" placeholder="满减专用">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">秒杀价（元）</label>
+                                <input type="number" name="seckillPrice" class="form-control" step="0.01" min="0" th:value="${promotion?.seckillPrice}" placeholder="秒杀专用">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">封面图 URL</label>
+                                <input type="text" name="coverImage" class="form-control" th:value="${promotion?.coverImage}" placeholder="https://">
+                            </div>
+                        </div>
+
+                        <div class="sp-sec">发行与时段</div>
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label">总发行量 <span style="color:var(--sp-danger)">*</span></label>
+                                <input type="number" name="totalQuantity" class="form-control" th:value="${promotion?.totalQuantity ?: 1}" min="1" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">每人限领</label>
+                                <input type="number" name="limitPerPerson" class="form-control" th:value="${promotion?.limitPerPerson ?: 1}" min="1">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">开始时间 <span style="color:var(--sp-danger)">*</span></label>
+                                <input type="datetime-local" name="startTime" class="form-control" th:value="${startVal}" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">结束时间 <span style="color:var(--sp-danger)">*</span></label>
+                                <input type="datetime-local" name="endTime" class="form-control" th:value="${endVal}" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label">活动描述</label>
+                            <textarea name="description" class="form-control" rows="3" th:text="${promotion?.description}" placeholder="写清适用范围与不可叠加说明"></textarea>
+                        </div>
+
+                        <div class="sp-note mt-3">
+                            <i class="fas fa-circle-info"></i>
+                            <div>活动发行量按领取计，不是核销计；下架后已领取的券仍可在有效期内使用。</div>
+                        </div>
+
+                        <div class="d-flex gap-2 justify-content-end mt-4 pv2-formfoot">
+                            <a class="btn" th:href="@{/admin/store/promotion}">取消</a>
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存活动</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

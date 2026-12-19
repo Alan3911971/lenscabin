@@ -1,0 +1,65 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>用户管理 - LensCabin</title></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('用户管理')}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'用户管理'">页面</h1>
+              </div>
+            </div>
+
+            <!-- 指标卡：口径为全量用户，不受下方任何条件影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+            <div class="pv2-panel">
+              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+                <div class="pv2-panel-bd is-flush">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>用户名</th><th>邮箱</th><th>手机</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="u : ${users}">
+                                <td th:text="${u.id}">1</td>
+                                <td class="fw-bold" th:text="${u.username}">用户</td>
+                                <td th:text="${u.email}">email</td>
+                                <td th:text="${u.phone}">phone</td>
+                                <td><span class="badge bg-info" th:text="${u.role}">USER</span></td>
+                                <td><span class="badge" th:classappend="${u.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${u.status == 'ACTIVE' ? '正常' : '禁用'}">正常</span></td>
+                                <td class="small text-muted" th:text="${#temporals.format(u.createdAt, 'yyyy-MM-dd')}">2026-07-16</td>
+                                <td>
+                                    <form method="post" th:action="@{/admin/users/toggle/{id}(id=${u.id})}" style="display:inline">
+                                        <button class="so-act" th:classappend="${u.status == 'ACTIVE' ? 'btn-warning' : 'btn-success'}" th:text="${u.status == 'ACTIVE' ? '禁用' : '启用'}">禁用</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

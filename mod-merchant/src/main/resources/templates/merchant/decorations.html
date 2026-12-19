@@ -1,0 +1,268 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}"><title th:text="|${pageTitle} - 商家|">页面装修</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+.dc-wrap{max-width:1180px}
+.dc-grid{display:grid;grid-template-columns:1fr 380px;gap:18px;align-items:start}
+@media(max-width:1200px){.dc-grid{grid-template-columns:1fr}}
+.dc-card{background:var(--surface);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.07);overflow:hidden}
+.dc-card-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.dc-card-h h6{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+.dc-card-h .hint{font-size:12px;color:var(--text-3)}
+.dc-card-b{padding:16px 18px}
+.dc-row{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:var(--surface-2)}
+.dc-row:hover{border-color:var(--line-strong)}
+.dc-thumb{width:132px;height:74px;border-radius:6px;background:var(--surface-3);flex-shrink:0;overflow:hidden;position:relative;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.dc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dc-thumb .ph{font-size:11px;color:var(--text-3);text-align:center;line-height:1.4}
+.dc-fields{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dc-fields .full{grid-column:1 / -1}
+.dc-fields label{font-size:11px;color:var(--text-3);display:block;margin-bottom:3px}
+.dc-fields input{width:100%;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;box-sizing:border-box}
+.dc-fields input:focus{outline:none;border-color:#2563EB}
+.dc-ops{display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+.dc-ops button{width:28px;height:26px;border:1px solid var(--line);background:var(--surface);border-radius:5px;font-size:12px;color:var(--text-2);cursor:pointer;line-height:1}
+.dc-ops button:hover{background:var(--surface-2);color:#2563EB;border-color:#2563EB}
+.dc-ops button.del:hover{background:var(--danger-dim);color:var(--danger-text);border-color:var(--danger)}
+.dc-ops button:disabled{opacity:.35;cursor:not-allowed}
+.dc-add{width:100%;padding:9px;border:1px dashed var(--line-strong);background:var(--surface);border-radius:8px;color:var(--text-2);font-size:13px;cursor:pointer}
+.dc-add:hover{border-color:var(--info);color:var(--info-text);background:var(--surface-2)}
+.dc-cover{width:100%;aspect-ratio:5/4;border-radius:8px;background:var(--surface-3);overflow:hidden;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.dc-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.dc-cover .ph{font-size:12px;color:var(--text-3);text-align:center;line-height:1.6;padding:16px}
+.dc-tip{font-size:12px;color:var(--text-2);line-height:1.7;background:var(--surface);border-left:3px solid var(--line-strong);padding:8px 10px;border-radius:0 5px 5px 0;margin-top:10px}
+.dc-tip b{color:var(--danger-text);font-weight:600}
+.dc-badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:10px;background:var(--info-dim);color:var(--info-text);margin-left:6px;font-weight:400}
+.dc-radio{display:flex;gap:16px;margin-bottom:10px;font-size:12px;color:var(--text-2)}
+.dc-radio label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.dc-actions{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:12px 18px;display:flex;gap:10px;align-items:center}
+.dc-preview-link{font-size:12px;color:var(--info-text);text-decoration:none;margin-left:auto}
+
+</style>
+</head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2 pv2-form">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+
+<!-- ★ 页面样式必须放 body 内：head 被 th:replace 整体替换，head 里的 style 会静默丢弃（2026-10-22 踩坑） -->
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+<div class="page-header"><div><h4>页面装修</h4>
+<div class="page-desc">小程序首页轮播图 · 分享卡片封面。改完点底部「保存并生效」，小程序下次打开即生效（已分享出去的旧卡片不会变）。</div></div></div>
+
+<form method="post" th:action="@{/merchant/decorations/save}" id="dcForm" class="dc-wrap">
+<input type="hidden" name="id" th:if="${current != null}" th:value="${current.id}">
+<input type="hidden" name="templateName" th:value="${current != null and current.templateName != null ? current.templateName : '首页装修'}">
+
+<div class="dc-grid">
+
+  <div>
+    <div class="dc-card">
+      <div class="dc-card-h">
+        <h6>首页轮播图 <span class="dc-badge" id="bnCount" th:text="${#lists.size(banners)} + ' 张'">0 张</span></h6>
+        <span class="hint">建议 16:9，第一张是首屏主视觉</span>
+      </div>
+      <div class="dc-card-b">
+        <div id="bnList">
+          <div class="dc-row" th:each="b,it : ${banners}">
+            <div class="dc-thumb">
+              <img th:if="${!#strings.isEmpty(b.image)}" th:src="${b.image}" alt="">
+              <div class="ph" th:unless="${!#strings.isEmpty(b.image)}">暂无图<br>填地址或上传</div>
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" th:value="${b.image}" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" th:value="${b.title}" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" th:value="${b.desc}" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="dc-add" id="bnAdd">+ 添加一张轮播图</button>
+        <div class="dc-tip">
+          留空图片地址的行不会被保存。轮播图按此处顺序从左到右播放；想暂停某张，先删掉再保存（内容记下来即可）。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="dc-card">
+      <div class="dc-card-h">
+        <h6>小程序分享封面</h6>
+        <span class="hint">实际显示 5:4</span>
+      </div>
+      <div class="dc-card-b">
+        <div class="dc-cover" id="cvBox">
+          <img th:if="${!#strings.isEmpty(shareCover)}" th:src="${shareCover}" id="cvImg" alt="">
+          <div class="ph" th:if="${#strings.isEmpty(shareCover)}" id="cvPh">未设置<br>小程序将自动截取页面顶部<br>（容易只截到一半）</div>
+        </div>
+
+        <label style="font-size:11px;color:#8a8a8a;display:block;margin-bottom:3px">封面图地址</label>
+        <input type="text" name="shareCover" id="cvInput" th:value="${shareCover}"
+               placeholder="https://lenscabin.com/uploads/banners/banner4_share.jpg"
+               style="width:100%;font-size:12px;padding:6px 8px;border:1px solid #ddd;border-radius:5px;box-sizing:border-box;margin-bottom:8px">
+
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button type="button" id="cvUpload" class="btn btn-sm btn-outline-primary" style="font-size:12px">上传图片</button>
+          <button type="button" id="cvClear" class="btn btn-sm btn-outline-secondary" style="font-size:12px">清空</button>
+        </div>
+
+        <div class="dc-radio">
+          <label><input type="radio" name="shareCoverEnabled" value="1" th:checked="${shareCoverEnabled}"> 启用</label>
+          <label><input type="radio" name="shareCoverEnabled" value="0" th:checked="${!shareCoverEnabled}"> 停用（回退自动截图）</label>
+        </div>
+
+        <div class="dc-tip">
+          这一个封面同时用于：<b>知遇会员邀请</b>、<b>AI 试戴推广</b>、<b>裂变活动</b>、<b>首页</b> 的转发卡片。<br>
+          必须是<b>网络图片</b>（https:// 开头），base64 或本地图片真机转发会变成红色感叹号。<br>
+          尺寸建议 <b>900×720（5:4）</b>，体积压到 100KB 以内最稳。
+        </div>
+      </div>
+    </div>
+
+    <div class="dc-card" style="margin-top:16px">
+      <div class="dc-card-h"><h6>首页模块开关</h6></div>
+      <div class="dc-card-b">
+        <div class="dc-radio" style="margin-bottom:6px">
+          <label><input type="checkbox" name="showHot" value="1" th:checked="${showHot}"> 热门推荐</label>
+        </div>
+        <div class="dc-radio" style="margin-bottom:6px">
+          <label><input type="checkbox" name="showNew" value="1" th:checked="${showNew}"> 新品上架</label>
+        </div>
+        <div class="dc-radio">
+          <label><input type="checkbox" name="showRecommend" value="1" th:checked="${showRecommend}"> 首页推荐</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dc-actions pv2-formfoot">
+  <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存并生效</button>
+  <a th:href="@{/merchant/decorations}" class="btn btn-sm btn-outline-secondary">重置</a>
+  <a href="https://lenscabin.com/merchant/" target="_blank" class="dc-preview-link">查看线上小程序首页 →</a>
+</div>
+</form>
+
+<input type="file" id="dcFile" accept="image/*" style="display:none">
+
+<div th:replace="~{layout :: scripts}"></div>
+<script th:inline="none">
+(function(){
+  var list = document.getElementById('bnList');
+  var fileInput = document.getElementById('dcFile');
+  var pendingInput = null;
+
+  function refreshCount(){
+    document.getElementById('bnCount').textContent = list.querySelectorAll('.dc-row').length + ' 张';
+  }
+  function bindRow(row){
+    var img = row.querySelector('.bn-img');
+    var thumb = row.querySelector('.dc-thumb');
+    img.addEventListener('input', function(){
+      var v = this.value.trim();
+      thumb.innerHTML = v ? '<img src="'+v.replace(/"/g,'')+'" alt="">' : '<div class="ph">暂无图<br>填地址或上传</div>';
+    });
+    row.querySelector('.bn-up').addEventListener('click', function(){
+      var prev = row.previousElementSibling;
+      if (prev) list.insertBefore(row, prev);
+    });
+    row.querySelector('.bn-down').addEventListener('click', function(){
+      var next = row.nextElementSibling;
+      if (next) list.insertBefore(next, row);
+    });
+    row.querySelector('.bn-del').addEventListener('click', function(){
+      if (list.querySelectorAll('.dc-row').length <= 1){
+        img.value = ''; img.dispatchEvent(new Event('input')); return;
+      }
+      row.remove(); refreshCount();
+    });
+    row.querySelector('.bn-file').addEventListener('click', function(){
+      pendingInput = img; fileInput.click();
+    });
+  }
+  list.querySelectorAll('.dc-row').forEach(bindRow);
+
+  document.getElementById('bnAdd').addEventListener('click', function(){
+    var row = document.createElement('div');
+    row.className = 'dc-row';
+    row.innerHTML =
+      '<div class="dc-thumb"><div class="ph">暂无图<br>填地址或上传</div></div>' +
+      '<div class="dc-fields">' +
+        '<div class="full"><label>图片地址（https:// 开头，或点「上传」）</label>' +
+        '<input type="text" name="bannerImage" class="bn-img" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg"></div>' +
+        '<div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" placeholder="大海与眼镜"></div>' +
+        '<div><label>副标题（可空）</label><input type="text" name="bannerDesc" placeholder="夏日海边，时尚随行"></div>' +
+      '</div>' +
+      '<div class="dc-ops">' +
+        '<button type="button" class="bn-up" title="上移">↑</button>' +
+        '<button type="button" class="bn-down" title="下移">↓</button>' +
+        '<button type="button" class="bn-file" title="上传图片">⬆</button>' +
+        '<button type="button" class="bn-del del" title="删除">✕</button>' +
+      '</div>';
+    list.appendChild(row);
+    bindRow(row);
+    refreshCount();
+  });
+
+  document.getElementById('cvUpload').addEventListener('click', function(){
+    pendingInput = document.getElementById('cvInput');
+    fileInput.click();
+  });
+  document.getElementById('cvClear').addEventListener('click', function(){
+    document.getElementById('cvInput').value = '';
+    syncCover('');
+  });
+  document.getElementById('cvInput').addEventListener('input', function(){
+    syncCover(this.value.trim());
+  });
+  function syncCover(v){
+    var box = document.getElementById('cvBox');
+    box.innerHTML = v ? '<img src="'+v.replace(/"/g,'')+'" alt="">'
+                      : '<div class="ph">未设置<br>小程序将自动截取页面顶部<br>（容易只截到一半）</div>';
+  }
+
+  fileInput.addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    if (!f || !pendingInput) return;
+    if (f.type && !/^image\//.test(f.type)) { alert('只能上传图片文件'); fileInput.value=''; pendingInput=null; return; }
+    if (f.size > 5 * 1024 * 1024) { alert('图片不能超过 5MB（分享封面建议 100KB 以内）'); fileInput.value=''; pendingInput=null; return; }
+    var fd = new FormData();
+    fd.append('files', f);
+    var target = pendingInput;
+    var old = target.value;
+    target.value = '上传中…';
+    fetch('/merchant/media/upload', { method:'POST', body: fd, credentials:'same-origin' })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d && d.success && d.url){
+          var url = d.url.indexOf('http') === 0 ? d.url : ('https://lenscabin.com' + d.url);
+          target.value = url;
+          target.dispatchEvent(new Event('input'));
+        } else {
+          alert('上传失败：' + ((d && d.message) || '未知错误'));
+          target.value = old;
+        }
+      })
+      .catch(function(e){ alert('上传失败：' + e); target.value = old; })
+      .finally(function(){ fileInput.value = ''; pendingInput = null; });
+  });
+})();
+</script>
+</div></div>
+</body></html>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title>门店购买记录详情 - SaaS后台</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+    <div th:replace="~{admin/layout :: header('门店购买记录详情')}"></div>
+
+    <div class="admin-content pv2">
+        <div class="mb-3">
+            <a class="btn btn-outline-secondary" th:href="@{/admin/purchase-records(type='store')}"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+        </div>
+
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>订单信息</h6>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-borderless mb-0">
+                            <tr>
+                                <th style="width: 30%;">订单ID</th>
+                                <td th:text="${purchase.id}">1</td>
+                            </tr>
+                            <tr>
+                                <th>门店ID</th>
+                                <td th:text="${purchase.storeId}">1</td>
+                            </tr>
+                            <tr>
+                                <th>门店名称</th>
+                                <td th:text="${store != null} ? ${store.name} : '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>商家ID</th>
+                                <td th:text="${purchase.factoryId}">1</td>
+                            </tr>
+                            <tr>
+                                <th>商家名称</th>
+                                <td th:text="${factory != null} ? ${factory.name} : '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>额度类型</th>
+                                <td>
+                                    <span class="badge" th:classappend="${purchase.quotaType == 'TRYON'} ? 'bg-primary' : 'bg-success'"
+                                          th:text="${purchase.quotaType == 'TRYON'} ? 'AI试戴额' : '模型Token'">AI试戴额</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>购买数量</th>
+                                <td th:text="${purchase.quotaType == 'TRYON'} ? (${purchase.tryonAmount} + '次') : (${purchase.modelAmount} + ' token')">100次</td>
+                            </tr>
+                            <tr>
+                                <th>单价</th>
+                                <td th:text="'¥' + ${purchase.unitPrice}">¥0.50</td>
+                            </tr>
+                            <tr>
+                                <th>总价</th>
+                                <td class="fw-bold text-danger fs-5" th:text="'¥' + ${purchase.totalAmount}">¥50.00</td>
+                            </tr>
+                            <tr>
+                                <th>支付状态</th>
+                                <td>
+                                    <span class="badge" th:classappend="${purchase.paymentStatus == 'PAID'} ? 'bg-success' : (${purchase.paymentStatus == 'UNPAID'} ? 'bg-warning' : 'bg-danger')"
+                                          th:text="${purchase.paymentStatus == 'PAID'} ? '已到账' : (${purchase.paymentStatus == 'UNPAID'} ? '待确认' : '已拒绝')">已到账</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>支付方式</th>
+                                <td th:text="${purchase.paymentMethod} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>支付凭证</th>
+                                <td>
+                                    <a th:if="${purchase.paymentProof != null}" th:href="${purchase.paymentProof}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="fas fa-image me-1"></i>查看凭证</a>
+                                    <span th:if="${purchase.paymentProof == null}">-</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>商家确认人</th>
+                                <td th:text="${purchase.confirmedBy} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>确认时间</th>
+                                <td th:text="${purchase.confirmedAt != null} ? ${#temporals.format(purchase.confirmedAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>备注</th>
+                                <td th:text="${purchase.remark} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>创建时间</th>
+                                <td th:text="${#temporals.format(purchase.createdAt, 'yyyy-MM-dd HH:mm:ss')}">2026-09-15 12:00:00</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card mb-4">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0"><i class="fas fa-store me-2"></i>门店信息</h6>
+                    </div>
+                    <div class="card-body" th:if="${store != null}">
+                        <table class="table table-borderless mb-0">
+                            <tr>
+                                <th>门店ID</th>
+                                <td th:text="${store.id}">1</td>
+                            </tr>
+                            <tr>
+                                <th>门店名称</th>
+                                <td th:text="${store.name}">-</td>
+                            </tr>
+                            <tr>
+                                <th>联系人</th>
+                                <td th:text="${store.contactName} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>联系电话</th>
+                                <td th:text="${store.contactPhone} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>状态</th>
+                                <td>
+                                    <span class="badge" th:classappend="${store.status == 'ACTIVE'} ? 'bg-success' : 'bg-danger'"
+                                          th:text="${store.status == 'ACTIVE'} ? '正常' : '禁用'">正常</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="card-body text-center text-muted" th:if="${store == null}">
+                        暂无门店信息
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0"><i class="fas fa-building me-2"></i>商家信息</h6>
+                    </div>
+                    <div class="card-body" th:if="${factory != null}">
+                        <table class="table table-borderless mb-0">
+                            <tr>
+                                <th>商家ID</th>
+                                <td th:text="${factory.id}">1</td>
+                            </tr>
+                            <tr>
+                                <th>商家名称</th>
+                                <td th:text="${factory.name}">-</td>
+                            </tr>
+                            <tr>
+                                <th>联系人</th>
+                                <td th:text="${factory.contactName} ?: '-'">-</td>
+                            </tr>
+                            <tr>
+                                <th>联系电话</th>
+                                <td th:text="${factory.contactPhone} ?: '-'">-</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="card-body text-center text-muted" th:if="${factory == null}">
+                        暂无商家信息
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

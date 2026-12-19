@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>知遇会员专区 - LensCabin</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-secondary:#6b6b6b;--text-tertiary:#9a9a9a;--accent:#1a1a1a;--gold:#8a7540;--gold-light:#f5e9d0;--border:#e5e5e5;--radius-sm:8px;--radius-md:12px;--radius-lg:20px;--font-body:'Inter','Noto Sans SC',-apple-system,sans-serif;--font-display:'Noto Sans SC','Inter',-apple-system,sans-serif;--nav-height:72px}
+html{scroll-behavior:smooth}
+body{font-family:var(--font-body);background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;background:none;font-family:inherit}
+input,select{font-family:inherit}
+.container{max-width:1080px;margin:0 auto;padding:0 24px}
+.nav{position:sticky;top:0;z-index:100;background:rgba(248,247,245,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+.nav-inner{height:var(--nav-height);display:flex;align-items:center;justify-content:space-between}
+.nav-logo{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-0.5px;display:flex;align-items:center;gap:10px}
+.nav-logo svg{width:28px;height:28px}
+.nav-links{display:flex;gap:32px}
+.nav-links a{font-size:14px;font-weight:500;color:var(--text-secondary);transition:color .2s;position:relative}
+.nav-links a:hover{color:var(--text)}
+.nav-actions{display:flex;align-items:center;gap:16px}
+.hamburger{display:none;flex-direction:column;gap:5px;padding:8px}
+.hamburger span{display:block;width:22px;height:2px;background:var(--text);border-radius:2px}
+.mobile-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.4)}
+.mobile-drawer{display:none;position:fixed;top:0;right:0;width:280px;height:100%;background:var(--surface);z-index:201;padding:24px;flex-direction:column}
+.mobile-drawer.open,.mobile-overlay.open{display:block}.mobile-drawer.open{display:flex}
+.mobile-drawer-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.mobile-drawer .nav-links{flex-direction:column;gap:20px}.mobile-drawer .nav-links a{font-size:17px}
+.zone-hero{background:linear-gradient(160deg,#1a1a1a,#2d2d2d 60%,#3a3428);color:#fff;border-radius:var(--radius-lg);padding:32px;display:flex;align-items:center;gap:24px;margin:24px 0;flex-wrap:wrap}
+.zone-avatar{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#c8a95a,#8a7540);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#1a1a1a;flex-shrink:0}
+.zone-info{flex:1;min-width:200px}
+.zone-info .t{font-family:var(--font-display);font-size:20px;font-weight:700;margin-bottom:4px}
+.zone-info .t .tag{display:inline-block;font-size:11px;font-weight:600;background:rgba(232,200,122,.2);color:#c8a95a;border:1px solid rgba(232,200,122,.4);border-radius:20px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.zone-info .m{font-size:13px;color:rgba(255,255,255,.7)}
+.zone-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.zs-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:18px;text-align:center}
+.zs-card .num{font-family:var(--font-display);font-size:26px;font-weight:800;color:var(--text)}
+.zs-card .num.gold{color:var(--gold)}
+.zs-card .label{font-size:12px;color:var(--text-secondary);margin-top:4px}
+.tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.tab{padding:10px 20px;border-radius:14px;font-size:14px;font-weight:650;color:var(--text-secondary);background:var(--surface);border:1px solid var(--border);transition:all .2s}
+.tab.active{background:var(--text);color:#fff;border-color:var(--text)}
+.tab:hover{color:var(--text)}
+.panel{display:none}
+.panel.active{display:block}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:20px;margin-bottom:16px}
+.card-title{font-size:14px;font-weight:600;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+.card-title a{font-size:12px;color:var(--text-secondary)}
+.list-item{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--border);font-size:13px}
+.list-item:last-child{border-bottom:none}
+.list-item .l{flex:1;min-width:0}
+.list-item .l .n{font-weight:600;font-size:14px}
+.list-item .l .d{color:var(--text-tertiary);font-size:12px;margin-top:2px}
+.list-item .r{text-align:right;flex-shrink:0;margin-left:12px}
+.list-item .r .amt{font-weight:700;font-size:15px}
+.list-item .r .amt.pos{color:#2e7d32}
+.list-item .r .amt.neg{color:#b3322a}
+.status-tag{font-size:11px;font-weight:500;padding:2px 10px;border-radius:20px;display:inline-block}
+.st-PENDING,.st-SETTLED{background:#fff3e0;color:#e65100}
+.st-APPROVED,.st-PAID{background:#e8f5e9;color:#2e7d32}
+.st-REJECTED{background:#fde8e8;color:#b3322a}
+.st-UNUSED{background:#e3f2fd;color:#1565c0}
+.st-USED{background:#e8f5e9;color:#2e7d32}
+.st-EXPIRED{background:#fde8e8;color:#b3322a}
+.empty{text-align:center;padding:32px;color:var(--text-secondary);font-size:13px}
+.form-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.form-row input,.form-row select{flex:1;min-width:140px;padding:12px 16px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:var(--surface)}
+.form-row input:focus,.form-row select:focus{outline:none;border-color:var(--text)}
+.form-btn{width:100%;padding:14px;background:var(--text);color:#fff;border-radius:10px;font-size:15px;font-weight:600;transition:opacity .2s}
+.form-btn:hover{opacity:.85}
+.code-item{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--border)}
+.code-item:last-child{border-bottom:none}
+.code-item .code{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:2px;flex-shrink:0}
+.code-item .meta{flex:1;min-width:0}
+.code-item .meta .n{font-size:14px;font-weight:600}
+.code-item .meta .d{font-size:12px;color:var(--text-tertiary)}
+.poster-box{background:linear-gradient(160deg,#1a1a1a,#3a3428);color:#fff;border-radius:var(--radius-lg);padding:32px;text-align:center}
+.poster-box h3{font-family:var(--font-display);font-size:22px;font-weight:700;margin-bottom:6px}
+.poster-box .price{font-size:40px;font-weight:800;color:#c8a95a;margin:12px 0}
+.poster-box .desc{font-size:13px;color:rgba(255,255,255,.75);margin-bottom:20px}
+#qrBox{display:flex;justify-content:center;margin:16px 0}
+#qrBox img{background:#fff;padding:12px;border-radius:12px}
+.poster-tip{font-size:12px;color:rgba(255,255,255,.55)}
+.footer{background:var(--text);color:rgba(255,255,255,.7);padding:24px 0;margin-top:40px}
+.footer-bottom{text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
+.toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:12px 24px;border-radius:30px;font-size:13px;z-index:999;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+@media(max-width:768px){.nav-links{display:none}.hamburger{display:flex}.zone-stats{grid-template-columns:repeat(2,1fr)}.zone-hero{padding:24px}}
+</style><link rel="stylesheet" href="/css/mobile.css">
+<link rel="stylesheet" href="/css/design-system.css?v=20261022">
+</head>
+<body>
+<nav class="nav"><div class="container nav-inner"><a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="currentColor"/><circle cx="18" cy="13" r="3.5" fill="currentColor"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>LensCabin</a>
+<div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html">会员</a></div>
+<div class="nav-actions"><a href="/cart.html" aria-label="购物车"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></a><button class="hamburger" id="menuBtn" aria-label="菜单"><span></span><span></span><span></span></button></div></div></nav>
+<div class="mobile-overlay" id="overlay"></div>
+<div class="mobile-drawer" id="drawer"><div class="mobile-drawer-header"><span class="nav-logo" style="font-size:18px">LensCabin</span><button id="closeBtn" style="font-size:24px;color:var(--text);padding:4px">✕</button></div><div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html">会员</a></div></div>
+
+<div class="container" id="app">
+  <div class="zone-hero">
+    <div class="zone-avatar" id="avatar">知</div>
+    <div class="zone-info">
+      <div class="t">知遇会员专区<span class="tag">知遇会员</span></div>
+      <div class="m" id="memberMeta">加载中...</div>
+    </div>
+    <a href="/fission.html?intro=1" style="font-size:13px;color:#c8a95a;flex-shrink:0">活动介绍 →</a>
+  </div>
+
+  <div class="zone-stats">
+    <div class="zs-card"><div class="num gold" id="statBalance">0.00</div><div class="label">可提现余额（元）</div></div>
+    <div class="zs-card"><div class="num" id="statTeams">0<small style="font-size:14px;color:var(--text-secondary)">/7</small></div><div class="label">团队人数 · 7人成团</div></div>
+    <div class="zs-card"><div class="num" id="statDirects">0<small style="font-size:14px;color:var(--text-secondary)">/9</small></div><div class="label">直推人数 · 9人分红</div></div>
+    <div class="zs-card"><div class="num" id="statEarned">0.00</div><div class="label">累计收益（元）</div></div>
+  </div>
+  <div style="margin:-12px 0 22px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary)">
+    <span id="statDividend" style="border:1px solid var(--border);border-radius:99px;padding:4px 10px">分红未解锁</span>
+    <span id="statLevel" style="border:1px solid var(--border);border-radius:99px;padding:4px 10px">分红等级 1</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-panel="team" onclick="switchTab('team')">我的团队</button>
+    <button class="tab" data-panel="rewards" onclick="switchTab('rewards')">奖励明细</button>
+    <button class="tab" data-panel="withdraw" onclick="switchTab('withdraw')">提现申请</button>
+    <button class="tab" data-panel="codes" onclick="switchTab('codes')">我的核销码</button>
+    <button class="tab" data-panel="poster" onclick="switchTab('poster')">推广海报</button>
+  </div>
+
+  <div class="panel active" id="panel-team">
+    <div class="card">
+      <div class="card-title">我的团队 <a href="/fission.html">分享链接拉人 →</a></div>
+      <div id="teamBox"><div class="empty">加载中...</div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-rewards">
+    <div class="card">
+      <div class="card-title">奖励明细 <span style="font-size:12px;color:var(--text-tertiary)">直推奖励与成团奖金</span></div>
+      <div id="rewardsBox"><div class="empty">加载中...</div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-withdraw">
+    <div class="card">
+      <div class="card-title">申请提现 <span style="font-size:12px;color:var(--text-tertiary)">最低100元 · 手续费1.3% · 实际到账=申请额×98.7%</span></div>
+      <div class="form-row">
+        <input type="number" id="wdAmount" placeholder="提现金额（元）" min="100" step="0.01">
+        <select id="wdMethod">
+          <option value="WECHAT">微信</option>
+          <option value="ALIPAY">支付宝</option>
+        </select>
+      </div>
+      <div class="form-row"><input id="wdAccount" placeholder="收款账号（微信号/支付宝账号）"></div>
+      <button class="form-btn" onclick="applyWithdraw()">提交提现申请</button>
+    </div>
+    <div class="card">
+      <div class="card-title">提现记录</div>
+      <div id="withdrawsBox"><div class="empty">加载中...</div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-codes">
+    <div class="card">
+      <div class="card-title">我的核销码 <span style="font-size:12px;color:var(--text-tertiary)">到店出示核销码消费，仅限本人使用</span></div>
+      <div id="codesBox"><div class="empty">加载中...</div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-poster">
+    <div class="poster-box">
+      <h3>知遇会员 · 297计划</h3>
+      <div class="price">¥297</div>
+      <div class="desc">2人回本 · 7人成团 · 9人解锁分红<br>长按识别二维码，立即加入</div>
+      <div id="qrBox"><div style="color:rgba(255,255,255,.6);font-size:13px;padding:20px">加载二维码...</div></div>
+      <div class="poster-tip" id="posterLink">分享给好友，好友入会你得奖励</div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer"><div class="container"><div class="footer-bottom">© 2026 LensCabin. All rights reserved.</div></div></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+var planId=1,member=null,currentPanel='team';
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2500)}
+function getToken(){return localStorage.getItem('lenscabin_token')||''}
+var cachedUserId=null;
+function getUserId(){
+  if(cachedUserId)return cachedUserId;
+  try{var u=JSON.parse(localStorage.getItem('lenscabin_user')||'{}');if(u.id||u.userId){cachedUserId=u.id||u.userId;return cachedUserId}}catch(e){}
+  return null;
+}
+function ensureUserId(cb){
+  var id=getUserId();
+  if(id){cb(id);return}
+  var token=getToken();
+  if(!token){cb(null);return}
+  fetch('/api/v1/auth/me',{headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()}).then(function(d){
+    var u=d.data||d;var id=u.id||u.userId||null;
+    if(id){cachedUserId=id;try{var old=JSON.parse(localStorage.getItem('lenscabin_user')||'{}');old.id=id;localStorage.setItem('lenscabin_user',JSON.stringify(old))}catch(e){}}
+    cb(id);
+  }).catch(function(){cb(null)});
+}
+function api(path,opts){opts=opts||{};opts.headers=opts.headers||{};opts.headers['Authorization']='Bearer '+getToken();return fetch('/api/v1'+path,opts).then(function(r){return r.json()})}
+
+function switchTab(name){
+  currentPanel=name;
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('active',t.getAttribute('data-panel')===name)});
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.toggle('active',p.id==='panel-'+name)});
+  if(name==='team'&&!document.getElementById('teamBox').dataset.loaded)loadTeams();
+  if(name==='rewards'&&!document.getElementById('rewardsBox').dataset.loaded)loadRewards();
+  if(name==='withdraw'&&!document.getElementById('withdrawsBox').dataset.loaded)loadWithdraws();
+  if(name==='codes'&&!document.getElementById('codesBox').dataset.loaded)loadCodes();
+  if(name==='poster')loadPoster();
+}
+
+function checkLogin(){
+  if(!getToken()){location.href='/login.html?redirect='+encodeURIComponent(location.pathname);return false}
+  return true;
+}
+
+function loadMember(){
+  if(!checkLogin())return;
+  api('/fission/my?planId='+planId).then(function(d){
+    if(!d.success){document.getElementById('memberMeta').textContent='您还不是知遇会员，先入会再进入专区';var jl=document.getElementById('joinLink');if(jl)jl.style.display='inline';return}
+    member=d.member;
+    document.getElementById('memberMeta').textContent='加入时间：'+(member.joinedAt||'').substring(0,10)+' · 状态：'+(member.status||'ACTIVE');
+    document.getElementById('statBalance').textContent=member.balance||'0.00';
+    document.getElementById('statEarned').textContent=member.totalEarned||'0.00';
+    document.getElementById('statTeams').innerHTML=(member.teamCount||0)+'<small style="font-size:14px;color:var(--text-secondary)">/7</small>';
+    document.getElementById('statDirects').innerHTML=(member.directCount||0)+'<small style="font-size:14px;color:var(--text-secondary)">/9</small>';
+    var dv=document.getElementById('statDividend');
+    dv.textContent=member.dividendUnlocked?'分红已解锁':'分红未解锁';
+    if(member.dividendUnlocked){dv.style.color='#8a7540';dv.style.borderColor='#c8a95a'}
+    document.getElementById('statLevel').textContent='分红等级 '+(member.dividendLevel||1);
+    loadTeams();loadRewards();loadWithdraws();loadCodes();
+  }).catch(function(){});
+}
+
+function loadTeams(){
+  api('/fission/teams').then(function(d){
+    document.getElementById('teamBox').dataset.loaded=1;
+    var list=d.teams||[];
+    if(!list.length){document.getElementById('teamBox').innerHTML='<div class="empty">暂无团队，去分享链接邀请好友入会吧</div>';return}
+    var html='';
+    list.forEach(function(t){
+      var members=(t.memberIds||'').split(',').filter(Boolean);
+      html+='<div class="list-item"><div class="l"><div class="n">团队 #'+(t.id)+' · '+(members.length)+'/'+7+'人</div><div class="d">团长ID:'+(t.leaderId)+' · '+(t.status==='FORMING'?'成团中':'已成团')+'</div></div><div class="r"><span class="status-tag st-'+(t.status)+'">'+(t.status==='FORMING'?'成团中':'已成团')+'</span></div></div>';
+      members.forEach(function(mid){
+        html+='<div class="list-item" style="padding:8px 0 8px 20px"><div class="l"><div class="n" style="font-size:13px;font-weight:400">成员ID:'+mid+'</div></div></div>';
+      });
+    });
+    document.getElementById('teamBox').innerHTML=html;
+  }).catch(function(){document.getElementById('teamBox').innerHTML='<div class="empty">加载失败</div>'});
+}
+
+function loadRewards(){
+  api('/fission/rewards').then(function(d){
+    document.getElementById('rewardsBox').dataset.loaded=1;
+    var list=d.rewards||[];
+    if(!list.length){document.getElementById('rewardsBox').innerHTML='<div class="empty">暂无奖励，分享链接邀请好友入会</div>';return}
+    var html='';
+    var typeMap={DIRECT:'直推奖励',TEAM_BONUS:'成团奖金',DIVIDEND:'每日分红'};
+    list.forEach(function(r){
+      html+='<div class="list-item"><div class="l"><div class="n">'+(typeMap[r.rewardType]||'直推奖励')+' · 第'+(r.level||1)+'级</div><div class="d">'+(r.createdAt||'').substring(0,19).replace('T',' ')+'</div></div><div class="r"><span class="amt pos">+¥'+(r.rewardAmount||0).toFixed(2)+'</span></div></div>';
+    });
+    document.getElementById('rewardsBox').innerHTML=html;
+  }).catch(function(){document.getElementById('rewardsBox').innerHTML='<div class="empty">加载失败</div>'});
+}
+
+function applyWithdraw(){
+  if(!checkLogin())return;
+  var amount=parseFloat(document.getElementById('wdAmount').value);
+  var method=document.getElementById('wdMethod').value;
+  var account=document.getElementById('wdAccount').value.trim();
+  if(!amount||amount<=0){showToast('请输入提现金额');return}
+  if(amount<100){showToast('最低提现100元');return}
+  if(!account){showToast('请输入收款账号');return}
+  api('/fission/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planId:planId,storeId:1,amount:amount,payMethod:method,payAccount:account})})
+  .then(function(d){
+    if(d.success){showToast('提现申请已提交，T+1到账');document.getElementById('wdAmount').value='';document.getElementById('wdAccount').value='';document.getElementById('withdrawsBox').dataset.loaded=0;loadWithdraws()}
+    else{showToast(d.error||'提现申请失败')}
+  }).catch(function(){showToast('网络错误')});
+}
+
+function loadWithdraws(){
+  api('/fission/withdraws').then(function(d){
+    document.getElementById('withdrawsBox').dataset.loaded=1;
+    var list=d.withdraws||[];
+    if(!list.length){document.getElementById('withdrawsBox').innerHTML='<div class="empty">暂无提现记录</div>';return}
+    var html='';
+    var stMap={PENDING:'审核中',APPROVED:'已通过',PAID:'已到账',REJECTED:'已拒绝'};
+    list.forEach(function(w){
+      html+='<div class="list-item"><div class="l"><div class="n">提现 ¥'+(w.amount||0).toFixed(2)+' · '+(w.payMethod==='WECHAT'?'微信':'支付宝')+'</div><div class="d">'+(w.createdAt||'').substring(0,19).replace('T',' ')+'</div></div><div class="r"><span class="status-tag st-'+(w.status)+'">'+(stMap[w.status]||w.status)+'</span></div></div>';
+    });
+    document.getElementById('withdrawsBox').innerHTML=html;
+  }).catch(function(){document.getElementById('withdrawsBox').innerHTML='<div class="empty">加载失败</div>'});
+}
+
+function loadCodes(){
+  api('/fission/codes').then(function(d){
+    document.getElementById('codesBox').dataset.loaded=1;
+    var list=d.codes||[];
+    if(!list.length){document.getElementById('codesBox').innerHTML='<div class="empty">暂无核销码</div>';return}
+    var html='';
+    var stMap={UNUSED:'未使用',USED:'已核销',EXPIRED:'已过期'};
+    list.forEach(function(c){
+      html+='<div class="code-item"><div class="code">'+c.code+'</div><div class="meta"><div class="n">'+(c.productName||'')+'</div><div class="d">'+(c.validType==='LONG'?'长期有效':'短期有效')+'</div></div><span class="status-tag st-'+(c.status)+'">'+(stMap[c.status]||c.status)+'</span></div>';
+    });
+    document.getElementById('codesBox').innerHTML=html;
+  }).catch(function(){document.getElementById('codesBox').innerHTML='<div class="empty">加载失败</div>'});
+}
+
+function loadPoster(){
+  ensureUserId(function(uid){
+    if(!uid){showToast('请先登录');return}
+    var link=location.origin+'/fission.html?promoterId='+uid;
+    document.getElementById('posterLink').textContent=link;
+    var qr=document.getElementById('qrBox');
+    qr.innerHTML='<img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=10&data='+encodeURIComponent(link)+'" alt="推广二维码" style="max-width:100%">';
+  });
+}
+
+loadMember();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="/js/lenscabin-common.js"></script>
+<script src="/js/customer-service.js"></script></body>
+</html>

@@ -1,0 +1,106 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">入库管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量入库单，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/inventory/inbounds}">
+          <div class="col-md-2">
+            <label class="form-label small">入库类型</label>
+            <select name="inboundType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="PURCHASE" th:selected="${inboundType == 'PURCHASE'}">采购入库</option>
+              <option value="TRANSFER" th:selected="${inboundType == 'TRANSFER'}">调拨入库</option>
+              <option value="RETURN" th:selected="${inboundType == 'RETURN'}">退货入库</option>
+              <option value="STOCKTAKE_PROFIT" th:selected="${inboundType == 'STOCKTAKE_PROFIT'}">盘盈入库</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="PENDING" th:selected="${status == 'PENDING'}">待审核</option>
+              <option value="APPROVED" th:selected="${status == 'APPROVED'}">已入库</option>
+              <option value="REJECTED" th:selected="${status == 'REJECTED'}">已驳回</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="入库单号" th:value="${keyword}">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-5 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/inventory/inbounds}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+            <a th:href="@{/merchant/inventory/inbounds/create}" class="btn btn-success btn-sm"><i class="fas fa-plus me-1"></i>新增入库</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-arrow-down me-2 text-success"></i>入库单列表</h6></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr><th>入库单号</th><th>类型</th><th>来源</th><th>数量</th><th>金额</th><th>状态</th><th>制单人</th><th>制单时间</th><th style="width:96px">操作</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="o : ${orders}">
+                <td class="small font-monospace" th:text="${o.orderNo}">-</td>
+                <td th:switch="${o.inboundType}">
+                  <span th:case="'PURCHASE'" class="badge bg-primary">采购入库</span>
+                  <span th:case="'TRANSFER'" class="badge bg-info">调拨入库</span>
+                  <span th:case="'RETURN'" class="badge bg-warning">退货入库</span>
+                  <span th:case="'STOCKTAKE_PROFIT'" class="badge bg-success">盘盈入库</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td th:text="${o.supplierName} ?: '-'">-</td>
+                <td th:text="${o.totalQty} ?: '0'">0</td>
+                <td class="fw-bold" th:text="${o.totalAmount} ?: '0'">0</td>
+                <td th:switch="${o.status}">
+                  <span th:case="'PENDING'" class="badge bg-warning">待审核</span>
+                  <span th:case="'APPROVED'" class="badge bg-success">已入库</span>
+                  <span th:case="'REJECTED'" class="badge bg-danger">已驳回</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td th:text="${o.createdBy} ?: '-'">-</td>
+                <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')} ?: '-'">-</td>
+                <td>
+                  <span class="row-actions">
+                    <span class="row-readonly" title="入库单为只读列表，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无入库单</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

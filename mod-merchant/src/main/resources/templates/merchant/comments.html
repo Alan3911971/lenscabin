@@ -1,0 +1,331 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org" lang="zh-CN">
+<head>
+<title th:text="|${pageTitle} - 商家|"></title>
+<link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+<script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
+<style>
+.kpi-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:14px;color:#fff}
+.kpi-card .stat{background:rgba(255,255,255,.14);border-radius:10px;padding:10px 14px}
+.kpi-card .stat .k{font-size:12px;opacity:.85}
+.kpi-card .stat .v{font-size:18px;font-weight:700}
+/* 2026-10-24：本页 KPI 卡为紫渐变，merchant.css 的金色系 .kpi-card .btn-light（浅金字）
+   在紫底上对比度仅 ~1.5 看不清；改白字+半透明白底，适配紫渐变 */
+.kpi-card .btn-light{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.38)}
+.kpi-card .btn-light:hover{background:rgba(255,255,255,.30);border-color:rgba(255,255,255,.55)}
+.status-tag{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600}
+.st-SHOW{background:#d1fae5;color:#065f46}
+.st-HIDDEN{background:#e5e7eb;color:#374151}
+.rating-star{color:#f59e0b}
+.review-image{width:48px;height:48px;border-radius:6px;object-fit:cover;margin:2px;cursor:pointer}
+.filter-bar{background:var(--surface);border:1px solid #eef2f7;border-radius:10px;padding:12px 14px}
+</style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+<div th:if="${error != null}" class="alert alert-danger py-2" th:text="${error}"></div>
+
+<!-- 指标卡：口径为全量评论（不受下方筛选影响），替换原非标准的 KPI 卡 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+<div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+<div class="pv2-panel-bd">
+<form class="row g-2 align-items-end" method="get" th:action="@{/merchant/comments}">
+<div class="col-md-2">
+<label class="form-label small">状态</label>
+<select name="status" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="SHOW" th:selected="${status == 'SHOW'}">已展示</option>
+<option value="HIDDEN" th:selected="${status == 'HIDDEN'}">已隐藏</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">星级</label>
+<select name="rating" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="1" th:selected="${rating == 1}">1星</option>
+<option value="2" th:selected="${rating == 2}">2星</option>
+<option value="3" th:selected="${rating == 3}">3星</option>
+<option value="4" th:selected="${rating == 4}">4星</option>
+<option value="5" th:selected="${rating == 5}">5星</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">镜片类型</label>
+<select name="lensType" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="MYOPIA" th:selected="${lensType == 'MYOPIA'}">近视镜片</option>
+<option value="READING" th:selected="${lensType == 'READING'}">老花镜片</option>
+<option value="SUN" th:selected="${lensType == 'SUN'}">太阳镜片</option>
+<option value="PROGRESSIVE" th:selected="${lensType == 'PROGRESSIVE'}">渐进多焦点</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">折射率</label>
+<select name="refractiveIndex" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="1.56" th:selected="${refractiveIndex == '1.56'}">1.56</option>
+<option value="1.60" th:selected="${refractiveIndex == '1.60'}">1.60</option>
+<option value="1.67" th:selected="${refractiveIndex == '1.67'}">1.67</option>
+<option value="1.74" th:selected="${refractiveIndex == '1.74'}">1.74</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">含验光服务</label>
+<select name="hasPrescriptionService" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="YES" th:selected="${hasPrescriptionService == 'YES'}">是</option>
+<option value="NO" th:selected="${hasPrescriptionService == 'NO'}">否</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">关键词</label>
+<input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="评论内容/用户">
+</div>
+<div class="col-md-2">
+<label class="form-label small">开始日期</label>
+<input type="date" name="startDate" class="form-control form-control-sm" th:value="${startDate}">
+</div>
+<div class="col-md-2">
+<label class="form-label small">结束日期</label>
+<input type="date" name="endDate" class="form-control form-control-sm" th:value="${endDate}">
+</div>
+<div class="col-md-4 text-end">
+<button class="btn btn-primary btn-sm me-1" type="submit"><i class="fas fa-search me-1"></i>查询</button>
+<a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/comments}"><i class="fas fa-undo me-1"></i>重置</a>
+</div>
+</form>
+</div>
+</div>
+
+<div class="pv2-panel">
+<div class="card-header bg-white d-flex align-items-center">
+<span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>评论列表</span>
+<span class="badge bg-light text-secondary ms-2" th:text="${total + ' 条'}">0 条</span>
+<button class="btn btn-outline-secondary btn-sm ms-auto" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出评论</button>
+</div>
+<div class="pv2-panel-bd is-flush">
+<table class="table admin-table mb-0">
+<thead><tr><th>用户</th><th>评分</th><th>内容</th><th>图片</th><th>维度</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+<tbody id="cmtBody">
+<tr th:if="${#lists.isEmpty(reviews)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无评论</td></tr>
+<tr th:each="r : ${reviews}" class="cmt-row"
+    th:attr="data-id=${r.id},data-user=${r.userNickname},data-rating=${r.rating},data-content=${r.content},data-status=${r.status},data-time=${#temporals.format(r.createdAt,'MM-dd HH:mm')}">
+<td><span class="fw-semibold" th:text="${r.userNickname} ?: '匿名'">用户</span></td>
+<td><span class="rating-star"><i class="fas fa-star"></i></span> <span class="fw-semibold" th:text="${r.rating} ?: '-'">5</span></td>
+<td class="text-truncate" style="max-width:300px" th:text="${r.content}">评论内容</td>
+<td><img th:each="img : ${r.images != null ? #strings.arraySplit(r.images, ',') : null}" th:src="${img}" class="review-image" onclick="preview(this)"></td>
+<td class="small">
+  <span class="badge bg-primary text-white" th:if="${r.lensType}" th:text="${r.lensType}">镜片</span>
+  <span class="badge bg-success text-white" th:if="${r.refractiveIndex}" th:text="${r.refractiveIndex}">折射率</span>
+  <span class="badge bg-info" th:if="${r.hasPrescriptionService != null and r.hasPrescriptionService}">含验光</span>
+</td>
+<td><span class="status-tag" th:classappend="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'st-SHOW' : 'st-HIDDEN'}" th:text="${(r.status == 'SHOW' or r.status == 'APPROVED') ? '已展示' : '已隐藏'}">已展示</span></td>
+<td class="small text-muted" th:text="${#temporals.format(r.createdAt,'MM-dd HH:mm')}">-</td>
+<td class="text-nowrap">
+<span class="row-actions">
+  <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<button class="btn btn-sm btn-outline-primary me-1" th:attr="data-review-id=${r.id}" data-bs-toggle="modal" data-bs-target="#replyModal" onclick="fillReply(this)"><i class="fas fa-reply"></i> 回复</button>
+<form method="post" th:action="@{/merchant/comments/toggle/{id}(id=${r.id})}" style="display:inline" onclick="event.stopPropagation()">
+<button class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i> 切换</button>
+</form>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="card-footer d-flex justify-content-end align-items-center" th:if="${pages > 1}">
+<span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${pages} + ' 页'">-</span>
+<div class="d-flex align-items-center gap-2 me-3">
+<span class="small text-muted">每页显示：</span>
+<select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+<option value="10" th:selected="${size == 10}">10条</option>
+<option value="20" th:selected="${size == 20}">20条</option>
+<option value="50" th:selected="${size == 50}">50条</option>
+<option value="100" th:selected="${size == 100}">100条</option>
+<option value="200" th:selected="${size == 200}">200条</option>
+<option value="500" th:selected="${size == 500}">500条</option>
+<option value="1000" th:selected="${size == 1000}">1000条</option>
+</select>
+</div>
+<nav>
+<ul class="pagination pagination-sm mb-0">
+<li th:each="i : ${#numbers.sequence(1, pages)}" class="page-item" th:classappend="${i == page} ? 'active'">
+<a class="page-link" th:href="@{/merchant/comments(page=${i},size=${size},status=${status},rating=${rating},lensType=${lensType},refractiveIndex=${refractiveIndex},hasPrescriptionService=${hasPrescriptionService},keyword=${keyword},startDate=${startDate},endDate=${endDate})}" th:text="${i}">1</a>
+</li>
+</ul>
+</nav>
+</div>
+<script>
+function changePageSize(size) {
+  var url = new URL(window.location.href);
+  url.searchParams.set('size', size);
+  url.searchParams.set('page', '1');
+  window.location.href = url.toString();
+}
+</script>
+</div>
+</div>
+</div>
+
+<div class="modal fade" id="replyModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered">
+<div class="modal-content">
+<form method="post" id="replyForm" th:action="@{/merchant/comments/reply/0}">
+<div class="modal-header">
+<h5 class="modal-title"><i class="fas fa-reply me-2"></i>商家回复</h5>
+<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+<div class="modal-body">
+<input type="hidden" id="replyReviewId" name="id">
+<textarea class="form-control" name="reply" rows="4" placeholder="请输入回复内容" required></textarea>
+</div>
+<div class="modal-footer">
+<button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+<button type="submit" class="btn btn-primary btn-sm">保存回复</button>
+</div>
+</form>
+</div>
+</div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script th:src="@{/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
+<script>
+function fillReply(btn){var id=btn.dataset.reviewId;document.getElementById('replyReviewId').value=id;document.getElementById('replyForm').action='/merchant/comments/reply/'+id;}
+function preview(img){window.open(img.src,'_blank');}
+function exportList(){var rows=document.querySelectorAll('#cmtBody tr.cmt-row');if(!rows.length){alert('当前无评论可导出');return;}var lines=['用户,评分,内容,状态,时间'];rows.forEach(function(r){var d=r.dataset;lines.push(['"'+(d.user||'')+'"',d.rating,'"'+(d.content||'')+'"',d.status,d.time].join(','));});var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='评论列表_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},200);}
+</script>
+
+
+
+
+<!-- ===== AI 客服助手（浮窗） ===== -->
+<style>
+#aibFab{position:fixed;right:24px;bottom:24px;z-index:1050;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;box-shadow:0 4px 16px rgba(99,102,241,.45);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+#aibFab:hover{transform:scale(1.06);}
+#aibPanel{position:fixed;right:24px;bottom:92px;z-index:1050;width:400px;max-width:calc(100vw - 32px);height:540px;max-height:calc(100vh - 150px);background:var(--surface);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.2);display:none;flex-direction:column;overflow:hidden;}
+#aibPanel.open{display:flex;}
+.aib-head{padding:12px 16px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:600;display:flex;justify-content:space-between;align-items:center;font-size:14px;}
+.aib-msgs{flex:1;overflow-y:auto;padding:12px;background:#f8f9fb;}
+.aib-msg{margin-bottom:10px;display:flex;flex-direction:column;}
+.aib-msg.user{align-items:flex-end;}
+.aib-msg .bubble{max-width:84%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.aib-msg.user .bubble{background:#6366f1;color:#fff;border-bottom-right-radius:4px;}
+.aib-msg.bot .bubble{background:var(--surface);color:#1a1b1c;border:1px solid #e5e7eb;border-bottom-left-radius:4px;}
+.aib-msg .img{max-width:180px;border-radius:8px;margin-top:4px;border:1px solid #e5e7eb;}
+.aib-input{display:flex;gap:8px;padding:10px;border-top:1px solid #eef0f3;background:var(--surface);align-items:flex-end;}
+.aib-input textarea{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;resize:none;height:38px;line-height:1.4;}
+.aib-input button{border:none;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;}
+.aib-send{background:#6366f1;color:#fff;}
+.aib-up{background:#f3f4f6;color:#374151;}
+.aib-draft{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:12.5px;}
+.aib-draft h6{margin:0 0 6px;color:#92400e;font-size:13px;}
+.aib-go-btn{background:#f59e0b;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;width:100%;font-weight:600;}
+.aib-go-btn:hover{background:#d97706;}
+.aib-loading{display:inline-flex;align-items:center;gap:6px;color:#6b7280;font-size:12.5px;}
+.aib-loading .sp{width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#6366f1;border-radius:50%;animation:aibSpin .8s linear infinite;}
+@keyframes aibSpin{to{transform:rotate(360deg);}}
+</style>
+<button id="aibFab" title="AI 客服助手"><i class="fas fa-robot"></i></button>
+<div id="aibPanel">
+  <div class="aib-head"><span><i class="fas fa-robot me-1"></i>AI 客服助手</span><button type="button" onclick="aibToggle(false)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;">&times;</button></div>
+  <div class="aib-msgs" id="aibMsgs"></div>
+  <div class="aib-input">
+    <button type="button" class="aib-up" onclick="document.getElementById('aibFile').click()" title="上传图片"><i class="fas fa-image"></i></button>
+    <textarea id="aibInput" placeholder="输入售后问题/差评内容/退款诉求…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();aibSend();}"></textarea>
+    <button type="button" class="aib-send" onclick="aibSend()"><i class="fas fa-paper-plane"></i></button>
+    <input type="file" id="aibFile" accept="image/*" style="display:none;" onchange="aibFileChosen(this)">
+  </div>
+</div>
+<script>
+var aibDraftData = null;
+function aibToggle(open){
+  var p = document.getElementById('aibPanel');
+  if(open){ p.classList.add('open'); document.getElementById('aibInput').focus(); }
+  else p.classList.remove('open');
+}
+document.getElementById('aibFab').addEventListener('click', function(){
+  var p = document.getElementById('aibPanel');
+  if(p.classList.contains('open')){ p.classList.remove('open'); return; }
+  aibToggle(true);
+  if(document.querySelectorAll('#aibMsgs .aib-msg').length === 0){
+    aibMsg('bot', '你好，我是 AI 客服助手 💬\n\n我可以帮你：\n1. 处理差评：分析原因、生成回复话术\n2. 退款/赔付申请：生成补偿草稿\n3. 售后咨询：常见问题智能问答\n4. bug 反馈：生成工单\n\n我先出方案，你确认后执行。');
+  }
+});
+function aibMsg(role, html){
+  var box = document.getElementById('aibMsgs');
+  var div = document.createElement('div');
+  div.className = 'aib-msg ' + role;
+  div.innerHTML = '<div class="bubble">' + html + '</div>';
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+function aibLoading(){ return aibMsg('bot','<span class="aib-loading"><span class="sp"></span> AI 思考中…</span>'); }
+function aibFileChosen(input){
+  var f = input.files[0]; if(!f) return;
+  var fd = new FormData(); fd.append('file', f);
+  aibMsg('user','<img class="img" src="' + URL.createObjectURL(f) + '">');
+  var loading = aibLoading();
+  fetch('/merchant/api/ai/upload', {method:'POST', body:fd}).then(function(r){return r.json();}).then(function(d){
+    if(d.success){ aibCall('', [d.data.url]); }
+    else{ loading.remove(); aibMsg('bot','上传失败：' + d.message); }
+  }).catch(function(e){ loading.remove(); aibMsg('bot','上传异常，请重试'); });
+  input.value = '';
+}
+function aibSend(){
+  var input = document.getElementById('aibInput');
+  var text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  aibMsg('user', text.replace(/</g,'&lt;'));
+  aibCall(text, []);
+}
+function aibCall(text, imageUrls){
+  var loading = aibLoading();
+  var body = {agentType:'CUSTOMER_SERVICE', userInput:text, imageUrls:imageUrls||[]};
+  fetch('/merchant/api/ai/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(res){
+    loading.remove();
+    if(!res.success){ aibMsg('bot','出错了：' + (res.message||res.errorMessage||'未知错误')); return; }
+    var html = (res.message||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    aibMsg('bot', html);
+    if(res.draftType && res.draftId){
+      aibMsg('bot', '<div class="aib-draft"><h6><i class="fas fa-file-invoice me-1"></i>已生成草稿 #' + res.draftId + '</h6><div>可到「数字员工中心 → AI 草稿箱」查看并审核。</div><button type="button" class="aib-go-btn" onclick="window.location.href=&quot;/merchant/ai/drafts&quot;"><i class="fas fa-external-link-alt me-1"></i>去草稿箱处理</button></div>');
+    }
+    if(res.suggestions && res.suggestions.length){
+      aibMsg('bot', res.suggestions.map(function(x){return '• ' + x;}).join('<br>'));
+    }
+  }).catch(function(e){ loading.remove(); aibMsg('bot','网络异常，请重试'); });
+}
+</script>
+
+</body>
+</html>

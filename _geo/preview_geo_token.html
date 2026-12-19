@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>GEO token 计费 · 静态预览（复用 AI 试戴额度体系）</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.wrap { padding: 20px 24px; }
+.preview-bar { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.page-head h1 { font-size: 18px; font-weight: 600; }
+.page-head .sub { font-size: 13px; color: #71717a; margin-top: 4px; }
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { min-height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.card-body { padding: 16px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid #e4e4e7; margin-bottom: 16px; flex-wrap: wrap; }
+.tab { padding: 9px 14px; font-size: 13px; color: #71717a; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color: #09090b; font-weight: 600; border-bottom-color: #7c3aed; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:hover:not(:disabled) { opacity: 0.9; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 11px 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-gray { background: #f4f4f5; color: #71717a; }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.link { color: #2563eb; cursor: pointer; }
+.notice { background: #fafafa; border: 1px dashed #d4d4d8; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #52525b; line-height: 1.8; }
+.notice b { color: #09090b; font-weight: 600; }
+.notice.red { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.mask { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(9,9,11,0.45); z-index: 50; align-items: center; justify-content: center; }
+.mask.show { display: flex; }
+.dlg { background: #fff; border-radius: 12px; width: 480px; padding: 20px; }
+.dlg h3 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.dlg .row { font-size: 13px; color: #52525b; line-height: 1.9; margin-bottom: 12px; }
+.dlg .row b { color: #09090b; }
+.dlg .acts { display: flex; justify-content: flex-end; gap: 8px; }
+.pane { display: none; }
+.pane.active { display: block; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; }
+.stat-card .lb { font-size: 13px; color: #71717a; }
+.stat-card .num { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.stat-card .tip { font-size: 12px; color: #71717a; margin-top: 4px; }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 12px 12px; font-size: 13px; align-items: center; }
+.kv label { color: #71717a; }
+input, select, textarea { width: 100%; padding: 7px 10px; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 13px; font-family: inherit; color: #09090b; background: #fff; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #7c3aed; }
+.bar { height: 8px; background: #f4f4f5; border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #7c3aed; transition: width .3s; }
+.bar.warn i { background: #ea580c; }
+.bar.empty i { background: #dc2626; }
+.toast { display: none; position: fixed; left: 50%; top: 24px; transform: translateX(-50%); background: #09090b; color: #fff; font-size: 13px; padding: 10px 18px; border-radius: 8px; z-index: 99; }
+.toast.show { display: block; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.role-tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: #f5f3ff; color: #7c3aed; margin-left: 8px; }
+.role-tag.saas { background: #eff6ff; color: #2563eb; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="preview-bar">
+    <span>静态预览 · 未接入后端，所有按钮仅为交互演示。数据取自示例门店「河西旗舰店」。</span>
+    <button class="btn btn-sm" onclick="toggleBalance()">切换：余额充足 / 余额为 0</button>
+  </div>
+
+  <div class="page-head">
+    <div>
+      <h1>GEO token 计费<span class="role-tag">复用 AI 试戴额度体系</span></h1>
+      <div class="sub">门店 token 池 <code>lc_store_quota_model</code> 与 AI 试戴共用余额；门店 token 向 SaaS 软件后台购买；合同签约后由 SaaS 后台手工充值到账。</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-p="p1">① 门店端 · GEO 执行闸门</div>
+    <div class="tab" data-p="p2">② 门店端 · 购买 token</div>
+    <div class="tab" data-p="p3">③ SaaS 后台 · 合同发 token</div>
+    <div class="tab" data-p="p4">④ SaaS 后台 · 购买申请确认</div>
+    <div class="tab" data-p="p5">⑤ 门店端 · 余额与消耗明细</div>
+  </div>
+
+  <!-- ① 执行闸门 -->
+  <div class="pane active" id="p1">
+    <div class="stat-grid">
+      <div class="stat-card"><div class="lb">GEO 可用 token</div><div class="num" id="balNum">124,680</div><div class="tip">与 AI 试戴共用同一余额池</div></div>
+      <div class="stat-card"><div class="lb">本月已消耗</div><div class="num">31,420</div><div class="tip">巡检 24,180 · 稿件 7,240</div></div>
+      <div class="stat-card"><div class="lb">累计充值</div><div class="num">200,000</div><div class="tip">含合同套餐赠送</div></div>
+      <div class="stat-card"><div class="lb">平台单价</div><div class="num" style="font-size:20px;">¥0.0001</div><div class="tip">/ token，SaaS 后台可改</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">余额水位</span><span class="tag tag-purple" id="balTag">充足</span></div>
+      <div class="card-body">
+        <div class="bar" id="balBar"><i style="width:62%"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#71717a;margin-top:6px;">
+          <span>0</span><span>累计充值 200,000 token</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">执行 GEO 巡检</span><span class="tag tag-gray">第 8 轮</span></div>
+      <div class="card-body">
+        <div class="kv" style="margin-bottom:14px;">
+          <label>巡检范围</label><div>120 条问句 × 4 模型（豆包 / 文心 / 通义 / DeepSeek）</div>
+          <label>预估消耗</label><div><b>约 8,600 token</b>（实际以模型返回 usage.total_tokens 为准）</div>
+          <label>当前余额</label><div id="preBal">124,680 token · 充足</div>
+        </div>
+        <div class="notice red" id="blockTip" style="display:none;margin-bottom:14px;">
+          <b>token 余额不足，无法执行。</b>GEO 巡检与稿件生成需要有可用 token 才能运行。请向 SaaS 软件后台购买 token，购买到账后自动解锁。
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" id="runBtn" onclick="runInspect()">开始第 8 轮巡检</button>
+          <button class="btn" onclick="switchTab('p2')">购买 token</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">闸门规则</span></div>
+      <div class="card-body">
+        <div class="notice">
+          <b>执行前</b>：<code>precheck(storeId, 预估token)</code> 预估不足则按钮置灰并提示购买。<br>
+          <b>执行后</b>：<code>charge(storeId, 实际token)</code> 原子扣费并写流水 <code>lc_quota_consumption</code>，扣费 id 回填业务表。<br>
+          <b>扣费 SQL</b>：<code>UPDATE lc_store_quota_model SET balance=balance-?, total_consumed=total_consumed+? WHERE store_id=? AND balance>=?</code>，影响行数为 0 即拒绝，<b>不允许负余额</b>。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 门店购买 -->
+  <div class="pane" id="p2">
+    <div class="split">
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="title">购买 token</span><span class="tag tag-blue">向 SaaS 软件后台购买</span></div>
+          <div class="card-body">
+            <div class="kv">
+              <label>购买数量</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input id="buyAmt" type="number" value="100000" step="10000" oninput="calcAmt()">
+                <span style="font-size:13px;color:#71717a;white-space:nowrap;">token</span>
+              </div>
+              <label>单价</label><div>¥0.0001 / token</div>
+              <label>应付金额</label><div><b id="payAmt" style="font-size:16px;">¥10.00</b></div>
+              <label>支付方式</label>
+              <select id="payMethod">
+                <option>对公转账</option><option>微信</option><option>支付宝</option><option>现金</option>
+              </select>
+              <label>转账凭证</label><input id="proof" placeholder="粘贴转账流水号或截图链接">
+              <label>备注</label><textarea id="rmk" rows="2" placeholder="选填"></textarea>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;">
+              <button class="btn btn-primary" onclick="submitBuy()">提交购买申请</button>
+              <button class="btn" onclick="alert('已联系 SaaS 后台：400-xxx / 企业微信')">联系 SaaS 后台</button>
+            </div>
+            <div class="notice" style="margin-top:12px;">
+              提交后状态为 <b>待确认</b>，由 SaaS 后台核对收款后确认到账，余额即时增加。卖家类型记为 <code>seller_type=SAAS</code>，<b>不扣工厂批发池</b>。
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="title">我的购买记录</span></div>
+          <div class="card-body">
+            <table id="buyHist">
+              <thead><tr><th>时间</th><th>数量</th><th>金额</th><th>卖家</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td>10-13 09:12</td><td>50,000</td><td>¥5.00</td><td><span class="tag tag-blue">SaaS 后台</span></td><td><span class="tag tag-orange">待确认</span></td></tr>
+                <tr><td>10-01 14:30</td><td>200,000</td><td>¥20.00</td><td><span class="tag tag-blue">SaaS 后台</span></td><td><span class="tag tag-green">已到账</span></td></tr>
+                <tr><td>09-12 10:05</td><td>30,000</td><td>¥3.00</td><td><span class="tag tag-blue">SaaS 后台</span></td><td><span class="tag tag-green">已到账</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ SaaS 合同发 token -->
+  <div class="pane" id="p3">
+    <div class="card">
+      <div class="card-head"><span class="title">合同签约后发放 token</span><span class="tag tag-blue">SaaS 后台 · 手动充值</span></div>
+      <div class="card-body">
+        <div class="kv" style="max-width:640px;">
+          <label>选择门店</label>
+          <select id="storeSel">
+            <option>河西旗舰店（store_id=1）</option>
+            <option>城东眼镜（store_id=2）</option>
+            <option>梅奶奶视光（store_id=3）</option>
+          </select>
+          <label>合同套餐</label>
+          <select id="pkgSel" onchange="fillPkg()">
+            <option value="A">A 基础版</option>
+            <option value="B" selected>B 标准增长版</option>
+            <option value="C">C 全域旗舰版</option>
+          </select>
+          <label>发放数量</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="grantAmt" type="number" value="200000" step="10000"> <span style="font-size:13px;color:#71717a;white-space:nowrap;">token</span>
+          </div>
+          <label>合同编号</label><input id="contractNo" placeholder="如 LC-GEO-2026-018">
+          <label>备注</label><textarea rows="2" placeholder="选填，如：含 3 个月服务期首期额度"></textarea>
+        </div>
+        <div style="margin-top:14px;">
+          <button class="btn btn-primary" onclick="grant()">确认发放（即录即到账）</button>
+        </div>
+        <div class="notice" style="margin-top:12px;">
+          <b>收款走线下合同，不进系统</b>；这里只做签约后的 token 发放，写入 <code>lc_store_quota_model.total_recharged / balance</code>，即录即到账。<br>
+          套餐档位仅作服务标记存 <code>lc_geo_project.package_type</code>，系统不按档位自动算额度，发放量由操作员按合同填写。
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">发放记录</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>时间</th><th>门店</th><th>套餐</th><th>数量</th><th>合同编号</th><th>操作人</th></tr></thead>
+          <tbody>
+            <tr><td>10-01 14:30</td><td>河西旗舰店</td><td><span class="tag tag-purple">B</span></td><td>200,000</td><td>LC-GEO-2026-018</td><td>SaaS 管理员</td></tr>
+            <tr><td>09-28 11:20</td><td>城东眼镜</td><td><span class="tag tag-purple">A</span></td><td>80,000</td><td>LC-GEO-2026-011</td><td>SaaS 管理员</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ SaaS 确认 -->
+  <div class="pane" id="p4">
+    <div class="card">
+      <div class="card-head">
+        <span class="title">门店购买申请 · 待确认</span>
+        <span class="tag tag-orange" id="pendingCnt">1 笔待处理</span>
+      </div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>提交时间</th><th>门店</th><th>数量</th><th>金额</th><th>支付方式</th><th>凭证</th><th>卖家</th><th>操作</th></tr></thead>
+          <tbody id="pendingBody">
+            <tr id="row1">
+              <td>10-13 09:12</td><td>河西旗舰店</td><td>50,000 token</td><td>¥5.00</td><td>对公转账</td>
+              <td><span class="link" onclick="alert('凭证预览：转账回单 20261013-0091')">查看</span></td>
+              <td><span class="tag tag-blue">SAAS</span></td>
+              <td><button class="btn btn-sm btn-primary" onclick="confirmBuy('row1')">确认到账</button> <button class="btn btn-sm" onclick="rejectBuy('row1')">拒绝</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="notice" style="margin-top:12px;">
+          确认后<b>只加门店余额</b>（<code>lc_store_quota_model.balance</code>），<b>不扣任何工厂批发池</b>——这是与老逻辑（工厂转售扣工厂余额）的唯一分支点，由 <code>seller_type=SAAS</code> 决定。
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">已处理</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>时间</th><th>门店</th><th>数量</th><th>金额</th><th>结果</th><th>确认人</th></tr></thead>
+          <tbody>
+            <tr><td>10-01 14:30</td><td>河西旗舰店</td><td>200,000 token</td><td>¥20.00</td><td><span class="tag tag-green">已到账</span></td><td>SaaS 管理员</td></tr>
+            <tr><td>09-12 10:05</td><td>河西旗舰店</td><td>30,000 token</td><td>¥3.00</td><td><span class="tag tag-green">已到账</span></td><td>SaaS 管理员</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 余额与消耗明细 -->
+  <div class="pane" id="p5">
+    <div class="card">
+      <div class="card-head"><span class="title">消耗构成（本月）</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>来源</th><th>agent_type</th><th>source</th><th>次数</th><th>token</th><th>占比</th></tr></thead>
+          <tbody>
+            <tr><td>GEO 巡检</td><td><code>GEO</code></td><td><code>GEO_PROBE</code></td><td>7 轮</td><td>24,180</td><td><div class="bar" style="width:120px;"><i style="width:77%"></i></div></td></tr>
+            <tr><td>GEO 稿件生成</td><td><code>GEO</code></td><td><code>GEO_ARTICLE</code></td><td>18 篇</td><td>7,240</td><td><div class="bar" style="width:120px;"><i style="width:23%"></i></div></td></tr>
+            <tr><td>AI 试戴</td><td>—</td><td><code>STORE_TRYON</code></td><td>0 次</td><td>0</td><td><div class="bar" style="width:120px;"><i style="width:0%"></i></div></td></tr>
+          </tbody>
+        </table>
+        <div class="notice" style="margin-top:12px;">
+          试戴与 GEO 共用余额，因此这里必须能按 <code>agent_type</code> 拆分看，否则门店会质疑"我没做试戴怎么余额少了"。
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="title">消耗流水</span><span class="tag tag-gray">lc_quota_consumption</span></div>
+      <div class="card-body">
+        <table>
+          <thead><tr><th>时间</th><th>来源</th><th>token</th><th>关联业务</th><th>扣费流水 id</th><th>备注</th></tr></thead>
+          <tbody>
+            <tr><td>10-12 20:14</td><td><span class="tag tag-purple">GEO 巡检</span></td><td>8,412</td><td>inspect_run #8</td><td><span class="link">#10412</span></td><td>120 问句 × 4 模型</td></tr>
+            <tr><td>10-11 09:30</td><td><span class="tag tag-purple">GEO 稿件</span></td><td>402</td><td>article #186</td><td><span class="link">#10398</span></td><td>《河西配镜哪家专业》</td></tr>
+            <tr><td>10-10 09:30</td><td><span class="tag tag-purple">GEO 巡检</span></td><td>8,377</td><td>inspect_run #7</td><td><span class="link">#10361</span></td><td>120 问句 × 4 模型</td></tr>
+            <tr><td>10-09 15:22</td><td><span class="tag tag-purple">GEO 稿件</span></td><td>388</td><td>article #172</td><td><span class="link">#10344</span></td><td>《青少年近视防控指南》</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="mask" id="mask">
+  <div class="dlg">
+    <h3 id="dlgTitle">确认</h3>
+    <div class="row" id="dlgBody"></div>
+    <div class="acts">
+      <button class="btn" onclick="closeDlg()">关闭</button>
+      <button class="btn btn-primary" id="dlgOk" onclick="closeDlg()">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var balance = 124680;
+
+function switchTab(pid) {
+  var tabs = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].className = 'tab' + (tabs[i].getAttribute('data-p') === pid ? ' active' : '');
+  }
+  var panes = document.querySelectorAll('.pane');
+  for (var j = 0; j < panes.length; j++) {
+    panes[j].className = 'pane' + (panes[j].id === pid ? ' active' : '');
+  }
+}
+
+var tabEls = document.querySelectorAll('.tab');
+for (var t = 0; t < tabEls.length; t++) {
+  tabEls[t].onclick = function () { switchTab(this.getAttribute('data-p')); };
+}
+
+function fmt(n) { return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
+function renderBalance() {
+  document.getElementById('balNum').textContent = fmt(balance);
+  var pct = Math.min(100, Math.round(balance / 200000 * 100));
+  var bar = document.getElementById('balBar');
+  bar.className = 'bar' + (balance === 0 ? ' empty' : (pct < 20 ? ' warn' : ''));
+  bar.firstElementChild.style.width = pct + '%';
+  document.getElementById('balTag').textContent = balance === 0 ? '已耗尽' : (pct < 20 ? '偏低' : '充足');
+  document.getElementById('balTag').className = 'tag ' + (balance === 0 ? 'tag-red' : (pct < 20 ? 'tag-orange' : 'tag-purple'));
+  var btn = document.getElementById('runBtn');
+  var tip = document.getElementById('blockTip');
+  if (balance < 8600) {
+    btn.disabled = true;
+    tip.style.display = 'block';
+    document.getElementById('preBal').innerHTML = fmt(balance) + ' token · <b style="color:#dc2626;">不足</b>';
+  } else {
+    btn.disabled = false;
+    tip.style.display = 'none';
+    document.getElementById('preBal').innerHTML = fmt(balance) + ' token · 充足';
+  }
+}
+
+function toggleBalance() {
+  balance = (balance === 0) ? 124680 : 0;
+  renderBalance();
+  toast(balance === 0 ? '已切换为「余额为 0」，执行按钮已置灰' : '已切换为「余额充足」');
+}
+
+function runInspect() {
+  if (balance < 8600) { toast('余额不足，无法执行'); return; }
+  balance -= 8600;
+  renderBalance();
+  toast('第 8 轮巡检已提交，预扣 8,600 token，实际以返回 usage 为准');
+}
+
+function calcAmt() {
+  var v = parseInt(document.getElementById('buyAmt').value || '0', 10);
+  document.getElementById('payAmt').textContent = '¥' + (v * 0.0001).toFixed(2);
+}
+
+function submitBuy() {
+  var v = parseInt(document.getElementById('buyAmt').value || '0', 10);
+  if (v <= 0) { toast('购买数量必须大于 0'); return; }
+  var tb = document.querySelector('#buyHist tbody');
+  var tr = document.createElement('tr');
+  tr.innerHTML = '<td>10-13 09:12</td><td>' + fmt(v) + '</td><td>¥' + (v * 0.0001).toFixed(2) +
+    '</td><td><span class="tag tag-blue">SaaS 后台</span></td><td><span class="tag tag-orange">待确认</span></td>';
+  tb.insertBefore(tr, tb.firstChild);
+  toast('购买申请已提交，等待 SaaS 后台确认到账');
+}
+
+function fillPkg() {
+  var p = document.getElementById('pkgSel').value;
+  var map = { 'A': 80000, 'B': 200000, 'C': 500000 };
+  document.getElementById('grantAmt').value = map[p];
+}
+
+function grant() {
+  var v = parseInt(document.getElementById('grantAmt').value || '0', 10);
+  if (v <= 0) { toast('发放数量必须大于 0'); return; }
+  var no = document.getElementById('contractNo').value || '（未填）';
+  balance += v;
+  renderBalance();
+  showDlg('发放成功', '<b>' + fmt(v) + '</b> token 已即时到账<br>门店：' +
+    document.getElementById('storeSel').value + '<br>合同编号：' + no +
+    '<br><br>余额变动写入 <code>lc_store_quota_model</code>，收款仍走线下合同。');
+}
+
+function confirmBuy(rowId) {
+  var row = document.getElementById(rowId);
+  if (!row) return;
+  var amt = 50000;
+  balance += amt;
+  renderBalance();
+  row.remove();
+  document.getElementById('pendingCnt').textContent = '0 笔待处理';
+  document.getElementById('pendingCnt').className = 'tag tag-green';
+  toast('已确认到账，门店余额 +' + fmt(amt) + ' token（未扣任何工厂池）');
+}
+
+function rejectBuy(rowId) {
+  var row = document.getElementById(rowId);
+  if (!row) return;
+  row.remove();
+  document.getElementById('pendingCnt').textContent = '0 笔待处理';
+  document.getElementById('pendingCnt').className = 'tag tag-green';
+  toast('已拒绝该笔申请');
+}
+
+function showDlg(title, html) {
+  document.getElementById('dlgTitle').textContent = title;
+  document.getElementById('dlgBody').innerHTML = html;
+  document.getElementById('mask').className = 'mask show';
+}
+function closeDlg() { document.getElementById('mask').className = 'mask'; }
+
+var toastTimer = null;
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.className = 'toast'; }, 2600);
+}
+
+document.getElementById('mask').onclick = function (e) { if (e.target === this) closeDlg(); };
+renderBalance();
+</script>
+</body>
+</html>

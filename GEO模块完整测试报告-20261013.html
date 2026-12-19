@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>GEO 模块完整测试报告 · 2026-10-13</title>
+<style>
+  :root{--ink:#09090b;--sub:#71717a;--line:#e4e4e7;--bg:#f8fafc;--pri:#7c3aed;--ok:#15803d;--okbg:#f0fdf4;--bad:#b91c1c;--badbg:#fef2f2;--warn:#b45309;--warnbg:#fffbeb;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;line-height:1.65;font-size:14px;}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 80px;}
+  h1{font-size:26px;margin:0 0 6px;font-weight:700;}
+  .lede{color:var(--sub);font-size:13px;margin-bottom:24px;}
+  h2{font-size:17px;margin:32px 0 12px;padding-left:10px;border-left:4px solid var(--pri);}
+  h3{font-size:14px;margin:20px 0 8px;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.04);}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px;}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .kpi .n{font-size:24px;font-weight:700;}
+  .kpi .l{font-size:12px;color:var(--sub);margin-top:2px;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{background:#fafafa;font-weight:600;color:#3f3f46;}
+  code{background:#f4f4f5;padding:1px 5px;border-radius:4px;font-size:12px;font-family:Consolas,Monaco,monospace;}
+  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;}
+  .p-ok{background:var(--okbg);color:var(--ok);}
+  .p-fix{background:#f5f3ff;color:#6d28d9;}
+  .p-warn{background:var(--warnbg);color:var(--warn);}
+  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;}
+  .shots figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  .shots img{width:100%;display:block;}
+  .shots figcaption{font-size:12px;color:var(--sub);padding:6px 10px;border-top:1px solid var(--line);}
+  ul{margin:8px 0;padding-left:20px;}
+  li{margin:3px 0;}
+  .note{font-size:12px;color:var(--sub);}
+  pre{background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:8px;overflow:auto;font-size:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>GEO 生成式引擎优化模块 · 完整测试报告</h1>
+  <div class="lede">测试时间 2026-10-13 18:20 ~ 19:40 ｜ 环境：生产 121.229.160.2:5366（8090，nginx <code>lenscabin.com/merchant/</code>）｜ 部署备份 <code>bak-20261013-190307</code></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="n" style="color:#15803d">1</div><div class="l">P0 故障（已修复上线）</div></div>
+    <div class="kpi"><div class="n">8/8</div><div class="l">页面路由 200</div></div>
+    <div class="kpi"><div class="n">14/14</div><div class="l">REST 接口通过</div></div>
+    <div class="kpi"><div class="n">0</div><div class="l">浏览器 console 错误</div></div>
+    <div class="kpi"><div class="n" style="color:#15803d">diff=0</div><div class="l">token 扣费账目</div></div>
+  </div>
+
+  <h2>一、结论</h2>
+  <div class="card">
+    <p style="margin-top:0"><b>本轮测试一开始就抓到 P0 故障：GEO 的 7 个页面全部返回 500，一个都打不开。</b>根因与 <code>spring.thymeleaf.prefix</code> 配置有关，和业务逻辑无关。修复后重新编译部署，8 个页面、14 个接口、写库闭环、真实巡检、浏览器渲染全部通过。</p>
+    <p><b>为什么之前没发现</b>：13:00 上线时只核对了「类清单不丢类」和「服务能启动」，<b>没有人真正打开过 GEO 页面</b>。类清单对比只能证明包完整，不能证明页面能渲染——这一条已写入踩坑日志。</p>
+  </div>
+
+  <h2>二、修复明细（4 项）</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:70px">级别</th><th style="width:200px">问题</th><th>根因与修复</th></tr>
+      <tr>
+        <td><span class="pill p-fix">P0</span></td>
+        <td>7 个 GEO 页面全部 500<br><span class="note">Error resolving template [merchant/ai/geo-overview]</span></td>
+        <td><code>application.yml</code> 里 <code>spring.thymeleaf.prefix=classpath:/templates/merchant/</code>，已有页面（<code>ai/monitor</code> 等）返回的都是 <code>ai/xxx</code>。我写的控制器返回 <code>merchant/ai/geo-xxx</code>，被拼成 <code>templates/merchant/merchant/ai/geo-xxx</code> → 文件不存在 → 500。<br><b>修复</b>：控制器 7 处视图名改为 <code>ai/geo-xxx</code>。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-fix">P0</span></td>
+        <td>模板片段引用路径同样写错</td>
+        <td>7 个页面里的 <code>th:replace="~{merchant/ai/geo-frag :: gnav(...)}"</code> 会按同样规则解析失败。<b>修复</b>：14 处统一改为 <code>~{ai/geo-frag :: ...}</code>。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-fix">P1</span></td>
+        <td>总览接口返回失败<br><span class="note">SQLSyntaxErrorException near '? AND deleted=0 ORDER BY id DESC LIMIT 1'</span></td>
+        <td>查最近一轮巡检的 <code>queryForList(sql, Long.class)</code> <b>漏传了 projectId</b>，占位符 <code>?</code> 原样进了 SQL。<b>修复</b>：补上 <code>pid</code> 参数。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-fix">P1</span></td>
+        <td>缺参数／越权入参直接 500</td>
+        <td>6 个接口的 <code>@RequestParam Long projectId</code> 是必填，不带参数时 Spring 抛异常被全局处理器转成 500；<code>overview</code>／<code>monitor</code> 传不存在的项目号时 <code>queryForMap</code> 因结果为空抛异常。<br><b>修复</b>：改为 <code>required=false</code> 并在方法内判空，统一返回 <code>{"success":false,"error":"缺少参数 projectId"}</code>；项目不存在返回 <code>"项目不存在或不属于当前商户"</code>。</td>
+      </tr>
+    </table>
+    <p class="note" style="margin-bottom:0">以上改动仅动 <code>MerchantGeoController.java</code> 与 7 个 GEO 模板，未触碰其它页面；类清单对比 203 vs 203，零丢失零新增。</p>
+  </div>
+
+  <h2>三、测试项与结果</h2>
+
+  <h3>3.1 静态与离线校验</h3>
+  <div class="card">
+    <table>
+      <tr><th style="width:230px">检查项</th><th style="width:90px">结果</th><th>说明</th></tr>
+      <tr><td>模板裸 <code>[[</code> 计数（规矩 56）</td><td><span class="pill p-ok">通过</span></td><td>9 个模板全部为 0</td></tr>
+      <tr><td>JS 语法 <code>node --check</code></td><td><span class="pill p-ok">通过</span></td><td>9 个模板内联脚本全部 OK</td></tr>
+      <tr><td>Thymeleaf 离线渲染</td><td><span class="pill p-ok">通过</span></td><td>7 个 GEO 页面渲染后长度 <b>增加 10,835 字节</b>（= geo-frag 正确展开），关键函数零丢失，无解析异常</td></tr>
+      <tr><td>DOM id 交叉校验</td><td><span class="pill p-ok">通过</span></td><td>JS 引用的 id 在 HTML 中均存在；<code>geoProjBar</code> 在无该容器的两个页面已做判空并正确降级</td></tr>
+    </table>
+  </div>
+
+  <h3>3.2 数据层</h3>
+  <div class="card">
+    <table>
+      <tr><th style="width:230px">检查项</th><th style="width:90px">结果</th><th>说明</th></tr>
+      <tr><td>GEO 11 张表在位</td><td><span class="pill p-ok">通过</span></td><td>project/knowledge/question/source/article/inspect_run/inspect_result/issue/lead/competitor/publish_plan</td></tr>
+      <tr><td>token 增量列在位</td><td><span class="pill p-ok">通过</span></td><td><code>seller_type</code>、<code>model_tokens</code>、<code>quota_consumption_id</code>、<code>geo_project_id</code> 全部存在</td></tr>
+      <tr><td>信源库导入</td><td><span class="pill p-ok">通过</span></td><td>26 条（媒体号 7 / 行业站 4 / 问答 3 / 公众号 3 / 白皮书 3 / 短视频 6），来自已确认的 <code>_geo_source_catalog.json</code></td></tr>
+      <tr><td>竞品名单导入</td><td><span class="pill p-ok">通过</span></td><td>6 条（宝岛眼镜 / 博士眼镜 / 亮视点 / LOHO / 木九十 / JINS）。<b>此前该表为空，导致巡检的「竞品命中」永远统计不到</b>——导入后本轮立刻解析出真实命中</td></tr>
+    </table>
+  </div>
+
+  <h3>3.3 页面路由（修复前后对比）</h3>
+  <div class="card">
+    <table>
+      <tr><th>路由</th><th style="width:110px">修复前</th><th style="width:110px">修复后</th><th style="width:90px">页面大小</th></tr>
+      <tr><td><code>/merchant/ai/geo</code>（总览）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>24,426 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-diagnose</code>（品牌体检）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>22,208 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-questions</code>（问句词库）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>20,839 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-sources</code>（信源布局）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>22,880 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-knowledge</code>（知识库）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>19,805 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-inspect</code>（巡检）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>24,307 B</td></tr>
+      <tr><td><code>/merchant/ai/geo-leads</code>（线索归因）</td><td><span style="color:#b91c1c">500</span></td><td><span class="pill p-ok">200</span></td><td>19,329 B</td></tr>
+      <tr><td><code>/merchant/ai/monitor</code>（GEO 效果监测）</td><td><span class="pill p-ok">200</span></td><td><span class="pill p-ok">200</span></td><td>41,279 B</td></tr>
+    </table>
+  </div>
+
+  <h3>3.4 REST 接口</h3>
+  <div class="card">
+    <table>
+      <tr><th style="width:250px">接口</th><th style="width:80px">结果</th><th>返回要点</th></tr>
+      <tr><td>GET overview?projectId=5</td><td><span class="pill p-ok">通过</span></td><td>success=true（修复前为 false），项目信息 + KPI + 最近一轮 + 趋势 + 余额</td></tr>
+      <tr><td>GET monitor?projectId=5</td><td><span class="pill p-ok">通过</span></td><td>真实数据：3 问句 / 8 次采样 / 3 轮巡检 / 6978 token；平均排名返回 <code>null</code>（前端显示「— 暂无数据采集通道」）</td></tr>
+      <tr><td>GET projects</td><td><span class="pill p-ok">通过</span></td><td>1 个项目（试镜仓 / 南京河西 / 套餐 B）</td></tr>
+      <tr><td>GET questions / competitors / sources / knowledge / runs / results / issues / leads</td><td><span class="pill p-ok">通过</span></td><td>全部 success=true，数据与库一致</td></tr>
+      <tr><td>GET questions（不带参数）</td><td><span class="pill p-ok">通过</span></td><td><code>{"success":false,"error":"缺少参数 projectId"}</code>（修复前 500）</td></tr>
+      <tr><td>GET overview?projectId=999999</td><td><span class="pill p-ok">通过</span></td><td><code>hasProject=false</code> + 「项目不存在或不属于当前商户」（修复前抛 SQL 异常）</td></tr>
+    </table>
+  </div>
+
+  <h3>3.5 写接口闭环（建 → 改 → 删，自带清理）</h3>
+  <div class="card">
+    <table>
+      <tr><th style="width:250px">步骤</th><th style="width:80px">结果</th><th>返回</th></tr>
+      <tr><td>POST projects（建测试项目）</td><td><span class="pill p-ok">通过</span></td><td><code>{"success":true,"id":7,…}</code></td></tr>
+      <tr><td>POST questions（批量 2 条）</td><td><span class="pill p-ok">通过</span></td><td><code>{"success":true,"added":2}</code>，回读一致</td></tr>
+      <tr><td>POST competitors / sources / knowledge</td><td><span class="pill p-ok">通过</span></td><td>分别 added=2 / 新增可见 / 新增可见</td></tr>
+      <tr><td>POST inspect/run（越权项目 999999）</td><td><span class="pill p-ok">通过</span></td><td><code>{"success":false,"error":"项目不可见"}</code> — 归属校验生效</td></tr>
+      <tr><td>POST questions/{id}/delete</td><td><span class="pill p-ok">通过</span></td><td><code>{"success":true}</code></td></tr>
+      <tr><td>清理测试数据</td><td><span class="pill p-ok">通过</span></td><td>项目剩 1（仅真实项目）、信源剩 26、无残留巡检批次</td></tr>
+    </table>
+  </div>
+
+  <h3>3.6 端到端真实巡检 + 扣费对账（第 3 轮）</h3>
+  <div class="card">
+    <table>
+      <tr><th style="width:180px">项目</th><th>值</th></tr>
+      <tr><td>批次</td><td><code>run_id=7</code>，round=3，模型 minimax，3 条问句</td></tr>
+      <tr><td>执行结果</td><td>3 条全部成功（失败 0），耗时 45.3 秒，状态 <b>DONE</b></td></tr>
+      <tr><td>采样结论</td><td>提及率 <b>0%</b> / 推荐率 <b>0%</b>（API 口径采样值）——连续三轮均为 0，属真实结论而非脚本故障</td></tr>
+      <tr><td>竞品命中</td><td><b>宝岛眼镜、博士眼镜、木九十</b>（首次解析成功，因本轮前刚补齐竞品名单）</td></tr>
+      <tr><td>token 消耗</td><td>2,641（流水 id=148，<code>agent_type=GEO</code> / <code>source=GEO_PROBE</code> / <code>geo_project_id=5</code>）</td></tr>
+      <tr><td>账目</td><td>充值 2,000,000 − 累计消耗 43,846 = 1,956,154，实际余额 1,956,154，<b>diff=0</b></td></tr>
+    </table>
+  </div>
+
+  <h3>3.7 浏览器实测（生产内 Chromium，与生产同一套环境）</h3>
+  <div class="card">
+    <p style="margin-top:0">8 个页面逐页打开 3.5 秒后抓 <code>console error</code> 与 <code>pageerror</code>，并全文搜索「加载失败／请求失败」：</p>
+    <p><b>结果：8 页全部 OK，零 console 错误、零 pageerror、零失败文案。</b>「按钮出现 ≠ 脚本正常」（规矩 51①）这一项通过。</p>
+  </div>
+
+  <h2>四、页面截图</h2>
+  <div class="shots">
+    <figure><img src="_geo/shots/geo_shot_geo.png" alt="GEO 总览"><figcaption>GEO 总览：KPI、最近一轮巡检、token 余额（与 AI 试戴共用门店池）、提及率趋势</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_monitor.png" alt="GEO 效果监测"><figcaption>GEO 效果监测：真实数据条 + 提及率/推荐率按轮次趋势，平均排名显示「—」</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_sources.png" alt="信源布局"><figcaption>信源布局：26 条信源（媒体号/行业站/问答/公众号/白皮书/短视频）</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_questions.png" alt="问句词库"><figcaption>问句词库：3 条真实问句</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_inspect.png" alt="巡检"><figcaption>巡检页：3 轮批次与 token 消耗</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_diagnose.png" alt="品牌体检"><figcaption>品牌体检：建项目入口</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_knowledge.png" alt="知识库"><figcaption>知识库：空态（需运营录入，非缺陷）</figcaption></figure>
+    <figure><img src="_geo/shots/geo_shot_leads.png" alt="线索归因"><figcaption>线索归因：空态（需带 UTM 的落地页引流后产生）</figcaption></figure>
+  </div>
+
+  <h2>五、遗留问题与建议</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:70px">级别</th><th>问题</th><th>建议</th></tr>
+      <tr>
+        <td><span class="pill p-warn">P2</span></td>
+        <td><b>空项目点「立即巡检」提示不准确</b>：接口返回「巡检已排队」，但实际上没有问句，脚本起来后直接退出，不会产生任何批次，页面上什么也看不到。</td>
+        <td>在 <code>startRun</code> 里先查问句数，为 0 时直接返回「该项目还没有问句，先去『问句词库』添加」。改动仅一个方法体，可与下批一起部署。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-warn">P2</span></td>
+        <td>左侧导航图标在服务器上渲染成方块（服务器没装 emoji 字体）。</td>
+        <td>不影响用户侧浏览器，无需处理；若介意可换成内联 SVG。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-warn">—</span></td>
+        <td>四模型对比仍跑不起来：只有 MiniMax 一家可用。</td>
+        <td>需补：火山 <code>ep-xxxx</code> 接入点 ID、DeepSeek Key、文心 <code>api_key</code>+<code>secret_key</code>、通义 Key。补齐后只改 <code>llm_keys.json</code>，无需重新部署。</td>
+      </tr>
+      <tr>
+        <td><span class="pill p-warn">—</span></td>
+        <td>知识库 / 稿件 / 线索三张表为空。</td>
+        <td>属正常初始态，内容需门店提供后录入（系统不编造品牌事实）。</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>六、部署与产物</h2>
+  <div class="card">
+    <ul>
+      <li>备份：<code>/opt/lenscabin/backup/mod-merchant.jar.bak-20261013-190307</code>（上一版 18:02）</li>
+      <li>数据备份：<code>/opt/lenscabin/backup-db/bak_geo_seed_20261013_1855.sql</code></li>
+      <li>类清单对比：旧 203 / 新 203，<b>零丢失零新增</b>；fat jar 顶层无业务 class</li>
+      <li>启动日志：<code>Started MerchantApplication in 11.826 seconds</code>，启动后零 ERROR</li>
+      <li>顺带上线：另一个会话遗留的 <code>LC-PHONE-FILE-1011</code>（扫码取手机号被自己删除的修复），已随本批部署并标记完成</li>
+      <li>测试脚本与截图留存：<code>_geo/_test_pages_api.sh</code>、<code>_geo/_test_write_api.sh</code>、<code>_geo/_browser_test.py</code>、<code>_geo/_ThyCheckGeo.java</code>、<code>_geo/seed_geo_data.sql</code>、<code>_geo/shots/</code></li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>

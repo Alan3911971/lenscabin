@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>财务核算</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全厂财务汇总（全量数据），不受下方内容影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<!-- 客户对账单 -->
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-file-invoice me-2"></i>客户应收对账单</h6></div>
+    <div class="card-body p-0">
+        <div th:if="${summary.reconciliation == null or #lists.isEmpty(summary.reconciliation)}" class="text-center py-5 text-muted">
+            <i class="fas fa-file-invoice fa-3x mb-3 d-block"></i><span>暂无已完成订单</span>
+        </div>
+        <table class="table table-hover mb-0" th:unless="${summary.reconciliation == null or #lists.isEmpty(summary.reconciliation)}">
+            <thead class="table-light"><tr><th>客户</th><th>订单数</th><th>应收金额</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+            <tbody>
+                <tr th:each="r : ${summary.reconciliation}">
+                    <td th:text="${r.customerName}">客户</td>
+                    <td th:text="${r.orderCount}">0</td>
+                    <td class="fw-bold text-primary" th:text="|¥${r.totalAmount}|">0</td>
+                    <td><span class="badge bg-warning">待对账</span></td>
+                    <td>
+                        <span class="row-actions">
+                            <span class="row-readonly" title="对账单为汇总数据，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                        </span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-chart-bar me-2"></i>收支概况</h6></div>
+    <div class="card-body text-muted small">
+        <p>库存价值: ¥<span th:text="${summary.totalInventoryValue}">0</span> (物料成本)</p>
+        <p>应收: ¥<span th:text="${summary.totalReceivable}">0</span> (已完成/已发货订单)</p>
+        <p>应付: ¥<span th:text="${summary.totalPayable}">0</span> (含采购价的物料库存)</p>
+        <p>计件工资: ¥<span th:text="${summary.totalWages}">0</span></p>
+        <hr>
+        <p class="fw-bold">预估毛利: ¥<span th:text="${summary.totalReceivable - summary.totalPayable - summary.totalWages}">0</span></p>
+    </div>
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

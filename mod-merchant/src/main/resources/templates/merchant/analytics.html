@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+<title th:text="|${pageTitle} - LensCabin|">经营分析</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+
+    <div class="pv2-head d-flex justify-content-between align-items-end flex-wrap gap-2">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">经营分析</h1>
+        <div class="text-muted small mt-1" th:if="${stamp}">
+          <span th:text="${rangeStr}">近 30 天</span>
+          · 口径：成交单按「下单时间」归属，不含未支付与取消 · 更新 <span th:text="${stamp}">—</span>
+        </div>
+      </div>
+      <div class="btn-group btn-group-sm" role="group">
+        <a class="btn" th:classappend="${range}=='7' ? 'btn-dark' : 'btn-outline-secondary'" th:href="@{/merchant/analytics(range=7)}">近 7 天</a>
+        <a class="btn" th:classappend="${range}=='30' ? 'btn-dark' : 'btn-outline-secondary'" th:href="@{/merchant/analytics(range=30)}">近 30 天</a>
+        <a class="btn" th:classappend="${range}=='all' ? 'btn-dark' : 'btn-outline-secondary'" th:href="@{/merchant/analytics(range='all')}">全部</a>
+      </div>
+    </div>
+
+    <div th:if="${noSession}" class="alert alert-warning">会话已过期，请重新登录后再查看经营分析。</div>
+
+    <div th:unless="${noSession}">
+
+      <!-- 指标卡：口径为当前时间区间的全量订单聚合，替换原非标准 KPI 卡 -->
+      <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+      <!-- 趋势 -->
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h6 class="mb-0"><i class="fas fa-chart-column me-2 text-primary"></i>经营趋势</h6>
+          <span class="small text-muted">柱＝成交订单数 · 线＝实收金额</span>
+        </div>
+        <div class="card-body">
+          <div th:if="${#lists.isEmpty(trend)}" class="text-muted small py-4 text-center">该区间暂无订单数据</div>
+          <div th:unless="${#lists.isEmpty(trend)}" style="height:260px"><canvas id="trendChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <!-- 漏斗 -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-filter me-2 text-primary"></i>转化漏斗</h6>
+            </div>
+            <div class="card-body">
+              <div th:each="f,st : ${funnel}" class="mb-2">
+                <div class="d-flex justify-content-between small">
+                  <span th:text="${f.name}">下单</span>
+                  <span><b th:text="${f.value}">0</b> 单 · <span th:text="${f.pct}">0%</span></span>
+                </div>
+                <div class="progress" style="height:8px">
+                  <div class="progress-bar" th:style="|width:${f.pct == '—' ? '0' : #strings.replace(f.pct,'%','')}%|"
+                       th:classappend="${st.index == 0 ? '' : (st.index == 1 ? 'bg-primary' : (st.index == 2 ? 'bg-info' : (st.index == 3 ? 'bg-success' : 'bg-secondary')))}"></div>
+                </div>
+                <div class="text-muted" style="font-size:11px" th:text="${f.note}" th:if="${!f.note.isEmpty()}">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 履约负债 -->
+        <div class="col-lg-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-scale-balanced me-2 text-warning"></i>履约负债</h6>
+            </div>
+            <div class="card-body">
+              <div class="row text-center g-3">
+                <div class="col-4">
+                  <div class="text-muted small">已收</div>
+                  <div class="fs-5 fw-bold" th:text="${liability['received']}">¥0</div>
+                </div>
+                <div class="col-4">
+                  <div class="text-muted small">已交付</div>
+                  <div class="fs-5 fw-bold text-success" th:text="${liability['done']}">¥0</div>
+                </div>
+                <div class="col-4">
+                  <div class="text-muted small">待履约</div>
+                  <div class="fs-5 fw-bold text-warning" th:text="${liability['pending']}">¥0</div>
+                </div>
+              </div>
+              <hr class="my-3">
+              <div class="small text-muted">
+                未交付 <b th:text="${liability['pendingCnt']}">0</b> 单，占实收 <b th:text="${liability['ratio']}">0%</b>；
+                这部分是已经收了钱、镜片/镜架还没交到顾客手上的量，直接反映排产与到店提醒的压力。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 品类表现（聚合排名表：每行是品类汇总而非单条记录，故不设「操作」列） -->
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-3">
+          <h6 class="mb-0"><i class="fas fa-glasses me-2 text-primary"></i>品类表现</h6>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr>
+              <th>品类</th><th class="text-end">成交单</th><th class="text-end">实收</th>
+              <th class="text-end">客单价</th><th class="text-end">取镜率</th>
+            </tr></thead>
+            <tbody>
+            <tr th:if="${#lists.isEmpty(cats)}"><td colspan="5" class="text-center text-muted py-4">该区间暂无成交</td></tr>
+            <tr th:each="c : ${cats}">
+              <td th:text="${c.name}">近视镜</td>
+              <td class="text-end" th:text="${c.cnt}">0</td>
+              <td class="text-end" th:text="${c.amt}">¥0</td>
+              <td class="text-end" th:text="${c.avg}">¥0</td>
+              <td class="text-end"><span class="badge bg-light text-dark" th:text="${c.pickRate}">0%</span></td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <!-- 顾客分层 -->
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>顾客分层</h6>
+            </div>
+            <div class="card-body">
+              <div class="row text-center g-2 mb-3">
+                <div class="col-6"><div class="text-muted small">成交顾客</div><div class="fs-5 fw-bold" th:text="${seg['buyerUsers']}">0</div></div>
+                <div class="col-6"><div class="text-muted small">复购顾客</div><div class="fs-5 fw-bold text-success" th:text="${seg['repeatUsers']}">0</div></div>
+                <div class="col-6"><div class="text-muted small">复购率</div><div class="fs-5 fw-bold" th:text="${seg['repeatRate']}">—</div></div>
+                <div class="col-6"><div class="text-muted small">沉睡(90天+)</div><div class="fs-5 fw-bold text-danger" th:text="${seg['sleepingUsers']}">0</div></div>
+              </div>
+              <div class="small text-muted">
+                人均 <b th:text="${seg['avgOrders']}">0</b> 单；本期只买过一次的 <b th:text="${seg['oneTimeUsers']}">0</b> 人，是最该做二次转化的池子。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 沉睡名单 -->
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3 d-flex justify-content-between">
+              <h6 class="mb-0"><i class="fas fa-bell-slash me-2 text-danger"></i>沉睡顾客（最后下单 ≥ 60 天）</h6>
+              <span class="small text-muted">最近 8 位</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm mb-0 align-middle">
+<thead class="table-light"><tr><th>顾客</th><th>手机</th><th class="text-end">最后下单</th><th class="text-end">已等</th><th style="width:96px">操作</th></tr></thead>
+                <tbody>
+                <tr th:if="${#lists.isEmpty(sleepers)}"><td colspan="5" class="text-center text-muted py-4">没有超过 60 天未下单的顾客</td></tr>
+                <tr th:each="s : ${sleepers}">
+                <td th:text="${s.name}">顾客</td>
+                <td class="text-muted" th:text="${s.phone}">—</td>
+                <td class="text-end" th:text="${s.lastAt}">—</td>
+                <td class="text-end"><span class="badge bg-danger-subtle text-danger" th:text="|${s.days} 天|">0 天</span></td>
+                <td>
+                  <span class="row-actions">
+                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                </td>
+                </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <!-- 知遇会员 -->
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-crown me-2 text-warning"></i>知遇会员</h6>
+            </div>
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">入会会员</span><b th:text="${fission['members']}">0</b></div>
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">累计分润</span><b th:text="${fission['earned']}">¥0</b></div>
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">会员余额</span><b th:text="${fission['balance']}">¥0</b></div>
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">已成团</span><b th:text="${fission['teams']}">0</b></div>
+              <div class="d-flex justify-content-between"><span class="text-muted small">人均直推</span><b th:text="${fission['avgInvite']}">—</b></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 到店效率 -->
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-person-walking me-2 text-primary"></i>到店效率</h6>
+            </div>
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">下单→取镜</span><b th:text="|${efficiency['avgPickDays']} 天|">—</b></div>
+              <div class="d-flex justify-content-between mb-2"><span class="text-muted small">单次到店取镜</span><b th:text="|${efficiency['perVisit']} 单|">—</b></div>
+              <div class="d-flex justify-content-between"><span class="text-muted small">区间取镜总量</span><b th:text="${efficiency['pickTotal']}">0</b></div>
+              <div class="small text-muted mt-3">取镜间隔越短，顾客越不容易反悔；超过 7 天未取会进风险预警。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 导购产出（聚合排名表：每行是导购汇总而非单条记录，故不设「操作」列） -->
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+              <h6 class="mb-0"><i class="fas fa-user-tie me-2 text-success"></i>导购产出</h6>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm mb-0 align-middle">
+                <tbody>
+                <tr th:if="${#lists.isEmpty(staff)}"><td colspan="3" class="text-center text-muted py-4">该区间暂无成交</td></tr>
+                <tr th:each="s : ${staff}">
+                  <td th:text="${s.name}">—</td>
+                  <td class="text-end text-muted" th:text="|${s.cnt} 单|">0</td>
+                  <td class="text-end fw-semibold" th:text="${s.amt}">¥0</td>
+                </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 风险预警 -->
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white py-3">
+          <h6 class="mb-0"><i class="fas fa-triangle-exclamation me-2 text-danger"></i>风险预警</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-md-6" th:each="r : ${risks}">
+              <div class="border rounded p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="fw-semibold small" th:text="${r.title}">风险</span>
+                  <span class="badge bg-danger-subtle text-danger" th:text="${r.value}">0</span>
+                </div>
+                <div class="text-muted" style="font-size:12px" th:text="${r.desc}">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert alert-light border small text-muted mb-0">
+        口径说明：订单按「下单时间」归入所选区间，作废单不计入；取镜以 <code>picked_up_at</code> 为准；
+        金额一律取 <code>total_amount</code>，不代表现金流水或毛利。知遇会员数据来自
+        <code>lc_fission_member</code> / <code>lc_fission_team</code>，与入会活动配置同源。
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script th:inline="javascript">
+  const trendRows = /*[[${trend}]]*/ [];
+  if (trendRows && trendRows.length) {
+    const labels = trendRows.map(r => r.label);
+    const cnts = trendRows.map(r => r.cnt);
+    const amts = trendRows.map(r => Math.round(r.amt * 100) / 100);
+    new Chart(document.getElementById('trendChart'), {
+      data: {
+        labels: labels,
+        datasets: [
+          {type: 'bar', label: '成交订单', data: cnts, backgroundColor: 'rgba(13,110,253,.18)', borderColor: 'rgba(13,110,253,.55)', borderWidth: 1, yAxisID: 'y'},
+          {type: 'line', label: '实收金额', data: amts, borderColor: '#0E7A6B', backgroundColor: '#0E7A6B', borderWidth: 2, tension: .3, pointRadius: 2, yAxisID: 'y1'}
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: {mode: 'index', intersect: false},
+        plugins: {legend: {labels: {boxWidth: 12, font: {size: 11}}}},
+        scales: {
+          y: {beginAtZero: true, ticks: {precision: 0, font: {size: 11}}, grid: {color: 'rgba(0,0,0,.04)'}},
+          y1: {beginAtZero: true, position: 'right', ticks: {font: {size: 11}, callback: v => '¥' + v}, grid: {display: false}},
+          x: {ticks: {font: {size: 11}, maxRotation: 45, autoSkip: true}}
+        }
+      }
+    });
+  }
+</script>
+</body>
+</html>

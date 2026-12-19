@@ -1,0 +1,319 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.Frame;
+import com.lenscabin.common.entity.LensProduct;
+import com.lenscabin.common.entity.MerchantProduct;
+import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.repository.LensProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import com.lenscabin.common.audit.AuditLogger;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 商家后台 — 商品管理
+ * 方案A(2026-08-03): 统一商品表 lc_merchant_product, type 字段区分
+ * FRAME(镜架)/LENS(镜片)/SUNGLASSES(墨镜)/KIDS(儿童镜)/SPORTS(运动镜)/READING(老花镜)/OTHER(其他)
+ * 旧 /frames /lenses 路由保留兼容
+ */
+@Controller
+@RequestMapping("/merchant")
+public class MerchantProductController {
+
+    private final FrameRepository frameRepo;
+    private final LensProductRepository lensRepo;
+    private final MerchantProductRepository productRepo;
+
+    /** 商品类型: 值 -> 中文名 */
+    public static final Map<String, String> PRODUCT_TYPES = new LinkedHashMap<>();
+    static {
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_FRAME, "镜架");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_LENS, "镜片");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_SUNGLASSES, "墨镜");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_KIDS, "儿童镜");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_SPORTS, "运动镜");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_READING, "老花镜");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_OTHER, "其他");
+    }
+
+    public MerchantProductController(FrameRepository frameRepo,
+                                    LensProductRepository lensRepo,
+                                    MerchantProductRepository productRepo) {
+        this.frameRepo = frameRepo;
+        this.lensRepo = lensRepo;
+        this.productRepo = productRepo;
+    }
+
+    // ═══ 统一商品列表（方案A）═══
+
+    @GetMapping("/products")
+    public String products(@RequestParam(required = false) String type, Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantProduct> products;
+        if (type != null && !type.isBlank()) {
+            products = productRepo.findByFactoryIdAndType(factoryId, type);
+        } else {
+            products = productRepo.findByFactoryId(factoryId);
+        }
+        model.addAttribute("products", products);
+        model.addAttribute("productTypes", PRODUCT_TYPES);
+        model.addAttribute("selectedType", type == null ? "" : type);
+        model.addAttribute("pageTitle", "商品管理");
+        return "products";
+    }
+
+    @GetMapping("/products/create")
+    public String createProduct(Model model) {
+        model.addAttribute("product", new MerchantProduct());
+        model.addAttribute("productTypes", PRODUCT_TYPES);
+        model.addAttribute("pageTitle", "新增商品");
+        return "product-form";
+    }
+
+    @PostMapping("/products/save")
+    public String saveProduct(@RequestParam String type,
+                              @RequestParam String name,
+                              @RequestParam(required = false) String brand,
+                              @RequestParam(required = false) BigDecimal supplyPrice,
+                              @RequestParam(required = false) BigDecimal retailPrice,
+                              @RequestParam(required = false) Integer stock,
+                              @RequestParam(required = false) String description,
+                              @RequestParam(required = false) String specJson,
+                              RedirectAttributes ra) {
+        MerchantProduct p = new MerchantProduct();
+        p.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        p.setType(type);
+        p.setName(name);
+        p.setBrand(brand);
+        p.setSupplyPrice(supplyPrice);
+        p.setRetailPrice(retailPrice);
+        p.setStock(stock != null ? stock : 0);
+        p.setDescription(description);
+        p.setSpecJson(specJson);
+        productRepo.save(p);
+        AuditLogger.audit(AuditLogger.Module.MERCHANT, "product.create",
+                MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "product", String.valueOf(p.getId()),
+                null, "{\"type\":\"" + p.getType() + "\",\"name\":\"" + p.getName() + "\"}");
+        ra.addFlashAttribute("success", "商品已添加");
+        return "redirect:/merchant/products?type=" + type;
+    }
+
+    @GetMapping("/products/edit/{id}")
+    public String editProduct(@PathVariable Long id, Model model) {
+        MerchantProduct p = productRepo.findById(id).orElse(null);
+        model.addAttribute("product", p);
+        model.addAttribute("productTypes", PRODUCT_TYPES);
+        model.addAttribute("specMap", parseSpecJson(p != null ? p.getSpecJson() : null));
+        model.addAttribute("pageTitle", "编辑商品");
+        return "product-form";
+    }
+
+    /** 解析 specJson 为 Map, 供表单回显 */
+    private Map<String, String> parseSpecJson(String specJson) {
+        if (specJson == null || specJson.isBlank()) return new HashMap<>();
+        try {
+            ObjectMapper om = new ObjectMapper();
+            return om.readValue(specJson, new TypeReference<Map<String, String>>() {});
+        } catch (Exception e) {
+            return new HashMap<>();
+        }
+    }
+
+    @PostMapping("/products/update/{id}")
+    public String updateProduct(@PathVariable Long id,
+                                @RequestParam String type,
+                                @RequestParam String name,
+                                @RequestParam(required = false) String brand,
+                                @RequestParam(required = false) BigDecimal supplyPrice,
+                                @RequestParam(required = false) BigDecimal retailPrice,
+                                @RequestParam(required = false) Integer stock,
+                                @RequestParam(required = false) String description,
+                                @RequestParam(required = false) String specJson,
+                                RedirectAttributes ra) {
+        MerchantProduct p = productRepo.findById(id).orElse(null);
+        if (p != null) {
+            p.setType(type);
+            p.setName(name);
+            p.setBrand(brand);
+            p.setSupplyPrice(supplyPrice);
+            p.setRetailPrice(retailPrice);
+            p.setStock(stock != null ? stock : 0);
+            p.setDescription(description);
+            p.setSpecJson(specJson);
+            productRepo.save(p);
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "product.update",
+                MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "product", String.valueOf(id),
+                null, "{\"name\":\"" + p.getName() + "\"}");
+            ra.addFlashAttribute("success", "商品已更新");
+        }
+        return "redirect:/merchant/products?type=" + type;
+    }
+
+    @PostMapping("/products/delete/{id}")
+    public String deleteProduct(@PathVariable Long id, RedirectAttributes ra) {
+        productRepo.deleteById(id);
+        AuditLogger.audit(AuditLogger.Module.MERCHANT, "product.delete",
+                MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "product", String.valueOf(id), null, null);
+        ra.addFlashAttribute("success", "商品已删除");
+        return "redirect:/merchant/products";
+    }
+
+    // ─── 旧路由: 镜架（兼容保留）───
+
+    @GetMapping("/frames/create")
+    public String createFrame(Model model) {
+        return "frame-form";
+    }
+
+    @PostMapping("/frames/save")
+    public String saveFrame(@RequestParam String name,
+                            @RequestParam(required = false) String brand,
+                            @RequestParam(required = false) String frameMaterial,
+                            @RequestParam(required = false) String frameColor,
+                            @RequestParam(required = false) String frameShape,
+                            @RequestParam(required = false) String recommendedFaceShapes,
+                            @RequestParam(required = false) String source,
+                            @RequestParam(required = false) BigDecimal supplyPrice,
+                            @RequestParam(required = false) BigDecimal retailPrice,
+                            @RequestParam(required = false) Integer stock,
+                            RedirectAttributes ra) {
+        Frame f = new Frame();
+        f.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        f.setName(name);
+        f.setBrand(brand);
+        f.setFrameMaterial(frameMaterial);
+        f.setFrameColor(frameColor);
+        f.setFrameShape(frameShape);
+        f.setRecommendedFaceShapes(recommendedFaceShapes);
+        f.setSource(source);
+        f.setSupplyPrice(supplyPrice);
+        f.setRetailPrice(retailPrice);
+        f.setStock(stock != null ? stock : 0);
+        frameRepo.save(f);
+        ra.addFlashAttribute("success", "镜架已添加");
+        return "redirect:/merchant/products";
+    }
+
+    @GetMapping("/frames/edit/{id}")
+    public String editFrame(@PathVariable Long id, Model model) {
+        model.addAttribute("frame", frameRepo.findById(id).orElse(null));
+        return "frame-form";
+    }
+
+    @PostMapping("/frames/update/{id}")
+    public String updateFrame(@PathVariable Long id,
+                              @RequestParam String name,
+                              @RequestParam(required = false) String brand,
+                              @RequestParam(required = false) String frameMaterial,
+                              @RequestParam(required = false) String frameColor,
+                              @RequestParam(required = false) String frameShape,
+                              @RequestParam(required = false) String recommendedFaceShapes,
+                              @RequestParam(required = false) String source,
+                              @RequestParam(required = false) BigDecimal supplyPrice,
+                              @RequestParam(required = false) BigDecimal retailPrice,
+                              @RequestParam(required = false) Integer stock,
+                              RedirectAttributes ra) {
+        Frame f = frameRepo.findById(id).orElse(null);
+        if (f != null) {
+            f.setName(name);
+            f.setBrand(brand);
+            f.setFrameMaterial(frameMaterial);
+            f.setFrameColor(frameColor);
+            f.setFrameShape(frameShape);
+            f.setRecommendedFaceShapes(recommendedFaceShapes);
+            f.setSource(source);
+            f.setSupplyPrice(supplyPrice);
+            f.setRetailPrice(retailPrice);
+            if (stock != null) f.setStock(stock);
+            frameRepo.save(f);
+            ra.addFlashAttribute("success", "镜架已更新");
+        }
+        return "redirect:/merchant/products";
+    }
+
+    @PostMapping("/frames/delete/{id}")
+    public String deleteFrame(@PathVariable Long id, RedirectAttributes ra) {
+        frameRepo.deleteById(id);
+        ra.addFlashAttribute("success", "镜架已删除");
+        return "redirect:/merchant/products";
+    }
+
+    // ─── 旧路由: 镜片（兼容保留）───
+
+    @GetMapping("/lenses/create")
+    public String createLens(Model model) {
+        return "lens-form";
+    }
+
+    @PostMapping("/lenses/save")
+    public String saveLens(@RequestParam String name,
+                           @RequestParam(required = false) String brand,
+                           @RequestParam(required = false) String refractiveIndex,
+                           @RequestParam(required = false) String features,
+                           @RequestParam(required = false) BigDecimal supplyPrice,
+                           @RequestParam(required = false) BigDecimal retailPrice,
+                           RedirectAttributes ra) {
+        LensProduct l = new LensProduct();
+        l.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        l.setName(name);
+        l.setBrand(brand);
+        l.setRefractiveIndex(refractiveIndex);
+        l.setFeatures(features);
+        l.setSupplyPrice(supplyPrice);
+        l.setRetailPrice(retailPrice);
+        lensRepo.save(l);
+        ra.addFlashAttribute("success", "镜片已添加");
+        return "redirect:/merchant/products";
+    }
+
+    @GetMapping("/lenses/edit/{id}")
+    public String editLens(@PathVariable Long id, Model model) {
+        model.addAttribute("lens", lensRepo.findById(id).orElse(null));
+        return "lens-form";
+    }
+
+    @PostMapping("/lenses/update/{id}")
+    public String updateLens(@PathVariable Long id,
+                             @RequestParam String name,
+                             @RequestParam(required = false) String brand,
+                             @RequestParam(required = false) String refractiveIndex,
+                             @RequestParam(required = false) String features,
+                             @RequestParam(required = false) BigDecimal supplyPrice,
+                             @RequestParam(required = false) BigDecimal retailPrice,
+                             RedirectAttributes ra) {
+        LensProduct l = lensRepo.findById(id).orElse(null);
+        if (l != null) {
+            l.setName(name);
+            l.setBrand(brand);
+            l.setRefractiveIndex(refractiveIndex);
+            l.setFeatures(features);
+            l.setSupplyPrice(supplyPrice);
+            l.setRetailPrice(retailPrice);
+            lensRepo.save(l);
+            ra.addFlashAttribute("success", "镜片已更新");
+        }
+        return "redirect:/merchant/products";
+    }
+
+    @PostMapping("/lenses/delete/{id}")
+    public String deleteLens(@PathVariable Long id, RedirectAttributes ra) {
+        lensRepo.deleteById(id);
+        ra.addFlashAttribute("success", "镜片已删除");
+        return "redirect:/merchant/products";
+    }
+}

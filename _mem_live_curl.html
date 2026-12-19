@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>成员管理 - AI 工作台</title>
+    <link rel="stylesheet" href="/static/merchant/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/merchant/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/merchant/merchant.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        .admin-sidebar { background: #0a1628 !important; }
+        .admin-sidebar .nav-link, .admin-sidebar .nav-link span { color: #c8d6e5 !important; }
+        .admin-sidebar .nav-link:hover, .admin-sidebar .nav-link:hover span { color: #fff !important; background: rgba(255,255,255,.08) !important; }
+        .admin-sidebar .brand span { color: #fff !important; }
+        .admin-sidebar .brand small { color: #c8a96a !important; }
+        .admin-sidebar .menu-group > .nav-link { color: #8fa3bd !important; }
+    </style>
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+</head>
+<body>
+<style>
+.badge { padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500; }
+.badge-success { background:#dcfce7;color:#16a34a; }
+.badge-warning { background:#fef3c7;color:#d97706; }
+.badge-danger { background:#fef2f2;color:#ef4444; }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:20px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">成员管理</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">管理团队成员和权限设置</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:18px;">
+            <div onclick="location.href='/merchant/ai/pipeline'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🧠</div>
+                <span style="font-size:11px;color:#71717a;">创作</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/monitor'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:16px;">📊</div>
+                <span style="font-size:11px;color:#71717a;">监测</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/automation'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</div>
+                <span style="font-size:11px;color:#71717a;">自动化</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/config'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#4f46e5;display:flex;align-items:center;justify-content:center;font-size:16px;">🔧</div>
+                <span style="font-size:11px;color:#71717a;">配置</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:40px;height:40px;border-radius:10px;background:#dbeafe;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:18px;">🏠</div>
+                <span style="font-size:12px;font-weight:600;color:#09090b;">成员</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/distribute'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;"><i class="fa-solid fa-paper-plane"></i></div>
+                <span style="font-size:11px;color:#71717a;">分发</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/launch'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
+                <span style="font-size:11px;color:#71717a;">投放</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <!-- Tab 切换：成员 / 员工微信绑定 -->
+            <div style="display:flex;gap:8px;margin-bottom:16px;background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:6px;width:fit-content;">
+                <div id="mtab-members" onclick="switchMemberTab(this,'panel-members')" style="padding:8px 20px;background:#7c3aed;color:#fff;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;">成员</div>
+                <div id="mtab-wx" onclick="switchMemberTab(this,'panel-wx')" style="padding:8px 20px;background:#fff;color:#374151;border-radius:8px;font-size:13px;cursor:pointer;">员工微信绑定</div>
+            </div>
+            <!-- 成员面板 -->
+            <div id="panel-members">
+            <!-- 顶部操作栏 -->
+            <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-size:14px;color:#71717a;">当前团队：<span style="font-weight:600;color:#09090b;">LensCabin 眼镜视光中心</span></div>
+                    <div style="font-size:12px;color:#71717a;margin-top:4px;">共 <span style="color:#09090b;font-weight:600;">3</span> 名成员</div>
+                </div>
+                <button onclick="openModal('inviteModal')" style="padding:10px 20px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">
+                    + 邀请成员
+                </button>
+            </div>
+            <!-- 成员列表 -->
+            <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;">
+                <table style="width:100%;font-size:14px;border-collapse:collapse;">
+                    <thead>
+                        <tr style="border-bottom:1px solid #e4e4e7;">
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">成员</th>
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">手机号</th>
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">角色</th>
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">状态</th>
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">加入时间</th>
+                            <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- 当前用户 -->
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:16px 0;">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <div style="width:40px;height:40px;background:#7c3aed;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;">A</div>
+                                    <div>
+                                        <div style="font-weight:500;color:#09090b;">Alan（我）</div>
+                                        <div style="font-size:12px;color:#71717a;">创建人</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="padding:16px 0;color:#374151;">186****0025</td>
+                            <td style="padding:16px 0;">
+                                <span class="badge" style="background:#7c3aed;color:#fff;">创建人</span>
+                            </td>
+                            <td style="padding:16px 0;">
+                                <span class="badge badge-success">正常</span>
+                            </td>
+                            <td style="padding:16px 0;color:#71717a;">--</td>
+                            <td style="padding:16px 0;">
+                                <span style="color:#a1a1aa;font-size:13px;">--</span>
+                            </td>
+                        </tr>
+                        <!-- 成员1 -->
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:16px 0;">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <div style="width:40px;height:40px;background:#16a34a;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;">张</div>
+                                    <div>
+                                        <div style="font-weight:500;color:#09090b;">张运营</div>
+                                        <div style="font-size:12px;color:#71717a;">运营主管</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="padding:16px 0;color:#374151;">138****1234</td>
+                            <td style="padding:16px 0;">
+                                <span class="badge" style="background:#16a34a;color:#fff;">管理员</span>
+                            </td>
+                            <td style="padding:16px 0;">
+                                <span class="badge badge-success">正常</span>
+                            </td>
+                            <td style="padding:16px 0;color:#71717a;">2026-09-20 14:30</td>
+                            <td style="padding:16px 0;">
+                                <button onclick="openModal('editMemberModal')" style="padding:4px 12px;background:#f4f4f5;color:#374151;border:none;border-radius:6px;font-size:12px;cursor:pointer;margin-right:4px;">编辑</button>
+                                <button onclick="openModal('removeMemberModal')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">移除</button>
+                            </td>
+                        </tr>
+                        <!-- 成员2 -->
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:16px 0;">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <div style="width:40px;height:40px;background:#2563eb;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;">李</div>
+                                    <div>
+                                        <div style="font-weight:500;color:#09090b;">李内容</div>
+                                        <div style="font-size:12px;color:#71717a;">内容编辑</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="padding:16px 0;color:#374151;">139****5678</td>
+                            <td style="padding:16px 0;">
+                                <span class="badge" style="background:#f4f4f5;color:#374151;border:1px solid #e4e4e7;">编辑</span>
+                            </td>
+                            <td style="padding:16px 0;">
+                                <span class="badge badge-success">正常</span>
+                            </td>
+                            <td style="padding:16px 0;color:#71717a;">2026-09-22 09:15</td>
+                            <td style="padding:16px 0;">
+                                <button onclick="openModal('editMemberModal')" style="padding:4px 12px;background:#f4f4f5;color:#374151;border:none;border-radius:6px;font-size:12px;cursor:pointer;margin-right:4px;">编辑</button>
+                                <button onclick="openModal('removeMemberModal')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">移除</button>
+                            </td>
+                        </tr>
+                        <!-- 待验证成员 -->
+                        <tr>
+                            <td style="padding:16px 0;">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <div style="width:40px;height:40px;background:#d4d4d8;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#71717a;font-weight:600;">?</div>
+                                    <div>
+                                        <div style="font-weight:500;color:#09090b;">待验证用户</div>
+                                        <div style="font-size:12px;color:#71717a;">--</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="padding:16px 0;color:#374151;">155****9999</td>
+                            <td style="padding:16px 0;">
+                                <span class="badge" style="background:#f4f4f5;color:#374151;border:1px solid #e4e4e7;">编辑</span>
+                            </td>
+                            <td style="padding:16px 0;">
+                                <span class="badge badge-warning">待验证</span>
+                            </td>
+                            <td style="padding:16px 0;color:#71717a;">2026-09-25 10:00</td>
+                            <td style="padding:16px 0;">
+                                <button onclick="showToast('重新发送邀请')" style="padding:4px 12px;background:#dcfce7;color:#16a34a;border:none;border-radius:6px;font-size:12px;cursor:pointer;margin-right:4px;">重发邀请</button>
+                                <button onclick="showToast('取消邀请')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">取消</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- 角色说明 -->
+            <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-top:16px;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:12px;">角色权限说明</div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
+                    <div style="padding:16px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;">
+                        <div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:4px;">创建人</div>
+                        <div style="font-size:12px;color:#71717a;">拥有全部权限，可管理团队和Billing</div>
+                    </div>
+                    <div style="padding:16px;background:#fef3c7;border-radius:8px;border-left:3px solid #d97706;">
+                        <div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:4px;">管理员</div>
+                        <div style="font-size:12px;color:#71717a;">可管理成员、配置、自动化任务</div>
+                    </div>
+                    <div style="padding:16px;background:#dbeafe;border-radius:8px;border-left:3px solid #2563eb;">
+                        <div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:4px;">编辑</div>
+                        <div style="font-size:12px;color:#71717a;">可使用创作、监测功能，不能管理配置</div>
+                    </div>
+                    <div style="padding:16px;background:#f4f4f5;border-radius:8px;border-left:3px solid #71717a;">
+                        <div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:4px;">访客</div>
+                        <div style="font-size:12px;color:#71717a;">只读权限，可查看不能编辑</div>
+                    </div>
+                </div>
+            </div>
+            </div>
+            <!-- 微信绑定面板 -->
+            <div id="panel-wx" style="display:none;">
+                <!-- 公众号配置状态 -->
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-bottom:16px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:14px;font-weight:600;color:#09090b;">公众号已配置</div>
+                            <div style="font-size:12px;color:#71717a;margin-top:2px;">AppID: wx9f2c1b3a4d5e6f708</div>
+                        </div>
+                        <span class="badge badge-success">已启用</span>
+                    </div>
+                    <div style="border-top:1px solid #e4e4e7;margin-top:14px;padding-top:12px;font-size:12px;color:#71717a;line-height:1.8;">
+                        公众号后台 → 设置与开发 → 服务器配置 中填写：<br>
+                        URL：<code style="color:#7c3aed;">https://sj.lenscabin.com/merchant/api/wx/callback?storeId=1</code><br>
+                        Token：<code style="color:#7c3aed;">wx9f2c1b3a4d5e6f708</code>（与 AppID 相同，用于验签）<br>
+                        消息加解密方式：明文模式
+                    </div>
+                </div>
+                <!-- 员工微信绑定步骤 -->
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-bottom:16px;">
+                    <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:12px;">📱 员工微信绑定步骤</div>
+                    <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:#374151;">
+                        <div><span style="width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">1</span>员工用个人微信关注门店公众号（LensCabin 眼镜视光中心）</div>
+                        <div><span style="width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">2</span>关注后，在公众号聊天窗口发送：<code style="color:#7c3aed;">绑定 手机号</code>（手机号 = 员工在后台登记的手机号）</div>
+                        <div><span style="width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">3</span>绑定成功后，直接发消息即可让 AI 下单：<code style="color:#71717a;">顾客张三，镜架暴龙B3001，镜片依视路1.56，实收680元</code></div>
+                        <div><span style="width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">4</span>信息齐全后自动生成订单，并把微信收款码图片推送给员工，展示给顾客扫码支付</div>
+                        <div><span style="width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">5</span>发送「解绑」或在下方列表点击解绑，可随时解除绑定</div>
+                    </div>
+                </div>
+                <!-- 已绑定员工列表 -->
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">👥 已绑定员工</div>
+                        <button onclick="showToast('列表已刷新（演示数据）')" style="padding:6px 14px;background:#f4f4f5;color:#374151;border:none;border-radius:6px;font-size:12px;cursor:pointer;">🔄 刷新</button>
+                    </div>
+                    <table style="width:100%;font-size:14px;border-collapse:collapse;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #e4e4e7;">
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">员工</th>
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">手机号</th>
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">微信(openid)</th>
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">状态</th>
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">绑定时间</th>
+                                <th style="text-align:left;padding:12px 0;color:#71717a;font-weight:500;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:14px 0;font-weight:500;color:#09090b;">张运营</td>
+                                <td style="padding:14px 0;color:#374151;">138****1234</td>
+                                <td style="padding:14px 0;color:#71717a;font-size:12px;">oX8kZtQ2wE5rT7yU9i</td>
+                                <td style="padding:14px 0;"><span class="badge badge-success">已绑定</span></td>
+                                <td style="padding:14px 0;color:#71717a;">2026-09-21 09:12</td>
+                                <td style="padding:14px 0;"><button onclick="showToast('已解除张运营的微信绑定（演示数据）')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">解绑</button></td>
+                            </tr>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:14px 0;font-weight:500;color:#09090b;">李内容</td>
+                                <td style="padding:14px 0;color:#374151;">139****5678</td>
+                                <td style="padding:14px 0;color:#71717a;font-size:12px;">oX8kZtQw3eR6yU0iOp</td>
+                                <td style="padding:14px 0;"><span class="badge badge-success">已绑定</span></td>
+                                <td style="padding:14px 0;color:#71717a;">2026-09-23 14:45</td>
+                                <td style="padding:14px 0;"><button onclick="showToast('已解除李内容的微信绑定（演示数据）')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">解绑</button></td>
+                            </tr>
+                            <tr>
+                                <td style="padding:14px 0;font-weight:500;color:#09090b;">王验光师</td>
+                                <td style="padding:14px 0;color:#374151;">137****2468</td>
+                                <td style="padding:14px 0;color:#71717a;font-size:12px;">oX8kZtQ0wE9rT5yUiO</td>
+                                <td style="padding:14px 0;"><span class="badge badge-success">已绑定</span></td>
+                                <td style="padding:14px 0;color:#71717a;">2026-09-25 10:30</td>
+                                <td style="padding:14px 0;"><button onclick="showToast('已解除王验光师的微信绑定（演示数据）')" style="padding:4px 12px;background:#fef2f2;color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">解绑</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="padding:12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#71717a;margin-top:12px;">
+                        员工关注门店公众号后，在公众号聊天窗口发送「绑定 手机号」即可完成绑定；发送「解绑」可解除绑定。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 邀请成员弹窗 -->
+<div id="inviteModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:440px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">邀请成员</div>
+            <button onclick="closeModal('inviteModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">手机号码 *</label>
+                <input type="tel" placeholder="请输入被邀请人手机号" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">成员名称</label>
+                <input type="text" placeholder="请输入成员名称" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">角色权限</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option value="editor">编辑（可使用创作功能）</option>
+                    <option value="admin">管理员（可管理配置）</option>
+                    <option value="viewer">访客（只读权限）</option>
+                </select>
+            </div>
+            <div style="padding:12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#71717a;">
+                邀请链接将通过短信发送，被邀请人需验证手机号后才能加入团队
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('inviteModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('邀请已发送！');closeModal('inviteModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">发送邀请</button>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑成员弹窗 -->
+<div id="editMemberModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:440px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">编辑成员</div>
+            <button onclick="closeModal('editMemberModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">成员名称</label>
+                <input type="text" value="张运营" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">角色权限</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option value="admin" selected>管理员</option>
+                    <option value="editor">编辑</option>
+                    <option value="viewer">访客</option>
+                </select>
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('editMemberModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('保存成功！');closeModal('editMemberModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 移除成员确认弹窗 -->
+<div id="removeMemberModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:400px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">移除成员</div>
+            <button onclick="closeModal('removeMemberModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="padding:12px;background:#fef2f2;border-radius:8px;font-size:13px;color:#374151;">确定要移除该成员吗？移除后将立即失去店铺后台的访问权限，且该操作不可撤销。</div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('removeMemberModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('成员已移除（演示数据）');closeModal('removeMemberModal');" style="padding:10px 20px;border:none;background:#ef4444;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认移除</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+function switchMemberTab(el, panelId) {
+    var tabs = ['mtab-members', 'mtab-wx'];
+    var panels = ['panel-members', 'panel-wx'];
+    for (var i = 0; i < tabs.length; i++) {
+        var t = document.getElementById(tabs[i]);
+        var p = document.getElementById(panels[i]);
+        if (panels[i] === panelId) {
+            t.style.background = '#7c3aed';
+            t.style.color = '#fff';
+            t.style.fontWeight = '500';
+            p.style.display = 'block';
+        } else {
+            t.style.background = '#fff';
+            t.style.color = '#374151';
+            t.style.fontWeight = '400';
+            p.style.display = 'none';
+        }
+    }
+}
+</script>
+<!-- AI_CENTER_TOGGLE_START -->
+<style>
+#aiModeBox{position:fixed;right:20px;bottom:20px;z-index:99999;display:flex;align-items:center;gap:10px;
+  background:#fff;border:1px solid #e4e4e7;border-radius:22px;padding:8px 14px;
+  box-shadow:0 6px 24px rgba(0,0,0,.14);font-family:system-ui,"Microsoft YaHei",sans-serif}
+#aiModeFlag{font-size:12px;font-weight:600;padding:3px 10px;border-radius:11px}
+#aiModeFlag.real{background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0}
+#aiModeFlag.demo{background:#fef2f2;color:#dc2626;border:1px solid #fecaca}
+#aiModeBtn{font-size:12px;cursor:pointer;background:#7c3aed;color:#fff;border:none;
+  border-radius:14px;padding:6px 14px;font-family:inherit}
+#aiModeBtn:hover{opacity:.9}
+#aiDemoWatermark{position:fixed;left:0;right:0;top:0;bottom:0;z-index:99990;pointer-events:none;
+  display:none;align-items:center;justify-content:center}
+#aiDemoWatermark.on{display:flex}
+#aiDemoWatermark span{font-size:110px;font-weight:800;color:rgba(220,38,38,.07);
+  transform:rotate(-22deg);letter-spacing:12px;font-family:system-ui,"Microsoft YaHei",sans-serif}
+.ai-flag-demo{outline:1px dashed rgba(220,38,38,.35);outline-offset:2px}
+</style>
+
+<div id="aiModeBox">
+  <span id="aiModeFlag" class="real">真实数据</span>
+  <button id="aiModeBtn">切到演示数据</button>
+</div>
+<div id="aiDemoWatermark"><span>演示数据</span></div>
+
+<script>
+(function () {
+  var KEY = 'lenscabinAiMode';
+  var mode = 'real';
+  try { mode = localStorage.getItem(KEY) || 'real'; } catch (e) {}
+  var API = '/merchant/api/ai/member';
+  var D = null, EDIT_ID = null, REMOVE_ID = null;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function toast(msg) { if (window.showToast) window.showToast(msg); }
+  function modal(id, show) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = show ? 'flex' : 'none';
+  }
+  function txt(id, text) {
+    var f = document.getElementById(id);
+    if (!f) return;
+    f.textContent = text;
+    f.className = (text.indexOf('失败') >= 0 || text.indexOf('错误') >= 0) ? 'demo' : 'real';
+  }
+  /** 按可见文字定位按钮（原版按钮没有 id，只能这样定位，避免改动原版 HTML） */
+  function btnIn(rootId, text) {
+    var root = document.getElementById(rootId);
+    if (!root) return null;
+    var bs = root.getElementsByTagName('button');
+    for (var i = 0; i < bs.length; i++) {
+      if ((bs[i].textContent || '').trim() === text) return bs[i];
+    }
+    return null;
+  }
+
+  function post(path, params) {
+    var body = new URLSearchParams();
+    for (var k in params) { if (Object.prototype.hasOwnProperty.call(params, k)) body.append(k, params[k]); }
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    }).then(function (r) { return r.json(); }).catch(function (e) {
+      return { success: false, error: String(e) };
+    });
+  }
+
+  function findMember(id) {
+    if (!D || !D.members) return null;
+    for (var i = 0; i < D.members.length; i++) {
+      if (String(D.members[i].id) === String(id)) return D.members[i];
+    }
+    return null;
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  function renderMembers(list) {
+    var tb = $('#panel-members tbody');
+    if (!tb) return;
+    if (!list || !list.length) {
+      tb.innerHTML = '<tr><td colspan="6" style="padding:20px 0;text-align:center;color:#71717a;font-size:13px;">'
+        + '本门店暂无成员</td></tr>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      var color = m.active ? '#2563eb' : '#d4d4d8';
+      html += '<tr style="border-bottom:1px solid #f4f4f5;">'
+        + '<td style="padding:16px 0;"><div style="display:flex;align-items:center;gap:12px;">'
+        + '<div style="width:40px;height:40px;background:' + color + ';border-radius:50%;display:flex;'
+        + 'align-items:center;justify-content:center;color:#fff;font-weight:600;">' + esc((m.name || '?').charAt(0)) + '</div>'
+        + '<div><div style="font-weight:500;color:#09090b;">' + esc(m.name) + '</div>'
+        + '<div style="font-size:12px;color:#71717a;">' + esc(m.role) + (m.wxBound ? ' · 微信已绑定' : '') + '</div></div></div></td>'
+        + '<td style="padding:16px 0;color:#374151;">' + esc(m.phone) + '</td>'
+        + '<td style="padding:16px 0;"><span class="badge" style="background:#f4f4f5;color:#374151;'
+        + 'border:1px solid #e4e4e7;">' + esc(m.role) + '</span></td>'
+        + '<td style="padding:16px 0;">' + (m.active
+            ? '<span class="badge badge-success">正常</span>'
+            : '<span class="badge badge-warning">已停用</span>') + '</td>'
+        + '<td style="padding:16px 0;color:#71717a;">' + esc(m.joined) + '</td>'
+        + '<td style="padding:16px 0;">'
+        + '<button data-act="edit" data-id="' + m.id + '" style="padding:4px 12px;background:#f4f4f5;color:#374151;'
+        + 'border:none;border-radius:6px;font-size:12px;cursor:pointer;margin-right:4px;">编辑</button>'
+        + '<button data-act="toggle" data-id="' + m.id + '" style="padding:4px 12px;background:'
+        + (m.active ? '#fef2f2;color:#ef4444' : '#dcfce7;color:#16a34a')
+        + ';border:none;border-radius:6px;font-size:12px;cursor:pointer;">' + (m.active ? '停用' : '启用') + '</button>'
+        + '</td></tr>';
+    }
+    tb.innerHTML = html;
+    $$('button[data-act]', tb).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-id');
+        if (b.getAttribute('data-act') === 'edit') openEdit(id);
+        else toggleMember(id);
+      };
+    });
+  }
+
+  function renderBinds(list) {
+    var tb = $('#panel-wx tbody');
+    if (!tb) return;
+    if (!list || !list.length) {
+      tb.innerHTML = '<tr><td colspan="6" style="padding:20px 0;text-align:center;color:#71717a;font-size:13px;">'
+        + '暂无微信绑定记录<br><span style="font-size:12px;">员工在公众号发送「绑定 手机号」后会自动出现在这里</span></td></tr>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      html += '<tr style="border-bottom:1px solid #f4f4f5;">'
+        + '<td style="padding:14px 0;font-weight:500;color:#09090b;">' + esc(b.name) + '</td>'
+        + '<td style="padding:14px 0;color:#374151;">' + esc(b.phone) + '</td>'
+        + '<td style="padding:14px 0;color:#71717a;font-size:12px;">' + esc(b.openid) + '</td>'
+        + '<td style="padding:14px 0;">' + (b.on
+            ? '<span class="badge badge-success">已绑定</span>'
+            : '<span class="badge" style="background:#f4f4f5;color:#71717a;">已解绑</span>') + '</td>'
+        + '<td style="padding:14px 0;color:#71717a;">' + esc(b.bindAt) + '</td>'
+        + '<td style="padding:14px 0;">' + (b.on
+            ? '<button data-act="unbind" data-id="' + b.id + '" style="padding:4px 12px;background:#fef2f2;'
+              + 'color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">解绑</button>'
+            : '<span style="font-size:12px;color:#a1a1aa;">—</span>') + '</td></tr>';
+    }
+    tb.innerHTML = html;
+    $$('button[data-act="unbind"]', tb).forEach(function (b) {
+      b.onclick = function () { unbind(b.getAttribute('data-id')); };
+    });
+  }
+
+  function renderStats(st) {
+    var box = document.getElementById('aiMemberStat');
+    if (!box) {
+      var f = document.getElementById('aiModeFlag');
+      box = document.createElement('span');
+      box.id = 'aiMemberStat';
+      box.style.cssText = 'margin-left:8px;font-size:12px;color:#8a94a6;font-weight:400';
+      if (f && f.parentNode) f.parentNode.insertBefore(box, f.nextSibling);
+      else document.body.appendChild(box);
+    }
+    if (!st) { box.textContent = ''; return; }
+    box.textContent = '成员 ' + st.total + ' · 在职 ' + st.active + ' · 已绑微信 ' + st.bound;
+  }
+
+  /* ---------- 动作 ---------- */
+
+  function openEdit(id) {
+    var m = findMember(id);
+    if (!m) return;
+    EDIT_ID = id;
+    var root = document.getElementById('editMemberModal');
+    if (root) {
+      var inp = root.getElementsByTagName('input')[0];
+      if (inp) inp.value = m.name || '';
+      var sel = root.getElementsByTagName('select')[0];
+      if (sel) sel.value = m.roleCode || '';
+    }
+    modal('editMemberModal', true);
+  }
+
+  function saveEdit() {
+    if (!EDIT_ID) { modal('editMemberModal', false); return; }
+    var root = document.getElementById('editMemberModal');
+    var name = '', role = '';
+    if (root) {
+      var inp = root.getElementsByTagName('input')[0];
+      var sel = root.getElementsByTagName('select')[0];
+      if (inp) name = inp.value;
+      if (sel) role = sel.value;
+    }
+    if (!name.trim()) { toast('请填写成员名称'); return; }
+    post(API + '/save', { id: EDIT_ID, realName: name, role: role }).then(function (j) {
+      if (j && j.success) { toast(j.message || '已保存'); modal('editMemberModal', false); load(); }
+      else toast('保存失败：' + ((j && j.error) || '未知错误'));
+    });
+  }
+
+  function toggleMember(id) {
+    var m = findMember(id);
+    if (!m) return;
+    var on = !m.active;
+    if (!on && !confirm('停用「' + m.name + '」？\n\n停用后该成员无法登录后台。'
+      + '记录会保留，可随时重新启用（不做物理删除，避免丢失历史归属）。')) return;
+    post(API + '/status', { id: id, enable: on ? 'true' : 'false' }).then(function (j) {
+      if (j && j.success) { toast(j.message || '已更新'); load(); }
+      else toast('操作失败：' + ((j && j.error) || '未知错误'));
+    });
+  }
+
+  function unbind(id) {
+    if (!confirm('解除该员工的微信绑定？\n\n解绑后需要重新发送「绑定 手机号」才能恢复。')) return;
+    post(API + '/wx/unbind', { id: id }).then(function (j) {
+      if (j && j.success) { toast(j.message || '已解绑'); load(); }
+      else toast('解绑失败：' + ((j && j.error) || '未知错误'));
+    });
+  }
+
+  function invite() {
+    var root = document.getElementById('inviteModal');
+    if (!root) return;
+    var ins = root.getElementsByTagName('input');
+    var sel = root.getElementsByTagName('select')[0];
+    var phone = ins[0] ? ins[0].value.trim() : '';
+    var name = ins[1] ? ins[1].value.trim() : '';
+    var role = sel ? sel.value : 'GUIDE';
+    if (!phone) { toast('请填写手机号'); return; }
+    if (!/^1[3-9]\d{9}$/.test(phone)) { toast('手机号格式不正确'); return; }
+    post(API + '/save', { username: phone, phone: phone, realName: name || phone, role: role })
+      .then(function (j) {
+        if (j && j.success) {
+          modal('inviteModal', false);
+          alert('成员已创建\n\n登录账号：' + phone + '\n初始密码：' + (j.initPassword || '123456')
+            + '\n\n请告知本人尽快登录并修改密码（首次登录会强制修改）。');
+          load();
+        } else {
+          toast('创建失败：' + ((j && j.error) || '未知错误'));
+        }
+      });
+  }
+
+  /** 真实角色枚举写回弹窗下拉（原版 option 是 editor/admin/viewer，与库内真实枚举不符） */
+  function fillRoles() {
+    var map = 

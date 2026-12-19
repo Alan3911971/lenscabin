@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>导购编辑 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .gf-switch { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--sp-line-2); border-radius: 9px; background: #fff; cursor: pointer; }
+        .gf-switch input { width: 16px; height: 16px; accent-color: var(--sp-brand); }
+        .gf-switch .t { font-size: 13px; color: var(--sp-ink); }
+        .gf-switch .d { font-size: 11px; color: var(--sp-ink-3); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('导购编辑')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购编辑</div>
+                    <div class="sp-sub">关联店员、设定导购类型与操作权限</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/guide/}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <form th:action="@{/admin/store/guide/save}" method="post">
+                <input type="hidden" name="id" th:value="${guide?.id}">
+
+                <div class="card">
+                    <div class="sp-sec"><i class="fas fa-user-tie"></i> 导购信息</div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">关联店员 <span style="color:var(--sp-danger)">*</span></label>
+                                <select name="staffId" class="form-select" required>
+                                    <option value="">— 请选择店员 —</option>
+                                    <option th:each="s : ${staffList}" th:value="${s.id}"
+                                            th:text="|${s.realName}（${s.role}）|"
+                                            th:selected="${guide != null and guide.staffId == s.id}">店员</option>
+                                </select>
+                                <div class="sp-hint">未在列表中的员工，请先到「店员管理」新增</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">导购类型</label>
+                                <select name="guideType" class="form-select">
+                                    <option value="GUIDE" th:selected="${guide != null and guide.guideType == 'GUIDE'}">普通导购</option>
+                                    <option value="SENIOR" th:selected="${guide != null and guide.guideType == 'SENIOR'}">资深导购</option>
+                                    <option value="MANAGER" th:selected="${guide != null and guide.guideType == 'MANAGER'}">店长导购</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:16px">
+                    <div class="sp-sec"><i class="fas fa-key"></i> 权限配置</div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label class="gf-switch">
+                                    <input type="checkbox" name="canChangePrice" value="true" th:checked="${guide != null and guide.canChangePrice}">
+                                    <span><span class="t">改价权限</span><br><span class="d">开单时可修改成交价</span></span>
+                                </label>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="gf-switch">
+                                    <input type="checkbox" name="canViewInventory" value="true" th:checked="${guide == null or guide.canViewInventory}">
+                                    <span><span class="t">查看库存</span><br><span class="d">可查询镜架与镜片库存</span></span>
+                                </label>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="gf-switch">
+                                    <input type="checkbox" name="canOperateDevice" value="true" th:checked="${guide != null and guide.canOperateDevice}">
+                                    <span><span class="t">操作试戴机</span><br><span class="d">可发起试戴与拍照建档</span></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:16px">
+                    <div class="sp-sec"><i class="fas fa-pen"></i> 备注</div>
+                    <div class="card-body">
+                        <textarea name="notes" class="form-control" rows="3" placeholder="如擅长品类、班次等" th:text="${guide?.notes}"></textarea>
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:10px;margin-top:18px">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+                    <a th:href="@{/admin/store/guide/}" class="btn">取消</a>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>会员中心 - LensCabin 试镜舱</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-secondary:#6b6b6b;--text-tertiary:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius-sm:8px;--radius-md:12px;--radius-lg:20px;--font-body:'Inter','Noto Sans SC',-apple-system,sans-serif;--font-display:'Noto Sans SC','Inter',-apple-system,sans-serif;--nav-height:72px}
+html{scroll-behavior:smooth}
+body{font-family:var(--font-body);background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;background:none;font-family:inherit}
+.container{max-width:1440px;margin:0 auto;padding:0 24px}
+.nav{position:sticky;top:0;z-index:100;background:rgba(248,247,245,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+.nav-inner{height:var(--nav-height);display:flex;align-items:center;justify-content:space-between}
+.nav-logo{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-0.5px;display:flex;align-items:center;gap:10px}
+.nav-logo svg{width:28px;height:28px}
+.nav-links{display:flex;gap:32px}
+.nav-links a{font-size:14px;font-weight:500;color:var(--text-secondary);transition:color .2s;position:relative}
+.nav-links a::after{content:'';position:absolute;bottom:-4px;left:0;width:0;height:2px;background:var(--text);transition:width .25s}
+.nav-links a:hover{color:var(--text)}.nav-links a:hover::after{width:100%}
+.nav-actions{display:flex;align-items:center;gap:16px}
+.nav-actions a,.nav-actions button{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;transition:background .2s;color:var(--text)}
+.nav-actions a:hover,.nav-actions button:hover{background:rgba(0,0,0,.06)}
+.cart-btn{position:relative}
+.cart-badge{position:absolute;top:4px;right:4px;width:18px;height:18px;background:var(--text);color:#fff;font-size:10px;font-weight:600;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.hamburger{display:none;flex-direction:column;gap:5px;padding:8px}
+.hamburger span{display:block;width:22px;height:2px;background:var(--text);border-radius:2px}
+.mobile-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.4)}
+.mobile-drawer{display:none;position:fixed;top:0;right:0;width:280px;height:100%;background:var(--surface);z-index:201;padding:24px;flex-direction:column}
+.mobile-drawer.open,.mobile-overlay.open{display:block}.mobile-drawer.open{display:flex}
+.mobile-drawer-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.mobile-drawer .nav-links{flex-direction:column;gap:20px}.mobile-drawer .nav-links a{font-size:17px}
+.profile-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:28px;display:flex;align-items:center;gap:20px;margin:24px 0}
+.avatar{width:64px;height:64px;border-radius:50%;background:var(--text);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:600;flex-shrink:0}
+.avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.user-info{flex:1;min-width:0}
+.user-info .name{font-family:var(--font-display);font-size:18px;font-weight:600;margin-bottom:4px}
+.user-info .mobile{font-size:13px;color:var(--text-secondary)}
+.user-info .level{display:inline-block;margin-top:6px;font-size:11px;font-weight:600;padding:2px 10px;background:var(--bg);border:1px solid var(--border);border-radius:20px;color:var(--text-secondary)}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;text-align:center;cursor:pointer;transition:all .2s}
+.stat-card:hover{box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.stat-card .num{font-family:var(--font-display);font-size:24px;font-weight:700}
+.stat-card .label{font-size:12px;color:var(--text-secondary);margin-top:4px}
+.section-title{font-family:var(--font-display);font-size:16px;font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.section-title a{font-size:12px;font-weight:400;color:var(--text-secondary)}
+.section-title a:hover{color:var(--text)}
+.order-preview{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px 20px;margin-bottom:24px}
+.order-item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px}
+.order-item:last-child{border-bottom:none}
+.order-item .info{flex:1}
+.order-item .info .name{font-weight:600;font-size:14px;margin-bottom:2px}
+.order-item .info .date{color:var(--text-tertiary);font-size:12px}
+.order-item .status{font-size:12px;font-weight:500;padding:3px 10px;border-radius:20px}
+.order-item .status.pending{background:#fff3e0;color:#e65100}
+.order-item .status.shipped{background:#e3f2fd;color:#1565c0}
+.order-item .status.done{background:#e8f5e9;color:#2e7d32}
+.order-item .price{font-weight:600;font-size:14px;margin-left:16px}
+.menu-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:32px}
+.menu-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:20px 8px;text-align:center;cursor:pointer;transition:all .2s}
+.menu-item:hover{border-color:var(--text)}
+.menu-item .icon{font-size:24px;margin-bottom:6px;display:block}
+.menu-item .label{font-size:12px;color:var(--text-secondary)}
+.logout-btn{display:block;width:100%;padding:14px;border:1.5px solid var(--border);border-radius:14px;text-align:center;font-size:14px;color:var(--text-secondary);transition:all .2s;margin-bottom:48px;font-weight:650;}
+.logout-btn:hover{border-color:#b3322a;color:#b3322a}
+.footer{background:var(--text);color:rgba(255,255,255,.7);padding:24px 0}
+.footer-bottom{text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
+.tryon-record-card{display:flex;gap:12px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;align-items:center}
+.tryon-record-card img{width:60px;height:60px;object-fit:cover;border-radius:6px;background:#f0ede8}
+.tryon-record-info{flex:1;min-width:0}
+.tryon-record-name{font-size:14px;font-weight:600;margin-bottom:4px}
+.tryon-record-meta{font-size:12px;color:var(--text-secondary);display:flex;gap:12px;flex-wrap:wrap}
+.source-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:500}
+.source-PC{background:#e8f4fd;color:#2980b9}
+.source-MOBILE{background:#e8f8e8;color:#27ae60}
+.source-IPAD{background:#fef3e2;color:#f39c12}
+.source-KIOSK{background:#fde8e8;color:#b3322a}
+.source-DEVICE{background:#fde8e8;color:#b3322a}
+@media(max-width:768px){.nav-links{display:none}.hamburger{display:flex}.menu-grid{grid-template-columns:repeat(3,1fr)}}
+</style>  <link rel="stylesheet" href="/css/mobile.css">
+<link rel="stylesheet" href="/css/design-system.css?v=20261022">
+</head>
+<body>
+<nav class="nav"><div class="container nav-inner"><a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="currentColor"/><circle cx="18" cy="13" r="3.5" fill="currentColor"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>LensCabin</a>
+<div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html" class="active">会员</a></div>
+<div class="nav-actions"><a href="/cart.html" class="cart-btn" aria-label="购物车"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span class="cart-badge" id="cartBadge">0</span></a><button class="hamburger" id="menuBtn" aria-label="菜单"><span></span><span></span><span></span></button></div></div></nav>
+<div class="mobile-overlay" id="overlay"></div>
+<div class="mobile-drawer" id="drawer"><div class="mobile-drawer-header"><span class="nav-logo" style="font-size:18px">LensCabin</span><button id="closeBtn" style="font-size:24px;color:var(--text);padding:4px">✕</button></div><div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html">会员</a></div></div>
+
+<div class="container" id="app">
+  <div class="profile-card">
+    <div class="avatar" id="avatar">U</div>
+    <div class="user-info">
+      <div class="name" id="userName">游客</div>
+      <div class="mobile" id="userMobile">未登录</div>
+      <span class="level">普通会员</span>
+    </div>
+    <a href="/profile.html" style="font-size:13px;color:var(--text-secondary);flex-shrink:0">编辑 ></a>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card" onclick="location.href='/orders.html'"><div class="num" id="orderCount">0</div><div class="label">我的订单</div></div>
+    <div class="stat-card"><div class="num" id="pointsCount">0</div><div class="label">我的积分</div></div>
+    <div class="stat-card"><div class="num" id="couponCount">0</div><div class="label">优惠券</div></div>
+  </div>
+
+  <div class="fission-entry" onclick="location.href='/fission.html'" style="background:linear-gradient(160deg,#1a1a1a,#3a3428);color:#fff;border-radius:var(--radius-md);padding:20px 24px;display:flex;align-items:center;gap:16px;margin-bottom:24px;cursor:pointer">
+    <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#c8a95a,#8a7540);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">知</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-family:var(--font-display);font-size:16px;font-weight:700">知遇会员专区</div>
+      <div style="font-size:12px;color:rgba(255,255,255,.65);margin-top:2px">297元入会 · 2人回本 · 7人成团 · 9人解锁分红</div>
+    </div>
+    <div style="color:#c8a95a;font-size:13px;flex-shrink:0" id="fissionEntryState">去看看 →</div>
+  </div>
+
+  <div class="section-title">最近订单 <a href="/orders.html">查看全部 ></a></div>
+  <div class="order-preview" id="orderPreview">
+    <div style="text-align:center;padding:20px;color:var(--text-secondary);font-size:13px">暂无订单</div>
+  </div>
+
+  <div class="section-title">AI试戴记录 <a href="/tryon.html?v=20260907">去试戴 ></a></div>
+  <div class="order-preview" id="tryonRecords">
+    <div style="text-align:center;padding:20px;color:var(--text-secondary);font-size:13px">加载中...</div>
+  </div>
+
+  <div class="section-title">快捷功能</div>
+  <div class="menu-grid">
+    <div class="menu-item" onclick="location.href='/orders.html'"><span class="icon">📋</span><span class="label">全部订单</span></div>
+    <div class="menu-item"><span class="icon">🎫</span><span class="label">优惠券</span></div>
+    <div class="menu-item"><span class="icon">❤️</span><span class="label">我的收藏</span></div>
+    <div class="menu-item" onclick="location.href='/profile.html'"><span class="icon">👤</span><span class="label">个人资料</span></div>
+    <div class="menu-item"><span class="icon">📍</span><span class="label">收货地址</span></div>
+    <div class="menu-item" onclick="location.href='/cart.html'"><span class="icon">🛒</span><span class="label">购物车</span></div>
+    <div class="menu-item" onclick="location.href='/tryon.html'"><span class="icon">👓</span><span class="label">AI试戴记录</span></div>
+    <div class="menu-item" onclick="openCustomerService()"><span class="icon">💬</span><span class="label">咨询客服</span></div>
+  </div>
+
+  <button class="logout-btn" onclick="handleLogout()">退出登录</button>
+</div>
+
+<footer class="footer"><div class="container"><div class="footer-bottom">© 2026 LensCabin. All rights reserved.</div></div></footer>
+
+<script>
+function updateBadge(){var c=JSON.parse(localStorage.getItem('lenscabin_cart')||'[]'),b=document.getElementById('cartBadge');if(b)b.textContent=c.reduce(function(s,i){return s+(i.qty||1)},0)}
+updateBadge();
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+
+function loadUser(){
+  var token=localStorage.getItem('lenscabin_token');
+  if(!token){window.location.href='/login.html';return}
+  var userStr=localStorage.getItem('lenscabin_user');
+  var user=null;
+  try{user=JSON.parse(userStr)}catch(e){}
+  if(user){renderUser(user);loadOrders(token);loadTryonRecords();}
+  // 2026-11-05：始终用 /auth/me 校正一次——老登录态里只有 nickname/phone 没有 id，
+  // 不补 id 会导致「AI试戴记录」直接判定无 customerId 而显示暂无记录。
+  fetch('/api/v1/auth/me',{headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    var u=d.data||d;
+    if(!u||!u.id){if(!user)window.location.href='/login.html';return}
+    var merged={};
+    if(user)for(var k in user)merged[k]=user[k];
+    for(var k2 in u)if(u[k2]!==undefined&&u[k2]!==null)merged[k2]=u[k2];
+    localStorage.setItem('lenscabin_user',JSON.stringify(merged));
+    renderUser(merged);loadOrders(token);loadTryonRecords();
+  })
+  .catch(function(){if(!user)window.location.href='/login.html'});
+}
+
+// 昵称三级优先（与小程序 pages/user/user.js resolveDisplayName 完全一致）：
+// 后台顾客姓名(name) > 微信昵称(nickname) > 系统生成尾号兜底
+function resolveDisplayName(u){
+  if(!u)return '';
+  var name=u.name, nick=u.nickname, phone=u.phone||u.mobile||'';
+  if(name&&name.trim())return name.trim();
+  if(nick&&nick.trim())return nick.trim();
+  var tail=String(phone).length>=4?String(phone).slice(-4):'';
+  return tail?('LensCabin会员'+tail):'LensCabin会员';
+}
+
+function renderUser(user){
+  if(!user)return;
+  var displayName=resolveDisplayName(user);
+  var initial=(displayName||'U')[0].toUpperCase();
+  document.getElementById('avatar').textContent=initial;
+  document.getElementById('userName').textContent=displayName||'会员';
+  document.getElementById('userMobile').textContent=(user.phone||user.mobile)||'未绑定手机';
+  document.getElementById('orderCount').textContent=user.order_count||user.orders||0;
+  document.getElementById('pointsCount').textContent=user.points||user.score||0;
+  document.getElementById('couponCount').textContent=user.coupons||0;
+}
+
+function loadOrders(token){
+  var user=JSON.parse(localStorage.getItem('lenscabin_user')||'{}');
+  var phone=user.phone||user.mobile||'';
+  var url='/api/v1/orders/list?page=1&limit=3';
+  if(phone)url+='&phone='+encodeURIComponent(phone);
+  fetch(url,{headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    var orders=d.orders||d.data||d.items||d.list||d||[];
+    // 2026-11-05：会员订单（order_type=MEMBER）不发实体货，支付后直接按已完成展示，不进待发货流程
+    if(Array.isArray(orders))orders.forEach(function(o){
+      var ot=(o.orderType||o.order_type||'').toUpperCase();
+      var st=(o.status||'').toLowerCase();
+      if(ot==='MEMBER'&&(st==='paid'||st==='shipped')){o.status='completed';}
+    });
+    // 更新订单总数统计
+    if(d.total!=null){
+      document.getElementById('orderCount').textContent=d.total;
+    }
+    if(!Array.isArray(orders)||!orders.length){
+      document.querySelector('.order-preview').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无订单</div>';
+      return;
+    }
+    var html='';
+    orders.slice(0,3).forEach(function(o){
+      var statusMap={'pending':'待付款','paid':'待发货','shipped':'已发货','done':'已完成','completed':'已完成','cancelled':'已取消','refunded':'已退款','refunding':'退款中'};
+      var s=(o.status||'pending').toLowerCase();
+      var label=statusMap[s]||o.status||'pending';
+      var cls='pending';if(s==='shipped')cls='shipped';if(s==='done'||s==='completed')cls='done';if(s==='refunded'||s==='refunding')cls='cancelled';
+      var price=typeof o.totalAmount==='number'?(Number(o.totalAmount)%1?Number(o.totalAmount).toFixed(2):Number(o.totalAmount)):(typeof o.total_amount==='number'?(Number(o.total_amount)%1?Number(o.total_amount).toFixed(2):Number(o.total_amount)):o.total||o.price||'--');
+      // 商品名称：优先显示frameName+lensName，否则显示consumerName，最后显示"眼镜订单"
+      var productName='';
+      if(o.frameName)productName+=o.frameName;
+      if(o.lensName)productName+=(productName?' + ':'')+o.lensName;
+      if(!productName&&o.consumerName)productName=o.consumerName+' 的订单';
+      if(!productName)productName='眼镜订单';
+      // 订单号
+      var orderNo=o.orderNo||o.order_no||'';
+      // 点击事件：待付款订单点击进入支付页面，其他订单点击进入订单详情
+      var clickHandler='';
+      if(s==='pending'&&orderNo){
+        clickHandler=' onclick="goPay(\''+orderNo+'\')" style="cursor:pointer"';
+      }else if(orderNo){
+        clickHandler=' onclick="goOrderDetail(\''+orderNo+'\')" style="cursor:pointer"';
+      }
+      html+='<div class="order-item"'+clickHandler+'><div class="info"><div class="name">'+productName+'</div><div class="date">'+orderNo+' · '+(o.createdAt||o.created_at||'')+'</div></div><span class="status '+cls+'">'+label+'</span><div class="price">¥'+price+'</div></div>';
+    });
+    document.querySelector('.order-preview').innerHTML=html;
+  })
+  .catch(function(){});
+}
+
+// 跳转到支付页面
+function goPay(orderNo){
+  location.href='/checkout.html?order_no='+encodeURIComponent(orderNo);
+}
+
+// 跳转到订单详情页面
+function goOrderDetail(orderNo){
+  location.href='/orders.html?order_no='+encodeURIComponent(orderNo);
+}
+
+function fmtTryonTime(s){if(!s)return '';var d=new Date(s);if(isNaN(d.getTime()))return s;function p(n){return n<10?'0'+n:''+n}return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+function loadTryonRecords(){
+  var user=JSON.parse(localStorage.getItem('lenscabin_user')||'{}');
+  var idA=user.id||null;          // lc_user.id（试戴记录 customer_id 的主口径）
+  var idB=user.memberId||null;    // lc_store_member.id（部分历史记录落的是这个）
+  var customerId=idA||idB;
+  if(!customerId){
+    document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无试戴记录，<a href="/tryon.html?v=20260907" style="color:var(--text);text-decoration:underline">去试戴</a></div>';
+    return;
+  }
+  fetchTryon(customerId,function(records){
+    // 2026-11-05：两套 id 口径都试一次，避免历史记录落到 memberId 上时查不到
+    if((!records||!records.length)&&idA&&idB&&idA!==idB){
+      fetchTryon(idB,renderTryon);
+    }else{
+      renderTryon(records);
+    }
+  });
+}
+
+function fetchTryon(customerId,cb){
+  fetch('/api/v1/tryon/studio/records?customerId='+customerId+'&page=0&size=5')
+  .then(function(r){return r.json()})
+  .then(function(d){cb((d&&(d.data||d.records))||[])})
+  .catch(function(){cb(null)});
+}
+
+function renderTryon(records){
+  try{
+    if(records===null){
+      document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">加载失败</div>';
+      return;
+    }
+    if(!records.length){
+      document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无试戴记录，<a href="/tryon.html?v=20260907" style="color:var(--text);text-decoration:underline">去试戴</a></div>';
+      return;
+    }
+    var sourceMap={'PC':'电脑','MOBILE':'手机','IPAD':'iPad','KIOSK':'AI试戴机','DEVICE':'AI试戴机','WEB':'网页'};
+    var html='';
+    records.forEach(function(r){
+      var source=sourceMap[r.source]||r.source||'未知';
+      var sourceCls=r.source||'PC';
+      // 2026-11-11 修：库里存的是 /uploads/tryon/... 绝对路径或 http(s) 完整 URL，原样用；只有纯相对路径才补 /uploads/ 前缀（旧逻辑一律拼接导致 /uploads//uploads/... 404）
+      var rawImg=r.resultImage||'';
+      var img=rawImg?(rawImg.indexOf('data:')===0||rawImg.indexOf('http')===0||rawImg.charAt(0)==='/'?rawImg:'/uploads/'+rawImg):'';
+      html+='<div class="tryon-record-card">';
+      html+='<img src="'+(img||'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23999%22 stroke-width=%222%22><circle cx=%2212%22 cy=%228%22 r=%224%22/><path d=%22M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2%22/></svg>')+'" alt="试戴效果">';
+      html+='<div class="tryon-record-info">';
+      html+='<div class="tryon-record-name">'+(r.frameName||'未知镜框')+'</div>';
+      html+='<div class="tryon-record-meta">';
+      html+='<span class="source-tag source-'+sourceCls+'">'+source+'</span>';
+      html+='<span>'+fmtTryonTime(r.createdAt)+'</span>';
+      if(r.faceData)html+='<span>脸型:'+r.faceData+'</span>';
+      html+='</div></div></div>';
+    });
+    document.getElementById('tryonRecords').innerHTML=html;
+  }catch(e){
+    document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">加载失败</div>';
+  }
+}
+function openCustomerService(){
+  if(window.CustomerService&&window.CustomerService.open){
+    window.CustomerService.open();
+  }else{
+    var btn=document.getElementById('cs-float-btn');
+    if(btn)btn.click();
+  }
+}
+function handleLogout(){
+  if(confirm('确定要退出登录吗？')){
+    localStorage.removeItem('lenscabin_token');
+    localStorage.removeItem('lenscabin_user');
+    window.location.href='/login.html';
+  }
+}
+
+loadUser();
+</script>
+<script src="/js/lenscabin-common.js?v=20260911"></script>
+<script src="/js/customer-service.js"></script></body>
+</html>

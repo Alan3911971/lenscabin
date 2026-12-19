@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>配镜服务评价</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#f4f6fa;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#16202e}
+  .wrap{max-width:480px;margin:0 auto;padding:20px 16px 32px}
+  .card{background:#fff;border-radius:14px;padding:20px 18px;box-shadow:0 2px 12px rgba(16,32,56,.06)}
+  h1{font-size:18px;margin:0 0 4px;font-weight:600}
+  .sub{color:#7d8798;font-size:13px;line-height:1.6;margin:0}
+  .goods{margin:16px 0 4px;font-size:15px;font-weight:600}
+  .meta{color:#7d8798;font-size:12px;margin-top:6px}
+  .stars{display:flex;gap:10px;margin:20px 0 6px}
+  .star{flex:1;border:0;background:#f2f4f8;border-radius:10px;padding:12px 0;font-size:22px;color:#c8cfdb;cursor:pointer;transition:.15s}
+  .star.on{background:#fff4e6;color:#f5a524}
+  .label{font-size:13px;color:#59647a;margin:16px 0 8px}
+  textarea{width:100%;min-height:96px;border:1px solid #e3e8f0;border-radius:10px;padding:12px;font-size:14px;
+    font-family:inherit;resize:vertical;outline:none}
+  textarea:focus{border-color:#3b7ddd}
+  button.submit{width:100%;margin-top:18px;border:0;border-radius:10px;background:#2f6fe4;color:#fff;
+    font-size:15px;font-weight:600;padding:14px;cursor:pointer}
+  button.submit:disabled{background:#a9c0ea;cursor:default}
+  .tip{margin-top:12px;font-size:13px;text-align:center;min-height:18px}
+  .tip.err{color:#d64545}
+  .tip.ok{color:#2e9e5b}
+  .done{display:none;text-align:center;padding:36px 8px}
+  .done .big{font-size:44px;line-height:1;margin-bottom:14px}
+  .footer{text-align:center;color:#9aa4b4;font-size:11px;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="form">
+    <h1>本次配镜体验如何？</h1>
+    <p class="sub">您的评价会帮助门店改进服务</p>
+    <div class="goods" id="goods">正在读取订单…</div>
+    <div class="meta" id="meta"></div>
+    <div class="stars" id="stars">
+      <button class="star" data-v="1">★</button>
+      <button class="star" data-v="2">★</button>
+      <button class="star" data-v="3">★</button>
+      <button class="star" data-v="4">★</button>
+      <button class="star" data-v="5">★</button>
+    </div>
+    <div class="label" id="rateText">点击星星打分</div>
+    <div class="label">说点什么（选填）</div>
+    <textarea id="content" maxlength="500" placeholder="镜架是否合脸、验光是否专业、取镜是否准时…"></textarea>
+    <button class="submit" id="btn" disabled>提交评价</button>
+    <div class="tip" id="tip"></div>
+  </div>
+  <div class="card done" id="done">
+    <div class="big">🎉</div>
+    <h1>评价已提交</h1>
+    <p class="sub">感谢您的反馈，祝您用镜舒适</p>
+  </div>
+  <div class="footer">LensCabin 镜舱</div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var orderNo = q.get('order') || '';
+  var api = '/api/v1/reviews';
+  var rating = 0;
+  var elGoods = document.getElementById('goods');
+  var elMeta = document.getElementById('meta');
+  var elRate = document.getElementById('rateText');
+  var elBtn = document.getElementById('btn');
+  var elTip = document.getElementById('tip');
+  var elForm = document.getElementById('form');
+  var elDone = document.getElementById('done');
+  var elContent = document.getElementById('content');
+  var RATE = {1: '很不满意', 2: '不太满意', 3: '一般', 4: '比较满意', 5: '非常满意'};
+
+  if (!orderNo) {
+    elGoods.textContent = '缺少订单号';
+    elMeta.textContent = '请重新扫描取镜单上的二维码';
+    return;
+  }
+
+  fetch(api + '/order/' + encodeURIComponent(orderNo))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.success) {
+        elGoods.textContent = d.message || '订单不存在';
+        elMeta.textContent = '请核对取镜单上的单号';
+        return;
+      }
+      elGoods.textContent = d.goods || '配镜服务';
+      var parts = ['单号 ' + d.orderNo];
+      if (d.amount != null) parts.push('¥' + Number(d.amount).toFixed(2));
+      if (d.consumer) parts.push(d.consumer);
+      elMeta.textContent = parts.join(' · ');
+      if (d.rated) {
+        elBtn.disabled = true;
+        elBtn.textContent = '该订单已评价';
+        elTip.className = 'tip ok';
+        elTip.textContent = '感谢您之前的反馈';
+      }
+    })
+    .catch(function () {
+      elGoods.textContent = '网络异常，请稍后重试';
+    });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.star'), function (b) {
+    b.addEventListener('click', function () {
+      if (elBtn.textContent === '该订单已评价') return;
+      rating = parseInt(b.getAttribute('data-v'), 10);
+      Array.prototype.forEach.call(document.querySelectorAll('.star'), function (x) {
+        x.classList.toggle('on', parseInt(x.getAttribute('data-v'), 10) <= rating);
+      });
+      elRate.textContent = RATE[rating];
+      elBtn.disabled = false;
+    });
+  });
+
+  elBtn.addEventListener('click', function () {
+    if (!rating) { elTip.className = 'tip err'; elTip.textContent = '请先选择星级'; return; }
+    elBtn.disabled = true;
+    elBtn.textContent = '提交中…';
+    fetch(api + '/submit-by-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderNo: orderNo, rating: rating, content: elContent.value })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.success) {
+        elForm.style.display = 'none';
+        elDone.style.display = 'block';
+      } else {
+        elBtn.disabled = false;
+        elBtn.textContent = '提交评价';
+        elTip.className = 'tip err';
+        elTip.textContent = d.message || '提交失败，请稍后重试';
+      }
+    }).catch(function () {
+      elBtn.disabled = false;
+      elBtn.textContent = '提交评价';
+      elTip.className = 'tip err';
+      elTip.textContent = '网络异常，请稍后重试';
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>订单详情 - LensCabin Admin</title></head>
+<body>
+<!-- 列表标准块改造说明（2026-12-17）：本页是订单详情页（单条订单 + 订单明细），不是列表页，
+     无全量列表可聚合指标，也不存在行级操作列，故跳过指标卡/筛选区/操作列改造。 -->
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('订单详情 - ' + ${order.orderNo})}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">订单详情</h1>
+              </div>
+            </div>
+            <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3">
+                <div class="pv2-panel-hd card-header core-v2 bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-bold"><i class="fas fa-file-invoice me-2"></i>全部订单</span>
+                    <span class="badge" th:classappend="${order.status == 'PENDING' ? 'bg-warning text-dark' : (order.status == 'PAID' ? 'bg-success' : (order.status == 'SHIPPED' ? 'bg-info text-dark' : (order.status == 'DELIVERED' ? 'bg-primary' : (order.status == 'CANCELLED' ? 'bg-secondary' : 'bg-light text-dark'))))}" th:text="${order.status == 'PENDING' ? '待付款' : (order.status == 'PAID' ? '已付款' : (order.status == 'SHIPPED' ? '已发货' : (order.status == 'DELIVERED' ? '已收货' : (order.status == 'CANCELLED' ? '已取消' : '未知'))))}">待付款</span>
+                </div>
+                <div class="pv2-panel-bd card-body core-v2">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-2 text-muted small">金额</dt>
+                        <dd class="col-sm-4"><b class="fs-5">￥<span th:text="${#numbers.formatDecimal(order.totalAmount, 1, 2)}">0.00</span></b></dd>
+                        <dt class="col-sm-2 text-muted small">下单时间</dt>
+                        <dd class="col-sm-4 small" th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-08-17 12:00</dd>
+                        <dt class="col-sm-2 text-muted small">支付方式</dt>
+                        <dd class="col-sm-4 small" th:text="${order.paymentMethod != null ? order.paymentMethod : '-'}">ALIPAY</dd>
+                        <dt class="col-sm-2 text-muted small">收货地址</dt>
+                        <dd class="col-sm-10 small" th:text="${order.shippingAddress != null ? order.shippingAddress : '-'}">地址</dd>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3">
+                <div class="pv2-panel-hd card-header core-v2 bg-white">
+                    <span class="fw-bold"><i class="fas fa-list me-2"></i>订单详情</span>
+                </div>
+                <div class="pv2-panel-bd card-body core-v2 p-0">
+                    <div th:if="${#lists.isEmpty(items)}" class="text-center py-5 text-muted">暂无订单</div>
+                    <table class="table admin-table mb-0 core-v2" th:if="${!#lists.isEmpty(items)}">
+                        <thead class="table-light">
+                            <tr><th>ID</th><th>全部订单</th><th>FRAME/LENS</th><th class="text-end">金额</th><th>数量</th><th class="text-end">小计</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="i : ${items}">
+                                <td class="small" th:text="${i.id}">1</td>
+                                <td class="small" th:text="${i.itemType != null ? i.itemType : '-'">FRAME</td>
+                                <td th:text="${i.frameName != null ? i.frameName : (i.lensName != null ? i.lensName : '-')}">item</td>
+                                <td class="text-end">￥<span th:text="${#numbers.formatDecimal(i.price, 1, 2)}">0.00</span></td>
+                                <td class="text-center" th:text="${i.quantity}">1</td>
+                                <td class="text-end">￥<span th:text="${#numbers.formatDecimal(i.subtotal, 1, 2)}">0.00</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <a class="btn btn-outline-secondary" th:href="@{/admin/orders}"><i class="fas fa-arrow-left me-1"></i>返回订单列表</a>
+        </div>
+    </div>
+</div>
+</body>
+</html>

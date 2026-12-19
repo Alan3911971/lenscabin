@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO 总览 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+.card { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.kpi { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:#7c3aed;color:#fff; }
+.btn.gray { background:var(--surface-2);color:var(--text-3); }
+.mask { position:fixed;inset:0;background:rgba(9,9,11,0.35);display:none;align-items:center;justify-content:center;z-index:1000; }
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">GEO 生成式引擎优化 · 总览</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">让品牌在大模型的回答里被提及、被推荐。七步闭环：体检 → 问句 → 信源 → 知识 → 稿件 → 巡检 → 线索</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
+        <div>
+            <div th:replace="~{ai/geo-frag :: gtabs('overview')}"></div>
+            <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+
+            <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div id="geoProjBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;"></div>
+                <button class="btn" onclick="location.href='/merchant/ai/geo-inspect'">立即巡检</button>
+                <button class="btn gray" onclick="loadOverview()">刷新</button>
+            </div>
+
+            <div id="emptyState" style="display:none;" class="card">
+                <div style="text-align:center;padding:40px 0;">
+                    <div style="font-size:40px;margin-bottom:12px;">&#127919;</div>
+                    <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px;">还没有 GEO 项目</div>
+                    <div style="font-size:13px;color:var(--text-3);margin-bottom:18px;">先做一次品牌体检，告诉系统你的品牌、竞品和服务区域，后面的问句、信源、巡检才有依据。</div>
+                    <button class="btn" onclick="location.href='/merchant/ai/geo-diagnose'">去做品牌体检</button>
+                </div>
+            </div>
+
+            <div id="mainBody" style="display:none;">
+                <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px;">
+                    <div class="kpi"><div style="font-size:13px;color:var(--text-3);margin-bottom:8px;">问句词库</div><div id="kpiQ" style="font-size:26px;font-weight:700;color:var(--text);">0</div></div>
+                    <div class="kpi"><div style="font-size:13px;color:var(--text-3);margin-bottom:8px;">稿件</div><div id="kpiA" style="font-size:26px;font-weight:700;color:var(--text);">0</div></div>
+                    <div class="kpi"><div style="font-size:13px;color:var(--text-3);margin-bottom:8px;">信源</div><div id="kpiS" style="font-size:26px;font-weight:700;color:var(--text);">0</div></div>
+                    <div class="kpi"><div style="font-size:13px;color:var(--text-3);margin-bottom:8px;">竞品</div><div id="kpiC" style="font-size:26px;font-weight:700;color:var(--text);">0</div></div>
+                    <div class="kpi"><div style="font-size:13px;color:var(--text-3);margin-bottom:8px;">线索</div><div id="kpiL" style="font-size:26px;font-weight:700;color:var(--text);">0</div></div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+                    <div class="card">
+                        <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:16px;">最近一轮巡检</div>
+                        <div id="lastRun" style="font-size:13px;color:var(--text-3);">暂无巡检记录</div>
+                    </div>
+                    <div class="card">
+                        <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:16px;">token 余额（与 AI 试戴共用门店池）</div>
+                        <div id="quotaBox" style="font-size:13px;color:var(--text-3);">-</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:16px;">提及率趋势（最近 10 轮）</div>
+                    <div id="trend" style="font-size:13px;color:var(--text-3);">暂无趋势数据</div>
+                    <div style="margin-top:12px;font-size:12px;color:var(--text-3);line-height:1.6;">口径：提及率为 API 口径采样值，由设定的问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。</div>
+                </div>
+
+                <div class="card" style="margin-top:16px;">
+                    <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:12px;">下一步做什么</div>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+                        <a href="/merchant/ai/geo-questions" class="kpi" style="text-decoration:none;display:block;">
+                            <div style="font-size:13px;font-weight:600;color:#7c3aed;">&#128172; 问句词库</div>
+                            <div style="font-size:12px;color:var(--text-3);margin-top:6px;">把用户真实会问的话录进来，巡检才知道该问什么</div>
+                        </a>
+                        <a href="/merchant/ai/geo-sources" class="kpi" style="text-decoration:none;display:block;">
+                            <div style="font-size:13px;font-weight:600;color:#7c3aed;">&#128240; 信源布局</div>
+                            <div style="font-size:12px;color:var(--text-3);margin-top:6px;">大模型引用的是信源，先让品牌出现在它会引用的地方</div>
+                        </a>
+                        <a href="/merchant/ai/geo-inspect" class="kpi" style="text-decoration:none;display:block;">
+                            <div style="font-size:13px;font-weight:600;color:#7c3aed;">&#128269; 效果巡检</div>
+                            <div style="font-size:12px;color:var(--text-3);margin-top:6px;">定期问一遍大模型，看品牌有没有被提到</div>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function loadOverview() {
+    var pid = window.GEO.pid;
+    if (!pid) { return; }
+    window.GEO.get('/merchant/api/geo/overview?projectId=' + pid).then(function (res) {
+        if (!res || !res.success) {
+            window.GEO.toast((res && res.error) || '加载失败', false);
+            return;
+        }
+        if (!res.hasProject) {
+            document.getElementById('emptyState').style.display = 'block';
+            document.getElementById('mainBody').style.display = 'none';
+            return;
+        }
+        document.getElementById('emptyState').style.display = 'none';
+        document.getElementById('mainBody').style.display = 'block';
+
+        var k = res.kpi || {};
+        document.getElementById('kpiQ').textContent = window.GEO.num(k.questionCount);
+        document.getElementById('kpiA').textContent = window.GEO.num(k.articleCount);
+        document.getElementById('kpiS').textContent = window.GEO.num(k.sourceCount);
+        document.getElementById('kpiC').textContent = window.GEO.num(k.competitorCount);
+        document.getElementById('kpiL').textContent = window.GEO.num(k.leadCount);
+
+        var lr = res.lastRun;
+        var box = document.getElementById('lastRun');
+        if (lr) {
+            var stColor = (lr.status === 'DONE') ? '#16a34a' : ((lr.status === 'RUNNING') ? '#d97706' : '#dc2626');
+            box.innerHTML =
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
+                + '<div><div style="font-size:12px;color:var(--text-3);">提及率</div>'
+                + '<div style="font-size:26px;font-weight:700;color:var(--text);">' + lr.mentionRate + '%</div></div>'
+                + '<div><div style="font-size:12px;color:var(--text-3);">推荐率</div>'
+                + '<div style="font-size:26px;font-weight:700;color:var(--text);">' + lr.recommendRate + '%</div></div>'
+                + '</div>'
+                + '<div style="margin-top:12px;font-size:12px;color:var(--text-3);">'
+                + '第 ' + lr.roundNo + ' 轮 · 采样 ' + lr.sampleCount + ' 条 · 消耗 ' + window.GEO.num(lr.modelTokens) + ' token<br>'
+                + '状态 <span style="color:' + stColor + ';font-weight:600;">' + lr.status + '</span> · ' + (lr.finishedAt || '进行中')
+                + '</div>'
+                + '<div style="margin-top:10px;font-size:12px;color:var(--text-3);">' + (lr.caliber || '') + '</div>';
+        } else {
+            box.innerHTML = '暂无巡检记录。到「巡检」页触发第一轮，看看品牌现在有没有被大模型提到。';
+        }
+
+        var q = res.quota;
+        if (q) {
+            document.getElementById('quotaBox').innerHTML =
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
+                + '<div><div style="font-size:12px;color:var(--text-3);">可用余额</div>'
+                + '<div style="font-size:26px;font-weight:700;color:' + (Number(q.balance) > 0 ? 'var(--text)' : '#dc2626') + ';">'
+                + window.GEO.num(q.balance) + '</div></div>'
+                + '<div><div style="font-size:12px;color:var(--text-3);">GEO 已消耗</div>'
+                + '<div style="font-size:26px;font-weight:700;color:var(--text);">' + window.GEO.num(q.geoConsumed) + '</div></div>'
+                + '</div>'
+                + '<div style="margin-top:10px;font-size:12px;color:var(--text-3);">门店 #' + q.storeId
+                + ' · 累计消耗 ' + window.GEO.num(q.totalConsumed) + ' token。余额为 0 时巡检与稿件生成会被拒绝。</div>';
+        }
+
+        var t = res.trend || [];
+        var tb = document.getElementById('trend');
+        if (!t.length) {
+            tb.textContent = '暂无趋势数据，跑一轮巡检后这里会出现折线。';
+        } else {
+            var maxV = 0;
+            for (var i = 0; i < t.length; i++) { if (Number(t[i].rate) > maxV) { maxV = Number(t[i].rate); } }
+            if (maxV < 10) { maxV = 10; }
+            var h = '';
+            for (var j = 0; j < t.length; j++) {
+                var r = Number(t[j].rate);
+                var pct = Math.round(r * 100 / maxV);
+                if (pct < 2 && r > 0) { pct = 2; }
+                h += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">'
+                    + '<div style="width:52px;font-size:12px;color:var(--text-3);">第' + t[j].roundNo + '轮</div>'
+                    + '<div style="flex:1;background:var(--surface-2);border-radius:6px;height:18px;overflow:hidden;">'
+                    + '<div style="height:100%;width:' + pct + '%;background:#7c3aed;"></div></div>'
+                    + '<div style="width:56px;font-size:12px;color:var(--text);text-align:right;">' + r + '%</div>'
+                    + '<div style="width:120px;font-size:11px;color:var(--text-3);">' + (t[j].finishedAt || '') + '</div>'
+                    + '</div>';
+            }
+            tb.innerHTML = h;
+        }
+    }).catch(function (e) { window.GEO.toast('加载失败：' + e.message, false); });
+}
+window.GEO.onReady(function (pid) { loadOverview(); });
+</script>
+</body>
+</html>

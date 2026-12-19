@@ -1,0 +1,226 @@
+﻿<!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）本轮跳过：本页是「新增出库单」表单页，不是列表页。
+  页内无可聚合的全量列表数据（staffList 只是「领用人」下拉数据源，明细表是前端 JS 临时拼的已选商品行，
+  保存前不落库），强行加指标卡只会给出没有业务含义的数字，故按规范加注释说明后跳过。
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">新增出库</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2 pv2-form">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+
+    <!-- 上面：出库信息 -->
+    <div class="pv2-panel">
+      <div class="sx"><span class="sx-n">1</span><span class="sx-t">出库信息</span><span class="sx-d">先确定单据头</span><span class="sx-line"></span></div>
+      <div class="pv2-panel-bd is-flush">
+        <form method="post" th:action="@{/merchant/inventory/outbounds/save}" class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label small">订单号（自动生成）</label>
+            <input type="text" class="form-control form-control-sm bg-light" value="保存后自动生成" readonly>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">领用人</label>
+            <select name="recipient" class="form-select form-select-sm">
+              <option value="">请选择领用人</option>
+              <option th:each="s : ${staffList}" th:value="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}" th:text="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}">-</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">出库日期</label>
+            <input type="date" name="outboundDate" class="form-control form-control-sm" th:value="${#temporals.format(T(java.time.LocalDate).now(), 'yyyy-MM-dd')}">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">出库方式</label>
+            <select name="outboundType" class="form-select form-select-sm">
+              <!-- 2026-11-16 新增 PROCESS_USE（加工领用）：App 建出库单时手机上也要能选，
+                   之前 App 只能手打英文，且加工领料没有对应类型，只能错填 SALE。
+                   注意：outbounds / overview / product-detail 三处列表的 th:case 同步加了。 -->
+              <option value="PROCESS_USE">加工领用</option>
+              <option value="SALE">销售出库</option>
+              <option value="TRANSFER">调拨出库</option>
+              <option value="STOCKTAKE_LOSS">盘亏出库</option>
+              <option value="DAMAGE">损耗出库</option>
+            </select>
+          </div>
+
+          <!-- 隐藏字段：商品JSON -->
+          <input type="hidden" name="itemsJson" id="itemsJson" value="[]">
+
+          <!-- 下面：商品列表 -->
+          <div class="col-12">
+            <div class="card border-0 bg-light">
+              <div class="card-body py-2">
+                <div class="sx"><span class="sx-n">2</span><span class="sx-t">出库商品</span><span class="sx-d">从商品库查询选择</span><span class="sx-line"></span></div>
+                <!-- 已选商品列表 -->
+                <div class="table-responsive mb-2">
+                  <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">
+                    <thead class="table-light">
+                      <tr>
+                        <th style="width:50px">图片</th>
+                        <th>商品名称</th>
+                        <th style="width:100px">单价</th>
+                        <th style="width:100px">数量</th>
+                        <th style="width:100px">小计</th>
+                        <th style="width:80px">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="selectedProductsBody">
+                      <tr><td colspan="6" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>
+                    </tbody>
+                    <tfoot>
+                      <tr class="table-light">
+                        <td colspan="4" class="text-end fw-bold">合计：</td>
+                        <td class="fw-bold text-danger" id="totalAmount">¥0.00</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                <!-- 商品搜索 -->
+                <div class="input-group input-group-sm mb-2" style="max-width:500px">
+                  <span class="input-group-text"><i class="fas fa-search"></i></span>
+                  <input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="searchProducts(this.value)">
+                </div>
+                <div id="searchResults" style="max-height:200px;overflow-y:auto;">
+                  <div class="text-center text-muted small py-2">输入关键词搜索商品</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 备注 -->
+          <div class="col-12">
+            <label class="form-label small">备注</label>
+            <textarea name="remark" class="form-control form-control-sm" rows="2" placeholder="请输入备注信息"></textarea>
+          </div>
+
+          <!-- 保存按钮（吸底操作条） -->
+          <div class="col-12">
+            <div class="sx-foot">
+              <span class="sx-l">出库合计 <b id="footTotalAmount">¥0.00</b></span>
+              <span class="sx-r">
+                <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+                <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-save me-1"></i>保存出库单</button>
+              </span>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// ===== 商品选择 =====
+var selectedProducts = [];
+var searchTimer = null;
+
+function searchProducts(keyword) {
+  clearTimeout(searchTimer);
+  if (!keyword || keyword.trim().length < 1) {
+    document.getElementById('searchResults').innerHTML = '<div class="text-center text-muted small py-2">输入关键词搜索商品</div>';
+    return;
+  }
+  searchTimer = setTimeout(function() {
+    fetch('/merchant/products/search-json?keyword=' + encodeURIComponent(keyword))
+      .then(function(r) { return r.json(); })
+      .then(function(products) {
+        var el = document.getElementById('searchResults');
+        if (!products || products.length === 0) {
+          el.innerHTML = '<div class="text-center text-muted small py-2">未找到匹配商品</div>';
+          return;
+        }
+        var html = '';
+        products.forEach(function(p) {
+          var safeName = p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          html += '<div class="d-flex align-items-center justify-content-between p-1 border-bottom">' +
+            '<div class="small"><img src="' + (p.mainImage||'') + '" style="width:28px;height:28px;border-radius:4px;object-fit:cover;"> ' +
+            '<span class="fw-bold">' + safeName + '</span> <span class="text-muted">¥' + p.price + '</span></div>' +
+            '<button type="button" class="btn btn-sm btn-outline-danger" data-pid="' + p.id + '" data-pname="' + safeName + '" data-price="' + p.price + '" data-image="' + (p.mainImage||'') + '" onclick="addProduct(this)"><i class="fas fa-plus"></i></button>' +
+            '</div>';
+        });
+        el.innerHTML = html;
+      })
+      .catch(function(e) { document.getElementById('searchResults').innerHTML = '<div class="text-danger small">搜索失败</div>'; });
+  }, 300);
+}
+
+function addProduct(btn) {
+  var pid = btn.dataset.pid;
+  var pname = btn.dataset.pname;
+  var price = parseFloat(btn.dataset.price);
+  var image = btn.dataset.image;
+  
+  // 检查是否已添加
+  var existing = selectedProducts.find(function(p) { return p.id == pid; });
+  if (existing) {
+    existing.quantity += 1;
+  } else {
+    selectedProducts.push({ id: pid, name: pname, price: price, image: image, quantity: 1 });
+  }
+  renderSelectedProducts();
+}
+
+function removeProduct(pid) {
+  selectedProducts = selectedProducts.filter(function(p) { return p.id != pid; });
+  renderSelectedProducts();
+}
+
+function updateQuantity(pid, quantity) {
+  var p = selectedProducts.find(function(p) { return p.id == pid; });
+  if (p) {
+    p.quantity = parseInt(quantity) || 1;
+    if (p.quantity < 1) p.quantity = 1;
+  }
+  renderSelectedProducts();
+}
+
+function renderSelectedProducts() {
+  var tbody = document.getElementById('selectedProductsBody');
+  if (selectedProducts.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>';
+    document.getElementById('itemsJson').value = '[]';
+    document.getElementById('totalAmount').textContent = '¥0.00';
+    var foot=document.getElementById('footTotalAmount');
+    if(foot){foot.textContent='¥0.00';}
+    return;
+  }
+  var html = '';
+  var total = 0;
+  selectedProducts.forEach(function(p) {
+    var subtotal = p.price * p.quantity;
+    total += subtotal;
+    html += '<tr>' +
+      '<td><img src="' + p.image + '" style="width:36px;height:36px;object-fit:cover;border-radius:4px;"></td>' +
+      '<td class="small">' + p.name + '</td>' +
+      '<td class="small">¥' + p.price.toFixed(2) + '</td>' +
+      '<td><input type="number" class="form-control form-control-sm" value="' + p.quantity + '" min="1" style="width:80px" onchange="updateQuantity(' + p.id + ', this.value)"></td>' +
+      '<td class="small">¥' + subtotal.toFixed(2) + '</td>' +
+      '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeProduct(' + p.id + ')"><i class="fas fa-trash"></i></button></td>' +
+      '</tr>';
+  });
+  tbody.innerHTML = html;
+  document.getElementById('totalAmount').textContent = '¥' + total.toFixed(2);
+  var foot=document.getElementById('footTotalAmount');
+  if(foot){foot.textContent='¥' + total.toFixed(2);}
+  // 更新隐藏字段
+  document.getElementById('itemsJson').value = JSON.stringify(selectedProducts);
+}
+</script>
+</body>
+</html>

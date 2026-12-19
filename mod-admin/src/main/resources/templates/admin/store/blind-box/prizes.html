@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>奖品池 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('奖品池管理')}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'奖品池管理'">页面</h1>
+              </div>
+            </div>
+
+            <!-- 列表页标准块（2026-12-17）：未在 mod-admin 找到渲染本模板的 Controller，
+                 仅完成 HTML 侧改造；指标卡片段待 Controller 注入 stats 后生效 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+            <div class="sx"><span class="sx-n">1</span><span class="sx-t">奖品池</span><span class="sx-d">活动 <span th:text="${box?.title}">活动</span></span><span class="sx-line"></span></div>
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="sx is-sub"><span class="sx-n">2</span><span class="sx-t">添加奖品</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form th:action="@{/admin/store/blind-box/{id}/prizes/save(id=${box.id})}" method="post">
+                        <div class="row g-3">
+                            <div class="col-md-2"><label class="form-label">类型</label>
+                                <select name="prizeType" class="form-select">
+                                    <option value="DISCOUNT">折扣</option><option value="FREE_ORDER">免单</option>
+                                    <option value="CONSUME_BALANCE">消费余额</option><option value="PHYSICAL">实物</option>
+                                    <option value="COUPON">优惠券</option><option value="SERVICE">服务权益</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2"><label class="form-label">名称</label><input type="text" name="prizeName" class="form-control" required></div>
+                            <div class="col-md-2"><label class="form-label">面值(元)</label><input type="number" name="prizeValue" class="form-control" step="0.01" value="0"></div>
+                            <div class="col-md-2"><label class="form-label">折扣率</label><input type="number" name="discountRate" class="form-control" step="0.1" min="0" max="1" placeholder="0.8=8折"></div>
+                            <div class="col-md-2"><label class="form-label">数量</label><input type="number" name="totalQuantity" class="form-control" value="0"></div>
+                            <div class="col-md-2"><label class="form-label">概率</label><input type="number" name="probability" class="form-control" step="0.01" placeholder="0.1"></div>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary mt-2"><i class="fas fa-plus me-1"></i>添加</button>
+                    </form>
+                </div>
+            </div>
+            <div class="pv2-panel">
+              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+                <div class="pv2-panel-bd is-flush">
+                    <table class="sp-table">
+                        <thead><tr><th>类型</th><th>名称</th><th>面值</th><th>折扣率</th><th>数量</th><th>已用</th><th>概率</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="p : ${prizes}">
+                                <td><span class="badge-tag is-blue" th:text="${p.prizeType}">-</span></td>
+                                <td th:text="${p.prizeName}">-</td>
+                                <td th:text="|&#165;${p.prizeValue}|">-</td>
+                                <td th:text="${p.discountRate ? : '-'}">-</td>
+                                <td th:text="${p.totalQuantity} > 0 ? ${p.totalQuantity} : '不限'">-</td>
+                                <td th:text="${p.usedQuantity}">-</td>
+                                <td th:text="${p.probability ? : '-'}">-</td>
+                                <td><span class="badge-tag" th:classappend="${p.status == 'ACTIVE' ? 'is-brand' : ''}" th:text="${p.status}">-</span></td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(prizes)}"><td colspan="9" class="text-center text-muted py-4">暂无奖品</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <a th:href="@{/admin/store/blind-box/}" class="btn btn-outline-secondary mt-3"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+        </div>
+    </div>
+</div>
+</body></html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 工作台 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; height: 100vh; overflow: hidden; }
+
+        /* 顶部导航 */
+        .ai-topbar { height: 56px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; display: flex; align-items: center; padding: 0 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .ai-topbar .back-btn { color: #fff; text-decoration: none; margin-right: 16px; opacity: 0.9; }
+        .ai-topbar .back-btn:hover { opacity: 1; }
+        .ai-topbar h1 { font-size: 18px; font-weight: 600; margin: 0; flex: 1; }
+        .ai-topbar .token-info { font-size: 13px; opacity: 0.9; }
+        .ai-topbar .token-info i { margin-right: 4px; }
+
+        /* 主体布局 */
+        .ai-main { display: flex; height: calc(100vh - 108px); }
+
+        /* 左侧 Agent 列表 */
+        .ai-sidebar { width: 260px; background: #fff; border-right: 1px solid #e8e8e8; overflow-y: auto; padding: 16px 0; }
+        .ai-sidebar .section-title { padding: 8px 20px; font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        .agent-item { display: flex; align-items: center; padding: 12px 20px; cursor: pointer; transition: all 0.2s; border-left: 3px solid transparent; text-decoration: none; color: #333; }
+        .agent-item:hover { background: #f0f2ff; }
+        .agent-item.active { background: #f0f2ff; border-left-color: #667eea; color: #667eea; }
+        .agent-item .agent-icon { font-size: 22px; margin-right: 12px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: #f5f7fa; border-radius: 8px; }
+        .agent-item.active .agent-icon { background: #667eea; color: #fff; }
+        .agent-item .agent-info { flex: 1; }
+        .agent-item .agent-name { font-size: 14px; font-weight: 600; }
+        .agent-item .agent-desc { font-size: 11px; color: #999; margin-top: 2px; }
+
+        .sidebar-divider { height: 1px; background: #e8e8e8; margin: 12px 20px; }
+
+        /* 右侧欢迎区 */
+        .ai-welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; }
+        .ai-welcome .welcome-icon { font-size: 72px; margin-bottom: 24px; opacity: 0.3; }
+        .ai-welcome h2 { font-size: 28px; color: #333; margin-bottom: 12px; font-weight: 700; }
+        .ai-welcome p { font-size: 15px; color: #666; text-align: center; max-width: 500px; line-height: 1.8; }
+        .ai-welcome .quick-actions { margin-top: 32px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+        .quick-action { padding: 16px 24px; background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; cursor: pointer; transition: all 0.2s; text-decoration: none; color: #333; min-width: 180px; text-align: center; }
+        .quick-action:hover { border-color: #667eea; box-shadow: 0 4px 12px rgba(102,126,234,0.15); transform: translateY(-2px); }
+        .quick-action .qa-icon { font-size: 28px; margin-bottom: 8px; }
+        .quick-action .qa-title { font-size: 14px; font-weight: 600; }
+        .quick-action .qa-desc { font-size: 11px; color: #999; margin-top: 4px; }
+
+        /* 底部信息 */
+        .ai-footer { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #ccc; }
+    </style>
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <div class="ai-topbar">
+        <a th:href="@{/merchant/board/fullscreen}" class="back-btn">
+            <i class="fas fa-arrow-left"></i> 返回后台
+        </a>
+        <h1><i class="fas fa-robot me-2"></i>AI 工作台</h1>
+        <div class="token-info">
+            <i class="fas fa-coins"></i> Token 余额：<span id="tokenBalance">--</span>
+        </div>
+    </div>
+
+    <!-- 二级导航 -->
+    <div style="background:#fff;border-bottom:1px solid #e8e8e8;display:flex;align-items:center;padding:0 24px;height:52px;gap:6px;">
+        <a href="/merchant/ai/pipeline" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🧠</span>创作</a>
+        <a href="/merchant/ai/monitor" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">📊</span>监测</a>
+        <a href="/merchant/ai/automation" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">⚙️</span>自动化</a>
+        <a href="/merchant/ai/config" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🔧</span>配置</a>
+        <a href="/merchant/ai/member" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🏠</span>成员</a>
+        <a href="/merchant/ai/distribute" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;"><i class="fa-solid fa-paper-plane"></i></span>分发</a>
+        <a href="/merchant/ai/launch" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">📢</span>投放</a>
+    </div>
+
+    <!-- 主体 -->
+    <div class="ai-main">
+        <!-- 左侧 Agent 列表 -->
+        <div class="ai-sidebar">
+            <div class="section-title">业务 Agent</div>
+
+            <a th:each="agent : ${agents}" th:href="@{/merchant/ai/chat/{type}(type=${agent.agentType})}"
+               class="agent-item">
+                <div class="agent-icon" th:text="${agent.icon}">🤖</div>
+                <div class="agent-info">
+                    <div class="agent-name" th:text="${agent.agentName}">Agent名称</div>
+                    <div class="agent-desc" th:text="${agent.description}">描述</div>
+                </div>
+            </a>
+
+            <div class="sidebar-divider"></div>
+            <div class="section-title">工具</div>
+            <a th:href="@{/merchant/ai/drafts}" class="agent-item">
+                <div class="agent-icon"><i class="fas fa-clipboard-list"></i></div>
+                <div class="agent-info">
+                    <div class="agent-name">草稿待办</div>
+                    <div class="agent-desc">审核 Agent 生成的草稿</div>
+                </div>
+            </a>
+        </div>
+
+        <!-- 右侧欢迎区 -->
+        <div class="ai-welcome">
+            <div class="welcome-icon"><i class="fas fa-magic"></i></div>
+            <h2>欢迎使用 AI 工作台</h2>
+            <p>选择左侧的 AI Agent，开始智能辅助工作。<br>所有 Agent 仅生成草稿，需人工审核后生效。</p>
+
+            <div class="quick-actions">
+                <a th:href="@{/merchant/ai/chat/ORDER_ASSIST}" class="quick-action">
+                    <div class="qa-icon">💰</div>
+                    <div class="qa-title">开单辅助</div>
+                    <div class="qa-desc">智能推荐镜架镜片</div>
+                </a>
+                <a th:href="@{/merchant/ai/chat/PRODUCT_IMPORT}" class="quick-action">
+                    <div class="qa-icon">📦</div>
+                    <div class="qa-title">商品录入</div>
+                    <div class="qa-desc">图片识别批量上架</div>
+                </a>
+                <a th:href="@{/merchant/ai/chat/WAREHOUSE}" class="quick-action">
+                    <div class="qa-icon">🏪</div>
+                    <div class="qa-title">仓管辅助</div>
+                    <div class="qa-desc">出入库盘点草稿</div>
+                </a>
+                <a th:href="@{/merchant/ai/chat/CUSTOMER_SERVICE}" class="quick-action">
+                    <div class="qa-icon">🎧</div>
+                    <div class="qa-title">客服助手</div>
+                    <div class="qa-desc">退款赔付方案草稿</div>
+                </a>
+            </div>
+
+            <div class="ai-footer">LensCabin AI Workbench v1.0 | 已加载 <span th:text="${agentCount}">0</span> 个 Agent</div>
+        </div>
+    </div>
+
+    <script th:src="@{/static/ai/js/ai-workbench.js}"></script>
+</body>
+</html>

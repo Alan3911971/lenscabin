@@ -1,0 +1,189 @@
+═══════════════════════════════════════════════════════════════════════════════
+LensCabin 系统 全景架构图 v7.0（现状校准版）
+═══════════════════════════════════════════════════════════════════════════════
+
+系统: SaaS(我们) -> 商家(原"工厂",唯一客户) -> 门店(终端) -> 消费者
+编制: 2026-07-24
+版本说明: 以 NAS 源码 + 线上部署实测为准校准 v6.0，标注每项"已实现/部分实现/规划中"
+基准: Z:\workspace-java\lenscabin-platform（唯一权威）+ 121.229.160.2 生产环境
+
+图例: ✅ 已实现并在线上运行  🟡 部分实现/简化实现  🔲 规划中（图谱目标，代码未落地）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第一卷：商业模式与收入（同 v6.0，未变）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+收入全部来自商家（原工厂，唯一客户）：
+  ① 系统销售 — 年费/按门店数收费
+  ② API额度批发 — 火山图生图按次 + 模型API按token
+  ③ 增值服务 — 数据分析Pro/装修模板/高级打印
+
+额度流转：我们采购 -> 加价批发给商家 -> 商家加价分销给门店 -> 门店消耗
+实现状态: ✅ 批发/分销/消耗扣减链路已落地（lc_wholesale_* / lc_store_quota_* 表）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第二卷：账号体系（实现版）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ SaaS超管（SAAS_ADMIN）— 开通商家、额度批发、系统配置
+✅ 商家管理员 — 门店CRUD/生产订单/额度分销/财务
+✅ 门店店长/店员/验光师 — 配镜开单/验光/库存/会员/营销/马维斯
+✅ 消费者 — 注册登录/下单/试戴/评价
+
+认证实现（与 v6.0 设想不同，注意）:
+  🟡 无 Spring Security。Session + UserSession(AuthService) 三端各自拦截器:
+     AdminAuthInterceptor / FactoryAuthInterceptor / MerchantAuthInterceptor
+     密码用 spring-security-crypto BCrypt 哈希
+  🟡 门店后台与 SaaS 后台同一个 mod-admin.jar:8089，靠角色(SAAS_ADMIN vs 门店)区分菜单
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第三卷：部署形态（2026-07-24 线上实测，替代 v6.0 设想）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+服务器: 121.229.160.2（宝塔面板），服务目录 /opt/lenscabin
+启动: bash /opt/lenscabin/start-services.sh [frontend|api|admin|merchant|all]
+铁律: 全部服务绑定 127.0.0.1（规矩#26），nginx 反代 + HTTPS 对外
+
+域名路由:
+  lenscabin.com (HTTPS ✅)
+    ├── /           → 127.0.0.1:8080  mod-site-frontend  消费者商城
+    ├── /api/       → 127.0.0.1:8081  mod-site-api       REST API
+    ├── /admin/     → 127.0.0.1:8089  mod-admin          门店店长后台
+    └── /merchant/  → 127.0.0.1:8090  mod-merchant       商家后台
+  saas.lenscabin.com (HTTPS ✅)
+    └── /admin/     → 127.0.0.1:8089  mod-admin          SaaS平台后台
+
+部署链路（经踩坑验证的规矩）:
+  NAS release/ JAR --gzip|gunzip 管道(规矩#32)--> /opt/lenscabin
+  三方 md5 一致: 本地镜像 release = NAS release = 服务器 /opt
+  编译必须 mvn clean install -DskipTests -Pprod（规矩#27，否则缺 MySQL 驱动）
+  旧 systemd 单元(lenscabin-*)已全部 disabled，改 nohup+setsid 运行
+  ⚠ 服务器重启后需手动跑 start-services.sh（新 systemd 单元待建）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第四卷：代码模块实况（源码盘点 2026-07-24）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Maven reactor 7 模块（根 pom <modules>）:
+  mod-common / mod-saas-core / mod-site-api / mod-site-frontend
+  mod-admin / mod-data-init / mod-factory
+
+可执行应用与 Controller 数:
+  mod-site-frontend  :8080  11 Controller（Home/Auth/Cart/Order/Tryon/Kiosk/Review/Address/Favorite/FileUpload/StoreContent）
+  mod-site-api       :8081   9 Controller（ApiAuth/ApiCart/ApiOrder/ApiAddress/ApiReview/ApiWechat/PaymentNotify/SiteApi/TryonDeviceApi）
+  mod-admin          :8089  27 Controller（SaaS管理 + 门店30模块 + AgentController + MavisOfficeController）
+  mod-factory        :8090   5 Controller（Factory* 系列）
+  mod-merchant       :8090   5 Controller（Merchant* 系列，mod-factory 的改名平行拷贝）
+
+⚠ 已知结构问题（技术债）:
+  1. mod-merchant 不在根 pom reactor 中，mvn 全量编译不会构建它；
+     但生产 8090 跑的是 mod-merchant.jar。mod-factory 与 mod-merchant 端口同为 8090 互斥
+  2. mod-admin/src/src/ 存在一份与 src/main 完全相同的重复源码树（Maven 不编译，应清理）
+  3. 各模块 jar 内 application-prod.yml 未配 server.address，
+     生产 127.0.0.1 绑定靠服务器外置 /opt/lenscabin/config/application-*.yml 覆盖
+
+数据库:
+  46 个 @Entity，45 张表（全部 lc_ 前缀），db/schema-mysql.sql 45 CREATE TABLE
+  ⚠ lc_factory 被 Factory.java 与 Merchant.java 两个实体同时映射（规矩#30 的历史约定）
+
+测试: 24 个测试类（saas-core 12 / site-api 5 / admin 4 / frontend 3 / factory 1 / merchant 1）
+      mod-common、mod-data-init 无测试
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第五卷：四层功能现状（对照 v6.0 逐项校准）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+第1层 SaaS平台（mod-admin :8089 /admin/saas/*）
+  ✅ 商家管理（CRUD/状态）｜额度批发（按次+按token）｜操作日志
+  ✅ 系统配置（AI Key 等，后台热生效）｜多站点管理
+  🔲 收费管理（年费账单/发票）｜版本管理
+
+第2层 商家后台（mod-merchant :8090 /merchant/*）
+  ✅ 控制台｜订单管理（状态流转）｜镜架/镜片 CRUD｜门店管理+额度充值｜财务总览
+  🔲 生产排程/工序/质检｜采购库存深化
+  命名约定: 界面全部"商家"，URL /merchant/，数据库 lc_factory/factoryId 保留（规矩#30）
+
+第3层 门店后台（mod-admin :8089 /admin/store/*）
+  ✅ 配镜开单（处方录入+取镜码）｜验光处方（16参数）｜取镜核验
+  ✅ 库存（入库/出库/盘点/预警）｜预约｜售后维修｜退换货
+  ✅ 会员/客户｜营销活动｜内容管理｜店铺装修（拖拽+模板）
+  ✅ 交接班｜回访｜消息通知｜数据报表｜员工管理
+  ✅ 试镜舱设备管理（TryonDeviceController）
+  🟡 微信生态：StoreWechatConfig 实体 + StoreWechatController/ApiWechatController 已存在，
+     公众号 H1-H5 / 小程序 I1-I4 完整子模块未全部落地
+  🔲 种草运营完整闭环｜打印模板自定义｜排班考勤深化
+
+第4层 消费者（mod-site-frontend :8080 + lenscabin-miniapp + tryon-kiosk）
+  ✅ 商城（浏览/分类/搜索/购物车/下单/评价/地址/收藏）
+  ✅ AI 智能试戴（上传照片->分析->推荐->试戴）
+  ✅ 微信小程序 8 页（index/products/detail/cart/order/orders/tryon/user）
+  ✅ tryon-kiosk 门店舱端：纯静态页 + Chrome --kiosk，连 mod-site-api /tryon/kiosk?sn=xxx
+  🟡 线上商城下单 -> 门店配镜单流转已通，快递/核销细节简化
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第六卷：AI 能力现状（对照 v6.0 "9大Agent" 校准）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+实际实现为"1个统一Agent服务 + 3个专项服务"，不是9个独立Agent:
+
+  ✅ AiAgentService（mod-saas-core）— 一个类 switch 实现 6 种:
+     PRODUCT商品上架 / CONTENT内容 / VIDEO视频脚本 / MARKETING营销 / DATA数据 / AFTERSALE售后话术
+     未配置模型 Key 时内置模拟输出，不阻塞业务
+  ✅ VoiceCallService — 售后自动外呼，对接阿里云 dyvmsapi SingleCallByTts（TTS语音）
+  ✅ VideoPublishService — 视频分发
+  ✅ EmailMarketingService — 邮件营销/群发
+  ✅ HuoshanTryonService + VolcSignerV4 — 火山图生图试戴（HMAC-SHA256 v4签名）
+  ✅ FaceAnalyzerService / FrameRecommenderService — 脸型分析/镜框推荐
+  🟡 马维斯办公室 = MavisOfficeController 页面入口，无独立 Service 类
+  🔲 抖音/快手/小红书等多平台自动发布｜外呼任务队列/意图分析/黑名单完整体系
+     （lc_ai_call_log 表已建，外呼话术分支/多方言未实现）
+
+支付（PaymentService）:
+  🟡 微信支付 v3（JSAPI+Native）与支付宝（当面付+手机网页）真实集成代码已写，
+     未配 Key 自动降级模拟支付；回调 PaymentNotifyController ✅
+
+多租户（TenantFilter）:
+  ✅ 已实现：域名 -> siteRepository.findByDomain -> ThreadLocal<Site>/storeId/factoryId
+     未匹配返回 404。未来商家独立域名接入的底座已就绪
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第七卷：数据表分组（45张，lc_ 前缀）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SaaS/额度: lc_factory lc_wholesale_quota_tryon lc_wholesale_quota_model 等批发/消耗表
+门店运营: lc_spectacle_order lc_prescription lc_store_*_inventory lc_appointment
+          lc_pickup_record lc_review lc_handover_record lc_visit_record 等
+AI/试戴: lc_tryon_record lc_tryon_device lc_ai_call_log
+微信: lc_store_wechat_config（+ 会员/订单内 wechat 字段）
+通用: lc_sys_user 等系统表 / lc_site 多租户站点表
+（全量清单以 db/schema-mysql.sql 为准——它是唯一权威表结构）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第八卷：开发计划校准（基于 v7.0 现状）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+已完成（一~三期主体）: 门店核心/两种额度/店铺装修/消费者端/小程序/试镜舱/商家后台主体
+当前差距（建议优先级）:
+  P0 技术债清理: mod-merchant 纳入 reactor（或退役 mod-factory 二选一）
+                  删除 mod-admin/src/src 重复树
+                  jar 内 application-prod.yml 补 server.address: 127.0.0.1
+                  四服务做成新 systemd 单元（替代 nohup）
+  P1 微信生态补全: 公众号模板消息/粉丝/群发、小程序订阅消息
+  P1 外呼体系补全: 任务队列/失败重试/意图分析/黑名单（VoiceCallService 已通单通呼叫）
+  P2 收费管理: 商家年费账单/发票
+  P2 多平台视频分发真实对接（抖音/快手/小红书/视频号/B站）
+  P3 种草广场完整闭环｜打印模板设计器
+
+
+═══════════════════════════════════════════════════════════════════════════════
+v7.0 | 2026-07-24 | 现状校准版 | 以 NAS 源码 + 生产实测为准
+上一版: v6.0(2026-07-20 目标版) — 规划内容保留，本版标注实现状态
+═══════════════════════════════════════════════════════════════════════════════

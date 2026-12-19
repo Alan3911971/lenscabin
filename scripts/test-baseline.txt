@@ -1,0 +1,28 @@
+# 发版门禁 3e 单测基线（2026-11-11 实测；2026-11-23 大幅收紧）
+# 原始：全仓 518 用例 / 65 条失败（54F+11E），mod-site-api 21 + mod-admin 44。
+# 2026-11-23：真跑全量（mvn -B -fae test，523 用例）后修复 64 条——绝大多数"404"真因是
+#   TenantFilter 全局拦截（Handler: Type=null + 站点未找到 domain=localhost），非路由写错；
+#   修法为相关 @SpringBootTest 加 addFilters=false，另修正过时 URL/断言/夹具/session 类型。
+#   基线从 65 收紧到 1；同日稍后修复最后 1 条 StorePos detail 空订单缺陷后收紧到 0（全清）。
+#   所有修复均逐类真跑验证；棘轮 check-test-gate.py 判 new=0（不看退出码，坑 2026-11-13-02），
+#   绝不把期望改成 404 造假通过。
+# 为什么 mod-admin 是后加的：第一次用默认 `mvn test`，mod-site-api 失败后 Maven 把
+# 后面 4 个模块全 SKIP，admin 的 44 条根本没跑；改成 -fae 才暴露。故门禁必须带 -fae，
+# 否则新增失败若落在被跳过的模块里，棘轮会漏报（等于给自己发绿灯）。
+# 失败性质：历史失效用例，不是本次改动引入 ——
+#   mod-site-api：ApiAuth / PaymentNotify / TryonDevice 的 MockMvc 期望 200 实得 404；
+#                 SiteApiControllerTest 的 @WebMvcTest 上下文加载失败；
+#                 KioskSessionServiceTest token 长度断言期望 32 实得 16（实现已改，断言没跟）——已于 2026-11-23 修复并移出基线（sessionId 契约=16 位，见 git log）。
+#   mod-admin：AdminProduct / StorePickupRepairReturn / StorePos / StoreService 同为 MockMvc 404；
+#              AgentControllerTest 为 @WebMvcTest 切片缺 entityManagerFactory（NoSuchBeanDefinition），
+#              与本次改的订单/商品 C 端接口无关（不是派生查询解析失败）。
+# 棘轮规则：门禁真跑测试，允许本文件内已登记的失败；任何「新出现的失败」立即否决发版。
+# 每修好一条，就从本文件删除对应行，门禁自动收紧，不允许回退。
+# --- mod-admin：默认 mvn test 被 SKIP 隐藏、改用 -fae 后暴露的存量失败（2026-11-11 23:13）---
+# 【2026-11-23 最后 1 条已修复，基线清零】
+# 原 StorePosController.detail() 对查不到的 id 返回 model order=null，
+# templates/admin/store/pos/detail.html 有 20+ 处 ${order.xxx} 无 null 防护，渲染抛
+# TemplateInputException→500。修复：detail() 加 order==null 早返回守卫，复用 list(model)
+# 渲染订单列表视图（HTTP 200，符合测试契约），不再把 null 交给 detail 模板；未改模板、
+# 未改测试、未改期望值。QA 独立真跑全绿（12/12 + 全量 523、bad=0/new=0），已移出基线。
+# 注：src/main 改动（StorePosController.java）尚未编译部署，等用户正式发版通知。

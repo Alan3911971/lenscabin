@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<!-- 列表页标准块改造说明：本页为「购买额度」表单页（选择额度类型 / 快捷套餐 / 数量并提交微信支付），
+     非列表页；页面内的余额卡片与购买记录属于下单流程辅助信息，故跳过指标卡与操作列改造，
+     保留原 sp-kpi-grid 余额卡与购买记录表结构。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>购买额度 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .qp-pkg { border: 1px solid var(--sp-line-2); background: #fff; border-radius: 10px; padding: 12px 10px;
+                  text-align: center; cursor: pointer; transition: .16s; width: 100%; }
+        .qp-pkg:hover { border-color: var(--sp-brand); }
+        .qp-pkg.active { border-color: var(--sp-brand); background: var(--sp-brand-soft); box-shadow: 0 0 0 1px var(--sp-brand) inset; }
+        .qp-pkg .a { font-size: 15px; font-weight: 700; color: var(--sp-ink); font-variant-numeric: tabular-nums; }
+        .qp-pkg .p { font-size: 12px; color: var(--sp-ink-3); margin-top: 3px; }
+        .qp-pkg.active .a { color: var(--sp-brand-deep); }
+        .qp-nums { display: flex; gap: 10px; }
+        .qp-num { flex: 1 1 0; min-width: 0; }
+        .qp-num .v { font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; word-break: break-all; }
+        .qp-num .l { font-size: 11.5px; color: var(--sp-ink-3); margin-top: 3px; }
+        .qp-total { font-size: 26px; font-weight: 750; color: var(--sp-danger); font-variant-numeric: tabular-nums; letter-spacing: -.4px; }
+        #qrcodeBox img, #qrcodeBox canvas { margin: 0 auto; display: block; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('购买额度')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">购买额度</div>
+                    <div class="sp-sub">微信支付成功后额度自动到账，可立即使用</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/quota}"><i class="fas fa-arrow-left"></i> 额度总览</a>
+                    <a class="btn" th:href="@{/admin/store/quota/ledger}"><i class="fas fa-receipt"></i> 充值台账</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <!-- 支付码 -->
+            <div th:if="${codeUrl}" class="card mb-3" id="payCard">
+                <div class="sx"><span class="sx-n">1</span><span class="sx-t">扫码支付</span><span class="sx-line"></span></div>
+                <div class="card-body" style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+                    <div style="text-align:center">
+                        <div id="qrcodeBox" style="width:200px;height:200px"></div>
+                        <div style="font-size:12px;color:var(--sp-ink-3);margin-top:6px">请用微信扫一扫</div>
+                    </div>
+                    <div style="flex:1;min-width:260px">
+                        <div class="qp-total" th:text="|¥${payAmount}|">¥0.00</div>
+                        <div style="font-size:13px;color:var(--sp-ink-2);margin-top:10px">
+                            <div style="margin-bottom:4px">商品 <strong style="color:var(--sp-ink)" th:text="${payDescription}">—</strong></div>
+                            <div>订单号 <span style="font-family:ui-monospace,monospace;font-size:12px;color:var(--sp-ink-3)" th:text="${payOrderNo}">—</span></div>
+                        </div>
+                        <div id="payStatus" class="sp-note is-warn" style="margin-top:14px">等待支付…</div>
+                        <a th:href="@{/admin/store/quota/purchase}" class="btn" style="margin-top:12px">放弃并重新下单</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 当前余额 -->
+            <div class="sp-kpi-grid mb-3" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label"><i class="fas fa-camera me-1"></i>AI 试戴余额</div>
+                    <div class="k-value" th:text="${tryon.balance}">0</div>
+                    <div class="k-foot">剩余次数 · 累计充值 <span th:text="${tryon.totalRecharged}">0</span> 次</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label"><i class="fas fa-microchip me-1"></i>模型 Token 余额</div>
+                    <div class="k-value" th:text="${quotaModel.balance}">0</div>
+                    <div class="k-foot">剩余 Token · 累计充值 <span th:text="${quotaModel.totalRecharged}">0</span></div>
+                </div>
+            </div>
+
+            <!-- 购买表单 -->
+            <div class="card">
+                <div class="sx"><span class="sx-n">2</span><span class="sx-t">选择额度</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <div th:if="${#lists.isEmpty(pricings)}" class="sp-note is-warn" style="margin:0">
+                        商家尚未设定额度价格，请联系商家设置后再购买
+                    </div>
+                    <form th:unless="${#lists.isEmpty(pricings)}" method="post" action="/admin/store/quota/purchase/create">
+                        <input type="hidden" name="paymentMethod" value="WECHAT">
+                        <div class="row" style="margin-bottom:14px">
+                            <div class="col-md-5">
+                                <label class="form-label">额度类型</label>
+                                <select name="quotaType" class="form-select" id="quotaType" onchange="updatePrice()">
+                                    <option th:each="p : ${pricings}" th:value="${p.quotaType}"
+                                            th:text="${p.quotaType == 'TRYON' ? 'AI 试戴（按次）' : '模型 Token'}"
+                                            th:data-price="${p.unitPrice}" th:data-desc="${p.description}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">单价</label>
+                                <div class="form-control-plaintext" style="font-weight:700;color:var(--sp-brand-deep)" id="unitPriceDisplay">—</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">应付金额</label>
+                                <div class="qp-total" style="font-size:22px" id="totalDisplay">—</div>
+                            </div>
+                        </div>
+
+                        <label class="form-label">快捷套餐</label>
+                        <div class="row g-2" style="margin-bottom:16px">
+                            <div class="col-3">
+                                <button type="button" class="qp-pkg" data-amount="1000">
+                                    <div class="a">1000</div><div class="p" id="pkg1000">¥0.00</div>
+                                </button>
+                            </div>
+                            <div class="col-3">
+                                <button type="button" class="qp-pkg" data-amount="5000">
+                                    <div class="a">5000</div><div class="p" id="pkg5000">¥0.00</div>
+                                </button>
+                            </div>
+                            <div class="col-3">
+                                <button type="button" class="qp-pkg" data-amount="10000">
+                                    <div class="a">10000</div><div class="p" id="pkg10000">¥0.00</div>
+                                </button>
+                            </div>
+                            <div class="col-3">
+                                <button type="button" class="qp-pkg" data-amount="custom">
+                                    <div class="a">自定义</div><div class="p">手动输入</div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row" style="margin-bottom:16px">
+                            <div class="col-md-6">
+                                <label class="form-label">购买数量</label>
+                                <input type="number" name="amount" class="form-control" min="1" value="1000" oninput="updateTotal()" id="amountInput">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">备注</label>
+                                <input type="text" name="remark" class="form-control" placeholder="可选">
+                            </div>
+                        </div>
+
+                        <div style="display:flex;gap:12px;align-items:center">
+                            <button type="submit" class="btn btn-primary btn-lg"><i class="fab fa-weixin"></i> 微信支付并购买</button>
+                            <span class="sp-hint" style="margin:0">支付成功后额度自动到账</span>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 购买记录 -->
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">购买记录</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(history)} 单|">共 0 单</span>
+                </div>
+                <div class="table-wrap" th:if="${!#lists.isEmpty(history)}">
+                    <table class="sp-table">
+                        <thead><tr><th>时间</th><th>类型</th><th class="num">数量</th><th class="num">总价</th><th>状态</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${history}">
+                            <td style="font-size:12px;color:var(--sp-ink-2);white-space:nowrap" th:text="${p.createdAt != null ? #temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${p.quotaType == 'TRYON'}">试戴</span>
+                                <span class="badge-tag is-blue" th:if="${p.quotaType == 'MODEL'}">Token</span>
+                            </td>
+                            <td class="num">
+                                <span th:if="${p.quotaType == 'TRYON'}" th:text="|${p.tryonAmount} 次|">0 次</span>
+                                <span th:if="${p.quotaType == 'MODEL'}" th:text="${p.modelAmount}">0</span>
+                            </td>
+                            <td class="num" th:text="|¥${#numbers.formatDecimal(p.totalAmount, 1, 2)}|">¥0.00</td>
+                            <td>
+                                <span class="badge-tag is-amber" th:if="${p.paymentStatus == 'UNPAID'}">待确认</span>
+                                <span class="badge-tag is-amber" th:if="${p.paymentStatus == 'PENDING'}">待支付</span>
+                                <span class="badge-tag is-brand" th:if="${p.paymentStatus == 'PAID'}">已到账</span>
+                                <span class="badge-tag" th:if="${p.paymentStatus == 'REJECTED'}" style="color:var(--sp-danger)">已拒绝</span>
+                                <span class="badge-tag" th:if="${p.paymentStatus == 'ORDER_FAILED'}" style="color:var(--sp-danger)">下单失败</span>
+                                <span class="badge-tag" th:if="${p.paymentStatus == 'VOID'}">已作废</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(history)}">
+                    <div class="e-title">暂无购买记录</div>
+                    <div class="e-desc">购买额度后在这里查看订单与到账状态</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:if="${codeUrl}" src="/admin/js/qrcode.min.js"></script>
+<script th:if="${codeUrl}" th:inline="javascript">
+(function () {
+    var payUrl = /*[[${codeUrl}]]*/ '';
+    var orderNo = /*[[${payOrderNo}]]*/ '';
+    var box = document.getElementById('qrcodeBox');
+    if (payUrl && box && typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: payUrl, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+    } else if (box) {
+        box.innerHTML = '<div style="color:var(--sp-danger);font-size:12px;padding:12px">二维码组件加载失败，请刷新页面或联系管理员</div>';
+    }
+    if (!orderNo) { return; }
+    var timer = setInterval(function () {
+        fetch('/admin/store/quota/purchase/status?orderNo=' + encodeURIComponent(orderNo), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.found) { return; }
+                if (d.paymentStatus === 'PAID') {
+                    clearInterval(timer);
+                    var s = document.getElementById('payStatus');
+                    if (s) {
+                        s.className = 'sp-receipt';
+                        s.textContent = '支付成功，额度已到账！';
+                    }
+                    setTimeout(function () { location.reload(); }, 1500);
+                }
+            })
+            .catch(function () { /* 网络抖动忽略 */ });
+    }, 3000);
+})();
+</script>
+<script>
+    function getCurrentPrice() {
+        var sel = document.getElementById('quotaType');
+        if (!sel || !sel.options || sel.selectedIndex < 0) return 0;
+        return parseFloat(sel.options[sel.selectedIndex].getAttribute('data-price') || '0');
+    }
+
+    function setPkg(id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = '¥' + val.toFixed(2);
+    }
+
+    function updatePrice() {
+        var price = getCurrentPrice();
+        var up = document.getElementById('unitPriceDisplay');
+        if (up) up.textContent = '¥' + price;
+        setPkg('pkg1000', price * 1000);
+        setPkg('pkg5000', price * 5000);
+        setPkg('pkg10000', price * 10000);
+        updateTotal();
+    }
+
+    function updateTotal() {
+        var price = getCurrentPrice();
+        var amountInput = document.getElementById('amountInput');
+        var totalDisplay = document.getElementById('totalDisplay');
+        if (!amountInput || !totalDisplay) return;
+        var amount = parseInt(amountInput.value || '0');
+        totalDisplay.textContent = '¥' + (price * amount).toFixed(2);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.qp-pkg').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var amount = btn.getAttribute('data-amount');
+                if (amount !== 'custom') {
+                    document.getElementById('amountInput').value = amount;
+                    updateTotal();
+                }
+                document.querySelectorAll('.qp-pkg').forEach(function (b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+            });
+        });
+        updatePrice();
+        var firstPkg = document.querySelector('.qp-pkg[data-amount="1000"]');
+        if (firstPkg) firstPkg.classList.add('active');
+    });
+</script>
+</body>
+</html>
+

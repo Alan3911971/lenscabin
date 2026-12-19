@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|${pageTitle} - LensCabin|">Agent对话工作台</title>
+  
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">  
+  <style th:fragment="pageStyle">
+    .agent-chat{display:flex;flex-direction:column;height:calc(100vh - 120px);}
+    .chat-messages{flex:1;overflow-y:auto;padding:16px;background:var(--cream,#f8f5f0);border-radius:8px;margin-bottom:12px;}
+    .chat-msg{margin-bottom:12px;max-width:80%;}
+    .chat-msg.user{margin-left:auto;background:#e3f2fd;border-radius:12px 12px 4px 12px;padding:10px 14px;}
+    .chat-msg.bot{margin-right:auto;background:var(--surface);border:1px solid var(--line,#e0e0e0);border-radius:12px 12px 12px 4px;padding:10px 14px;}
+    .chat-msg .role{font-size:11px;color:var(--muted,#999);margin-bottom:4px;}
+    .draft-panel{background:var(--surface);border:2px solid var(--gilt,#c8a96a);border-radius:8px;padding:16px;margin-bottom:12px;}
+    .draft-panel h6{color:var(--gilt-dark,#a07d3a);}
+  
+</style>
+</head>
+<body>
+
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+
+    <div class="d-flex justify-content-end mb-2 gap-2">
+      <a href="/merchant/platform-accounts" class="btn btn-sm btn-outline-secondary">
+        <i class="fas fa-share-alt me-1"></i>平台账号绑定
+      </a>
+      <a href="/merchant/ai/member?tab=wx" class="btn btn-sm btn-outline-secondary">
+        <i class="fas fa-weixin me-1"></i>员工微信绑定
+      </a>
+    </div>
+
+    <div class="row mb-3">
+      <div class="col-md-4">
+        <label class="form-label small">关联会员</label>
+        <select class="form-select form-select-sm" id="memberSelect">
+          <option value="">选择会员</option>
+          <option th:if="${memberId != null}" th:value="${memberId}" th:text="'会员#' + ${memberId}" selected></option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small">关联试戴会话</label>
+        <select class="form-select form-select-sm" id="tryonSelect">
+          <option value="">选择试戴会话</option>
+          <option th:if="${tryonSessionId != null}" th:value="${tryonSessionId}" th:text="'会话#' + ${tryonSessionId}" selected></option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex align-items-end">
+        <button class="btn btn-primary btn-sm" id="loadTryonBtn"><i class="fas fa-download me-1"></i>带入试戴商品</button>
+      </div>
+    </div>
+
+    <div class="agent-chat">
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-msg bot">
+          <div class="role">Agent</div>
+          <div>您好，我是数字员工助手。请选择会员和试戴会话，我可以帮您根据试戴商品生成订单草稿。</div>
+        </div>
+      </div>
+
+      <!-- 订单草稿预览面板 -->
+      <div class="draft-panel" id="draftPanel" style="display:none;">
+        <h6><i class="fas fa-file-alt me-2"></i>订单草稿预览（需人工确认后才生成正式订单）</h6>
+        <div id="draftContent">
+          <table class="table table-sm mb-2">
+            <thead><tr><th>商品</th><th>单价</th><th>数量</th><th>小计</th></tr></thead>
+            <tbody id="draftItems"></tbody>
+          </table>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted small">订单来源标记：Agent语音对话开单</span>
+            <div>
+              <button class="btn btn-success btn-sm" id="confirmDraftBtn"><i class="fas fa-check me-1"></i>确认生成订单</button>
+              <button class="btn btn-outline-secondary btn-sm" id="cancelDraftBtn">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <input type="text" class="form-control" id="chatInput" placeholder="输入对话内容，如"就用刚才试的镜框开单"">
+        <button class="btn btn-primary" id="sendBtn"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+var currentDraftId = null;
+document.getElementById('sendBtn').addEventListener('click', function() {
+  var input = document.getElementById('chatInput');
+  var msg = input.value.trim();
+  if (!msg) return;
+  var chat = document.getElementById('chatMessages');
+  // user message
+  var userDiv = document.createElement('div');
+  userDiv.className = 'chat-msg user';
+  userDiv.innerHTML = '<div class="role">导购</div><div>' + msg + '</div>';
+  chat.appendChild(userDiv);
+  input.value = '';
+  chat.scrollTop = chat.scrollHeight;
+  // bot response
+  setTimeout(function() {
+    var botDiv = document.createElement('div');
+    botDiv.className = 'chat-msg bot';
+    var response = '收到。我可以帮您根据试戴商品生成订单草稿，请先带入试戴商品数据。';
+    if (msg.indexOf('开单') >= 0 || msg.indexOf('镜框') >= 0) {
+      response = '好的，我已经识别到您要基于试戴商品开单。请点击「带入试戴商品」加载会话商品，我会生成草稿供您确认。\n\n注意：AI 仅输出订单草稿，必须人工确认后才生成正式订单。';
+    }
+    botDiv.innerHTML = '<div class="role">Agent</div><div>' + response + '</div>';
+    chat.appendChild(botDiv);
+    chat.scrollTop = chat.scrollHeight;
+  }, 500);
+});
+document.getElementById('chatInput').addEventListener('keypress', function(e) {
+  if (e.key === 'Enter') document.getElementById('sendBtn').click();
+});
+document.getElementById('loadTryonBtn').addEventListener('click', function() {
+  var tryonId = document.getElementById('tryonSelect').value;
+  if (!tryonId) { alert('请先选择试戴会话'); return; }
+  var memberId = document.getElementById('memberSelect').value;
+  var draft = document.getElementById('draftPanel');
+  var items = document.getElementById('draftItems');
+  draft.style.display = 'block';
+  items.innerHTML = '<tr><td class="text-center text-muted py-2"><i class="fas fa-spinner fa-spin me-1"></i>正在加载试戴会话商品...</td></tr>';
+  // 创建订单草稿 - 调用后端API
+  var params = new URLSearchParams({
+    memberId: memberId || '',
+    tryonSessionId: tryonId,
+    frameName: '试戴镜框（来自会话#' + tryonId + '）',
+    framePrice: '298'
+  });
+  fetch('/merchant/agent-workbench/draft', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(r => r.json())
+    .then(function(d) {
+      if (d.success && d.draft) {
+        var dr = d.draft;
+        currentDraftId = dr.draftId;
+        var sub = parseFloat(dr.totalAmount || 0);
+        items.innerHTML = '<tr><td>' + dr.frameName + '</td><td>¥' + parseFloat(dr.framePrice||0) + '</td><td>1</td><td>¥' + sub + '</td></tr>';
+        if (dr.lensName) {
+          items.innerHTML += '<tr><td>' + dr.lensName + '</td><td>¥' + parseFloat(dr.lensPrice||0) + '</td><td>1</td><td>¥' + parseFloat(dr.lensPrice||0) + '</td></tr>';
+        }
+        var chat = document.getElementById('chatMessages');
+        var botDiv = document.createElement('div');
+        botDiv.className = 'chat-msg bot';
+        botDiv.innerHTML = '<div class="role">Agent</div><div>已从试戴会话 #' + tryonId + ' 加载商品数据并生成订单草稿。草稿ID：' + dr.draftId + '。请确认上方草稿后生成正式订单。</div>';
+        chat.appendChild(botDiv);
+        chat.scrollTop = chat.scrollHeight;
+      } else {
+        items.innerHTML = '<tr><td class="text-danger">加载失败：' + (d.error || '未知错误') + '</td></tr>';
+      }
+    })
+    .catch(function(e) {
+      items.innerHTML = '<tr><td class="text-danger">请求失败：' + e.message + '</td></tr>';
+    });
+});
+document.getElementById('confirmDraftBtn').addEventListener('click', function() {
+  if (!currentDraftId) { alert('请先加载试戴商品生成草稿'); return; }
+  var btn = this;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>生成中...';
+  var params = new URLSearchParams({draftId: currentDraftId});
+  fetch('/merchant/agent-workbench/confirm', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(r => r.json())
+    .then(function(d) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-check me-1"></i>确认生成订单';
+      if (d.success) {
+        var chat = document.getElementById('chatMessages');
+        var botDiv = document.createElement('div');
+        botDiv.className = 'chat-msg bot';
+        botDiv.innerHTML = '<div class="role">Agent</div><div>✅ 订单已生成！订单号：' + d.orderNo + '（来源：Agent语音对话开单）。您可以在交易管理-订单管理中查看。</div>';
+        chat.appendChild(botDiv);
+        chat.scrollTop = chat.scrollHeight;
+        document.getElementById('draftPanel').style.display = 'none';
+        currentDraftId = null;
+      } else {
+        alert('生成失败：' + (d.error || '草稿不存在或已过期'));
+      }
+    })
+    .catch(function(e) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check me-1"></i>确认生成订单'; alert('请求失败：' + e.message); });
+});
+document.getElementById('cancelDraftBtn').addEventListener('click', function() {
+  document.getElementById('draftPanel').style.display = 'none';
+});
+</script>
+</body>
+</html>

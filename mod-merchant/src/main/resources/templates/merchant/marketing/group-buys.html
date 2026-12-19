@@ -1,0 +1,210 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">拼团活动</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本店全量拼团活动，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/group-buys}">
+          <div class="col-md-2">
+            <label class="form-label small">拼团类型</label>
+            <select name="groupType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="NORMAL" th:selected="${groupType == 'NORMAL'}">普通拼团</option>
+              <option value="LADDER" th:selected="${groupType == 'LADDER'}">阶梯拼团</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">渠道</label>
+            <select name="channel" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="商品名称" th:value="${keyword}">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/marketing/group-buys/export(groupType=${groupType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
+            <a th:href="@{/merchant/marketing/group-buys}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+            <button type="button" class="btn btn-success btn-sm" onclick="openGroup()"><i class="fas fa-plus me-1"></i>新增拼团</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>拼团活动列表</h6></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>活动号</th><th>商品名称</th><th>类型</th><th>拼团价</th><th>已成团</th><th>订单数</th><th>销售额</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+            <tbody>
+              <tr th:each="g : ${groups}"
+                  th:attr="data-id=${g.id},data-name=${g.productName},data-org=${g.originalPrice},data-price=${g.groupPrice},data-gtype=${g.groupType},data-channel=${g.channel},data-size=${g.groupSize},data-lens=${g.supportCustomLens},data-start=${g.startTime},data-end=${g.endTime},data-ladder=${g.ladderConfig},data-remark=${g.remark},data-status=${g.status}">
+                <td class="small font-monospace" th:text="${g.activityNo} ?: '-'">-</td>
+                <td class="fw-semibold" th:text="${g.productName}">-</td>
+                <td>
+                  <span th:if="${g.groupType == 'LADDER'}" class="badge bg-warning text-dark">阶梯拼团</span>
+                  <span th:unless="${g.groupType == 'LADDER'}" class="badge bg-primary">普通拼团</span>
+                </td>
+                <td class="text-danger fw-bold" th:text="'¥' + ${g.groupPrice}">0</td>
+                <td th:text="${g.formedGroups}">0</td>
+                <td th:text="${g.orderCount}">0</td>
+                <td class="text-success" th:text="'¥' + ${g.saleAmount}">0</td>
+                <td th:text="${g.channel}">-</td>
+                <td th:text="${g.supportCustomLens == 'Y'} ? '支持' : '不支持'">-</td>
+                <td th:switch="${g.status}">
+                  <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                  <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                  <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td class="text-nowrap">
+                  <span class="row-actions">
+                    <span class="row-readonly" title="拼团活动编辑使用右侧抽屉，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                  <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">查看团</a>
+                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
+                  <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline" th:if="${g.status == 'ACTIVE' or g.status == 'DRAFT'}">
+                    <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
+                  </form>
+                  <form method="post" th:action="@{/merchant/marketing/group-buys/delete/{id}(id=${g.id})}" style="display:inline" onsubmit="return confirm('确定删除拼团活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(groups)}"><td colspan="11" class="text-center text-muted py-4">暂无拼团活动</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<div id="groupDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
+  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>新增/编辑拼团活动</h5><button class="btn-close" onclick="closeGroup()"></button></div>
+  <form method="post" th:action="@{/merchant/marketing/group-buys/save}" onsubmit="return beforeGroupSubmit()">
+    <input type="hidden" name="id" id="groupId">
+    <input type="hidden" name="ladderConfig" id="ladderConfigJson">
+    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" id="gName" class="form-control" required></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" id="gOrg" class="form-control"></div><div class="col-6"><label class="form-label">拼团价(¥)</label><input type="number" step="0.01" name="groupPrice" id="gPrice" class="form-control" required></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">拼团类型</label><select name="groupType" id="gType" class="form-select" onchange="toggleLadderEditor()"><option value="NORMAL">普通拼团</option><option value="LADDER">阶梯拼团</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" id="gChannel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
+    <div class="row mb-3" id="gSizeRow"><div class="col-6"><label class="form-label">成团人数</label><input type="number" name="groupSize" id="gSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">支持定制镜片</label><select name="supportCustomLens" id="gLens" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div></div>
+    <div class="mb-3" id="ladderEditor" style="display:none;">
+      <label class="form-label">阶梯配置（满 X 人 按 Y 元）</label>
+      <div id="ladderRows"></div>
+      <button type="button" class="btn btn-sm btn-outline-primary mt-1" onclick="addLadderRow()"><i class="fas fa-plus me-1"></i>添加阶梯</button>
+    </div>
+    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="gStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="gEnd" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="gRemark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="gStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
+    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeGroup()">取消</button></div>
+  </form>
+</div>
+<script>
+function openGroup(){document.getElementById('groupDrawer').style.display='flex';resetGroupForm();}
+function closeGroup(){document.getElementById('groupDrawer').style.display='none';}
+function resetGroupForm(){
+  ['gName','gOrg','gPrice','gStart','gEnd','gRemark'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('groupId').value='';
+  document.getElementById('gType').value='NORMAL';
+  document.getElementById('gChannel').value='ALL';
+  document.getElementById('gSize').value=2;
+  document.getElementById('gLens').value='N';
+  document.getElementById('gStatus').value='DRAFT';
+  document.getElementById('ladderConfigJson').value='';
+  document.getElementById('ladderRows').innerHTML='';
+  toggleLadderEditor();
+}
+function openEdit(btn){
+  var d=btn.closest('tr').dataset;
+  document.getElementById('groupId').value=d.id||'';
+  document.getElementById('gName').value=d.name||'';
+  document.getElementById('gOrg').value=d.org||'';
+  document.getElementById('gPrice').value=d.price||'';
+  document.getElementById('gType').value=d.gtype==='LADDER'?'LADDER':'NORMAL';
+  document.getElementById('gChannel').value=d.channel||'ALL';
+  document.getElementById('gSize').value=d.size||2;
+  document.getElementById('gLens').value=d.lens==='Y'?'Y':'N';
+  document.getElementById('gStart').value=(d.start||'').substring(0,16);
+  document.getElementById('gEnd').value=(d.end||'').substring(0,16);
+  document.getElementById('gRemark').value=d.remark||'';
+  document.getElementById('gStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';
+  loadLadder(d.ladder||'');
+  toggleLadderEditor();
+  document.getElementById('groupDrawer').style.display='flex';
+}
+function toggleLadderEditor(){
+  var isLadder=document.getElementById('gType').value==='LADDER';
+  document.getElementById('ladderEditor').style.display=isLadder?'block':'none';
+  document.getElementById('gSizeRow').style.display=isLadder?'none':'flex';
+}
+function addLadderRow(people,price){
+  var row=document.createElement('div');
+  row.className='row g-2 mb-2 align-items-center ladder-row';
+  row.innerHTML='<div class="col-4"><label class="form-label small mb-0">满人数</label><input type="number" class="form-control form-control-sm ladder-people" value="'+(people||'')+'" min="1"></div>'+
+    '<div class="col-4"><label class="form-label small mb-0">价格(¥)</label><input type="number" class="form-control form-control-sm ladder-price" value="'+(price||'')+'" step="0.01" min="0"></div>'+
+    '<div class="col-4 text-end"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'.ladder-row\').remove()">删除</button></div>';
+  document.getElementById('ladderRows').appendChild(row);
+}
+function loadLadder(json){
+  document.getElementById('ladderRows').innerHTML='';
+  var arr=[];
+  try{arr=json?JSON.parse(json):[];}catch(e){}
+  if(!Array.isArray(arr)||arr.length===0){addLadderRow();return;}
+  arr.forEach(function(item){
+    var p=item['人数']!=null?item['人数']:item.people;
+    var pr=item['价格']!=null?item['价格']:item.price;
+    addLadderRow(p,pr);
+  });
+}
+function beforeGroupSubmit(){
+  if(document.getElementById('gType').value!=='LADDER'){document.getElementById('ladderConfigJson').value='';return true;}
+  var rows=document.querySelectorAll('#ladderRows .ladder-row');
+  var arr=[];
+  for(var i=0;i<rows.length;i++){
+    var people=rows[i].querySelector('.ladder-people').value;
+    var price=rows[i].querySelector('.ladder-price').value;
+    if(people&&price)arr.push({'人数':parseInt(people),'价格':parseFloat(price)});
+  }
+  document.getElementById('ladderConfigJson').value=JSON.stringify(arr);
+  return true;
+}
+</script>
+</body>
+</html>

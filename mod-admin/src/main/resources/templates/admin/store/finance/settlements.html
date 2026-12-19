@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>对账单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .st-table th:nth-child(1){width:170px}
+        .st-table th:nth-child(2){width:88px}
+        .st-table th:nth-child(3){width:120px}
+        .st-table th:nth-child(4){width:96px}
+        .st-table th:nth-child(5){width:150px}
+        .st-table th:nth-child(6){width:150px}
+        .st-table th:nth-child(7){width:150px}
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('对账单')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">对账单</div>
+                    <div class="sp-sub">门店与商家 / 平台的结算单，按周期生成，支付后状态自动更新</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回概览</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(settlements)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(settlements)} 张结算单|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table st-table">
+                        <thead><tr>
+                            <th>结算单号</th><th>类型</th><th class="text-end">金额</th><th>状态</th><th>周期</th><th>创建时间</th><th>支付时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="s : ${settlements}">
+                                <td class="num" style="font-size:12.5px" th:text="${s.settlementNo}">-</td>
+                                <td>
+                                    <span th:if="${s.settlementType == 'FACTORY'}" class="badge-tag">商家</span>
+                                    <span th:if="${s.settlementType == 'PLATFORM'}" class="badge-tag is-blue">平台</span>
+                                    <span th:unless="${s.settlementType == 'FACTORY' or s.settlementType == 'PLATFORM'}" class="badge-tag">门店</span>
+                                </td>
+                                <td class="sp-money text-end" th:text="|¥${s.totalAmount}|">¥0</td>
+                                <td>
+                                    <span th:if="${s.status == 'PENDING'}" class="badge-tag is-amber">待结算</span>
+                                    <span th:if="${s.status == 'SETTLED'}" class="badge-tag is-blue">已结算</span>
+                                    <span th:if="${s.status == 'PAID'}" class="badge-tag is-brand">已支付</span>
+                                    <span th:unless="${s.status == 'PENDING' or s.status == 'SETTLED' or s.status == 'PAID'}" class="badge-tag" th:text="${s.status}">-</span>
+                                </td>
+                                <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${s.period}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(s.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${s.paidAt != null ? #temporals.format(s.paidAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(settlements)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-file-invoice"></i></div>
+                    <div class="e-title">还没有结算单</div>
+                    <div class="e-desc">结算周期结束后系统自动生成对账单，支付后在这里可查</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回财务概览</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

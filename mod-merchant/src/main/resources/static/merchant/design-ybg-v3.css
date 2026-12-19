@@ -1,0 +1,358 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 青绿 v3「页面级设计增强层」
+ * 文件：mod-merchant/src/main/resources/static/merchant/design-ybg-v3.css
+ * 设计：UI Designer / 像素君 · 2026-12-10
+ * 落地：2026-12-10（本轮「落地到本地源码」，纯源码层，未编译 / 未部署 / 未碰线上）
+ *
+ * 定位：正式落地到商家后台源码静态层，由 layout.html :: head 及 6 个独立 head 页
+ *      在 theme-ybg-v3.css 之后引入。与令牌层职责分离：
+ *        令牌层 theme-ybg-v3.css = 换色；本层 = 页面级设计
+ *        （层级 / 密度 / 组件 / 节奏 / 无障碍）。
+ *
+ * 设计依据：docs/ybg-v3-spec-extract.md §03 字号 8 档、§04 间距 4px 基准 /
+ *      圆角阶梯 / 阴影 2 档、§08 WCAG 2.1 AA。8pt 网格：4/8/12/16/20/24。
+ *
+ * 原则：
+ *   1. 纯增量，绝不改 DOM / 文本 / 图片 / 数据；KPI 无图标位就不伪造图标。
+ *   2. 保留 PC 后台布局骨架（侧栏 + 主区 + 卡片流），不套移动端底栏 / 大卡片。
+ *   3. 只用现有类名命中；独立皮肤 / 大屏无 pv2-* 类，天然不命中，不误伤。
+ *   4. 所有前景色对底色满足 AA；焦点态可见；尊重 reduced-motion。
+ *
+ * 版本戳口径：merchant 为 Thymeleaf 模板，其 @{/static/merchant/*.css} 引用
+ *      全库不带 ?v=（含 2026-12-09 落地的 theme-ybg-v3.css）；规矩 170 的
+ *      cache-bust 针对「部署后生产验证 URL」、规矩 324 的 ?v=<ASSET_V> 针对
+ *      storeapp 覆盖式静态站，均非本域。本层沿用既有裸写法以保一致，
+ *      落地日期与版本号记于本文件头及 task_board 记账。
+ *
+ * 回滚：删除本文件 + 删除 7 个 head 页中 design-ybg-v3.css 的 link 行
+ *      （或跑 _tools/land_ybg_v3_design.py rollback），零副作用。
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 0. 设计令牌补充（页面级专用，不覆盖 theme-ybg-v3.css 的全局令牌）
+ * -------------------------------------------------------------------------- */
+:root,
+html[data-theme="dark"] {
+  --d-grid: 4px;
+  --d-gap-card: 16px;
+  --d-gap-section: 20px;
+  --d-radius-card: var(--r-kpi, 14px);
+  --d-radius-pill: 999px;
+  --d-shadow-card: var(--sh-card, 0 4px 18px -8px rgba(16,24,40,.12));
+  --d-shadow-raise: 0 8px 24px -12px rgba(14,122,107,.42);
+  --d-line: var(--line, #EBEDF0);
+  --d-line-strong: var(--line-strong, #D6DCE0);
+  --d-focus: rgba(14,122,107,.42);
+}
+
+/* --------------------------------------------------------------------------
+ * 1. 页头：建立 22 / 13 两级层级，长说明限宽，操作区右对齐更稳
+ * -------------------------------------------------------------------------- */
+.pv2-head {
+  padding-bottom: 14px;
+  margin-bottom: var(--d-gap-card);
+}
+.pv2-title {
+  font-size: 22px;                 /* 规范 §03 H1 20px 档上探一档做页面主标题 */
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.02em;
+}
+.pv2-sub,
+.pv2-head-titles > .text-muted.small {
+  max-width: 78ch;                 /* 长说明不再拉满一行，提升扫读效率 */
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-2, #475467);
+}
+.pv2-head-actions { gap: 8px; }
+
+/* --------------------------------------------------------------------------
+ * 2. KPI 指标条：裸数字 → 有主次、有锚点、有呼吸的指标组件
+ *    现状 = 一条白底被竖线切成 6 格，数值 22px 平权，缺视觉锚点。
+ *    设计 = 首格主指标（淡青绿底 + 深色大数），其余次指标；顶部 2px 节奏条；
+ *           hover 微浮；数值 tabular-nums 保证多位数对齐。
+ *    注意：不新增 DOM，用 ::before 做节奏条，不伪造图标与单位。
+ * -------------------------------------------------------------------------- */
+.pv2-stats {
+  border-radius: var(--d-radius-card);
+  border: 1px solid var(--d-line);
+  box-shadow: var(--d-shadow-card);
+  margin-bottom: var(--d-gap-card);
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+}
+.pv2-stat {
+  position: relative;
+  padding: 16px 18px 15px;
+  border-left: 1px solid var(--d-line);
+  transition: background-color .18s ease, box-shadow .18s ease;
+}
+.pv2-stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--mint, #34B39B);
+  opacity: .55;
+}
+.pv2-stat:first-child {
+  border-left: none;
+  background: linear-gradient(180deg, var(--brand-soft, #E9F5F2) 0%, #FFFFFF 78%);
+}
+.pv2-stat:first-child::before {
+  background: var(--brand, #0E7A6B);
+  opacity: 1;
+  height: 3px;
+}
+.pv2-stat:hover {
+  background: var(--brand-softer, #F3FAF8);
+  box-shadow: inset 0 0 0 1px var(--accent-border, rgba(14,122,107,.30));
+}
+.pv2-stat-lbl {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--ink-3, #707784);
+  margin-bottom: 8px;
+}
+.pv2-stat-val {
+  font-size: 27px;                 /* 由 22 提到 27：与 11.5 标签形成 2.35× 层级 */
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ybg-ink, #0F1728);
+}
+.pv2-stat-val.is-accent { color: var(--brand-deep, #0A5F54); }
+.pv2-stat-val.is-ok     { color: var(--success-text, #0A5F54); }
+.pv2-stat-delta { font-size: 11px; margin-top: 6px; }
+
+/* --------------------------------------------------------------------------
+ * 3. 筛选区：纯文字链接 / 深色按钮 → 药丸 chip，选中态用青绿淡底 + 深字
+ *    现状 customers 页是 .card-body 里一排 btn-outline-secondary + btn-dark；
+ *    products 页是 .pv2-filters 表单。两者分别收口。
+ * -------------------------------------------------------------------------- */
+/* 3.1 卡片内并排的筛选链接（渠道 / 来源等）
+ * 两种形态都要覆盖：
+ *   · 快照形态：th:classappend 被剥离后是【裸 <a> 完全无 class】（<a>全部</a>），
+ *     必须靠「.card-body 的直接子元素 + 无 class」这一结构特征命中；
+ *   · 生产形态：Thymeleaf 求值后有 .btn.btn-sm.btn-outline-secondary / .btn-dark。
+ * 用 :not([class]) 精确锁定裸 a，不会误伤带 class 的「返回 / 导出」按钮；
+ * 表格 <td> 内的按钮不是 .card-body 直接子元素，天然不误伤。 */
+.card-body > a:not([class]),
+.card-body > a.btn.btn-sm.btn-outline-secondary,
+.pv2-panel-bd > a.btn.btn-sm.btn-outline-secondary,
+.card-body > a.btn.btn-sm[href*="channel"],
+.card-body > a.btn.btn-sm[href*="Source"],
+.card-body > a.btn.btn-sm[href*="source"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--d-line-strong);   /* 裸 <a> 无 .btn，必须显式给全三值 */
+  border-radius: var(--d-radius-pill);
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  color: var(--ink-2, #475467);
+  background: #FFFFFF;
+  transition: all .16s ease;
+}
+.card-body > a:not([class]):hover,
+.card-body > a.btn.btn-sm.btn-outline-secondary:hover,
+.pv2-panel-bd > a.btn.btn-sm.btn-outline-secondary:hover,
+.card-body > a.btn.btn-sm[href*="channel"]:hover {
+  border-color: var(--accent, #0E7A6B);
+  color: var(--brand-deep, #0A5F54);
+  background: var(--brand-softer, #F3FAF8);
+}
+/* 快照默认态：th:classappend 被剥离后所有筛选链接都是裸 <a>，看不出选中项。
+ * 业务上「全部」是默认筛选值（源码 selectedChannel==null -> btn-dark），
+ * 故给每张筛选卡的首个裸链接补默认选中态，使交付画面贴近真实运行时。 */
+.card-body > a:not([class]):first-of-type {
+  background: var(--brand-soft, #E9F5F2) !important;
+  border-color: var(--accent, #0E7A6B) !important;
+  color: var(--brand-deep, #0A5F54) !important;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(14,122,107,.10);
+}
+/* 选中态：模板里 th:classappend 命中时用 btn-dark，快照里也可能是 primary */
+.card-body > a.btn.btn-sm.btn-dark,
+.card-body > a.btn.btn-sm.btn-primary,
+.card-body > a.btn.btn-sm.active,
+.pv2-panel-bd > a.btn.btn-sm.btn-dark,
+.pv2-panel-bd > a.btn.btn-sm.btn-primary {
+  background: var(--brand-soft, #E9F5F2) !important;
+  border-color: var(--accent, #0E7A6B) !important;
+  color: var(--brand-deep, #0A5F54) !important;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(14,122,107,.10);
+  border-radius: var(--d-radius-pill);
+}
+/* 筛选卡本身：更轻的底 + 更明确的标题 */
+.pv2 > .card.border-0.shadow-sm,
+.merchant-main > .card.border-0.shadow-sm {
+  border-radius: var(--d-radius-card);
+  border: 1px solid var(--d-line) !important;
+  box-shadow: var(--d-shadow-card) !important;
+  margin-bottom: var(--d-gap-card);
+}
+.pv2 .card-body.py-2 > .text-muted.small:first-child {
+  font-weight: 600;
+  color: var(--ink-2, #475467) !important;
+  margin-right: 4px;
+}
+/* 3.2 pv2-filters 表单面板 */
+.pv2-filters .form-control,
+.pv2-filters .form-select {
+  border-radius: var(--r-btn, 9px);
+  border-color: var(--d-line-strong);
+  min-height: 34px;
+}
+.pv2-filters .form-control:focus,
+.pv2-filters .form-select:focus {
+  border-color: var(--accent, #0E7A6B);
+  box-shadow: 0 0 0 3px var(--d-focus);
+}
+.pv2-panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.pv2-panel-title i { color: var(--brand, #0E7A6B); }
+
+/* --------------------------------------------------------------------------
+ * 4. 面板 / 卡片：统一圆角阶梯与阴影 2 档，建立「面」的层级
+ * -------------------------------------------------------------------------- */
+.pv2-panel,
+.pv2 > .card,
+.merchant-main > .card {
+  border-radius: var(--d-radius-card);
+  border: 1px solid var(--d-line);
+  box-shadow: var(--d-shadow-card);
+  margin-bottom: var(--d-gap-card);
+}
+.pv2-panel-hd,
+.card-header {
+  border-bottom: 1px solid var(--d-line);
+  padding: 12px 16px;
+}
+.pv2-panel-bd { padding: 16px; }
+
+/* --------------------------------------------------------------------------
+ * 5. 表格：收紧行高建立密度节奏；数字 tabular-nums；表头层级；hover 淡青绿
+ * -------------------------------------------------------------------------- */
+.table {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  --bs-table-bg: transparent;
+}
+.table > thead > tr > th,
+.table thead.table-light th {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--ink-2, #475467);
+  background: var(--brand-soft, #E9F5F2) !important;
+  border-bottom: 1px solid var(--d-line);
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+.table > tbody > tr > td {
+  padding: 10px 12px;              /* 由 ~14px 收到 10px：8pt 网格节奏 */
+  vertical-align: middle;
+  border-bottom-color: var(--line-soft, #F2F5F5);
+  color: var(--ybg-ink, #0F1728);
+}
+.table-hover > tbody > tr:hover > td,
+.table-hover > tbody > tr:hover > th {
+  background: var(--brand-softer, #F3FAF8);
+}
+.table .text-muted,
+.table td small { color: var(--ink-3, #707784); }
+/* 操作列按钮：统一 32px 高、圆角、细边，避免高低不齐 */
+.table .btn-sm {
+  border-radius: var(--r-btn, 9px);
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* 金额 / 数字单元格：右对齐 + 等宽数字（不改变列顺序） */
+.table td > .text-danger,
+.table td > .fw-bold,
+.table td.text-end { font-variant-numeric: tabular-nums; }
+
+/* --------------------------------------------------------------------------
+ * 6. 按钮系统：主按钮 hover 微抬 + 焦点环；次级按钮细边柔和
+ * -------------------------------------------------------------------------- */
+.btn-primary {
+  border-radius: var(--r-btn, 9px);
+  font-weight: 600;
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--d-shadow-raise);
+}
+.btn-outline-secondary {
+  border-radius: var(--r-btn, 9px);
+  border-color: var(--d-line-strong);
+  color: var(--ink-2, #475467);
+  font-weight: 500;
+}
+.btn-outline-secondary:hover {
+  border-color: var(--accent, #0E7A6B);
+  color: var(--brand-deep, #0A5F54);
+  background: var(--brand-softer, #F3FAF8);
+}
+
+/* --------------------------------------------------------------------------
+ * 7. 品牌一致性：页面内紫色 / 靛蓝悬浮 AI 按钮收敛为青绿
+ *    （products 页 #aibFab 原为 linear-gradient(#6366f1,#8b5cf6)）
+ * -------------------------------------------------------------------------- */
+#aibFab,
+[id*="Fab"][style*="linear-gradient"],
+.fab-ai,
+.ai-fab {
+  background: linear-gradient(135deg, var(--brand, #0E7A6B), var(--mint, #34B39B)) !important;
+  box-shadow: var(--d-shadow-raise) !important;
+  color: #FFFFFF !important;
+}
+#aibFab:hover,
+.fab-ai:hover { transform: translateY(-2px); }
+
+/* --------------------------------------------------------------------------
+ * 8. 无障碍：全局焦点可见 / 触摸目标 / 降低动效
+ * -------------------------------------------------------------------------- */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent, #0E7A6B);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.btn-sm { min-height: 30px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 9. 内容区呼吸：主区最小高度，避免短数据页出现「半屏断崖」
+ *    注意：不伪造数据、不插入空态文案，只给背景一个稳定的收口。
+ * -------------------------------------------------------------------------- */
+.merchant-main { min-height: calc(100vh - 64px); }
+.pv2 { padding-bottom: 32px; }
+
+/* --------------------------------------------------------------------------
+ * 10. 分页 / 页脚：与卡片底部留白对齐
+ * -------------------------------------------------------------------------- */
+.card-footer,
+.pv2-panel > .card-footer {
+  border-top: 1px solid var(--d-line);
+  background: #FFFFFF;
+  padding: 12px 16px;
+}
+.pagination .page-link { border-radius: var(--r-btn, 9px); }

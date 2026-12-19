@@ -1,0 +1,74 @@
+LensCabin 系统 完整全景架构图 v4.1
+
+系统: SaaS(我们) -> 工厂(客户) -> 门店(终端) -> 消费者
+编制: 2026-07-20
+修正: 模型API额度按token消耗
+
+
+第一卷：两种额度消耗方式
+
+① 火山图生图额度 → 按次扣减
+  每次AI试戴（舱/线上）调用扣1次
+  简单、直接、按次计数
+
+② 模型API额度 → 按token扣减 ★
+  所有Agent调用大模型时消耗token
+  门店购买的是"token包"（不是次数包）
+  每次Agent调用消耗的token数不同：
+    马维斯Agent   简单问答  ~200 token
+    商品上架Agent 生成描述  ~500 token
+    内容生成Agent 写文章    ~1000 token
+    视频创作Agent 素材生成  ~2000 token
+    前端设计Agent 生成模板  ~3000 token
+    营销推广Agent 方案生成  ~800 token
+    数据Agent     分析报表  ~1500 token
+    售后Agent     回复客户  ~300 token
+
+门店看到的是：
+  模型API额度：可用 500000 token
+  而不是"可用200次"
+
+
+第二卷：商业模式
+
+我们(软件公司)
+  ├── ① 卖系统给工厂（年费/按门店数收费）
+  ├── ② 批发API额度给工厂
+  │   ├── 火山图生图：按次批发
+  │   │   我们向火山买 ￥0.10/次 -> 卖给工厂 ￥0.12/次
+  │   └── 模型API：按token批发
+  │       我们向模型供应商买 ￥X/1000token -> 卖给工厂 ￥X*1.2/1000token
+  └── ③ 增值服务订阅
+
+工厂(我们的客户)
+  ├── 向工厂自己买系统
+  ├── 向我们批发票额度
+  └── 加价转售给门店（三种门店不同价）
+      自营->进货价/ 供货->加一点/ 代理->加多点
+
+门店(只能看到工厂)
+  ├── 火山额度：按次购买套餐包
+  └── 模型额度：按token购买套餐包
+      100000 token包 / 500000 token包 / 自定义
+
+
+第三卷：关键改造点
+
+额度管理表的单位：
+  store_quota_tryon  -> unit = 'times'（次）
+  store_quota_model  -> unit = 'tokens'（token数）
+
+门店套餐包（工厂后台配置）：
+  火山套餐: 100次/500次/1000次
+  模型套餐: 100K token/500K token/1M token
+
+消耗记录字段：
+  quota_consumption
+    type: TRYON / MODEL
+    agent_type: 马维斯/上架/内容/视频/前端/营销/数据/售后
+    amount: 消耗数（TRYON=次数 / MODEL=token数）
+    balance_before
+    balance_after
+
+
+v4.1 | 2026-07-20 | 模型额度按token消耗

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>分类管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <style>
+        .tree-item { border-radius: 8px; }
+        .tree-item.active { background: var(--sp-brand-softer); border-left: 3px solid var(--sp-brand); }
+        .tree-node { padding: 6px 10px; cursor: pointer; }
+        .tree-node:hover { background: #f8f9fa; }
+        .indent-1 { margin-left: 0; }
+        .indent-2 { margin-left: 24px; }
+        .indent-3 { margin-left: 48px; }
+        .type-tab .nav-link { font-weight: 600; }
+        .cat-icon { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; background: #f1f3f5; }
+    </style>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('分类管理')}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="sp-pagehead">
+              <div>
+                <div class="sp-title">分类管理</div>
+                <div class="sp-sub">镜架 / 镜片 / 功能三类分类树，最多支持 3 级；改动即时对商品库与前台生效</div>
+              </div>
+              <div class="sp-actions">
+                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#catModal" onclick="openCreate(null)"><i class="fas fa-plus"></i> 新增分类</button>
+              </div>
+            </div>
+
+
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">分类总数</div>
+                    <div class="k-value" th:text="${totalCount}">0</div>
+                    <div class="k-foot">当前类型下的全部分类</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">一级分类</div>
+                    <div class="k-value" th:text="${rootCount}">0</div>
+                    <div class="k-foot">分类树顶层节点</div>
+                </div>
+                <div class="sp-kpi">
+                    <div class="k-label">启用中</div>
+                    <div class="k-value" th:text="${activeCount}">0</div>
+                    <div class="k-foot">对商品库与前台生效</div>
+                </div>
+            </div>
+
+            <!-- 类型切换 -->
+            <div class="sp-pill-group">
+                <a class="sp-pill" th:classappend="${type == 'FRAME' ? 'active' : ''}" th:href="@{/admin/store/categories(type='FRAME')}"><i class="fas fa-glasses"></i> 镜架分类</a>
+                <a class="sp-pill" th:classappend="${type == 'LENS' ? 'active' : ''}" th:href="@{/admin/store/categories(type='LENS')}"><i class="fas fa-circle"></i> 镜片分类</a>
+                <a class="sp-pill" th:classappend="${type == 'FUNCTION' ? 'active' : ''}" th:href="@{/admin/store/categories(type='FUNCTION')}"><i class="fas fa-star"></i> 功能分类</a>
+            </div>
+
+            <div class="row g-3">
+                <!-- 左: 分类树 -->
+                <div class="col-md-5">
+                    <div class="card border-0 shadow-sm">
+                        <div class="sp-toolbar">
+                            <span class="sp-count"><i class="fas fa-sitemap"></i> 分类树 · 最多 3 级</span>
+                        </div>
+                        <div class="card-body p-2" th:if="${!#lists.isEmpty(tree)}">
+                            <div th:each="root : ${tree}" th:with="accordionId='acc-' + ${root.category.id}">
+                                <!-- 一级 -->
+                                <div class="tree-item mb-1" th:classappend="${selectedCat != null and selectedCat.id == root.category.id ? 'active' : ''}">
+                                    <div class="tree-node d-flex align-items-center gap-2 indent-1"
+                                         th:onclick="'location.href=\'' + @{/admin/store/categories(type=${type},selected=${root.category.id})} + '\''">
+                                        <i class="fas" th:classappend="${#lists.isEmpty(root.children) ? 'fa-minus' : 'fa-chevron-down'}"></i>
+                                        <img th:if="${root.category.imageUrl != null and !root.category.imageUrl.isEmpty()}" th:src="${root.category.imageUrl}" class="cat-icon">
+                                        <i th:if="${root.category.imageUrl == null or root.category.imageUrl.isEmpty()}" class="fas fa-folder text-warning"></i>
+                                        <span class="fw-semibold" th:text="${root.category.name}">分类</span>
+                                        <span class="badge-tag" th:text="${#lists.size(root.children)}" th:if="${!#lists.isEmpty(root.children)}">0</span>
+                                        <span class="badge-tag" th:classappend="${root.category.status == 'ACTIVE' ? 'is-brand' : ''}" th:text="${root.category.status == 'ACTIVE' ? '启用' : '停用'}">启用</span>
+                                    </div>
+                                    <!-- 二级 -->
+                                    <div th:each="lv2 : ${root.children}">
+                                        <div class="tree-item mb-1" th:classappend="${selectedCat != null and selectedCat.id == lv2.category.id ? 'active' : ''}">
+                                            <div class="tree-node d-flex align-items-center gap-2 indent-2"
+                                                 th:onclick="'location.href=\'' + @{/admin/store/categories(type=${type},selected=${lv2.category.id})} + '\''">
+                                                <i class="fas" th:classappend="${#lists.isEmpty(lv2.children) ? 'fa-minus' : 'fa-chevron-down'}"></i>
+                                                <span th:text="${lv2.category.name}">子分类</span>
+                                                <span class="badge-tag" th:classappend="${lv2.category.status == 'ACTIVE' ? 'is-brand' : ''}" th:text="${lv2.category.status == 'ACTIVE' ? '启用' : '停用'}">启用</span>
+                                            </div>
+                                            <!-- 三级 -->
+                                            <div th:each="lv3 : ${lv2.children}">
+                                                <div class="tree-item mb-1" th:classappend="${selectedCat != null and selectedCat.id == lv3.category.id ? 'active' : ''}">
+                                                    <div class="tree-node d-flex align-items-center gap-2 indent-3"
+                                                         th:onclick="'location.href=\'' + @{/admin/store/categories(type=${type},selected=${lv3.category.id})} + '\''">
+                                                        <i class="fas fa-minus"></i>
+                                                        <span th:text="${lv3.category.name}">三级分类</span>
+                                                        <span class="badge-tag" th:classappend="${lv3.category.status == 'ACTIVE' ? 'is-brand' : ''}" th:text="${lv3.category.status == 'ACTIVE' ? '启用' : '停用'}">启用</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="sp-empty" th:if="${#lists.isEmpty(tree)}">
+                            <div class="e-ico"><i class="fas fa-sitemap"></i></div>
+                            <div class="e-title">该类型下暂无分类</div>
+                            <div class="e-desc">点右上角「新增分类」创建第一个分类</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右: 选中分类详情 / 编辑 -->
+                <div class="col-md-7">
+                    <div class="card border-0 shadow-sm" th:if="${selectedCat != null}">
+                        <div class="sp-sec"><i class="fas fa-pen"></i> 编辑分类：<span th:text="${selectedCat.name}">分类</span>
+                            <span class="badge-tag ms-2" th:classappend="${selectedCat.categoryType == 'FRAME' ? 'is-blue' : (selectedCat.categoryType == 'LENS' ? 'is-blue' : 'is-amber')}"
+                                  th:text="${selectedCat.categoryType == 'FRAME' ? '镜架' : (selectedCat.categoryType == 'LENS' ? '镜片' : '功能')}">镜架</span>
+                        </div>
+                        <div class="card-body">
+                            <form method="post" th:action="@{/admin/store/categories/save}">
+                                <input type="hidden" name="id" th:value="${selectedCat.id}">
+                                <input type="hidden" name="categoryType" th:value="${type}">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label">分类名称 <span class="text-danger">*</span></label>
+                                        <input class="form-control" name="name" th:value="${selectedCat.name}" required maxlength="100">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label">父分类</label>
+                                        <select class="form-select" name="parentId">
+                                            <option value="">— 顶级分类 —</option>
+                                            <option th:each="p : ${parentOptions}"
+                                                    th:if="${p.category.id != selectedCat.id}"
+                                                    th:value="${p.category.id}"
+                                                    th:selected="${selectedCat.parentId != null and selectedCat.parentId == p.category.id}"
+                                                    th:text="|${p.depth == 2 ? '　└ ' : ''}${p.category.name}|">父分类</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label">图标/图片 URL</label>
+                                        <input class="form-control" name="imageUrl" th:value="${selectedCat.imageUrl}" maxlength="255" placeholder="https://...">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">排序</label>
+                                        <input class="form-control" type="number" name="sortOrder" th:value="${selectedCat.sortOrder}">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">状态</label>
+                                        <select class="form-select" name="status">
+                                            <option value="ACTIVE" th:selected="${selectedCat.status == 'ACTIVE'}">启用</option>
+                                            <option value="INACTIVE" th:selected="${selectedCat.status == 'INACTIVE'}">停用</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label">描述</label>
+                                        <textarea class="form-control" name="description" rows="2" maxlength="500" th:text="${selectedCat.description}"></textarea>
+                                    </div>
+                                </div>
+                                <div class="mt-3 d-flex gap-2 flex-wrap">
+                                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button>
+                                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#catModal"
+                                            th:onclick="'openCreate(' + ${selectedCat.id} + ')'">
+                                        <i class="fas fa-plus me-1"></i>新增子分类
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="mt-2 d-flex gap-2 flex-wrap">
+                                <!-- 排序 -->
+                                <form method="post" th:action="@{/admin/store/categories/move/{id}(id=${selectedCat.id})}" class="d-inline">
+                                    <input type="hidden" name="direction" value="up">
+                                    <button type="submit" class="btn btn-outline-secondary"><i class="fas fa-arrow-up me-1"></i>上移</button>
+                                </form>
+                                <form method="post" th:action="@{/admin/store/categories/move/{id}(id=${selectedCat.id})}" class="d-inline">
+                                    <input type="hidden" name="direction" value="down">
+                                    <button type="submit" class="btn btn-outline-secondary"><i class="fas fa-arrow-down me-1"></i>下移</button>
+                                </form>
+                                <!-- 删除 -->
+                                <form method="post" th:action="@{/admin/store/categories/delete/{id}(id=${selectedCat.id})}" class="d-inline ms-auto"
+                                      onsubmit="return confirm('确认删除该分类?(有子分类时将拒绝删除)')">
+                                    <button type="submit" class="btn btn-outline-danger"><i class="fas fa-trash me-1"></i>删除</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm" th:if="${selectedCat == null}">
+                        <div class="sp-empty">
+                            <div class="e-ico"><i class="fas fa-hand-pointer"></i></div>
+                            <div class="e-title">未选择分类</div>
+                            <div class="e-desc">点击左侧分类查看 / 编辑详情</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- 新增分类弹窗 -->
+<div class="modal fade" id="catModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" th:action="@{/admin/store/categories/save}">
+                <div class="modal-header">
+                    <h6 class="modal-title"><i class="fas fa-plus me-1"></i>新增分类</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="categoryType" th:value="${type}">
+                    <div class="mb-3">
+                        <label class="form-label">分类名称 <span class="text-danger">*</span></label>
+                        <input class="form-control" name="name" required maxlength="100" placeholder="如: 全框 / 防蓝光 / 近视">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">父分类</label>
+                        <select class="form-select" name="parentId" id="modalParentId">
+                            <option value="">— 顶级分类 —</option>
+                            <option th:each="p : ${parentOptions}" th:value="${p.category.id}"
+                                    th:text="|${p.depth == 2 ? '　└ ' : ''}${p.category.name}|">父分类</option>
+                        </select>
+                        <div class="form-text">最多 3 级;已达 2 级的分类不能再添加子分类</div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-8">
+                            <label class="form-label">图标/图片 URL</label>
+                            <input class="form-control" name="imageUrl" maxlength="255" placeholder="https://...">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">排序</label>
+                            <input class="form-control" type="number" name="sortOrder" value="0">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>创建</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    function openCreate(parentId) {
+        const sel = document.getElementById('modalParentId');
+        sel.value = parentId != null ? String(parentId) : '';
+    }
+</script>
+</body>
+</html>
+

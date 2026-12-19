@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新设计预览 · 会员合并（手机号自动识别）</title>
+<style>
+:root{
+  --brand:#2563eb; --brand-08:#eff6ff; --text:#111827; --sub:#6b7280;
+  --line:#e5e7eb; --surface:#fff; --surface-2:#f9fafb;
+  --r-m:10px; --r-lg:14px; --sp-3:12px; --fs-2:12px; --fs-4:14px; --tap:40px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#f2f4f7;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:var(--fs-4);color:var(--text)}
+.wrap{max-width:412px;margin:0 auto;padding:14px 12px 40px}
+.head{font-size:17px;font-weight:700;margin:4px 2px 12px}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:11px 13px;
+  font-size:12.5px;color:#92400e;line-height:1.7;margin-bottom:14px}
+.note b{color:#78350f}
+.sec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  margin-bottom:12px;overflow:hidden}
+.sh{display:flex;align-items:center;gap:8px;padding:12px 13px;font-weight:600;
+  border-bottom:1px solid var(--line);background:var(--surface-2);font-size:14.5px}
+.sb{padding:13px}
+.row{display:flex;align-items:center;gap:10px;margin-bottom:11px}
+.row.full{display:block;margin-bottom:12px}
+.row>label{flex:0 0 62px;font-size:var(--fs-2);color:var(--sub)}
+.ri{flex:1;display:flex;gap:8px;min-width:0}
+input{width:100%;height:var(--tap);border:1px solid var(--line);border-radius:var(--r-m);
+  font-size:var(--fs-4);font-family:inherit;padding:0 var(--sp-3);background:var(--surface);color:var(--text)}
+input:focus{outline:2px solid var(--brand-08);border-color:var(--brand)}
+.rq{color:#ef4444}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* 姓名窄、地址宽：2:3 —— 地址长，姓名一般 2-3 个字 */
+.grid2.g-name-address{grid-template-columns:2fr 3fr;gap:10px}
+.gl{display:flex;flex-direction:column;gap:5px}
+.gl>label{font-size:var(--fs-2);color:var(--sub)}
+/* 自动识别状态条 */
+.det{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;
+  font-size:13px;margin:-2px 0 12px;line-height:1.5}
+.det.hit{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.det.new{background:var(--surface-2);border:1px dashed var(--line);color:var(--sub)}
+.det .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.det.hit .dot{background:#10b981}
+.det.new .dot{background:#d1d5db}
+.det b{font-weight:600}
+.det .lv{margin-left:auto;font-size:11.5px;background:#fff;border:1px solid var(--line);
+  border-radius:6px;padding:2px 7px;color:var(--sub);flex-shrink:0}
+.det .lv.hit{border-color:#a7f3d0;color:#047857}
+.hint{font-size:11.5px;color:var(--sub);margin:-6px 0 12px;line-height:1.6}
+.hint b{color:var(--brand)}
+/* 老顾客带出的资料 */
+.filled{background:#ecfdf5!important;border-color:#6ee7b7!important}
+.filledTag{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  font-size:10.5px;color:#047857;background:#d1fae5;padding:2px 7px;border-radius:6px;
+  pointer-events:none}
+.rel{position:relative}
+.old{font-size:11.5px;color:var(--sub);margin:-7px 0 12px;padding-left:2px}
+.old b{color:var(--text);font-weight:500}
+.btn-s{border:0;border-radius:8px;background:var(--brand-08);color:var(--brand);
+  font-size:13px;font-family:inherit;height:38px;padding:0 12px;cursor:pointer;font-weight:500}
+.mini{padding:13px;font-size:12.5px;color:var(--sub);line-height:1.7}
+.mini b{color:var(--text)}
+ol{padding-left:20px;margin:6px 0}
+li{margin:5px 0;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="head">会员合并设计预览 · 手机号自动识别</div>
+
+<div class="note">
+<b>核心变化</b>：取消「新会员 / 已有会员」手动切换，店员<b>只需填手机号</b>——
+<br>· 手机号填完整（11 位）<b>自动失焦查询</b>，库里存在 → <b>自动带出老顾客资料</b>（姓名/地址/等级/积分/历史），标绿「老顾客」；
+<br>· 库里没有 → 正常继续填姓名等其余信息，标灰「新顾客」，<b>不拦不报错</b>；
+<br>· 手机号移到<b>姓名前面</b>，符合「先认人、再填资料」的顺序；
+<br>· <b>电话只有一个输入框</b>（就是上面那个手机号），下面不再重复列「电话」；
+<br>· <b>姓名框窄、地址框宽</b>（约 2:3）——姓名一般 2-3 个字，地址长。
+</div>
+
+<!-- 场景A -->
+<div class="sec">
+  <div class="sh">场景一 · 手机号已存在 → 自动带出老顾客</div>
+  <div class="sb">
+    <div class="row full rel">
+      <label style="margin-bottom:6px">手机号 <span class="rq">*</span>（必填，先填）</label>
+      <div class="ri"><input class="filled" value="13800138003" readonly><span class="filledTag">老顾客</span></div>
+    </div>
+    <div class="det hit">
+      <span class="dot"></span>
+      <div><b>老顾客 · 王芳</b>　会员等级 GOLD　积分 1280<br>
+      <span style="opacity:.8;font-size:12px">上次到店 2026-09-04 · 历史 3 单</span></div>
+    </div>
+    <div class="grid2 g-name-address" style="margin-bottom:12px">
+      <div class="gl"><label>姓名（已带出，可改）</label><input class="filled" value="王芳"></div>
+      <div class="gl"><label>发货地址（已带出）</label><input class="filled" value="南京玄武区中山路 100 号"></div>
+    </div>
+    <div class="hint">📌 老顾客资料<b>可修改</b>（地址常变），改后不覆盖会员档案，只影响本单。</div>
+    <div class="old">已自动带出：<b>王芳</b> · <b>13800138003</b> · <b>南京玄武区地址</b>　— 电话只填一次，与上面手机号同一个字段，不再重复</div>
+  </div>
+</div>
+
+<!-- 场景B -->
+<div class="sec">
+  <div class="sh">场景二 · 手机号库里没有 → 当新顾客正常填</div>
+  <div class="sb">
+    <div class="row full">
+      <label style="margin-bottom:6px">手机号 <span class="rq">*</span>（必填，先填）</label>
+      <input value="13911112222">
+    </div>
+    <div class="det new">
+      <span class="dot"></span>
+      <div><b>新顾客</b>　库里没有这个手机号，正常填写其余信息即可</div>
+    </div>
+    <div class="grid2 g-name-address" style="margin-bottom:12px">
+      <div class="gl"><label>姓名 <span class="rq">*</span></label><input placeholder="顾客姓名"></div>
+      <div class="gl"><label>发货地址</label><input placeholder="发货地址"></div>
+    </div>
+    <div class="hint" style="margin:0">📌 电话<b>只有上面一个输入框</b>，不再单列一项。</div>
+  </div>
+</div>
+
+<!-- 后台 -->
+<div class="sec">
+  <div class="sh">门店后台 /merchant/guide-orders 同步</div>
+  <div class="sb">
+    <ol>
+      <li>删掉「新会员 / 已有会员」两个 radio 和它控制的显隐；</li>
+      <li>「顾客电话」列<b>移到「顾客姓名」前面</b>，<b>并且只保留这一个电话输入框</b>；</li>
+      <li>手机号失焦自动调 <code>/merchant/guide-orders/search-member?phone=</code>；</li>
+      <li>命中 → 自动填姓名 + 发货地址 + 显示会员等级/积分/历史订单，下方提示「已识别为老顾客」；</li>
+      <li>未命中 → 提示「未找到该手机号对应的会员，按新顾客开单即可」，<b>不拦</b>。</li>
+    </ol>
+    <div class="hint" style="margin:0">三端口径：门店后台 + 店员端 App <b>同步改</b>（规矩 71）。小程序 / PC 站是<b>顾客自己下单</b>，
+    无「开单录会员」这个动作，<b>不需要改</b>。</div>
+  </div>
+</div>
+
+<!-- 边界 -->
+<div class="sec">
+  <div class="sh">边界处理</div>
+  <div class="sb">
+    <ol>
+      <li><b>输到一半不查</b>：不足 11 位不触发，避免店员还在打字就弹「没找到」；</li>
+      <li><b>没填手机号</b>：提交时仍然拦（手机号是必填），与现状一致；</li>
+      <li><b>查询失败/断网</b>：提示「查不到，不影响开单」，<b>绝不让店员卡在这</b>；</li>
+      <li><b>改手机号</b>：重新查一次；命中新顾客 → 清掉刚才带出的老顾客资料（否则会张冠李戴）；</li>
+      <li><b>手机号重复</b>：生产库实查 12 位会员<b>无重复</b>，若将来出现重复，取<b>最近到店</b>的那位并提示「有多个同号记录」；</li>
+      <li><b>脱敏号</b>（138****8888）不匹配任何顾客 → 按新顾客走，提交时后端正则拦下。</li>
+    </ol>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

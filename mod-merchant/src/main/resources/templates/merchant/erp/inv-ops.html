@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>库存单据</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全厂库存单据全量，不受下方状态筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<form class="row g-2" method="get"><div class="col-auto">
+<select name="status" class="form-select form-select-sm">
+<option value="PENDING" th:selected="${status == 'PENDING'}">待审核</option>
+<option value="APPROVED" th:selected="${status == 'APPROVED'}">已通过</option>
+<option value="REJECTED" th:selected="${status == 'REJECTED'}">已驳回</option>
+</select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+</form></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-check me-2"></i>库存操作单据</h6></div>
+<div class="pv2-panel-bd is-flush">
+<div th:if="${#lists.isEmpty(ops)}" class="text-center py-5 text-muted">
+<i class="fas fa-inbox fa-3x mb-3 d-block"></i><span>暂无单据</span></div>
+<table class="table table-hover mb-0" th:unless="${#lists.isEmpty(ops)}">
+<thead class="table-light"><tr><th>单号</th><th>类型</th><th>摘要</th><th>物料</th><th>数量</th><th>附件</th><th>创建人</th><th>状态</th><th>操作</th></tr></thead>
+<tbody>
+<tr th:each="op : ${ops}">
+<td class="small font-monospace" th:text="${op.opNo}">INV</td>
+<td><span class="badge" th:classappend="${op.opType == 'INBOUND' ? 'bg-success' : op.opType == 'OUTBOUND' ? 'bg-warning' : 'bg-info'}" th:text="${op.opType == 'INBOUND' ? '入库' : op.opType == 'OUTBOUND' ? '出库' : '盘点'}">入库</span></td>
+<td class="small" th:text="${op.summary}">摘要</td>
+<td th:text="${op.materialName ?: '-'}">物料</td>
+<td th:text="${op.quantity}">0</td>
+<td><a th:if="${op.attachments}" th:href="${op.attachments}" target="_blank" class="btn btn-sm btn-outline-info py-0">查看</a><span th:unless="${op.attachments}" class="text-muted small">-</span></td>
+<td th:text="${op.createdBy ?: '-'}">-</td>
+<td><span th:if="${op.status == 'PENDING'}" class="badge bg-warning">待审核</span>
+<span th:if="${op.status == 'APPROVED'}" class="badge bg-success">已通过</span>
+<span th:if="${op.status == 'REJECTED'}" class="badge bg-danger">已驳回</span></td>
+<td th:if="${op.status == 'PENDING'}">
+<form method="post" th:action="@{/merchant/erp/inv-ops/approve/{id}(id=${op.id})}" class="d-inline">
+<button class="row-act" onclick="return confirm('确认通过?')">通过</button>
+</form>
+<form method="post" th:action="@{/merchant/erp/inv-ops/reject/{id}(id=${op.id})}" class="d-inline">
+<input name="remark" class="d-inline" style="width:80px;height:22px;font-size:11px;" placeholder="原因">
+<button class="row-act">驳回</button>
+</form>
+</td>
+<td th:if="${op.status != 'PENDING'}" class="small text-muted" th:text="${op.reviewedBy ?: '-'}">-</td>
+</tr></tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

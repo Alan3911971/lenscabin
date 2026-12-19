@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>首单优惠 · 三端补齐完成（小程序 + PC站 + 门店后台）</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+<style>
+body{background:#f4f5f7;padding:24px;font-family:-apple-system,"Microsoft YaHei",sans-serif;color:#1f2328}
+.wrap{max-width:1160px;margin:0 auto}
+.hd{background:#fff;border-left:4px solid #198754;padding:15px 18px;border-radius:6px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hd h4{margin:0 0 8px;font-size:16px}
+.hd small{color:#6c757d;line-height:1.85}
+.card{border:0;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:18px}
+.sec{font-size:14px;font-weight:700;padding:10px 16px;border-bottom:1px solid #eee;background:#fafbfc}
+code{background:#f1f3f5;padding:1px 5px;border-radius:4px;font-size:12px}
+.warn{background:#fff3cd;border-left:3px solid #ffc107;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+.ok{background:#e7f5ec;border-left:3px solid #198754;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+.dang{background:#f8d7da;border-left:3px solid #dc3545;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+table.sm{font-size:12.5px}
+.phone{width:270px;background:#fff;border-radius:16px;border:2px solid #222;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.ann{background:linear-gradient(90deg,#fff3cd,#ffe69c);color:#8a5a00;font-size:11px;padding:7px 11px;text-align:center;border-bottom:1px solid #f0d68a}
+.ann.off{background:#f1f3f5;color:#adb5bd}
+.pbody{padding:10px;font-size:12px}
+.prow{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed #eee}
+.prow.big{font-size:14px;font-weight:700;border:0;padding-top:9px}
+.cut{color:#e74c3c}
+.tagx{display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;margin-left:5px;background:#e74c3c;color:#fff}
+.formbox{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:14px}
+.sw{display:flex;align-items:center;gap:8px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <h4><i class="fa fa-check-circle text-success"></i> 首单优惠三端全齐：小程序 + PC 网站 + 门店后台</h4>
+    <small>
+      本轮补齐了最后一端 —— <b>门店后台手动下单</b>（默认应用首单优惠，操作员可取消）。<br>
+      并按你的要求立了<b>规矩 71：改小程序或 PC 网站功能，必须三端同时修改</b>。全部已编译校验，<b>未部署</b>。
+    </small>
+  </div>
+
+  <!-- 三端矩阵 -->
+  <div class="card">
+    <div class="sec">首单优惠 · 三端落点矩阵（每一格都已落地）</div>
+    <div class="card-body p-0">
+      <table class="table table-sm sm mb-0">
+        <thead class="table-light"><tr><th>环节</th><th>小程序</th><th>PC 网站 lenscabin.com</th><th>门店后台 /merchant</th></tr></thead>
+        <tbody>
+          <tr><td><b>配置入口</b></td><td>—</td><td>—</td><td class="text-success">营销中心「首单优惠」<br><code>/merchant/marketing/first-order</code></td></tr>
+          <tr><td><b>首页展示</b></td><td class="text-success"><code>pages/index</code> 公告栏</td><td class="text-success"><code>index.html</code> 公告条</td><td>—</td></tr>
+          <tr><td><b>结算展示</b></td><td class="text-success"><code>pages/order</code> 优惠行</td><td class="text-success"><code>checkout.html</code> 优惠行</td><td class="text-success"><b>开单表单开关</b>（本轮新增）</td></tr>
+          <tr><td><b>实际打折</b></td><td class="text-success"><code>ApiOrderController.create</code></td><td class="text-success"><code>SiteOrderController.createOrder</code></td><td class="text-success"><b><code>MerchantGuideOrderController.save</code></b>（本轮新增）</td></tr>
+          <tr><td><b>打折落在哪个字段</b></td><td><code>totalAmount</code>（微信取它）</td><td><code>totalAmount</code> + 前端传参</td><td><b><code>actualAmount</code>（实收）</b>，<code>totalAmount</code> 留原价对账</td></tr>
+        </tbody>
+      </table>
+      <div class="warn" style="margin:12px"><b>为什么后台打在「实收」而不是「总额」</b>：小程序/PC 是微信收款，微信取 <code>SpectacleOrder.totalAmount</code>，所以折后必须写它；<b>门店后台手动开单不跳微信</b>，写 <code>actualAmount</code>（实收）能让 <code>totalAmount</code> 保留原价，方便对账看原价与折后差多少。</div>
+    </div>
+  </div>
+
+  <!-- 后台开单开关 -->
+  <div class="card">
+    <div class="sec">本轮新增 · 门店后台开单表单的「首单优惠」开关（默认开，可取消）</div>
+    <div class="card-body">
+      <div class="row g-4">
+        <div class="col-md-7">
+          <div class="formbox">
+            <div class="row g-3">
+              <div class="col-md-6"><label class="form-label small">整体折扣 (%)</label><input class="form-control form-control-sm" value="100"><small class="text-muted">默认100（不打折）</small></div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">新客户首单优惠 <span class="text-danger">★新增</span></label>
+                <div class="sw mt-1"><input type="checkbox" checked disabled> <span class="text-danger">自动打折（可取消）</span></div>
+                <small class="text-muted">该手机号在本店无已支付订单时，按营销中心「首单优惠」自动打折；<b>取消勾选则不打折</b></small>
+              </div>
+              <div class="col-md-6"><label class="form-label small">总金额 (¥)</label><div class="form-control form-control-sm bg-light fw-bold text-danger">¥1,280.00</div><small class="text-muted">原价，保持不变</small></div>
+              <div class="col-md-6"><label class="form-label small">实收金额 (¥)</label><div class="form-control form-control-sm fw-bold text-success">¥1,024.00</div><small class="text-muted">首单 8 折后实收</small></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-5">
+          <div class="dang" style="margin-top:0"><b>踩到一个必须记住的坑</b><br>
+            HTML 复选框<b>未勾选时根本不提交该字段</b>，后端收到的是 <code>null</code>。<br>
+            如果写成「不是 0 就算启用」，<code>null</code> 会被当成启用 → <b>永远打折、永远取消不掉</b>。<br>
+            正确写法：<code>applyFO = "1".equals(applyFirstOrder)</code> —— 只有显式收到 1 才打折。已写进知识图谱。
+          </div>
+        </div>
+      </div>
+      <div class="ok"><b>留痕</b>：打折后订单会记 <code>SpectacleOrder.firstOrderDiscount</code>，并在备注追加「[新客户首单优惠]立减X元」，后台查单能看出为什么便宜了。</div>
+    </div>
+  </div>
+
+  <!-- 规矩71 -->
+  <div class="card">
+    <div class="sec">新增规矩 71 · 三端同步铁律（按你的要求写入规矩文档）</div>
+    <div class="card-body">
+      <div class="ok" style="margin-top:0">
+        <b>改小程序功能或改 PC 网站功能时，必须「小程序 + PC 网站 + 门店后台」三端同时修改，保证整条流程完整。</b>
+        <ul class="mb-0 mt-2" style="font-size:13px">
+          <li>三端清单：小程序 <code>lenscabin-miniapp/</code>、PC 站（生产 <code>/www/wwwroot/lenscabin.com</code>，<b>独立 git 不在本仓库</b>）、门店后台 <code>mod-merchant</code></li>
+          <li>动手前先列「三端 × 环节」矩阵，<b>每一格都要写明改什么、或为什么不用改</b>，不许默认「后台不用管」</li>
+          <li>三端共用同一份配置时（如 <code>lc_first_order_discount</code>），确认<b>所有消费方</b>都读到它</li>
+          <li>门店后台手动开单类功能：<b>默认应用优惠，但必须给操作员可取消的开关</b>，不要硬打折</li>
+          <li><b>交付报告必须逐端写明改了哪个文件</b>，不许只说「功能已完成」</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 状态 -->
+  <div class="card">
+    <div class="sec">当前状态</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="ok" style="margin-top:0"><b>已完成 + 编译校验通过</b><br>
+            · 门店后台 <code>MerchantGuideOrderController.save</code> 首单折扣 + 可取消开关（merchant 205→206，LOST 0）<br>
+            · javap 确认新字段与 12 参构造器、<code>save</code> 22 参含 <code>applyFirstOrder</code><br>
+            · 模板 <code>guide-orders.html</code> 开关已进 jar；sha256 <code>c46548b7…</code><br>
+            · 规矩 71 已写入；记账（踩坑/共享记忆/知识图谱）已提交；编译锁已释放
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="warn" style="margin-top:0"><b>等你授权才动</b><br>
+            · 部署 <b>mod-merchant</b>（门店后台：配置页 + 开单开关）<br>
+            · 部署 <b>mod-site-api</b>（PC 下单折扣 + 配置接口）<br>
+            · 上传 <b>PC 站两个静态文件</b>（index.html / checkout.html）<br>
+            · <b>上传小程序</b>（你用微信开发者工具）<br>
+            · 功能默认<b>停用</b>，部署后到营销中心开启并设到期时间
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>

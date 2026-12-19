@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>交接班 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <style>
+        .ho-range { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--sp-ink-2);
+                    font-variant-numeric: tabular-nums; }
+        .ho-range i { color: var(--sp-brand); font-size: 11px; }
+        .ho-open { border-left: 3px solid var(--sp-amber); }
+        .ho-open .sp-kv-row { border-bottom-style: solid; }
+        .ho-pay { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--sp-ink-2); }
+        .ho-pay b { font-variant-numeric: tabular-nums; color: var(--sp-ink); }
+        .ho-diff.ok { color: var(--sp-brand-deep); font-weight: 700; }
+        .ho-diff.bad { color: var(--sp-danger); font-weight: 700; }
+        .ho-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+        .ho-sum .s { padding: 12px 14px; border: 1px solid var(--sp-line); border-radius: var(--sp-r); background: var(--sp-brand-softer); }
+        .ho-sum .s .l { font-size: 12px; color: var(--sp-ink-3); }
+        .ho-sum .s .v { margin-top: 4px; font-size: 18px; font-weight: 700; color: var(--sp-ink); font-variant-numeric: tabular-nums; }
+        .ho-min { color: var(--sp-ink-3); font-weight: 500; }
+        @media (max-width: 768px) { .ho-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('交接班')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">交接班</div>
+                    <div class="sp-sub">当班收款汇总、现金清点与交接确认</div>
+                </div>
+                <div class="sp-actions" th:if="${boundStore}">
+                    <button class="btn btn-primary" id="btnSubmit" th:disabled="${openHandover != null}">
+                        <i class="fas fa-right-left me-1"></i>交班
+                    </button>
+                </div>
+            </div>
+
+            <div class="sp-empty" th:if="${not boundStore}">
+                <div class="e-ico"><i class="fas fa-store-slash"></i></div>
+                <div class="e-title">当前账号未绑定门店</div>
+                <div class="e-desc">交接班按门店统计收款，请使用门店账号登录</div>
+            </div>
+
+            <th:block th:if="${boundStore}">
+
+                <!-- 指标卡：口径为全量交接单，不受下方筛选影响 -->
+                <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+                <!-- 当班实时汇总 -->
+                <div class="card mb-3">
+                    <div class="sp-sec"><i class="fas fa-clock"></i>当班实时汇总
+                        <span class="ho-range ms-2"><span th:text="${shiftStart}">—</span><i class="fas fa-arrow-right"></i><span>现在</span></span>
+                    </div>
+                    <div class="card-body pt-0">
+                        <!-- 当班实时汇总指标（标准指标块，数据为当班实时汇总） -->
+                        <div th:replace="~{admin/fragments/list-standard :: statsSo(${previewStats})}"></div>
+                        <div class="ho-pay mt-3">
+                            <span>订单金额 <b th:text="'¥' + ${#numbers.formatDecimal(preview.totalAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>镜架 <b th:text="${preview.frameCount}">0</b> 副</span>
+                            <span>镜片 <b th:text="${preview.lensCount}">0</b> 副</span>
+                            <span>退款笔数 <b th:text="${preview.refundCount}">0</b> 笔</span>
+                            <span>现金 <b th:text="'¥' + ${#numbers.formatDecimal(preview.cashAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>微信 <b th:text="'¥' + ${#numbers.formatDecimal(preview.wechatAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>支付宝 <b th:text="'¥' + ${#numbers.formatDecimal(preview.alipayAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>其他方式 <b th:text="'¥' + ${#numbers.formatDecimal(preview.otherAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>验光单 <b th:text="${preview.prescriptionCount}">0</b> 张</span>
+                            <span>新增会员 <b th:text="${preview.newMemberCount}">0</b> 人</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sp-note mb-3">
+                    <i class="fas fa-circle-info"></i>
+                    <div>统计口径：本店已支付且未取消的配镜单，按支付时间计入当班区间；退款取已通过的退款单。当班区间从上一张有效交接单的交班时间起算，驳回的交接单不计入。</div>
+                </div>
+
+                <!-- 待接班的交接单 -->
+                <div class="card mb-3 ho-open" th:if="${openHandover != null}">
+                    <div class="sp-sec"><i class="fas fa-hourglass-half"></i>待接班确认
+                        <span class="badge-tag is-amber ms-2" th:text="${openHandover.handoverNo}">HO</span>
+                    </div>
+                    <div class="card-body pt-0">
+                        <div class="sp-kv">
+                            <div class="sp-kv-row"><span class="k">交班人</span><span class="v" th:text="${openHandover.handoverStaffName}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">交班时间</span><span class="v mono" th:text="${#temporals.format(openHandover.shiftEnd,'yyyy-MM-dd HH:mm:ss')}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">当班区间</span><span class="v mono" th:text="${#temporals.format(openHandover.shiftStart,'MM-dd HH:mm')} + ' → ' + ${#temporals.format(openHandover.shiftEnd,'MM-dd HH:mm')}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">配镜单</span><span class="v" th:text="${openHandover.orderCount} + ' 单'">—</span></div>
+                            <div class="sp-kv-row"><span class="k">实收合计</span><span class="v mono" th:text="'¥' + ${#numbers.formatDecimal(openHandover.totalRevenue,1,'COMMA',2,'POINT')}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">其中现金</span><span class="v mono" th:text="'¥' + ${#numbers.formatDecimal(openHandover.cashAmount,1,'COMMA',2,'POINT')}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">退款</span><span class="v mono" th:text="'¥' + ${#numbers.formatDecimal(openHandover.refundAmount,1,'COMMA',2,'POINT')}">—</span></div>
+                            <div class="sp-kv-row"><span class="k">净收</span><span class="v mono" th:text="${(openHandover.netRevenue ?: 0) < 0 ? '-' : ''} + '¥' + ${#numbers.formatDecimal((openHandover.netRevenue ?: 0).abs(),1,'COMMA',2,'POINT')}">—</span></div>
+                        </div>
+                        <div class="sp-kv one" th:if="${openHandover.handoverNote != null}">
+                            <div class="sp-kv-row"><span class="k">交班备注</span><span class="v" th:text="${openHandover.handoverNote}">—</span></div>
+                        </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <button class="btn btn-primary" th:data-id="${openHandover.id}" onclick="openConfirm(this)">
+                                <i class="fas fa-check me-1"></i>接班确认
+                            </button>
+                            <button class="btn" th:data-id="${openHandover.id}" onclick="openReject(this)">
+                                <i class="fas fa-rotate-left me-1"></i>驳回
+                            </button>
+                            <button class="btn" th:data-id="${openHandover.id}" onclick="openDetail(this)">
+                                <i class="fas fa-eye me-1"></i>查看明细
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="sp-receipt mb-3" th:if="${openHandover == null}">
+                    <i class="fas fa-circle-check"></i>
+                    <div>当前没有待接班的交接单。下班时点击「交班」，系统会按当班实时汇总生成交接单。</div>
+                </div>
+
+                <!-- 交接记录 -->
+                <div class="card">
+                    <div class="sp-sec"><i class="fas fa-list-check"></i>交接记录</div>
+                    <div class="table-wrap">
+                        <table class="sp-table">
+                            <thead>
+                            <tr>
+                                <th>交接单号</th>
+                                <th>状态</th>
+                                <th>交班人</th>
+                                <th>当班区间</th>
+                                <th class="num">配镜单</th>
+                                <th class="num">实收合计</th>
+                                <th class="num">现金</th>
+                                <th class="num">净收</th>
+                                <th>接班人</th>
+                                <th style="width:96px">操作</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="h : ${handovers}">
+                                <td class="num" style="font-weight:650" th:text="${h.handoverNo}">HO</td>
+                                <td>
+                                    <span class="badge-tag is-amber" th:if="${h.status eq 'OPEN'}">待接班确认</span>
+                                    <span class="badge-tag is-brand" th:if="${h.status eq 'CONFIRMED'}">已接班</span>
+                                    <span class="badge-tag is-danger" th:if="${h.status eq 'REJECTED'}">已驳回</span>
+                                    <span class="badge-tag" th:if="${h.status ne 'OPEN' and h.status ne 'CONFIRMED' and h.status ne 'REJECTED'}" th:text="${h.status}">—</span>
+                                </td>
+                                <td th:text="${h.handoverStaffName}">—</td>
+                                <td class="num ho-min" th:text="${#temporals.format(h.shiftStart,'MM-dd HH:mm')} + ' → ' + ${#temporals.format(h.shiftEnd,'MM-dd HH:mm')}">—</td>
+                                <td class="num" th:text="${h.orderCount}">0</td>
+                                <td class="num sp-money" th:text="'¥' + ${#numbers.formatDecimal(h.totalRevenue,1,'COMMA',2,'POINT')}">¥0</td>
+                                <td class="num" th:text="'¥' + ${#numbers.formatDecimal(h.cashAmount,1,'COMMA',2,'POINT')}">¥0</td>
+                                <td class="num sp-money" th:text="${(h.netRevenue ?: 0) < 0 ? '-' : ''} + '¥' + ${#numbers.formatDecimal((h.netRevenue ?: 0).abs(),1,'COMMA',2,'POINT')}">¥0</td>
+                                <td>
+                                    <span th:if="${h.takeoverStaffName != null}" th:text="${h.takeoverStaffName}">—</span>
+                                    <span class="ho-min" th:if="${h.takeoverStaffName == null}">—</span>
+                                    <span class="badge-tag" th:if="${h.selfConfirmed != null and h.selfConfirmed == 1}">本人确认</span>
+                                </td>
+                                <td class="text-end">
+                                    <span class="so-actions">
+                                        <button type="button" class="so-act is-primary" th:data-id="${h.id}" onclick="openDetail(this)" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></button>
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(handovers)}">
+                                <td colspan="10" style="padding:0"><div class="sp-empty"><div class="e-ico"><i class="fas fa-clipboard-check"></i></div><div class="e-title">还没有交接记录</div><div class="e-desc">下班时点击右上角「交班」，系统会按当班实时汇总生成交接单</div></div></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </th:block>
+
+        </div>
+    </div>
+</div>
+
+<!-- 交班确认 -->
+<div class="modal-overlay" id="submitModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h5><i class="fas fa-right-left me-2" style="color:var(--sp-brand)"></i>确认交班</h5>
+            <button type="button" class="modal-close" onclick="closeModal('submitModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="ho-sum">
+                <div class="s"><div class="l">配镜单</div><div class="v" th:text="${preview.orderCount}">0</div></div>
+                <div class="s"><div class="l">实收合计</div><div class="v" th:text="'¥' + ${#numbers.formatDecimal(preview.actualReceived,1,'COMMA',2,'POINT')}">¥0</div></div>
+                <div class="s"><div class="l">其中现金</div><div class="v" th:text="'¥' + ${#numbers.formatDecimal(preview.cashAmount,1,'COMMA',2,'POINT')}">¥0</div></div>
+                <div class="s"><div class="l">净收</div><div class="v" th:text="${(preview.netRevenue ?: 0) < 0 ? '-' : ''} + '¥' + ${#numbers.formatDecimal((preview.netRevenue ?: 0).abs(),1,'COMMA',2,'POINT')}">¥0</div></div>
+            </div>
+            <div class="mt-3">
+                <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">交班备注</label>
+                <textarea class="form-control" id="handoverNote" rows="3" maxlength="500" placeholder="遗留事项、待处理退款等（选填）"></textarea>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('submitModal')">取消</button>
+            <button class="btn btn-primary" id="btnDoSubmit"><i class="fas fa-check me-1"></i>确认交班</button>
+        </div>
+    </div>
+</div>
+
+<!-- 接班确认 -->
+<div class="modal-overlay" id="confirmModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h5><i class="fas fa-handshake me-2" style="color:var(--sp-brand)"></i>接班确认</h5>
+            <button type="button" class="modal-close" onclick="closeModal('confirmModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="sp-kv">
+                <div class="sp-kv-row"><span class="k">交接单号</span><span class="v mono" id="cfNo" th:text="${openHandover != null ? openHandover.handoverNo : '—'}">—</span></div>
+                <div class="sp-kv-row"><span class="k">交班人</span><span class="v" id="cfFrom" th:text="${openHandover != null ? openHandover.handoverStaffName : '—'}">—</span></div>
+                <div class="sp-kv-row"><span class="k">账面现金</span><span class="v mono" id="cfCash" th:data-value="${openHandover != null ? openHandover.cashAmount : 0}" th:text="${openHandover != null ? '¥' + #numbers.formatDecimal(openHandover.cashAmount,1,'COMMA',2,'POINT') : '¥0.00'}">¥0.00</span></div>
+                <div class="sp-kv-row"><span class="k">现金差异</span><span class="v mono" id="cfDiff">¥0.00</span></div>
+            </div>
+            <div class="mt-3">
+                <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">清点现金（元）</label>
+                <input type="number" step="0.01" min="0" class="form-control" id="cashCounted" placeholder="请输入实际清点的现金金额">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('confirmModal')">取消</button>
+            <button class="btn btn-primary" id="btnDoConfirm"><i class="fas fa-check me-1"></i>确认接班</button>
+        </div>
+    </div>
+</div>
+
+<!-- 驳回 -->
+<div class="modal-overlay" id="rejectModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h5><i class="fas fa-rotate-left me-2" style="color:var(--sp-danger)"></i>驳回交接单</h5>
+            <button type="button" class="modal-close" onclick="closeModal('rejectModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">驳回原因</label>
+            <textarea class="form-control" id="rejectReason" rows="3" maxlength="500" placeholder="请说明驳回原因，交班人需重新交班"></textarea>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('rejectModal')">取消</button>
+            <button class="btn btn-danger" id="btnDoReject"><i class="fas fa-rotate-left me-1"></i>确认驳回</button>
+        </div>
+    </div>
+</div>
+
+<!-- 详情 -->
+<div class="modal-overlay" id="detailModal">
+    <div class="modal-content" style="max-width:820px">
+        <div class="modal-header">
+            <h5><i class="fas fa-file-invoice me-2" style="color:var(--sp-brand)"></i>交接单详情</h5>
+            <button type="button" class="modal-close" onclick="closeModal('detailModal')">&times;</button>
+        </div>
+        <div class="modal-body" id="detailBody"></div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('detailModal')">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+// 接口路径先内联成常量再拼接：Thymeleaf 会把 [[...]] 所在的整条表达式替换掉，直接写 '' + 参数会丢参数
+const BASE_confirm = /*[[@{/admin/store/service/handover/confirm/}]]*/ '';
+const BASE_reject = /*[[@{/admin/store/service/handover/reject/}]]*/ '';
+const BASE_detail = /*[[@{/admin/store/service/handover/detail/}]]*/ '';
+const HO = {
+    submit: /*[[@{/admin/store/service/handover/submit}]]*/ '',
+    confirm: id => BASE_confirm + id,
+    reject: id => BASE_reject + id,
+    detail: id => BASE_detail + id,
+};
+const money = n => (Number(n || 0) < 0 ? '-¥' : '¥') + Math.abs(Number(n || 0)).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const PAY = {CASH: '现金', WECHAT: '微信', ALIPAY: '支付宝', OTHER: '其他'};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+function openModal(id) { const m = document.getElementById(id); m.classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+async function call(url, body) {
+    const res = await fetch(url, {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: JSON.stringify(body || {}),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!res.ok) throw new Error(data.message || ('请求失败（HTTP ' + res.status + '）'));
+    return data;
+}
+function say(msg, isErr) {
+    const el = document.createElement('div');
+    el.className = 'alert alert-' + (isErr ? 'danger' : 'success') + ' position-fixed top-0 end-0 m-3 shadow';
+    el.style.zIndex = 2000;
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+}
+
+// 交班
+const btnSubmit = document.getElementById('btnSubmit');
+if (btnSubmit) btnSubmit.addEventListener('click', () => openModal('submitModal'));
+const btnDoSubmit = document.getElementById('btnDoSubmit');
+if (btnDoSubmit) btnDoSubmit.addEventListener('click', async function () {
+    this.disabled = true;
+    try {
+        const r = await call(HO.submit, {handoverNote: document.getElementById('handoverNote').value.trim()});
+        say(r.message || '交班成功');
+        location.reload();
+    } catch (e) { say(e.message, true); this.disabled = false; }
+});
+
+// 接班确认
+let currentId = null;
+function openConfirm(btn) {
+    currentId = btn.dataset.id;
+    document.getElementById('cashCounted').value = '';
+    updateDiff();
+    openModal('confirmModal');
+}
+const cashBook = () => Number(document.getElementById('cfCash').dataset.value || 0);
+function updateDiff() {
+    const v = document.getElementById('cashCounted').value;
+    const d = document.getElementById('cfDiff');
+    if (v === '') { d.textContent = '—'; d.className = 'v mono'; return; }
+    const diff = Number(v) - cashBook();
+    d.textContent = money(diff);
+    d.className = 'v mono ' + (Math.abs(diff) < 0.005 ? 'ok' : 'bad');
+}
+const cashInput = document.getElementById('cashCounted');
+if (cashInput) cashInput.addEventListener('input', updateDiff);
+const btnDoConfirm = document.getElementById('btnDoConfirm');
+if (btnDoConfirm) btnDoConfirm.addEventListener('click', async function () {
+    const v = document.getElementById('cashCounted').value;
+    if (v === '') return say('请填写清点现金', true);
+    this.disabled = true;
+    try {
+        const r = await call(HO.confirm(currentId), {cashCounted: v});
+        say(r.message || '接班确认成功');
+        location.reload();
+    } catch (e) { say(e.message, true); this.disabled = false; }
+});
+
+// 驳回
+function openReject(btn) {
+    currentId = btn.dataset.id;
+    document.getElementById('rejectReason').value = '';
+    openModal('rejectModal');
+}
+const btnDoReject = document.getElementById('btnDoReject');
+if (btnDoReject) btnDoReject.addEventListener('click', async function () {
+    const reason = document.getElementById('rejectReason').value.trim();
+    if (!reason) return say('请填写驳回原因', true);
+    this.disabled = true;
+    try {
+        const r = await call(HO.reject(currentId), {rejectReason: reason});
+        say(r.message || '已驳回');
+        location.reload();
+    } catch (e) { say(e.message, true); this.disabled = false; }
+});
+
+// 详情
+async function openDetail(btn) {
+    const body = document.getElementById('detailBody');
+    body.innerHTML = '<div class="sp-empty-cell"><i class="fas fa-spinner fa-spin me-2"></i>加载中…</div>';
+    openModal('detailModal');
+    try {
+        const res = await fetch(HO.detail(btn.dataset.id), {headers: {'Accept': 'application/json'}});
+        if (!res.ok) throw new Error('加载失败（HTTP ' + res.status + '）');
+        const d = await res.json();
+        const orders = d.orders || [];
+        const refunds = d.refunds || [];
+        let html = '<div class="sp-kv">'
+            + '<div class="sp-kv-row"><span class="k">交接单号</span><span class="v mono">' + esc(d.handoverNo) + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">状态</span><span class="v">' + esc(d.statusName) + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">当班区间</span><span class="v mono">' + esc(d.shiftStart) + ' → ' + esc(d.shiftEnd) + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">交班人 / 接班人</span><span class="v">' + esc(d.handoverStaffName) + ' / ' + esc(d.takeoverStaffName || '—') + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">实收合计</span><span class="v mono">' + money(d.totalRevenue) + '（' + (d.orderCount || 0) + ' 单）</span></div>'
+            + '<div class="sp-kv-row"><span class="k">退款</span><span class="v mono">' + money(d.refundAmount) + '（' + (d.refundCount || 0) + ' 笔）</span></div>'
+            + '<div class="sp-kv-row"><span class="k">净收</span><span class="v mono">' + money(d.netRevenue) + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">清点现金</span><span class="v mono">' + (d.cashCounted == null ? '—' : money(d.cashCounted)) + '</span></div>'
+            + '</div>';
+        if (d.handoverNote) html += '<div class="sp-note mt-2"><i class="fas fa-pen"></i><div>交班备注：' + esc(d.handoverNote) + '</div></div>';
+        if (d.rejectReason) html += '<div class="sp-note is-warn mt-2"><i class="fas fa-rotate-left"></i><div>驳回原因：' + esc(d.rejectReason) + '</div></div>';
+        html += '<div class="sp-sec mt-3"><i class="fas fa-receipt"></i>当班配镜单</div>'
+            + '<div class="table-wrap"><table class="sp-table"><thead><tr>'
+            + '<th>单号</th><th>客户</th><th>镜架</th><th>镜片</th><th class="num">实收</th><th>支付方式</th><th>支付时间</th>'
+            + '</tr></thead><tbody>'
+            + (orders.length ? orders.map(o => '<tr><td class="num">' + esc(o.orderNo) + '</td><td>' + esc(o.consumerName || '—')
+                + '</td><td>' + esc(o.frameName || '—') + '</td><td>' + esc(o.lensName || '—')
+                + '</td><td class="num sp-money">' + money(o.amount) + '</td><td>' + (PAY[o.payMethod] || '其他')
+                + '</td><td class="num ho-min">' + esc(o.payTime) + '</td></tr>').join('')
+                : '<tr><td colspan="7" class="sp-empty-cell">当班没有已支付的配镜单</td></tr>')
+            + '</tbody></table></div>';
+        html += '<div class="sp-sec mt-3"><i class="fas fa-undo"></i>当班退款</div>'
+            + '<div class="table-wrap"><table class="sp-table"><thead><tr>'
+            + '<th>关联配镜单</th><th>客户</th><th class="num">退款金额</th><th>原因</th>'
+            + '</tr></thead><tbody>'
+            + (refunds.length ? refunds.map(f => '<tr><td class="num">' + esc(f.orderNo || '—') + '</td><td>' + esc(f.consumerName || '—')
+                + '</td><td class="num sp-money">' + money(f.amount) + '</td><td>' + esc(f.reason || '—') + '</td></tr>').join('')
+                : '<tr><td colspan="4" class="sp-empty-cell">当班没有已通过的退款</td></tr>')
+            + '</tbody></table></div>';
+        body.innerHTML = html;
+    } catch (e) {
+        body.innerHTML = '<div class="sp-error"><div class="e-title">交接单明细加载失败</div><div class="e-desc">' + esc(e.message) + '</div></div>';
+    }
+}
+
+// 待接班卡片：账面现金
+(function () {
+    const el = document.getElementById('cfCash');
+    if (el) el.dataset.value = el.dataset.value || '0';
+})();
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+</script>
+</body>
+</html>
+

@@ -1,0 +1,78 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的处方 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-file-medical"></i> 我的处方</h2>
+    <p class="order-subtitle">查看归档的视力处方</p>
+    <div th:if="${memberId == null}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+        <div>未找到门店会员档案，请到店建档后再查看处方</div>
+        <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+    </div>
+    <div th:unless="${memberId == null}">
+        <div id="rxList" class="order-list"></div>
+        <div id="rxEmpty" class="empty-state d-none">
+            <div class="empty-icon"><i class="fas fa-file-medical"></i></div>
+            <div>还没有处方记录</div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+var RX_MEMBER_ID = /*[[${memberId}]]*/ null;
+(function(){
+    if(RX_MEMBER_ID == null) return;
+    fetch("/api/v1/prescription/list?memberId=" + RX_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success || !d.list || !d.list.length){
+                document.getElementById("rxEmpty").classList.remove("d-none");
+                return;
+            }
+            var box = document.getElementById("rxList");
+            box.innerHTML = d.list.map(function(p){
+                var s = (p.sphRight||0) + " / " + (p.sphLeft||0) + " (" + (p.cylRight||0) + "/" + (p.cylLeft||0) + ")";
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + (p.memberName || "") + '</b><span class="order-status s-ACTIVE">' + (p.status || "ACTIVE") + '</span><span class="small text-muted">' + (p.createdAt || "") + '</span></div>'
+                    + '<div style="font-size:14px;color:var(--text)">右眼 <b>' + (p.sphRight||"-") + '</b> / 左眼 <b>' + (p.sphLeft||"-") + '</b> &nbsp; <span class="small text-muted">散光 ' + (p.cylRight||"-") + '/' + (p.cylLeft||"-") + '</span></div>'
+                    + '<div class="small text-muted">PD: ' + (p.pdTotal||"-") + ' mm &middot; 类型: ' + (p.prescType||"") + '</div></div>'
+                    + '<div class="order-actions"><button class="danger" onclick="rxDetail('{{id}}')">详情</button></div></div>'
+                    .replace("{{id}}", p.id);
+            }).join("");
+        });
+})();
+function rxDetail(id){
+    fetch("/api/v1/prescription/" + id + "?memberId=" + RX_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success){ alert((d && d.error) || "获取处方失败"); return; }
+            var p = d.prescription;
+            var rows = [
+                ["姓名", p.memberName || "-"],
+                ["手机号", p.memberPhone || "-"],
+                ["右眼 SPH", p.sphRight, "左眼 SPH", p.sphLeft],
+                ["右眼 CYL", p.cylRight, "左眼 CYL", p.cylLeft],
+                ["右眼 AXIS", p.axisRight, "左眼 AXIS", p.axisLeft],
+                ["PD", p.pdTotal || "-", "类型", p.prescType || "-"],
+                ["状态", p.status || "-", "时间", p.createdAt || "-"]
+            ];
+            var html = rows.map(function(r){
+                var left = '<div style="font-size:14px;padding:6px 0"><b>' + r[0] + '</b>: ' + r[1] + '</div>';
+                if(r.length > 2){ return left + '<div style="font-size:14px;padding:6px 0"><b>' + r[2] + '</b>: ' + r[3] + '</div>'; }
+                return left;
+            }).join("");
+            var el = document.createElement("div");
+            el.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
+            el.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:480px;width:92%;padding:24px;box-shadow:0 12px 48px rgba(0,0,0,.2)">'
+                + '<h3 style="margin-bottom:12px">' + "处方详情" + '</h3>'
+                + html
+                + '<div style="text-align:right;margin-top:16px"><button onclick="this.closest('div').remove()" style="padding:8px 24px;border-radius:50px;border:1px solid #ddd;background:#fff;cursor:pointer">' + "关闭" + '</button></div></div>';
+            el.addEventListener("click", function(e){ if(e.target === el){ el.remove(); } });
+            document.body.appendChild(el);
+        });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>试戴→开单 断链修复预览 · 2026-10-18</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f5f6f8;color:#1f2328;line-height:1.6}
+  .wrap{max-width:1280px;margin:0 auto;padding:24px 20px 60px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:#656d76;font-size:13px;margin-bottom:20px}
+  .banner{background:#fff8e6;border:1px solid #f0d18a;border-radius:10px;padding:14px 18px;margin-bottom:22px;font-size:13px}
+  .banner b{color:#8a6100}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border-radius:12px;border:1px solid #e3e6ea;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .card-h{padding:12px 16px;font-weight:600;font-size:14px;border-bottom:1px solid #eef0f3;display:flex;align-items:center;gap:8px}
+  .card-h .no{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:#fff;flex-shrink:0}
+  .old .card-h{background:#fff0f0;color:#a40e26}
+  .old .no{background:#cf222e}
+  .new .card-h{background:#e8f5ec;color:#0a5c2e}
+  .new .no{background:#1a7f37}
+  .card-b{padding:16px;font-size:13px}
+  .lbl{font-size:11px;font-weight:600;color:#656d76;text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px}
+  .lbl:first-child{margin-top:0}
+  pre{background:#f6f8fa;border:1px solid #e3e6ea;border-radius:8px;padding:11px 13px;overflow-x:auto;font-size:12px;margin:0;line-height:1.55;font-family:"SFMono-Regular",Consolas,monospace}
+  pre .rm{color:#82071e;background:#ffebe9;padding:1px 3px;border-radius:3px}
+  pre .add{color:#0a5c2e;background:#dafbe1;padding:1px 3px;border-radius:3px}
+  .impact{background:#f6f8fa;border-radius:8px;padding:11px 13px;margin-top:12px;font-size:12.5px;border-left:3px solid #0969da}
+  .impact .t{font-weight:600;margin-bottom:3px;font-size:12px;color:#0969da}
+  .bad{color:#a40e26}
+  .ok{color:#0a5c2e}
+  .flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:18px 0 24px;padding:14px;background:#fff;border-radius:10px;border:1px solid #e3e6ea;font-size:12.5px}
+  .node{padding:6px 12px;border-radius:7px;background:#eef1f4;font-weight:500;white-space:nowrap}
+  .node.fixed{background:#dafbe1;color:#0a5c2e;font-weight:600}
+  .arr{color:#8c959f;font-weight:700}
+  .arr.broken{color:#cf222e}
+  .files{margin-top:22px}
+  .files table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;font-size:12.5px;border:1px solid #e3e6ea}
+  .files th{background:#f6f8fa;text-align:left;padding:9px 12px;font-weight:600;font-size:11px;color:#656d76;text-transform:uppercase;letter-spacing:.3px}
+  .files td{padding:9px 12px;border-top:1px solid #eef0f3;vertical-align:top}
+  .files code{background:#f6f8fa;padding:1.5px 5px;border-radius:4px;font-size:11.5px}
+  .st{font-weight:600;font-size:11px;padding:2px 7px;border-radius:4px;white-space:nowrap}
+  .st.done{background:#dafbe1;color:#0a5c2e}
+  .st.wait{background:#fff8c5;color:#7d4e00}
+  .note{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:14px 18px;margin-top:20px;font-size:13px}
+  .note h4{margin:0 0 8px;font-size:14px}
+  .note ul{margin:0;padding-left:20px}
+  .note li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>试戴 → 开单 断链修复预览</h1>
+<div class="sub">2026-10-18 · 门店后台 mod-merchant(:8090) · <b>尚未编译、尚未部署，仅本地代码 + 静态预览</b></div>
+
+<div class="banner">
+  <b>⚠ 本页是静态预览，不代表线上已生效。</b>
+  按项目规矩「预览 ≠ 上线」：需你确认后才会编译 → 部署 → 生产实测。
+  本次改动全部是<b>增量</b>，没有重写任何已确认的设计稿页面。
+</div>
+
+<div class="flow">
+  <span class="node">试戴会话管理</span>
+  <span class="arr broken">──✗ 跳错页──▶</span>
+  <span class="node">会员列表（信息全丢）</span>
+  <span class="arr">│</span>
+  <span style="color:#656d76">修复后：</span>
+  <span class="node">试戴会话</span>
+  <span class="arr">──✓ 带 tryonRecordId──▶</span>
+  <span class="node fixed">开单页（预填顾客+镜架+试戴图）</span>
+  <span class="arr">──✓ 落 order.tryon_record_id──▶</span>
+  <span class="node fixed">业绩归导购</span>
+</div>
+
+<div class="grid">
+
+  <!-- 1 -->
+  <div class="card old">
+    <div class="card-h"><span class="no">1</span>开单按钮跳错地址</div>
+    <div class="card-b">
+      <div class="lbl">修改前（tryon-sessions.html）</div>
+      <pre><span class="rm">&lt;a th:href="@{/merchant/stores/{id}/customers(id=${r.storeId})}"
+   class="btn btn-primary"&gt;基于此会话开单&lt;/a&gt;</span></pre>
+      <div class="impact">
+        <div class="t">三处问题</div>
+        ① 把 <code>storeId</code> 当 path 变量 <code>{id}</code> 传，而 path 上本来就是它 —— 白传一遍<br>
+        ② <b>tryonRecordId 一个参数都没带</b>，点完只能落到会员列表页<br>
+        ③ <code>r.storeId</code> 为 null 的线上试戴记录，会拼出 <code>/merchant/stores//customers</code>
+      </div>
+      <div class="lbl">修改后</div>
+      <pre><span class="add">&lt;a th:if="${r.storeId != null}"
+   th:href="@{/merchant/guide-orders(storeId=${r.storeId}, tryonRecordId=${r.id})}"
+   class="btn btn-primary"&gt;
+   &lt;i class="fas fa-file-invoice me-1"&gt;&lt;/i&gt;基于此会话开单&lt;/a&gt;
+
+&lt;!-- 无门店归属的线上试戴记录：不给一条必然失败的链接 --&gt;
+&lt;span th:if="${r.storeId == null}" class="btn btn-secondary disabled"
+      title="这条是线上试戴记录，没有归属门店，无法据此开单"&gt;
+  基于此会话开单&lt;/span&gt;</span></pre>
+      <div class="impact" style="border-left-color:#1a7f37">
+        <div class="t" style="color:#0a5c2e">效果</div>
+        试戴记录 ID 真正传到开单页；<span class="ok">无归属门店的记录按钮置灰并说清原因</span>，
+        不再给店员一条点了就 404 的假链接。
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="card new">
+    <div class="card-h"><span class="no">2</span>开单页接收并预填</div>
+    <div class="card-b">
+      <div class="lbl">改动点</div>
+      <pre><span class="add">// MerchantGuideOrderController.list() 新增两个参数
+public String list(Long guideId,
+                   Long tryonRecordId,
+                   Long storeId, Model model)
+
+Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+Long storeIdActual = sessionStoreId;  // ← 取数据的必须还是登录门店</span></pre>
+      <div class="impact" style="border-left-color:#1a7f37">
+        <div class="t" style="color:#0a5c2e">关键取舍</div>
+        URL 里的 <code>storeId</code> 只是「从哪个店进来的上下文」，
+        <b>真正查数据的必须还是当前登录门店</b> —— 否则改个 URL 参数就能看别家店的订单。
+      </div>
+
+      <div class="lbl">页面上会出现什么</div>
+      <div style="background:#fff;border:1px solid #c8e1ff;border-left:4px solid #6366f1;border-radius:8px;padding:12px">
+        <div class="fw-bold text-primary mb-1" style="font-size:13px">👁 由试戴记录 #<span class="badge bg-danger">-</span> 开单 <span class="badge bg-info ms-2">AI试戴机</span></div>
+        <div style="font-size:12px;color:#656d76">设备 SN-2026-0093 · 试戴 2026-10-18 11:24 · 停留 <b>128</b> 秒</div>
+        <div style="margin-top:9px;display:flex;gap:12px;align-items:center">
+          <div style="width:72px;height:72px;border-radius:6px;border:1px solid #d0d7de;background:linear-gradient(135deg,#eef2f7,#dfe6ee);display:flex;align-items:center;justify-content:center;font-size:10px;color:#8c959f">试戴<br>效果图</div>
+          <div style="font-size:12px">
+            顾客姓名/电话 → <b style="background:#fffbeb;padding:1px 5px;border-radius:3px">已预填（可改）</b><br>
+            镜架 → 已加入已选商品，行尾带 <span class="badge bg-info">试戴带出</span> 徽章
+          </div>
+        </div>
+      </div>
+
+      <div class="lbl">只填空字段，不覆盖店员手填</div>
+      <pre><span class="add">function fillIfEmpty(id, val){
+  var el = document.getElementById(id);
+  if(el &amp;&amp; !el.value &amp;&amp; val){
+    el.value = val;
+    el.style.background = '#fffbeb';
+  }
+}</span></pre>
+      <div class="impact">
+        <div class="t">为什么</div>
+        店员可能先手填了顾客再从别处进来，覆盖掉等于把人家输入弄丢。
+        镜架走<b>既有 selectedItems 机制</b>，不另造一条写入路径 ——
+        造第二条就会和 <code>calcTotal()</code> / 折扣倒推那套算法对不上账。
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 -->
+  <div class="card old">
+    <div class="card-h"><span class="no">3</span>AI 开单挂错门店（顺带发现）</div>
+    <div class="card-b">
+      <div class="lbl">修改前</div>
+      <pre><span class="rm">// guide-orders.html
+var body = { storeId: 1, ... };   // ← 硬编码
+
+// MerchantAiPayController
+if (storeId == null) storeId = 1L;  // ← 兜底 1 号店</span></pre>
+      <div class="impact">
+        <div class="t">叠加后果</div>
+        前端写死 1 + 后端兜底 1 = <b>任何登录态失效的请求都会静默往 1 号店开单</b>，
+        1 号店凭空多出别人的单，且没有任何报错。
+      </div>
+      <div class="lbl">修改后</div>
+      <pre><span class="add">storeId: (function(){
+  var pf = window.__TRYON_PREFILL__;
+  if(pf &amp;&amp; pf.storeId) return pf.storeId;
+  if(window.__MERCHANT_STORE_ID__) return window.__MERCHANT_STORE_ID__;
+  return 1;
+})()</span></pre>
+      <pre><span class="add">if (storeId == null) {
+  return ResponseEntity.status(401).body(Map.of(
+      "success", false,
+      "message", "登录态已失效，请刷新页面后重试"));
+}</span></pre>
+      <div class="impact" style="border-left-color:#1a7f37">
+        <div class="t" style="color:#0a5c2e">效果</div>
+        门店 ID 从服务端真实值下发；登录态失效<b>直接拒绝</b>，不猜门店。
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="card new">
+    <div class="card-h"><span class="no">4</span>pay/native 接上试戴归因</div>
+    <div class="card-b">
+      <div class="lbl">原来收 8 个字段，没有 tryonRecordId</div>
+      <pre><span class="rm">body: {storeId, customerName, customerPhone,
+       prescription, frameName, lensName,
+       actualAmount, notes}
+// 也不写 guideId</span></pre>
+      <div class="impact">
+        <div class="t">后果</div>
+        谁从 AI 开单出的单，试戴记录绑不上、业绩归不了导购 ——
+        <b>试戴转化在数据上根本看不见</b>，转化率的分母有、分子没有。
+      </div>
+
+      <div class="lbl">新增处理（建单<b>之前</b>）</div>
+      <pre><span class="add">// ① 记录不存在 → 拒绝，不静默当普通单开
+// ② 不属于本店 → 拒绝，不改写成自己的店
+// ③ 已归属别人 → 不覆盖（抢业绩比绑不上更糟）
+//    但订单仍记 tryon_record_id，
+//    这样"这单来自哪次试戴"在详情里查得到</span></pre>
+
+      <div class="lbl">落库与回写</div>
+      <pre><span class="add">order.setTryonRecordId(tryonRecordId);
+order.setOrderSource("TRYON_CONVERT");  // 报表可单独筛
+if (boundGuideId != null) order.setGuideId(boundGuideId);
+
+// 回写试戴记录：仅当「原本没人归属」时才写
+if (tryonRecordId != null &amp;&amp; boundGuideId == null) {
+  Long gid = currentGuideProfileId();
+  if (gid != null) { tr.setGuideId(gid); tryonRepo.save(tr); }
+}
+// 归因失败只 warn，不影响开单（单已建，业绩是辅助信息）</span></pre>
+      <div class="impact" style="border-left-color:#1a7f37">
+        <div class="t" style="color:#0a5c2e">配套改动</div>
+        新增 <code>TRYON_CONVERT → "试戴转化开单"</code> 中文映射
+        （后台 switch 里原本没有，订单详情会直接显示裸英文）。<br>
+        <code>/merchant/products/{id}/json</code> 补 <code>notDiscountable</code>
+        —— 缺它会让限制打折的商品被多算折扣，<b>总金额直接算错且不易当场发现</b>。
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="files">
+  <table>
+    <tr><th style="width:44%">文件</th><th style="width:14%">状态</th><th>改了什么</th></tr>
+    <tr>
+      <td><code>merchant/tryon-sessions.html</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>「基于此会话开单」按钮改为带 storeId + tryonRecordId 跳开单页；无归属门店的记录按钮置灰并说明原因</td>
+    </tr>
+    <tr>
+      <td><code>MerchantGuideOrderController.java</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>list() 收 tryonRecordId/storeId 并预填（门店隔离+不抢业绩）；新增只读接口 from-tryon/{id}</td>
+    </tr>
+    <tr>
+      <td><code>merchant/guide-orders.html</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>试戴横幅 + tryonRecordId 隐藏域 + applyTryonPrefill()；AI 开单不再硬编码 storeId:1</td>
+    </tr>
+    <tr>
+      <td><code>MerchantAiPayController.java</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>接 tryonRecordId 与导购归因；登录态失效拒绝而非兜底 1 号店</td>
+    </tr>
+    <tr>
+      <td><code>MerchantOrderController.java</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>补 TRYON_CONVERT 中文映射</td>
+    </tr>
+    <tr>
+      <td><code>MerchantProductController.java</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>商品 json 接口补 notDiscountable 字段</td>
+    </tr>
+    <tr>
+      <td><code>docs/api.md</code> / <code>docs/AI试戴机使用指南.md</code></td>
+      <td><span class="st done">已改</span></td>
+      <td>更正 from-tryon 路径；标注 /admin 那组属 mod-admin(:8089) 另一套服务</td>
+    </tr>
+    <tr>
+      <td colspan="3"><b>下一步（等你点头）</b>：编译 <code>-pl mod-merchant -am</code> → 部署 → 生产实测
+      ①点按钮确实带参数到开单页 ②预填值正确 ③开单后 order.tryon_record_id 与 guide_id 都落库
+      ④跨店记录被拒 ⑤已归属他人的记录不被抢 ⑥ <code>from-tryon</code> 返回值与 DB 一致
+      <span class="st wait">待启动</span></td>
+    </tr>
+  </table>
+</div>
+
+<div class="note">
+  <h4>两处我没有动的地方，需要你知道</h4>
+  <ul>
+    <li><b>mod-admin(:8089) 的 <code>AiOrderService.startFromTryon()</code> 仍是死代码</b>。
+        文档声明的 <code>/admin/store/guide-order/from-tryon/{id}</code> 我按真实使用路径
+        （门店在 mod-merchant 用的多）实现在了 mod-merchant，并把文档路径改过来了。
+        mod-admin 那套要不要一起补，要单独编译部署 8089，我没动 —— 你定。</li>
+    <li><b>没有批量回填历史未归属记录</b>。生产库有 105 条 <code>guide_id=NULL</code>，
+        替它们决定属于谁等于编造业绩。历史记录走已有的
+        <code>claim-tryon</code> 让导购自己认领。</li>
+  </ul>
+</div>
+
+</div>
+</body>
+</html>

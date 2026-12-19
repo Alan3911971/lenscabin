@@ -1,0 +1,329 @@
+<!--pages/tryon/tryon.wxml-->
+<view class="page">
+  <!-- AI试戴自定义加载动画（和PC端完全一致） -->
+  <view class="ts-loading-overlay" tt:if="{{showAILoading}}">
+    <view class="ring-wrap">
+      <view class="ring"></view>
+      <view class="ring2"></view>
+    </view>
+    <view class="ts-title">AI 正在试戴</view>
+    <view class="ts-sub">正在将眼镜佩戴到您的照片上，约需要 5-15 秒</view>
+    <view class="ts-dots">
+      <view class="ts-dot"></view>
+      <view class="ts-dot"></view>
+      <view class="ts-dot"></view>
+    </view>
+  </view>
+
+  <!-- 头部 - 网页版风格（只在没有上传照片时显示） -->
+  <view class="header web-style" tt:if="{{!photoUrl}}">
+    <view class="ai-generation-badge">
+      <text>✨ AI 生成内容</text>
+    </view>
+    <text class="header-atelier">— ATELIER · 试戴工作室 —</text>
+    <text class="header-title">找到属于你的<text class="highlight">那一副</text></text>
+    <text class="header-sub">上传一张正面照片，AI 识别你的脸型，从设计师眼镜库智能匹配最适合的眼镜类型</text>
+    
+    <!-- 三个步骤指示 -->
+    <view class="steps-indicator web-style" tt:if="{{!directTryon}}">
+      <view class="step-item {{currentStep >= 1 ? 'active' : ''}}">
+        <text class="step-num">I.</text>
+        <text class="step-text">上传照片</text>
+      </view>
+      <view class="step-item {{currentStep >= 2 ? 'active' : ''}}">
+        <text class="step-num">II.</text>
+        <text class="step-text">AI 识别脸型</text>
+      </view>
+      <view class="step-item {{currentStep >= 3 ? 'active' : ''}}">
+        <text class="step-num">III.</text>
+        <text class="step-text">分类推荐眼镜</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 直接试戴模式：显示商品信息 -->
+  <view class="direct-product-card" tt:if="{{directTryon && productInfo && !resultImage}}">
+    <image src="{{productInfo.image}}" mode="aspectFit" class="direct-product-image"></image>
+    <view class="direct-product-info">
+      <text class="direct-product-brand">{{productInfo.brand}}</text>
+      <text class="direct-product-name">{{productInfo.name}}</text>
+      <text class="direct-product-price">¥{{productInfo.price}}</text>
+    </view>
+    <view class="direct-product-tag">
+      <text>当前试戴商品</text>
+    </view>
+  </view>
+
+  <!-- 剩余次数 - 试戴成功后隐藏 -->
+  <view class="quota-bar" tt:if="{{quota !== null && !resultImage}}">
+    <text class="quota-icon">🎫</text>
+    <text class="quota-text">剩余试戴次数：{{quota}} 次</text>
+    <view class="quota-btn" bindtap="goRecharge">充值</view>
+  </view>
+
+  <!-- 摄像头预览界面 -->
+  <view class="camera-container" tt:if="{{showCamera}}">
+    <camera device-position="front" flash="off" class="camera-preview" binderror="onCameraError"></camera>
+    
+    <!-- 倒计时显示 -->
+    <view class="countdown-overlay" tt:if="{{countdown > 0}}">
+      <text class="countdown-number">{{countdown}}</text>
+      <text class="countdown-text">保持微笑，即将拍照...</text>
+    </view>
+    
+    <!-- 摄像头操作按钮 - 开始拍照在中间 -->
+    <view class="camera-capture-center">
+      <view class="camera-btn capture {{isCounting ? 'disabled' : ''}}" bindtap="startCountdown">
+        <text tt:if="{{!isCounting}}">📷 开始拍照</text>
+        <text tt:else>倒计时中...</text>
+      </view>
+    </view>
+
+    <!-- 下面的两个按钮左右各一个 -->
+    <view class="camera-bottom-actions">
+      <view class="camera-btn close" bindtap="closeCamera">
+        <text>✕ 关闭</text>
+      </view>
+      <view class="camera-btn album" bindtap="chooseFromAlbum">
+        <text>🖼️ 相册</text>
+      </view>
+    </view>
+    
+    <!-- 提示文字 -->
+    <view class="camera-tip">
+      <text>点击"开始拍照"倒计时5秒自动拍摄，或从相册选择照片</text>
+    </view>
+  </view>
+
+  <!-- 步骤1：试戴舞台 -->
+  <view class="section" tt:if="{{!photoUrl && !showCamera}}">
+    <!-- 试戴舞台 - 网页版风格 -->
+    <view class="tryon-stage-box">
+      <!-- 舞台头部 -->
+      <view class="stage-box-header">
+        <text class="stage-box-title">🎭 试戴舞台</text>
+        <view class="stage-box-actions">
+          <view class="stage-box-btn active">脸部</view>
+          <view class="stage-box-btn">适屏</view>
+        </view>
+      </view>
+      
+      <!-- 舞台内容 -->
+      <view class="stage-box-content">
+        <!-- 上传照片提示区域 -->
+        <view class="stage-upload-area">
+          <view class="stage-upload-placeholder">
+            <text class="upload-placeholder-icon">📷</text>
+            <text class="upload-placeholder-text">点击下方按钮拍照或选择照片</text>
+          </view>
+        </view>
+        
+        <!-- 选择试戴参数 - 白色卡片（重叠在上传区域上面） -->
+        <view class="tryon-params-card overlap">
+          <text class="params-card-title">选择试戴参数</text>
+          
+          <!-- 性别 -->
+          <view class="param-group-card">
+            <text class="param-label-card">性别</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.gender === 'male' ? 'active' : ''}}" bindtap="setParam" data-param="gender" data-value="male">男</view>
+              <view class="param-option-card {{tryonParams.gender === 'female' ? 'active' : ''}}" bindtap="setParam" data-param="gender" data-value="female">女</view>
+            </view>
+          </view>
+          
+          <!-- 年龄段 -->
+          <view class="param-group-card">
+            <text class="param-label-card">年龄段</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.age === 'child' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="child">儿童</view>
+              <view class="param-option-card {{tryonParams.age === 'adult' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="adult">成人</view>
+              <view class="param-option-card {{tryonParams.age === 'old' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="old">老年</view>
+            </view>
+          </view>
+          
+          <!-- 眼镜类型 -->
+          <view class="param-group-card">
+            <text class="param-label-card">眼镜类型</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.glassesType === 'myopia' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="myopia">近视镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'sunglasses' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="sunglasses">太阳镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'swimming' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="swimming">泳镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'kids' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="kids">儿童镜</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      
+      <!-- 舞台底部 - 拍照试戴按钮 -->
+      <view class="stage-box-footer">
+        <view class="stage-capture-btn" bindtap="startTryonWithParams" style="display:flex;align-items:center;justify-content:center;gap:8px">
+          <view style="display:inline-block;width:22rpx;height:20rpx;background:#fff;border-radius:2rpx"></view>
+          <view style="display:inline-block;width:0;height:0;border-top:12rpx solid transparent;border-bottom:12rpx solid transparent;border-left:14rpx solid #fff"></view>
+          <text class="capture-btn-text">拍照试戴</text>
+        </view>
+        <text class="stage-footer-tip">右侧选择眼镜试戴 →</text>
+      </view>
+    </view>
+
+    <!-- 试戴技巧 - 简化版 -->
+    <view class="tips-section" style="margin: 16rpx 20rpx; padding: 16rpx 20rpx;">
+      <text class="tips-title" style="font-size: 22rpx;">💡 拍照小贴士</text>
+      <view class="tip-item" style="margin-top: 8rpx;">
+        <text class="tip-text" style="font-size: 22rpx;">正面免冠、摘掉眼镜，面部占画面 60% 以上</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 步骤2：脸型分析 + 试戴舞台（网页版风格） -->
+  <view tt:if="{{photoUrl}}" class="tryon-stage-section">
+    <!-- 综合指数得分（试戴后显示） -->
+    <view tt:if="{{tryonScore}}" class="tryon-score-section top">
+      <view class="score-header">
+        <text class="score-label">综合匹配指数</text>
+        <view class="score-circle">
+          <text class="score-number">{{tryonScore}}</text>
+          <text class="score-unit">分</text>
+        </view>
+      </view>
+      <view class="score-level">
+        <text class="level-text">{{tryonScore >= 90 ? '非常适合' : tryonScore >= 75 ? '适合' : tryonScore >= 60 ? '一般' : '不太适合'}}</text>
+      </view>
+      <view class="score-bars">
+        <view class="score-bar-item">
+          <text class="bar-label">脸型匹配</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{faceMatchScore}}%"></view>
+          </view>
+          <text class="bar-value">{{faceMatchScore}}%</text>
+        </view>
+        <view class="score-bar-item">
+          <text class="bar-label">风格协调</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{styleMatchScore}}%"></view>
+          </view>
+          <text class="bar-value">{{styleMatchScore}}%</text>
+        </view>
+        <view class="score-bar-item">
+          <text class="bar-label">佩戴舒适</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{comfortScore}}%"></view>
+          </view>
+          <text class="bar-value">{{comfortScore}}%</text>
+        </view>
+      </view>
+    </view>
+    
+    <!-- 脸型分析结果（始终显示，包含明星同款、热门数据等） -->
+    <view tt:if="{{faceResult && faceResult.faceShape !== 'direct'}}" class="face-result-web">
+      <!-- 左侧：推荐镜框类型 -->
+      <view class="face-left">
+        <text class="face-frame-type">{{faceResult.recommendTypeShort || '方形镜框'}}</text>
+        <text class="face-frame-desc">适合{{faceResult.faceName}}脸型</text>
+      </view>
+      
+      <!-- 右侧：详细信息 -->
+      <view class="face-right">
+        <!-- 详细建议 -->
+        <text class="face-advice-web">{{faceResult.advice}}</text>
+        
+        <!-- 明星同款 -->
+        <view class="face-stars-web" tt:if="{{faceResult.stars}}">
+          <text class="stars-label-web">明星同款</text>
+          <text class="stars-text-web">{{faceResult.stars}}</text>
+        </view>
+        
+        <!-- 热门数据 -->
+        <view class="face-hot-web" tt:if="{{faceResult.hotData}}">
+          <text class="hot-text-web">{{faceResult.hotData}}</text>
+        </view>
+        
+        <!-- 搭配建议 -->
+        <view class="face-style-web" tt:if="{{faceResult.styleTip}}">
+          <text class="style-text-web">{{faceResult.styleTip}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 试戴舞台 -->
+    <view class="tryon-stage">
+      <view class="stage-header">
+        <text class="stage-title">🎭 试戴舞台</text>
+        <view class="ai-generation-badge stage-badge">
+          <text>✨ AI 生成内容</text>
+        </view>
+        <view class="stage-actions">
+          <view class="stage-btn {{viewMode==='face'?'active':''}}" bindtap="setViewMode" data-mode="face">脸部</view>
+          <view class="stage-btn {{viewMode==='full'?'active':''}}" bindtap="setViewMode" data-mode="full">适屏</view>
+        </view>
+      </view>
+      
+      <view class="stage-content">
+        <!-- 照片框 - 圈起来 -->
+        <view class="stage-photo-frame">
+          <!-- 显示试戴结果或原始照片 -->
+          <image tt:if="{{resultImage}}" src="{{resultImage}}" mode="aspectFill" class="stage-image"></image>
+          <image tt:if="{{!resultImage}}" src="{{photoUrl}}" mode="aspectFill" class="stage-image"></image>
+          
+          <!-- 分析中遮罩 -->
+          <view tt:if="{{analyzing}}" class="analyzing-overlay">
+            <image tt:if="{{photoUrl}}" src="{{photoUrl}}" mode="aspectFill" class="analyzing-bg"></image>
+            <view class="analyzing-bg-mask"></view>
+            <view class="ai-ring-wrap"><view class="ai-ring"></view><view class="ai-ring2"></view></view>
+            <text class="ai-title">AI 正在分析</text>
+            <text class="ai-sub">正在分析您的脸型，为你推荐合适的眼镜...</text>
+            <view class="ai-dots"><view class="ai-dot"></view><view class="ai-dot mid"></view><view class="ai-dot"></view></view>
+          </view>
+          
+          <!-- 试戴中遮罩 -->
+          <view tt:if="{{submitting}}" class="analyzing-overlay">
+            <image tt:if="{{photoUrl}}" src="{{photoUrl}}" mode="aspectFill" class="analyzing-bg"></image>
+            <view class="analyzing-bg-mask"></view>
+            <view class="ai-ring-wrap"><view class="ai-ring"></view><view class="ai-ring2"></view></view>
+            <text class="ai-title">AI 正在试戴</text>
+            <text class="ai-sub">正在将眼镜佩戴到您的照片上，约需 5~20 秒...</text>
+            <view class="ai-dots"><view class="ai-dot"></view><view class="ai-dot mid"></view><view class="ai-dot"></view></view>
+            <text class="ai-tip">AI 正在生成试戴效果，约需 20~60 秒，请勿关闭或切走页面...</text>
+          </view>
+        </view>
+        
+      </view>
+    </view>
+  </view>
+
+  <!-- 步骤3：推荐镜框列表（网页版风格，点击直接试戴） -->
+  <view tt:if="{{frames.length > 0}}" class="frames-section">
+    <!-- 推荐镜框列表 -->
+    <view tt:if="{{frames.length > 0}}">
+      <view class="rec-header">
+        <view>
+          <text class="rec-title">✨ 为你甄选</text>
+          <text class="rec-sub">根据你的脸型智能匹配，点击即可试戴</text>
+        </view>
+        <text class="rec-count">{{recommendationCount}} 款眼镜</text>
+      </view>
+
+      <view class="frames-grid">
+        <view tt:for="{{frames}}" tt:key="id" class="frame-item {{item.id===selectedFrame?'active':''}}" data-id="{{item.id}}" bindtap="tryonFrame">
+          <view class="frame-item-img">
+            <image tt:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
+            <text tt:else class="frame-placeholder">LC</text>
+            <view tt:if="{{item.id===selectedFrame}}" class="frame-item-badge">✓ 试戴中</view>
+          </view>
+          <view class="frame-item-info">
+            <text class="frame-item-name">{{item.name}}</text>
+            <text class="frame-item-shape">{{item.shape || ''}}</text>
+            <view class="frame-item-bottom">
+              <text tt:if="{{item.score}}" class="frame-item-score">匹配 {{item.score}}%</text>
+              <text class="frame-item-price">¥{{item.price || ''}}</text>
+            </view>
+            <view class="tryon-this-btn" style="display:flex;align-items:center;justify-content:center;gap:6px">
+              <view class="tryon-icon-rect" style="display:inline-block;width:11px;height:10px;background:currentColor;border-radius:1px"></view>
+              <view class="tryon-icon-triangle" style="display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:8px solid currentColor"></view>
+              <text>试戴这款</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

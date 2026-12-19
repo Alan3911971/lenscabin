@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型配置页 · 静态预览</title>
+<style>
+  :root{ --acc:#3b82f6; --ok:#16a34a; --ink:#1e293b; --sub:#64748b; --mut:#94a3b8; --line:#e2e8f0; --bg:#f1f5f9; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); display:flex; min-height:100vh; }
+  /* 侧边栏 */
+  .sidebar{ width:224px; background:#0f172a; color:#cbd5e1; flex:none; padding-top:14px; }
+  .sidebar .brand{ padding:14px 18px; font-weight:700; color:#fff; font-size:15px; border-bottom:1px solid rgba(255,255,255,.08); margin-bottom:10px; }
+  .sidebar .sec{ font-size:11px; letter-spacing:1px; padding:12px 18px 5px; opacity:.55; }
+  .sidebar a{ display:block; padding:10px 18px; color:#cbd5e1; text-decoration:none; font-size:13px; }
+  .sidebar a.on{ background:rgba(255,255,255,.1); border-left:3px solid var(--acc); }
+  /* 主区 */
+  .main{ flex:1; min-width:0; }
+  .topbar{ height:52px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 22px; font-weight:700; }
+  .content{ padding:20px 22px; }
+  .page-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+  .page-head h4{ font-size:17px; }
+  .page-head .desc{ font-size:12.5px; color:var(--sub); margin-top:3px; }
+  /* 供应商卡片 */
+  .card{ background:#fff; border:1px solid var(--line); border-radius:10px; margin-bottom:16px; }
+  .card .card-h{ padding:14px 18px; border-bottom:1px solid var(--line); font-weight:600; font-size:14px; }
+  .card .card-b{ padding:16px 18px; }
+  .prov{ border:1.5px solid var(--line); border-radius:10px; padding:16px; cursor:pointer; position:relative; margin-bottom:12px; }
+  .prov.on{ border-color:var(--acc); background:#eff6ff; }
+  .prov .rd{ position:absolute; top:16px; right:16px; width:16px; height:16px; border:2px solid #cbd5e1; border-radius:50%; }
+  .prov.on .rd{ border:5px solid var(--acc); }
+  .prov b{ font-size:14px; }
+  .prov .tag{ font-size:10px; color:#fff; background:var(--acc); border-radius:9px; padding:1px 7px; margin-left:6px; }
+  .prov .kind{ font-size:10.5px; color:var(--mut); border:1px solid var(--line); border-radius:5px; padding:1px 6px; margin-left:6px; }
+  .prov .desc{ font-size:12px; color:var(--sub); margin-top:6px; line-height:1.7; }
+  .prov .fields{ margin-top:12px; display:flex; gap:12px; flex-wrap:wrap; }
+  .prov .f{ font-size:11.5px; color:var(--mut); }
+  .prov .f input{ display:block; margin-top:4px; width:230px; padding:7px 10px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; color:var(--ink); background:#f8fafc; }
+  .prov .f input[readonly]{ background:#f8fafc; }
+  /* 聚合模型列表（智云供应商下多个模型，每模型独立 API Key） */
+  .models{ margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
+  .models .mh{ display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:var(--ink); }
+  .models .mh .note{ font-weight:400; color:var(--mut); font-size:11px; }
+  .m-row{ display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .m-row input{ flex:1; min-width:0; padding:6px 10px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; color:var(--ink); background:#fff; }
+  .m-row .m-code{ max-width:150px; }
+  .m-row .m-key{ max-width:190px; font-family:ui-monospace,Consolas,monospace; }
+  .m-row .m-rm{ border:1px solid #fecaca; background:#fff; color:#dc2626; border-radius:7px; padding:5px 10px; font-size:12px; cursor:pointer; }
+  .m-row .m-rm:hover{ background:#fef2f2; }
+  .m-add{ margin-top:9px; border:1px dashed #cbd5e1; background:#fff; color:var(--sub); border-radius:7px; padding:6px 12px; font-size:12px; cursor:pointer; width:100%; }
+  .m-add:hover{ border-color:var(--acc); color:var(--acc); }
+  .btn{ display:inline-block; padding:8px 18px; border:none; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer; background:var(--acc); color:#fff; }
+  .btn:hover{ filter:brightness(.94); }
+  /* 表格 */
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th{ text-align:left; background:#f8fafc; padding:9px 12px; color:var(--sub); font-weight:600; border-bottom:1px solid var(--line); }
+  td{ padding:9px 12px; border-bottom:1px solid var(--line); }
+  .badge{ font-size:11px; border-radius:5px; padding:2px 8px; }
+  .b-info{ background:#e0f2fe; color:#0369a1; }
+  .b-warn{ background:#fef3c7; color:#b45309; }
+  .b-ok{ background:#dcfce7; color:#15803d; }
+  .b-off{ background:#e2e8f0; color:#64748b; }
+  .empty{ text-align:center; color:var(--mut); padding:26px 0; }
+  .hint{ font-size:12px; color:var(--sub); margin-top:10px; line-height:1.7; }
+  .hint li{ margin-left:16px; }
+  /* 智云聚合模型账号列表（参照火山账号列表功能） */
+  .m-tbl{ width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
+  .m-tbl th{ text-align:left; background:#f8fafc; padding:8px 10px; color:var(--sub); font-weight:600; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .m-tbl td{ padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .m-tbl td input{ width:100%; padding:6px 9px; border:1px solid var(--line); border-radius:6px; font-size:12.5px; color:var(--ink); background:#fff; }
+  .m-tbl td input:disabled{ background:#f1f5f9; color:#94a3b8; cursor:not-allowed; }
+  .m-tbl tr.m-row-act td{ background:#f0f9ff; }
+  .m-tbl .m-row-act td:first-child{ box-shadow:inset 3px 0 0 var(--acc); }
+  .m-tbl .m-key{ font-family:ui-monospace,Consolas,monospace; }
+  .m-tbl .m-ops{ white-space:nowrap; }
+  .m-tbl .m-ops button{ border:1px solid var(--line); background:#fff; color:var(--sub); border-radius:6px; padding:4px 9px; font-size:11.5px; cursor:pointer; margin-right:4px; }
+  .m-tbl .m-ops button:hover{ border-color:var(--acc); color:var(--acc); }
+  .m-tbl .m-ops .m-rm{ border-color:#fecaca; color:#dc2626; }
+  .m-tbl .m-ops .m-rm:hover{ background:#fef2f2; }
+  .toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 18px; border-radius:8px; font-size:13px; z-index:99; box-shadow:0 6px 20px rgba(0,0,0,.18); }
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <div class="brand">LensCabin</div>
+  <div class="sec">SaaS平台</div>
+  <a onclick="toast('演示：控制台')">控制台</a>
+  <a onclick="toast('演示：商家管理')">商家管理</a>
+  <a onclick="toast('演示：额度管理')">额度管理</a>
+  <a onclick="toast('演示：采购记录')">采购记录</a>
+  <a onclick="toast('演示：手动充值')">手动充值</a>
+  <a onclick="toast('演示：站点管理')">站点管理</a>
+  <a onclick="toast('演示：用户管理')">用户管理</a>
+  <a onclick="toast('演示：系统配置')">系统配置</a>
+  <a class="on" onclick="toast('当前：模型配置')">模型配置</a>
+  <a onclick="toast('演示：微信支付配置')">微信支付配置</a>
+  <a onclick="toast('演示：购买记录')">购买记录</a>
+  <a onclick="toast('演示：操作日志')">操作日志</a>
+</div>
+<div class="main">
+  <div class="topbar">模型配置</div>
+  <div class="content">
+    <div class="page-head">
+      <div>
+        <h4>模型配置</h4>
+        <div class="desc">配置巡检模型供应商：智云（聚合）模型 / 火山引擎等渠道，支持多渠道并存，保存后门店注册页按所选商家展示模型与充值价格。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">巡检模型供应商 <span style="font-weight:400;color:var(--mut);font-size:12px;">支持多渠道并存；「启用对接」可多选（额度合并调用），「当前使用」单选主模型，AI 试戴 Agent 调用时从已启用模型中路由</span></div>
+      <div class="card-b">
+        <div class="prov on" onclick="pickProv(this,'model_seller')">
+          <span class="rd"></span>
+          <b>智云（聚合）模型</b><span class="tag">当前使用</span><span class="kind">聚合总账号</span>
+          <div class="desc">token.telecomjs.com · 厂商开户总账号<br>门店注册选模型充值 token → 自动建门店账号 → 量合并至总账号</div>
+          <div class="fields">
+            <div class="f">Base URL<input value="https://api.telecomjs.com/v1"></div>
+          </div>
+          <div class="models" data-prov="model_seller">
+            <div class="mh">聚合模型列表 <span class="note">每模型独立 API Key；「启用对接」勾选可多选（额度合并调用），「当前使用」单选主模型，AI 试戴 Agent 调用时从已启用模型中路由</span></div>
+            <table class="m-tbl">
+              <thead><tr><th>模型名称</th><th>模型 ID</th><th>API Key</th><th>状态</th><th>启用对接</th><th>当前使用</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr class="m-row-act">
+                  <td><input class="m-name" value="DeepSeek" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="deepseek-chat" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****S6Sz" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" checked title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#16a34a;">✓ 是</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="MiniMax" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="MiniMax-M2.7" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****162" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" checked title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="阿里千问" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="qwen-max" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****apbq" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="豆包" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="doubao-pro-32k" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****p9pC" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="Kimi" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="kimi-k2" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****SHks" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="智谱" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="glm-4-plus" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****bLO1" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><input type="checkbox" class="m-dock" title="启用对接（可多选）" onclick="toggleDock(this)"></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <button class="m-add" onclick="addModel(this)">＋ 添加模型</button>
+          </div>
+        </div>
+        <div class="prov" onclick="pickProv(this,'volc')">
+          <span class="rd"></span>
+          <b>火山引擎</b><span class="kind">直连厂商</span>
+          <div class="desc">火山方舟大模型，按接入点计费<br>使用下方火山账号列表（ARK / CV 模式），AI 试戴等现有调用不受影响</div>
+          <div class="fields">
+            <div class="f">接入点 ID<input value="ep-xxxx" placeholder="ep-xxxx"></div>
+            <div class="f">API Key<input placeholder="sk-…"></div>
+          </div>
+        </div>
+        <div class="prov" onclick="pickProv(this,'qwen')">
+          <span class="rd"></span>
+          <b>阿里千问模型</b><span class="kind">直连厂商</span>
+          <div class="desc">通义千问（阿里云百炼），OpenAI 兼容接口<br>模型：qwen-max / qwen-plus 等</div>
+          <div class="fields">
+            <div class="f">API Key<input placeholder="sk-…"></div>
+            <div class="f">Base URL<input value="https://dashscope.aliyuncs.com/compatible-mode/v1"></div>
+          </div>
+        </div>
+        <div class="prov" onclick="pickProv(this,'baidu')">
+          <span class="rd"></span>
+          <b>百度模型</b><span class="kind">直连厂商</span>
+          <div class="desc">文心一言（百度千帆），OpenAI 兼容接口<br>模型：ernie-4.0 / ernie-3.5 等</div>
+          <div class="fields">
+            <div class="f">API Key<input placeholder="sk-…"></div>
+            <div class="f">Base URL<input value="https://qianfan.baidubce.com/v2"></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:4px;">
+          <button class="btn" onclick="toast('演示：配置已保存')">保存配置</button>
+          <button class="btn" style="background:#64748b;" onclick="toast('演示：新增供应商（预留多渠道扩展）')">＋ 新增供应商</button>
+          <span class="hint" style="margin-top:0;">API Key 仅用于模型训练（巡检采样），加密存储、脱敏显示。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">火山引擎账号列表（原功能保留）</div>
+      <div class="card-b" style="padding:0;">
+        <table>
+          <thead><tr><th>账号手机号</th><th>账号名称</th><th>类型</th><th>模型/区域</th><th>余额</th><th>状态</th><th>当前激活</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>133****8814</td><td>火山试戴账号</td>
+              <td><span class="badge b-info">ARK</span></td>
+              <td>doubao-seedream-4-0</td>
+              <td>¥120.00<br><span style="color:#0369a1;font-size:11px;">691 次</span></td>
+              <td><span class="badge b-ok">启用</span></td>
+              <td><span style="color:#16a34a;">✓ 是</span></td>
+              <td>2026-08-01 10:20</td>
+              <td><span style="font-size:11px;color:#3b82f6;cursor:pointer;">切换 编辑 禁用 删除</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="empty" style="border-top:1px solid var(--line);">以上为原「火山账号配置」功能完整保留，支持多账号切换/余额刷新/启用禁用。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">使用说明</div>
+      <div class="card-b">
+        <ul class="hint">
+          <li><strong>智云（聚合）模型</strong>：门店扫码注册 → 选模型充值 token → 自动建门店账号 → 量合并至总账号，巡检使用客户自有模型</li>
+          <li><strong>火山引擎 / 阿里千问 / 百度模型</strong>：直连厂商渠道，配置各自 API Key 与 Base URL 即可接入</li>
+          <li><strong>多渠道扩展</strong>：供应商可继续新增（DeepSeek 直连、OpenAI 兼容等），各渠道配置互不影响</li>
+          <li><strong>模型对接</strong>：「启用对接」可多选（额度合并调用），「当前使用」单选主模型，AI 试戴 Agent 调用时从已启用模型中路由，保存后立即生效</li>
+          <li><strong>未配置</strong>：门店未开通自有模型前，巡检暂不可用，不会使用平台后台模型</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  function pickProv(el, v){
+    document.querySelectorAll('.prov').forEach(function(x){ x.classList.remove('on'); });
+    el.classList.add('on');
+  }
+  function toggleDock(cb){
+    var tr = cb.closest('tr');
+    var nm = (tr.querySelector('.m-name')||{}).value || '未命名';
+    var act = tr.querySelector('.m-act');
+    if (cb.checked) {
+      toast('已启用对接：' + nm + '（可多选，额度合并调用）');
+    } else {
+      if (act && act.textContent.indexOf('✓') >= 0) {
+        act.textContent='-'; act.style.color='#64748b';
+        toast('已取消对接：' + nm + '（当前使用已随取消）');
+      } else {
+        toast('已取消对接：' + nm);
+      }
+    }
+  }
+  function switchModel(btn){
+    var tbody = btn.closest('tbody');
+    tbody.querySelectorAll('.m-act').forEach(function(span){ span.textContent='-'; span.style.color='#64748b'; });
+    var tr = btn.closest('tr');
+    var act = tr.querySelector('.m-act');
+    act.textContent='✓ 是'; act.style.color='#16a34a';
+    var dock = tr.querySelector('.m-dock');
+    if (dock && !dock.checked) { dock.checked = true; }
+    toast('已切换当前使用模型：' + (tr.querySelector('.m-name').value || '未命名') + '（同时启用对接）');
+  }
+  function editModel(btn){
+    var tr = btn.closest('tr');
+    tr.querySelectorAll('input').forEach(function(i){ i.disabled = false; });
+    var nm = tr.querySelector('.m-name'); if (nm) nm.focus();
+    toast('进入编辑：可直接修改模型名称 / ID / API Key');
+  }
+  function toggleModel(btn){
+    var tr = btn.closest('tr');
+    var badge = tr.querySelector('.badge');
+    var isOn = badge.textContent === '启用';
+    badge.textContent = isOn ? '禁用' : '启用';
+    badge.className = 'badge ' + (isOn ? 'b-off' : 'b-ok');
+    btn.textContent = isOn ? '启用' : '禁用';
+    tr.querySelectorAll('input').forEach(function(i){ i.disabled = isOn; });
+    toast(isOn ? '模型已禁用（保存后生效）' : '模型已启用');
+  }
+  function addModel(btn){
+    var box = btn.closest('.models');
+    var tbody = box.querySelector('.m-tbl tbody');
+    var row = document.createElement('tr');
+    row.innerHTML = '<td><input class="m-name" placeholder="模型名称"></td>' +
+        '<td><input class="m-code" placeholder="模型 ID"></td>' +
+        '<td><input class="m-key" placeholder="API Key（单独配置）"></td>' +
+        '<td><span class="badge b-ok">启用</span></td>' +
+        '<td><span class="badge b-ok">启用</span></td>' +
+        '<td><input type="checkbox" class="m-dock" title="对接（可单选/多选）" onclick="toggleDock(this)"></td>' +
+        '<td class="m-ops"><button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>';
+    if (tbody) { tbody.appendChild(row); }
+    toast('已添加一个模型，请填写名称、模型 ID 与 API Key');
+  }
+  function removeModel(btn){
+    var tr = btn.closest('tr');
+    if (tr) {
+      var tbody = tr.closest('tbody');
+      var rows = tbody.querySelectorAll('tr');
+      if (rows.length <= 1) { toast('至少保留一个模型'); return; }
+      tr.remove();
+      toast('模型已移除');
+      return;
+    }
+    var box = btn.closest('.models');
+    var rows = box.querySelectorAll('.m-row');
+    if (rows.length <= 1) { toast('至少保留一个模型'); return; }
+    btn.closest('.m-row').remove();
+    toast('模型已移除');
+  }
+  function toast(msg){
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;top:22px;transform:translateX(-50%);background:#18181b;color:#fff;font-size:13px;padding:9px 18px;border-radius:9px;z-index:999;box-shadow:0 6px 20px rgba(0,0,0,.25);';
+    document.body.appendChild(t);
+    setTimeout(function(){ t.remove(); }, 1600);
+  }
+</script>
+</body>
+</html>

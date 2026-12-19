@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LensCabin Merchant（实测预览）</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.sidebar { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
+.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color: #71717a; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.sidebar .item .label { font-size: 11px; color: #71717a; }
+.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
+.sidebar .item.active .label { font-size: 12px; font-weight: 600; color: #09090b; }
+.sidebar .item:hover .icon { background: #f4f4f5; }
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn:hover { opacity: 0.9; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; }
+.stat-card .num { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.stat-card .trend { font-size: 12px; margin-top: 4px; }
+.up { color: #16a34a; } .down { color: #dc2626; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-gray { background: #f4f4f5; color: #71717a; }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+.modal { background: #fff; border-radius: 14px; width: 520px; max-width: 92vw; max-height: 88vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.modal-head { padding: 16px 20px; border-bottom: 1px solid #e4e4e7; display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color: #71717a; cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 10px; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+.form-group input, .form-group select { width: 100%; padding: 9px 12px; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 13px; outline: none; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">广告投放</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">管理投放计划，覆盖抖音、微信、小红书等渠道</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div class="sidebar">
+            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
+                <div class="icon">🧠</div><span class="label">创作</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/monitor'">
+                <div class="icon">📊</div><span class="label">监测</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/automation'">
+                <div class="icon">⚙️</div><span class="label">自动化</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/config'">
+                <div class="icon">🔧</div><span class="label">配置</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/member'">
+                <div class="icon">🏠</div><span class="label">成员</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/distribute'">
+                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
+            </div>
+            <div class="item active">
+                <div class="icon">📢</div><span class="label">投放</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <div class="stat-grid">
+                <div class="stat-card"><div style="font-size:13px;color:#71717a;">今日消耗</div><div class="num">¥1,286</div><div class="trend down">↓ 3.2% 较昨日</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:#71717a;">总曝光</div><div class="num">45.2万</div><div class="trend up">↑ 23.1% 较上周</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:#71717a;">总点击</div><div class="num">8,432</div><div class="trend up">↑ 5.4% 较上周</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:#71717a;">转化率</div><div class="num">3.2%</div><div class="trend up">↑ 0.4% 较上周</div></div>
+            </div>
+            <div class="card">
+                <div class="card-head">
+                    <div class="title">🎯 投放计划</div>
+                    <button class="btn btn-primary" onclick="openModal('adModal')">+ 新建投放</button>
+                </div>
+                <table>
+                    <thead><tr><th>计划名称</th><th>投放渠道</th><th>预算</th><th>目标人群</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><b>近视镜种草计划 A</b></td><td>抖音信息流</td><td>¥2,000/天</td><td>18-35 岁 · 近视人群</td>
+                            <td><span class="tag tag-green">投放中</span></td>
+                            <td><span class="link" onclick="showToast('查看数据（演示数据）')">查看数据</span> · <span class="link danger" onclick="showToast('暂停计划（演示数据）')">暂停</span></td>
+                        </tr>
+                        <tr>
+                            <td><b>儿童镜开学季推广</b></td><td>微信朋友圈</td><td>¥1,500/天</td><td>25-40 岁 · 家长人群</td>
+                            <td><span class="tag tag-green">投放中</span></td>
+                            <td><span class="link" onclick="showToast('查看数据（演示数据）')">查看数据</span> · <span class="link danger" onclick="showToast('暂停计划（演示数据）')">暂停</span></td>
+                        </tr>
+                        <tr>
+                            <td><b>太阳镜夏季营销</b></td><td>小红书信息流</td><td>¥1,000/天</td><td>20-35 岁 · 时尚人群</td>
+                            <td><span class="tag tag-gray">已结束</span></td>
+                            <td><span class="link" onclick="showToast('复制计划（演示数据）')">复制</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建投放模态框 -->
+<div class="modal-mask" id="adModal">
+    <div class="modal">
+        <div class="modal-head"><h3>新建投放计划</h3><button class="close" onclick="closeModal('adModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>计划名称</label><input placeholder="如：近视镜种草计划 B"></div>
+            <div class="form-row">
+                <div class="form-group"><label>投放渠道</label><select><option>抖音信息流</option><option>微信朋友圈</option><option>小红书信息流</option></select></div>
+                <div class="form-group"><label>日预算（元）</label><input type="number" value="1000"></div>
+            </div>
+            <div class="form-group"><label>目标人群</label>
+                <select><option>18-35 岁 · 近视人群</option><option>25-40 岁 · 家长人群</option><option>20-35 岁 · 时尚人群</option></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>开始时间</label><input type="date" value="2026-10-01"></div>
+                <div class="form-group"><label>结束时间</label><input type="date" value="2026-10-31"></div>
+            </div>
+            <div class="form-group"><label>关联内容</label>
+                <select><option>自动选取（最近生成内容）</option><option>配近视镜前要弄清的几个基本参数</option><option>太阳镜 UV400 防晒指南</option></select>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('adModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('adModal');showToast('投放计划已创建（演示数据）')">创建计划</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(function(m){
+    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+</body>
+</html>

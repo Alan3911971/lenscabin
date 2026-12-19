@@ -1,0 +1,64 @@
+
+------------------------------------------------------------
+【P103】2026-09-24 微信原生小程序首页/商品页大面积白屏（提审被驳回）
+【现象】小程序 1.0.59 提审被驳回，审核方反馈首页、商品等页面无法加载完整数据、白屏、报错，无法体验核心功能。
+【根因】装修接口 GET /api/v1/store/decoration?storeId=1 返回 HTTP 200，但 banners=[]、brands=[]、features=[]、reviews=[] 全为空，showHot/showNew/showRecommend 三个开关全为 false。index.js 的 loadDecoration 只要 success=true 就用这些空数组直接覆盖内置默认数据，导致轮播、品牌栏、特色、评论、商品区大面积空白（接口本身没报错，是前端"空数据覆盖默认"的逻辑缺陷）。
+【修复】
+1. loadDecoration 改为构造 patch：仅当接口返回"非空数组"才覆盖对应字段，空数组一律保留内置默认；
+2. 三个 show 开关全为 false 或接口请求失败时，默认全部显示（showHot/showNew/showRecommend=true）；
+3. 4 处硬编码的 unsplash 兜底图替换为站内 https://lenscabin.com/uploads/titan_biz.jpg，避免外链不稳导致裂图。
+【代码位置】lenscabin-miniapp/pages/index/index.js（loadDecoration）
+【验证】开发者工具实测首页各区块（优惠条、搜索、轮播、数据条、品牌栏、按风格选购、精品/新品/热销、AI试戴推广、特色、评论）完整无白屏；商品页 11 款、搜索/分类筛选正常。
+【教训】接口返回 200 不等于数据可用；前端对"成功但为空"的集合必须做防御，空集合不得覆盖内置兜底数据。排查白屏要同时看接口状态码和返回体内容，不能只看 200 就排除数据问题。
+
+------------------------------------------------------------
+【P104】2026-09-24 微信头像 chooseAvatar 回调是设备本地临时路径，无法直接落库
+【现象】微信最新头像能力 button open-type=chooseAvatar 回调能拿到头像，但把回调路径直接存进 lc_user.avatar 后，后端和其它设备/用户访问不到该图，"我的"页头像不显示。
+【根因】chooseAvatar 回调返回的是设备本地临时文件路径（开发者工具为 http://tmp/xxx，真机为 wxfile://），只在当前设备当前会话有效，后端服务器和其它设备根本无法访问。旧接口 wx.getUserProfile 已废弃、点击不弹窗，不能再用。
+【修复】
+1. 前端拿到临时路径后先用 wx.uploadFile 调 /api/v1/wechat/avatar-upload（multipart：file + formData.openid）；
+2. 后端把图片保存到上传目录 avatars/yyyyMM/avatar_{userId}_{时间戳}.ext，返回可公开访问的 https URL；
+3. 前端再把该 https URL 落库/用于展示，"我的"页统一从后台客户档案 lc_user.avatar 取头像。
+【代码位置】lenscabin-miniapp/pages/user/user.js（onAuthChooseAvatar/onGetPhoneNumber 中 uploadFile）；mod-site-api ApiWechatController.avatarUpload + WechatMiniProgramService.uploadAvatar。
+【验证】实测 wx.uploadFile 返回 {"success":true,"avatar":"https://lenscabin.com/uploads/avatars/202609/avatar_32_xxx.jpg"}，该 URL curl -I 为 HTTP 200、image/jpeg；重新登录拉取档案后"我的"页显示该头像。
+【教训】微信小程序任何 chooseAvatar/chooseImage/拍照得到的都是本地临时路径，凡是要给后端或他人看的图，必须先 uploadFile 换成服务器 https URL，不能把 tmp/wxfile 路径直接存库。
+
+------------------------------------------------------------
+【P105】2026-09-24 tryon.js 登录校验字段名 nickname/nickName 不匹配，已登录用户进试戴被误弹授权
+【现象】用户已登录，点 AI 试戴 tab 仍弹出"需要微信授权"，流程被打断。
+【根因】tryon.js onLoad 的登录校验写的是 if (!token || !userInfo || !userInfo.nickName)，但后端 mini-login 返回的用户对象字段是小写 nickname，没有大写 nickName，导致已登录用户也被判定为"未登录"而误弹授权框。
+【修复】校验改为兼容两种字段：if (!token || !userInfo || !(userInfo.nickname || userInfo.nickName))。
+【代码位置】lenscabin-miniapp/pages/tryon/tryon.js（onLoad 登录校验）
+【验证】重启 IDE 完整编译后点 AI 试戴 tab 不再弹授权框，直接进入试戴页。
+【教训】前后端字段命名（大小写、下划线/驼峰）必须对齐，写判空条件时要对后端真实返回体核对，不能凭前端习惯字段名；登录态这种全局判断尤其要覆盖后端实际字段。
+
+------------------------------------------------------------
+【P106】2026-09-24 商品详情、订单列表接口路径错误返回 500
+【现象】直接试戴指定商品时 GET /api/v1/glasses/frames/7 返回 500，前端只能用默认商品信息兜底；"我的"页加载订单 GET /api/v1/orders?page=1&limit=1 也返回 500。
+【根因】路径写错：商品详情正确路径是 /api/v1/glasses/{id}（/glasses/frames 是列表，/glasses/frames/{id} 无此映射）；订单列表正确路径是 /api/v1/orders/list（/orders 无对应 GET 映射）。
+【修复】前端把商品详情请求改为 /api/v1/glasses/{id}，订单列表改为 /api/v1/orders/list。
+【代码位置】lenscabin-miniapp/pages/tryon/tryon.js（loadProductInfo）、lenscabin-miniapp/pages/user/user.js（loadUserData）。
+【验证】GET /api/v1/glasses/7 正常返回商品详情；订单列表接口正常返回。
+【教训】REST 路径要以后端实际映射为准，列表路径和单体路径不要想当然拼接；接口 500 时先用 curl 直接打后端确认是路径/参数问题还是服务问题。
+
+------------------------------------------------------------
+【P107】2026-09-24 头像上传接口 file 必填项在 openid 缺失时返回 500
+【现象】头像上传接口在缺少 openid 或文件时直接抛服务器内部错误 500，而不是明确的参数提示。
+【根因】@RequestParam("file") MultipartFile file 原先 required=true，且方法内未先校验 openid，参数缺失时框架直接抛异常，返回不友好的 500。
+【修复】file 改为 required=false，方法内按顺序先校验 openid（空→400 明确提示），再校验 file（空→400），通过后再处理；图片做类型与 5MB 大小校验。
+【代码位置】mod-site-api ApiWechatController.avatarUpload（/wechat/avatar-upload）。
+【验证】缺 openid/缺文件分别返回 400 及明确提示；正常上传返回 200 和头像 URL。
+【教训】对外文件上传接口不要把 MultipartFile 设成裸 required，应 required=false 后在方法内按"先身份参数、后文件"的顺序做显式校验，返回可读的 400，避免框架直接 500。
+
+------------------------------------------------------------
+【P108】2026-09-24 自动化无法向小程序 WebView 注入点击、网页后台提审流程反复卡死（环境限制）
+【现象】用自动化点小程序模拟器内的弹窗/按钮（非原生 tabBar）无任何反应；在微信公众平台网页走"提交审核"时反复卡在"加载中"，CDP 会话丢失，截图频繁超时。
+【根因】
+1. 自动化（cu）连接的是独立会话，只能点原生 UI（底部 tabBar、IDE 原生按钮），无法向小程序 WebView 内容区合成可信点击（isTrusted/坐标映射问题），库本身也没有 touch/tap；
+2. 微信公众平台是复杂 SPA，提审弹窗多、依赖管理员微信扫码二次确认，自动化浏览器渲染/截图通道不稳定，JS 强制勾选复选框还会造成框架内部状态不同步、卡死在加载。
+【修复/应对】
+1. 能用真实接口验证的链路（头像 uploadFile→保存→落库→URL 可访问→页面取后台头像）改在开发者工具 Console 用真实请求端到端实测；
+2. 必须由微信客户端一次性生成的回调（getPhoneNumber 的 code）和最终提审扫码，明确交还给用户真机/手动完成，不伪造、不假装成功；
+3. 网页操作优先 ref-first，复选框等小控件用真实点击、勿用 JS 强改状态；每步留足加载时间。
+【代码位置】无（环境与流程）。
+【教训】自动化点不动 WebView 时不要反复盲点或用 JS 强改控件状态（会导致框架状态错乱卡死）；涉及真机一次性回调、管理员扫码、最终发布的环节，应及时、如实交还用户，其余可自动化的链路用真实接口验证，做到实事求是、不夸大完成度。

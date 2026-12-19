@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 模型网关 · 后台设计预览</title>
+<style>
+:root{
+  --bg:#f5f6f8; --surface:#fff; --surface-2:#f7f8fa; --surface-3:#eff1f5; --surface-4:#e5e8ee;
+  --line:#e3e6ec; --line-soft:#edeff3; --line-strong:#ccd1da;
+  --text:#16181d; --text-2:#5b6270; --text-3:#656c7a; --text-inv:#fff;
+  --accent:#b3322a; --accent-text:#92271f; --accent-dim:rgba(179,50,42,.08); --accent-border:rgba(179,50,42,.30);
+  --success:#0f8a5f; --success-text:#0a6b49; --success-dim:rgba(15,138,95,.09); --success-border:rgba(15,138,95,.28);
+  --warning:#b0741a; --warning-text:#7f5408; --warning-dim:rgba(176,116,26,.10); --warning-border:rgba(176,116,26,.28);
+  --danger:#c53636; --danger-text:#a02828; --danger-dim:rgba(197,54,54,.09); --danger-border:rgba(197,54,54,.28);
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+html[data-theme="dark"]{
+  --bg:#0d0e10; --surface:#16181d; --surface-2:#1b1e24; --surface-3:#22262e; --surface-4:#2a2f38;
+  --line:#2a2f38; --line-soft:#23272f; --line-strong:#3a404b;
+  --text:#e8eaee; --text-2:#a4abb8; --text-3:#8b929f; --text-inv:#0d0e10;
+  --accent:#f07268; --accent-text:#f07268; --accent-dim:rgba(240,114,104,.12); --accent-border:rgba(240,114,104,.32);
+  --success:#3fbf8f; --success-text:#3fbf8f; --success-dim:rgba(63,191,143,.12); --success-border:rgba(63,191,143,.30);
+  --warning:#e0a44a; --warning-text:#e0a44a; --warning-dim:rgba(224,164,74,.12); --warning-border:rgba(224,164,74,.30);
+  --danger:#f07268; --danger-text:#f07268; --danger-dim:rgba(240,114,104,.12); --danger-border:rgba(240,114,104,.30);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--text);font-size:13px;line-height:1.6;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding:24px;min-height:100vh;
+}
+.wrap{max-width:1240px;margin:0 auto}
+
+/* 页头 */
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.head h1{font-size:19px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.head h1 .dot{width:4px;height:18px;border-radius:2px;background:var(--accent)}
+.head p{color:var(--text-2);font-size:12.5px;margin-top:5px}
+.head-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2.5px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.badge.ok{background:var(--success-dim);color:var(--success-text);border-color:var(--success-border)}
+.badge.warn{background:var(--warning-dim);color:var(--warning-text);border-color:var(--warning-border)}
+.badge.bad{background:var(--danger-dim);color:var(--danger-text);border-color:var(--danger-border)}
+.badge.mute{background:var(--surface-3);color:var(--text-3);border-color:var(--line)}
+.badge.acc{background:var(--accent-dim);color:var(--accent-text);border-color:var(--accent-border)}
+
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:7px;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer;font-family:inherit;transition:.14s}
+.btn:hover{background:var(--surface-3);border-color:var(--line-strong)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-text)}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:6px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--surface-3);color:var(--text)}
+
+/* 页签 */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tab{padding:9px 16px;font-size:13px;font-weight:600;color:var(--text-3);cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:.14s;user-select:none;background:none;border-top:0;border-left:0;border-right:0;font-family:inherit}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--accent-text);border-bottom-color:var(--accent)}
+.pane{display:none;animation:fade .18s ease}
+.pane.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* 卡片 */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);overflow:hidden}
+.card+.card{margin-top:14px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line-soft)}
+.card-h h3{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.card-h .sub{font-size:11.5px;color:var(--text-3);font-weight:400;margin-left:2px}
+.card-b{padding:0}
+.card-b.pad{padding:14px 16px}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11.5px;font-weight:600;color:var(--text-3);padding:9px 14px;
+  background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.02em}
+td{padding:11px 14px;border-bottom:1px solid var(--line-soft);font-size:12.5px;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--surface-2)}
+.mono{font-family:var(--mono);font-size:11.5px}
+.strong{font-weight:600}
+.dim{color:var(--text-3);font-size:11.5px}
+/* 长 URL / 长名不换行，超出省略 */
+.ell{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td.nowrap,th.nowrap{white-space:nowrap}
+.ops-cell{white-space:nowrap}
+.ops-cell .btn+.btn{margin-left:2px}
+.col-url{max-width:280px}
+.col-name{white-space:nowrap;min-width:120px}
+
+/* 状态灯 */
+.lamp{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.lamp.g{background:var(--success);box-shadow:0 0 0 3px var(--success-dim)}
+.lamp.y{background:var(--warning);box-shadow:0 0 0 3px var(--warning-dim)}
+.lamp.r{background:var(--danger);box-shadow:0 0 0 3px var(--danger-dim)}
+
+/* 成功率条 */
+.rate{display:flex;align-items:center;gap:8px;min-width:120px}
+.rate .bar{flex:1;height:5px;border-radius:3px;background:var(--surface-4);overflow:hidden}
+.rate .bar i{display:block;height:100%;border-radius:3px;background:var(--success)}
+.rate .bar i.mid{background:var(--warning)}
+.rate .bar i.low{background:var(--danger)}
+.rate .num{font-family:var(--mono);font-size:11.5px;font-weight:600;width:44px;text-align:right}
+
+/* 路由链 */
+.chain{padding:14px 16px}
+.chain-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.chain-h .name{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--text)}
+.chain-h .sep{width:1px;height:14px;background:var(--line)}
+.field{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)}
+.field input,.field select{font-family:inherit;font-size:12px;color:var(--text);background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:6px;padding:4px 8px;outline:none}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.field input[type=number]{width:64px;font-family:var(--mono)}
+
+.node{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;
+  background:var(--surface);margin-bottom:8px;position:relative;transition:.14s}
+.node:hover{border-color:var(--line-strong);background:var(--surface-2)}
+.node.p0{border-left:3px solid var(--accent)}
+.node.p1{border-left:3px solid var(--warning)}
+.node.p2{border-left:3px solid var(--line-strong)}
+.node .pri{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--text-3);width:22px;flex-shrink:0}
+.node.p0 .pri{color:var(--accent-text)}
+.node .who{flex:1;min-width:0}
+.node .who .t{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.node .who .s{font-size:11px;color:var(--text-3);margin-top:2px;font-family:var(--mono)}
+.node .ops{display:flex;gap:3px;flex-shrink:0;opacity:.75;transition:.14s}
+.node:hover .ops{opacity:1}
+.iconbtn{width:24px;height:24px;border-radius:5px;border:1px solid transparent;background:transparent;
+  color:var(--text-3);cursor:pointer;display:grid;place-items:center;font-size:12px;font-family:inherit}
+.iconbtn:hover{background:var(--surface-3);color:var(--text);border-color:var(--line)}
+.iconbtn.del:hover{background:var(--danger-dim);color:var(--danger-text);border-color:var(--danger-border)}
+.grip{width:16px;flex-shrink:0;height:18px;display:grid;place-items:center;cursor:grab;
+  background-image:radial-gradient(var(--line-strong) 1px,transparent 1px);background-size:4px 4px;background-position:center}
+.chain-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:13px 15px;box-shadow:var(--shadow)}
+.kpi .l{font-size:11.5px;color:var(--text-3);margin-bottom:5px}
+.kpi .v{font-size:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi .v small{font-size:12px;font-weight:500;color:var(--text-3);margin-left:2px}
+.kpi .d{font-size:11px;color:var(--text-3);margin-top:3px}
+.kpi .d.up{color:var(--success-text)}
+.kpi .d.down{color:var(--danger-text)}
+
+/* 热力条 */
+.heat{display:flex;flex-direction:column;gap:9px;padding:14px 16px}
+.heat-row{display:flex;align-items:center;gap:10px}
+.heat-row .n{width:220px;flex-shrink:0;font-size:12px;display:flex;align-items:center;gap:6px}
+.heat-row .track{flex:1;height:18px;border-radius:5px;background:var(--surface-3);overflow:hidden;display:flex}
+.heat-row .track i{height:100%}
+.heat-row .v{width:52px;text-align:right;font-family:var(--mono);font-size:11.5px;font-weight:600}
+
+/* 瀑布 */
+.wf{padding:6px 0}
+.wf-row{display:flex;align-items:center;gap:10px;padding:8px 16px;font-size:12px;border-bottom:1px solid var(--line-soft)}
+.wf-row:last-child{border-bottom:0}
+.wf-row:hover{background:var(--surface-2)}
+.wf-row .cid{font-family:var(--mono);font-size:10.5px;color:var(--text-3);width:92px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis}
+.wf-row .md{width:210px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-row .at{width:34px;flex-shrink:0;font-family:var(--mono);font-size:10.5px;color:var(--text-3)}
+.wf-row .barw{flex:1;height:14px;position:relative}
+.wf-row .barw i{position:absolute;left:0;top:3px;height:8px;border-radius:4px;background:var(--success)}
+.wf-row .barw i.f{background:var(--danger)}
+.wf-row .barw i.r{background:var(--warning)}
+.wf-row .ms{width:58px;text-align:right;font-family:var(--mono);font-size:11px;flex-shrink:0}
+.wf-row .st{width:74px;flex-shrink:0}
+.wf-row .cost{width:62px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--text-3);flex-shrink:0}
+
+/* 试跑结果 */
+.probe{margin-top:14px;border:1px solid var(--accent-border);background:var(--accent-dim);border-radius:11px;
+  padding:13px 16px;display:none}
+.probe.on{display:block;animation:fade .2s ease}
+.probe .t{font-size:12.5px;font-weight:700;color:var(--accent-text);margin-bottom:7px;display:flex;align-items:center;gap:7px}
+.probe .kv{display:flex;flex-wrap:wrap;gap:18px}
+.probe .kv div{font-size:12px}
+.probe .kv span{color:var(--text-3);margin-right:5px}
+.probe .kv b{font-family:var(--mono);font-weight:600}
+
+/* 提示条 */
+.note{display:flex;gap:9px;padding:11px 14px;border-radius:9px;background:var(--surface-2);
+  border:1px solid var(--line);font-size:12px;color:var(--text-2);margin-bottom:14px;line-height:1.65}
+.note b{color:var(--text);font-weight:600}
+.note.acc{background:var(--accent-dim);border-color:var(--accent-border);color:var(--text)}
+
+/* ===== 业务线切换器 ===== */
+.bizs{display:flex;gap:10px;margin-bottom:14px}
+.biz{flex:1;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:11px;
+  padding:12px 15px;cursor:pointer;font-family:inherit;box-shadow:var(--shadow);transition:.15s;
+  position:relative;overflow:hidden}
+.biz:hover{border-color:var(--line-strong)}
+.biz.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim),var(--shadow)}
+.biz.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.biz .lt{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:var(--text);margin-bottom:4px}
+.biz.on .lt{color:var(--accent-text)}
+.biz .ls{font-size:11.5px;color:var(--text-3);line-height:1.5}
+.biz .lm{display:flex;gap:18px;margin-top:9px}
+.biz .lm div{font-size:11px;color:var(--text-3)}
+.biz .lm b{font-family:var(--mono);font-size:12px;color:var(--text);font-weight:600;margin-left:4px}
+.biz-flag{position:absolute;right:12px;top:11px;font-size:10.5px;color:var(--text-3);font-family:var(--mono)}
+.linewrap{display:none}
+.linewrap.on{display:block}
+/* 文本线瀑布：多出 in / out 两列 */
+.wf-row .tk{width:58px;text-align:right;font-family:var(--mono);font-size:10.5px;color:var(--text-3);flex-shrink:0}
+.wf-row .tk b{color:var(--text-2);font-weight:600}
+@media (max-width:900px){
+  .bizs{flex-direction:column}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .heat-row .n{width:120px}
+  body{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <div>
+      <h1><span class="dot"></span>AI 模型网关</h1>
+      <p>一个引擎、两条业务线：<b>AI 试戴</b>（图生图·按次）与 <b>通用 Token</b>（文本·按用量）各自独立配置、独立路由、分开记账</p>
+    </div>
+    <div class="head-r">
+      <span class="badge warn" id="modeBadge">运行模式 · SHADOW</span>
+      <span class="badge ok"><span class="lamp g"></span>2 家正常</span>
+      <button class="btn sm" onclick="toggleTheme()">切换主题</button>
+    </div>
+  </div>
+
+  <div class="bizs">
+    <button class="biz on" data-biz="tryon" onclick="switchBiz('tryon')">
+      <div class="lt"><span class="lamp g"></span>AI 试戴<span class="badge acc">图生图</span></div>
+      <div class="ls">按次计费 · 固定 token/张 · 有总时限控制</div>
+      <div class="lm"><div>今日<b>1,696</b>次</div><div>成功率<b>98.9%</b></div><div>成本<b>¥109.6</b></div></div>
+    </button>
+    <button class="biz" data-biz="token" onclick="switchBiz('token')">
+      <div class="lt"><span class="lamp g"></span>通用 Token<span class="badge acc">文本 / 多模态</span></div>
+      <div class="ls">按真实用量计费 · 支持流式 · 预扣上限可调</div>
+      <div class="lm"><div>今日<b>24,318</b>次</div><div>成功率<b>99.2%</b></div><div>成本<b>¥47.2</b></div></div>
+    </button>
+  </div>
+
+  <!-- ==================== 业务线 A：AI 试戴 ==================== -->
+  <div class="linewrap on" id="lineTryon">
+  <div class="tabs">
+    <button class="tab on" data-p="1">供应商</button>
+    <button class="tab" data-p="2">模型</button>
+    <button class="tab" data-p="3">路由</button>
+    <button class="tab" data-p="4">运行监控</button>
+  </div>
+
+  <!-- ================= 页签1 供应商 ================= -->
+  <div class="pane on" data-p="1">
+    <div class="note">
+      <div><b>和旧版的区别：</b>旧版是「单选当前使用」，没被选中的供应商等于死配置。这里是<b>平级登记</b>——谁被用由「路由」页签决定，一家挂了另一家自动接。</div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <h3>供应商 <span class="sub">密钥只存引用，不落本表</span></h3>
+        <button class="btn sm primary">+ 新增供应商</button>
+      </div>
+      <div class="card-b">
+        <table>
+          <thead><tr>
+            <th style="width:120px">状态</th><th style="width:150px">厂商</th><th style="width:112px">协议</th>
+            <th>Base URL</th><th style="width:96px" class="nowrap">密钥</th><th style="width:132px">今日成功率</th>
+            <th style="width:66px">调用</th><th style="width:74px">成本</th><th style="width:150px">操作</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="lamp g"></span><span class="badge ok">正常</span></td>
+              <td class="strong col-name">火山方舟</td>
+              <td><span class="badge mute mono">volc_ark_image</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://ark.cn-beijing.volces.com/api/v3/images/generations">ark.cn-beijing.volces.com/api/v3/images/generations</span></td>
+              <td class="mono dim nowrap">******3f9c</td>
+              <td><div class="rate"><div class="bar"><i style="width:99.4%"></i></div><div class="num">99.4%</div></div></td>
+              <td class="mono">1,284</td>
+              <td class="mono">¥86.40</td>
+              <td class="ops-cell"><button class="btn sm ghost">编辑</button><button class="btn sm ghost">测试</button></td>
+            </tr>
+            <tr>
+              <td><span class="lamp g"></span><span class="badge ok">正常</span></td>
+              <td class="strong col-name">智云聚合</td>
+              <td><span class="badge mute mono">openai_images</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://aigw.telecomjs.com/v1/images/generations">aigw.telecomjs.com/v1/images/generations</span></td>
+              <td class="mono dim nowrap">******b71d</td>
+              <td><div class="rate"><div class="bar"><i class="mid" style="width:96.1%"></i></div><div class="num">96.1%</div></div></td>
+              <td class="mono">412</td>
+              <td class="mono">¥23.15</td>
+              <td class="ops-cell"><button class="btn sm ghost">编辑</button><button class="btn sm ghost">测试</button></td>
+            </tr>
+            <tr>
+              <td><span class="lamp r"></span><span class="badge bad">需换密钥</span></td>
+              <td class="strong col-name">阿里百炼</td>
+              <td><span class="badge mute mono">custom</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://dashscope.aliyuncs.com/api/v1/services/aigc/image2image">dashscope.aliyuncs.com/api/v1/services/aigc/image2image</span></td>
+              <td class="mono dim nowrap">******0a52</td>
+              <td><div class="rate"><div class="bar"><i class="low" style="width:0%"></i></div><div class="num">0%</div></div></td>
+              <td class="mono">0</td>
+              <td class="mono">—</td>
+              <td class="ops-cell"><button class="btn sm primary">换密钥</button><button class="btn sm ghost">重置</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px;margin-bottom:0">
+      <div><b>密钥轮换：</b>换完自动重置该厂商所有模型的 AUTH 熔断（401/403 熔断不会自己恢复，必须人工解，避免拿错 key 反复撞墙）。</div>
+    </div>
+  </div>
+
+  <!-- ================= 页签2 模型 ================= -->
+  <div class="pane" data-p="2">
+    <div class="note">
+      <div><b>这里是「选不同模型」的落点。</b>一家厂商可以挂多个模型/接入点，各自有单价、超时、限流。<b>没有 request_template 的走内置协议实现；填了就走模板适配器</b>——新厂商只要协议能对上，配完就能用，不发版。</div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>火山方舟 <span class="sub">volc_ark_image · Bearer</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b"><table>
+        <thead><tr><th>模型 ID</th><th style="width:120px">能力</th><th style="width:96px">token/次</th><th style="width:80px">超时</th><th style="width:64px">RPS</th><th style="width:70px">权重</th><th style="width:80px">状态</th><th style="width:110px">操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="strong mono">doubao-seedream-4-5-2026xxxx</div><div class="dim">Seedream 4.5 · 图生图</div></td>
+            <td><span class="badge acc">图生图·试戴</span></td>
+            <td class="mono">12,000</td><td class="mono dim">60s</td><td class="mono dim">10</td><td class="mono dim">100</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+          <tr>
+            <td><div class="strong mono">ep-20261015-xxxxx</div><div class="dim">接入点（裸模型名已停用，必须用 ep）</div></td>
+            <td><span class="badge acc">图生图·试戴</span></td>
+            <td class="mono">8,000</td><td class="mono dim">45s</td><td class="mono dim">6</td><td class="mono dim">80</td>
+            <td><span class="badge mute">停用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>智云聚合（TokenHub） <span class="sub">openai_images · 勿传 watermark / image_weight</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b"><table>
+        <thead><tr><th>模型 ID</th><th style="width:120px">能力</th><th style="width:96px">token/次</th><th style="width:80px">超时</th><th style="width:64px">RPS</th><th style="width:70px">权重</th><th style="width:80px">状态</th><th style="width:110px">操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="strong mono">Doubao-seedream-4.5</div><div class="dim">网关自动注入 watermark=false</div></td>
+            <td><span class="badge acc">图生图·试戴</span></td>
+            <td class="mono">11,000</td><td class="mono dim">120s</td><td class="mono dim">4</td><td class="mono dim">100</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>阿里百炼 <span class="sub">custom · 模板适配器（不发版接入的样例）</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b pad">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div>
+            <div class="dim" style="margin-bottom:5px">request_template（占位符自动渲染）</div>
+            <pre class="mono" style="background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:11px;line-height:1.7;overflow:auto;margin:0">{
+  "model": "{{model}}",
+  "input": {
+    "function": "description_edit",
+    "prompt": "{{prompt}}",
+    "base_image_url": "{{image1}}"
+  },
+  "parameters": { "n": 1 }
+}</pre>
+          </div>
+          <div>
+            <div class="dim" style="margin-bottom:5px">response_map（JSONPath 取图）</div>
+            <pre class="mono" style="background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:11px;line-height:1.7;overflow:auto;margin:0">$.output.results[0].url</pre>
+            <button class="btn sm" style="margin-top:8px">用示例变量渲染预览</button>
+            <div class="dim" style="margin-top:7px;line-height:1.6">配错模板不用等真实订单才发现——点上面按钮直接看渲染结果。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 页签3 路由 ================= -->
+  <div class="pane" data-p="3">
+    <div class="note acc">
+      <div><b>这就是你要的「按运营状态自动切换」。</b>一个场景一条有序链：主用挂了 → 次备 → 兜底。切换由健康状态机驱动（连续失败 3 次 / 60 秒内错误率超 50% 才熔断），<b>不是一失败就切</b>。</div>
+    </div>
+
+    <div class="card">
+      <div class="chain">
+        <div class="chain-h">
+          <span class="name">tryon.image_edit</span>
+          <span class="badge acc">图生图·试戴</span>
+          <span class="sep"></span>
+          <label class="field">模式
+            <select><option>SHADOW（只观察不切）</option><option>ACTIVE（真降级）</option></select>
+          </label>
+          <label class="field">总预算 <input type="number" value="25"><span class="dim">秒</span></label>
+          <label class="field">最多试 <input type="number" value="3"><span class="dim">家</span></label>
+          <label class="field"><input type="checkbox" checked style="width:auto"> 允许跨厂商</label>
+        </div>
+
+        <div class="node p0">
+          <span class="grip"></span><span class="pri">p0</span>
+          <div class="who">
+            <div class="t">火山方舟 <span class="badge ok"><span class="lamp g"></span>正常</span> <span class="badge mute">主用</span></div>
+            <div class="s">doubao-seedream-4-5-2026xxxx · 12,000 token · 60s</div>
+          </div>
+          <div class="ops"><button class="iconbtn" title="上移">↑</button><button class="iconbtn" title="下移">↓</button><button class="iconbtn del" title="移除">✕</button></div>
+        </div>
+
+        <div class="node p1">
+          <span class="grip"></span><span class="pri">p1</span>
+          <div class="who">
+            <div class="t">智云聚合 <span class="badge ok"><span class="lamp g"></span>正常</span> <span class="badge mute">次备</span></div>
+            <div class="s">Doubao-seedream-4.5 · 11,000 token · 120s</div>
+          </div>
+          <div class="ops"><button class="iconbtn">↑</button><button class="iconbtn">↓</button><button class="iconbtn del">✕</button></div>
+        </div>
+
+        <div class="node p2">
+          <span class="grip"></span><span class="pri">p2</span>
+          <div class="who">
+            <div class="t">阿里百炼 <span class="badge bad"><span class="lamp r"></span>密钥失效</span> <span class="badge mute">兜底</span></div>
+            <div class="s">wanx2.1-imageedit · 9,000 token · 90s</div>
+          </div>
+          <div class="ops"><button class="iconbtn">↑</button><button class="iconbtn">↓</button><button class="iconbtn del">✕</button></div>
+        </div>
+
+        <div class="chain-foot">
+          <div style="display:flex;gap:8px">
+            <button class="btn sm">+ 添加候选</button>
+            <button class="btn sm ghost">模拟主用故障（观察降级）</button>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn sm" onclick="runProbe()">试跑</button>
+            <button class="btn sm primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="probe" id="probeBox">
+      <div class="t"><span class="lamp g"></span>试跑成功 · 未扣费（试跑不计费、不计入熔断统计）</div>
+      <div class="kv">
+        <div><span>走了</span><b>火山方舟</b></div>
+        <div><span>模型</span><b>doubao-seedream-4-5-2026xxxx</b></div>
+        <div><span>第几次尝试</span><b>1</b></div>
+        <div><span>耗时</span><b>8.2s</b></div>
+        <div><span>折算 token</span><b>12,000</b></div>
+        <div><span>call_id</span><b>a3f9c1e2</b></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-h"><h3>recommend.face <span class="sub">脸型识别 · VISION_ANALYZE</span></h3>
+        <span class="badge mute">单模型 · 暂无备选</span></div>
+      <div class="chain">
+        <div class="node p0">
+          <span class="grip"></span><span class="pri">p0</span>
+          <div class="who"><div class="t">智云聚合 <span class="badge ok"><span class="lamp g"></span>正常</span></div>
+            <div class="s">Doubao-vision · 800 token · 30s</div></div>
+          <div class="ops"><button class="iconbtn del">✕</button></div>
+        </div>
+        <div class="dim" style="padding-top:4px">只有一家时，它挂了就没有备选 —— 建议至少补一条。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 页签4 监控 ================= -->
+  <div class="pane" data-p="4">
+    <div class="kpis">
+      <div class="kpi"><div class="l">今日调用</div><div class="v">1,696</div><div class="d up">较昨日 +12.4%</div></div>
+      <div class="kpi"><div class="l">成功率</div><div class="v">98.9<small>%</small></div><div class="d up">降级救回 7 次</div></div>
+      <div class="kpi"><div class="l">p95 耗时</div><div class="v">9.4<small>s</small></div><div class="d down">较昨日 +0.6s</div></div>
+      <div class="kpi"><div class="l">今日成本</div><div class="v">¥109.6</div><div class="d">火山 78% / 智云 22%</div></div>
+      <div class="kpi"><div class="l">熔断中</div><div class="v" style="color:var(--danger-text)">1</div><div class="d">阿里百炼 · 需换密钥</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>模型健康 <span class="sub">成功 / 降级 / 失败占比</span></h3>
+        <span class="badge warn">SHADOW 模式 · 只统计不切流</span></div>
+      <div class="heat">
+        <div class="heat-row">
+          <div class="n"><span class="lamp g"></span>火山方舟 · seedream-4-5</div>
+          <div class="track"><i style="width:99.4%;background:var(--success)"></i><i style="width:.4%;background:var(--warning)"></i><i style="width:.2%;background:var(--danger)"></i></div>
+          <div class="v">99.4%</div>
+        </div>
+        <div class="heat-row">
+          <div class="n"><span class="lamp g"></span>智云聚合 · Doubao-4.5</div>
+          <div class="track"><i style="width:96.1%;background:var(--success)"></i><i style="width:2.4%;background:var(--warning)"></i><i style="width:1.5%;background:var(--danger)"></i></div>
+          <div class="v">96.1%</div>
+        </div>
+        <div class="heat-row">
+          <div class="n"><span class="lamp r"></span>阿里百炼 · wanx2.1</div>
+          <div class="track"><i style="width:0%;background:var(--success)"></i><i style="width:100%;background:var(--danger)"></i></div>
+          <div class="v">0%</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>最近调用 <span class="sub">每次尝试一行，attempt 就是降级轨迹</span></h3>
+        <button class="btn sm ghost">导出 CSV</button></div>
+      <div class="wf">
+        <div class="wf-row" style="font-size:11px;color:var(--text-3);font-weight:600;background:var(--surface-2)">
+          <div class="cid">call_id</div><div class="md">厂商 / 模型</div><div class="at">尝试</div>
+          <div class="barw">耗时</div><div class="ms">ms</div><div class="st">结果</div><div class="cost">费用</div>
+        </div>
+        <div class="wf-row"><div class="cid">a3f9c1e2</div><div class="md">火山方舟 · seedream-4-5</div><div class="at">1</div>
+          <div class="barw"><i style="width:62%"></i></div><div class="ms">8,214</div>
+          <div class="st"><span class="badge ok">成功</span></div><div class="cost">12,000</div></div>
+        <div class="wf-row"><div class="cid">b7d2a448</div><div class="md">火山方舟 · seedream-4-5</div><div class="at">1</div>
+          <div class="barw"><i class="r" style="width:3%"></i></div><div class="ms">412</div>
+          <div class="st"><span class="badge warn">限流 429</span></div><div class="cost">0</div></div>
+        <div class="wf-row"><div class="cid">b7d2a448</div><div class="md">智云聚合 · Doubao-4.5</div><div class="at">2</div>
+          <div class="barw"><i style="width:74%"></i></div><div class="ms">9,806</div>
+          <div class="st"><span class="badge ok">成功 · 降级</span></div><div class="cost">11,000</div></div>
+        <div class="wf-row"><div class="cid">c1e88f03</div><div class="md">火山方舟 · seedream-4-5</div><div class="at">1</div>
+          <div class="barw"><i class="f" style="width:52%"></i></div><div class="ms">6,930</div>
+          <div class="st"><span class="badge bad">超时</span></div><div class="cost">0</div></div>
+        <div class="wf-row"><div class="cid">c1e88f03</div><div class="md">智云聚合 · Doubao-4.5</div><div class="at">2</div>
+          <div class="barw"><i style="width:68%"></i></div><div class="ms">8,977</div>
+          <div class="st"><span class="badge ok">成功 · 降级</span></div><div class="cost">11,000</div></div>
+        <div class="wf-row"><div class="cid">d4b60a11</div><div class="md">阿里百炼 · wanx2.1</div><div class="at">3</div>
+          <div class="barw"><i class="f" style="width:2%"></i></div><div class="ms">203</div>
+          <div class="st"><span class="badge bad">401 密钥</span></div><div class="cost">0</div></div>
+      </div>
+    </div>
+
+    <div class="note" style="margin-top:14px;margin-bottom:0">
+      <div><b>这张表就是你要的「出问题能查清」：</b>同一 <span class="mono">call_id</span> 的连续行 = 一次请求的完整降级轨迹。<b>失败行费用恒为 0</b>（网关自动退回），这是账目对得上的硬证据。</div>
+    </div>
+  </div>
+  </div><!-- /lineTryon -->
+
+
+  <!-- ==================== 业务线 B：通用 Token ==================== -->
+  <div class="linewrap" id="lineToken">
+  <div class="tabs">
+    <button class="tab on" data-p="1">供应商</button>
+    <button class="tab" data-p="2">模型</button>
+    <button class="tab" data-p="3">路由</button>
+    <button class="tab" data-p="4">运行监控</button>
+  </div>
+
+  <!-- --- B1 供应商 --- -->
+  <div class="pane on" data-p="1">
+    <div class="note">
+      <div><b>为什么试戴和文本要分成两条线记供应商：</b>同一个火山，图像服务在 <span class="mono">volc_ark_image</span>、文本服务在 <span class="mono">volc_ark_chat</span>——限流独立、故障独立、密钥也可以不同。如果合成一条，图像接口 429 会把文本模型一起熔断，反过来也一样。</div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <h3>供应商 <span class="sub">通用 Token 线 · 4 家</span></h3>
+        <button class="btn sm primary">+ 新增供应商</button>
+      </div>
+      <div class="card-b">
+        <table>
+          <thead><tr>
+            <th style="width:120px">状态</th><th style="width:160px">厂商</th><th style="width:112px">协议</th>
+            <th>Base URL</th><th style="width:96px" class="nowrap">密钥</th><th style="width:132px">今日成功率</th>
+            <th style="width:66px">调用</th><th style="width:74px">成本</th><th style="width:126px">操作</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="lamp g"></span><span class="badge ok">正常</span></td>
+              <td class="strong col-name">火山方舟</td>
+              <td><span class="badge mute mono">volc_ark_chat</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://ark.cn-beijing.volces.com/api/v3/chat/completions">ark.cn-beijing.volces.com/api/v3/chat/completions</span></td>
+              <td class="mono dim nowrap">******3f9c</td>
+              <td><div class="rate"><div class="bar"><i style="width:99.7%"></i></div><div class="num">99.7%</div></div></td>
+              <td class="mono">18,204</td>
+              <td class="mono">¥31.80</td>
+              <td class="ops-cell"><button class="btn sm ghost">编辑</button><button class="btn sm ghost">测试</button></td>
+            </tr>
+            <tr>
+              <td><span class="lamp y"></span><span class="badge warn">串行限流</span></td>
+              <td class="strong col-name">OmniRoute 中转</td>
+              <td><span class="badge mute mono">openai_chat</span></td>
+              <td class="mono dim col-url"><span class="ell" title="http://lingdie.com:20128/v1/chat/completions">lingdie.com:20128/v1/chat/completions</span></td>
+              <td class="mono dim nowrap">******7e05</td>
+              <td><div class="rate"><div class="bar"><i class="mid" style="width:94.2%"></i></div><div class="num">94.2%</div></div></td>
+              <td class="mono">4,120</td>
+              <td class="mono">¥6.15</td>
+              <td class="ops-cell"><button class="btn sm ghost">编辑</button><button class="btn sm ghost">测试</button></td>
+            </tr>
+            <tr>
+              <td><span class="lamp g"></span><span class="badge ok">正常</span></td>
+              <td class="strong col-name">DeepSeek 官方</td>
+              <td><span class="badge mute mono">openai_chat</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://api.deepseek.com/v1/chat/completions">api.deepseek.com/v1/chat/completions</span></td>
+              <td class="mono dim nowrap">******18ba</td>
+              <td><div class="rate"><div class="bar"><i style="width:99.1%"></i></div><div class="num">99.1%</div></div></td>
+              <td class="mono">1,994</td>
+              <td class="mono">¥9.25</td>
+              <td class="ops-cell"><button class="btn sm ghost">编辑</button><button class="btn sm ghost">测试</button></td>
+            </tr>
+            <tr>
+              <td><span class="lamp r"></span><span class="badge bad">需换密钥</span></td>
+              <td class="strong col-name">阿里百炼</td>
+              <td><span class="badge mute mono">custom</span></td>
+              <td class="mono dim col-url"><span class="ell" title="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions">dashscope.aliyuncs.com/compatible-mode/v1/chat/completions</span></td>
+              <td class="mono dim nowrap">******0a52</td>
+              <td><div class="rate"><div class="bar"><i class="low" style="width:0%"></i></div><div class="num">0%</div></div></td>
+              <td class="mono">0</td>
+              <td class="mono">—</td>
+              <td class="ops-cell"><button class="btn sm primary">换密钥</button><button class="btn sm ghost">重置</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px;margin-bottom:0">
+      <div><b>OmniRoute 那条为什么标「串行限流」：</b>它的中转池 <span class="mono">poolSize=1</span>，排队超 15 秒直接 504。这一条不是可选项——网关必须对它强制单并发 + 超时上限，否则一旦并发放量，这条链会连锁 504。这类厂商级约束写在供应商记录上，不写死在代码里。</div>
+    </div>
+  </div>
+
+  <!-- --- B2 模型 --- -->
+  <div class="pane" data-p="2">
+    <div class="note acc">
+      <div><b>和图像线最大的不同：文本输出长度事先不可知。</b>所以这里是 <b>预扣 = 估算输入 + max_tokens，结算按厂商返回的 usage 多退少补</b>。更关键的一条——<b>余额不够时不是直接拒，而是按余额反算能承受的 max_tokens</b>（余额 3,000 token 就把 max_tokens 压到 2,800 照常调）。现在那条 <span class="mono">balance &lt; maxTokens 就抛「余额不足」</span> 的逻辑会误杀正常请求。</div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>火山方舟 <span class="sub">volc_ark_chat · Bearer</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b"><table>
+        <thead><tr><th>模型 ID</th><th style="width:156px" class="nowrap">能力</th><th style="width:96px">预扣上限</th><th style="width:88px">输入价</th><th style="width:88px">输出价</th><th style="width:68px">超时</th><th style="width:56px">RPS</th><th style="width:80px">状态</th><th style="width:76px">操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="strong mono">doubao-pro-32k-2026xxxx</div><div class="dim">通用对话 · 流式 ✓</div></td>
+            <td><span class="badge acc">文本对话</span></td>
+            <td class="mono">4,096</td><td class="mono dim">¥0.8/M</td><td class="mono dim">¥2.0/M</td>
+            <td class="mono dim">60s</td><td class="mono dim">20</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+          <tr>
+            <td><div class="strong mono">doubao-vision-pro-2026xxxx</div><div class="dim">多模态理解 · 流式 ✓</div></td>
+            <td><span class="badge mute">视觉理解</span></td>
+            <td class="mono">2,048</td><td class="mono dim">¥3.0/M</td><td class="mono dim">¥9.0/M</td>
+            <td class="mono dim">45s</td><td class="mono dim">8</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>OmniRoute 中转 <span class="sub">openai_chat · 池大小 1，必须串行</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b"><table>
+        <thead><tr><th>模型 ID</th><th style="width:156px" class="nowrap">能力</th><th style="width:96px">预扣上限</th><th style="width:88px">输入价</th><th style="width:88px">输出价</th><th style="width:68px">超时</th><th style="width:56px">RPS</th><th style="width:80px">状态</th><th style="width:76px">操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="strong mono">minimax-cn/MiniMax-Text-01</div><div class="dim">模型名必须带 provider 前缀；max_tokens 限死 512</div></td>
+            <td class="nowrap"><span class="badge acc">文本对话</span> <span class="badge warn">串行</span></td>
+            <td class="mono">512</td><td class="mono dim">¥1.0/M</td><td class="mono dim">¥8.0/M</td>
+            <td class="mono dim">30s</td><td class="mono dim">1</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>DeepSeek 官方 <span class="sub">openai_chat · 流式 ✓</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b"><table>
+        <thead><tr><th>模型 ID</th><th style="width:156px" class="nowrap">能力</th><th style="width:96px">预扣上限</th><th style="width:88px">输入价</th><th style="width:88px">输出价</th><th style="width:68px">超时</th><th style="width:56px">RPS</th><th style="width:80px">状态</th><th style="width:76px">操作</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="strong mono">deepseek-chat</div><div class="dim">通用对话 · 长上下文</div></td>
+            <td><span class="badge acc">文本对话</span></td>
+            <td class="mono">4,096</td><td class="mono dim">¥2.0/M</td><td class="mono dim">¥8.0/M</td>
+            <td class="mono dim">90s</td><td class="mono dim">20</td>
+            <td><span class="badge ok">启用</span></td>
+            <td><button class="btn sm ghost">编辑</button></td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>阿里百炼 <span class="sub">custom · 模板适配器（不发版接入的样例）</span></h3><button class="btn sm">+ 加模型</button></div>
+      <div class="card-b pad">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div>
+            <div class="dim" style="margin-bottom:5px">request_template（文本类带 messages，与图像线模板不同）</div>
+            <pre class="mono" style="background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:11px;line-height:1.7;overflow:auto;margin:0">{
+  "model": "{{model}}",
+  "messages": [
+    {"role": "system", "content": "{{system}}"},
+    {"role": "user",   "content": "{{prompt}}"}
+  ],
+  "max_tokens": {{max_tokens}},
+  "stream": {{stream}}
+}</pre>
+          </div>
+          <div>
+            <div class="dim" style="margin-bottom:5px">response_map（取正文 + 取用量）</div>
+            <pre class="mono" style="background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:11px;line-height:1.7;overflow:auto;margin:0">text   ← $.choices[0].message.content
+in     ← $.usage.prompt_tokens
+out    ← $.usage.completion_tokens</pre>
+            <button class="btn sm" style="margin-top:8px">用示例变量渲染预览</button>
+            <div class="dim" style="margin-top:7px;line-height:1.6">文本线必须映射 usage，否则无法按实际用量结算，只能按预扣量扣——那就是多扣用户的钱。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- --- B3 路由 --- -->
+  <div class="pane" data-p="3">
+    <div class="note acc">
+      <div><b>文本线也要「按运营状态自动切换」，但策略和图像不同。</b>文本请求是幂等的，<span class="mono">429</span> 可以退避重试（限流没产生费用）；<b>超时仍然不重试</b>（无法确认对方是否已开始计费，重试可能双扣）。流式场景另设「首 token 超时」，比总超时更早发现问题。</div>
+    </div>
+
+    <div class="card">
+      <div class="chain">
+        <div class="chain-h">
+          <span class="name">token.chat</span>
+          <span class="badge acc">文本对话</span>
+          <span class="sep"></span>
+          <label class="field">模式
+            <select><option>ACTIVE（真降级）</option><option>SHADOW（只观察不切）</option></select>
+          </label>
+          <label class="field">总预算 <input type="number" value="120"><span class="dim">秒</span></label>
+          <label class="field">最多试 <input type="number" value="3"><span class="dim">家</span></label>
+          <label class="field"><input type="checkbox" checked style="width:auto"> 流式</label>
+          <label class="field"><input type="checkbox" checked style="width:auto"> 允许跨厂商</label>
+        </div>
+
+        <div class="node p0">
+          <span class="grip"></span><span class="pri">p0</span>
+          <div class="who">
+            <div class="t">火山方舟 <span class="badge ok"><span class="lamp g"></span>正常</span> <span class="badge mute">主用</span></div>
+            <div class="s">doubao-pro-32k-2026xxxx · 预扣 4,096 · 首字阈值 8s · 60s</div>
+          </div>
+          <div class="ops"><button class="iconbtn" title="上移">↑</button><button class="iconbtn" title="下移">↓</button><button class="iconbtn del" title="移除">✕</button></div>
+        </div>
+
+        <div class="node p1">
+          <span class="grip"></span><span class="pri">p1</span>
+          <div class="who">
+            <div class="t">DeepSeek 官方 <span class="badge ok"><span class="lamp g"></span>正常</span> <span class="badge mute">次备</span></div>
+            <div class="s">deepseek-chat · 预扣 4,096 · 首字阈值 12s · 90s</div>
+          </div>
+          <div class="ops"><button class="iconbtn">↑</button><button class="iconbtn">↓</button><button class="iconbtn del">✕</button></div>
+        </div>
+
+        <div class="node p2">
+          <span class="grip"></span><span class="pri">p2</span>
+          <div class="who">
+            <div class="t">阿里百炼 <span class="badge bad"><span class="lamp r"></span>密钥失效</span> <span class="badge mute">兜底</span></div>
+            <div class="s">qwen-max · 预扣 4,096 · 60s</div>
+          </div>
+          <div class="ops"><button class="iconbtn">↑</button><button class="iconbtn">↓</button><button class="iconbtn del">✕</button></div>
+        </div>
+
+        <div class="chain-foot">
+          <div style="display:flex;gap:8px">
+            <button class="btn sm">+ 添加候选</button>
+            <button class="btn sm ghost">模拟主用故障（观察降级）</button>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn sm" onclick="runProbe()">试跑</button>
+            <button class="btn sm primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="probe" id="probeBox2">
+      <div class="t"><span class="lamp g"></span>试跑成功 · 未扣费（试跑不计费、不计入熔断统计）</div>
+      <div class="kv">
+        <div><span>走了</span><b>火山方舟</b></div>
+        <div><span>模型</span><b>doubao-pro-32k</b></div>
+        <div><span>第几次尝试</span><b>1</b></div>
+        <div><span>首字延迟</span><b>620ms</b></div>
+        <div><span>用量</span><b>in 3,120 / out 640</b></div>
+        <div><span>call_id</span><b>e81c40a7</b></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-h"><h3>token.json <span class="sub">结构化输出 · GEO 文章 / 内容流水线</span></h3>
+        <span class="badge mute">2 家候选</span></div>
+      <div class="chain">
+        <div class="node p0">
+          <span class="grip"></span><span class="pri">p0</span>
+          <div class="who"><div class="t">火山方舟 <span class="badge ok"><span class="lamp g"></span>正常</span></div>
+            <div class="s">doubao-pro-32k · response_format=json · 4,096</div></div>
+          <div class="ops"><button class="iconbtn del">✕</button></div>
+        </div>
+        <div class="node p1">
+          <span class="grip"></span><span class="pri">p1</span>
+          <div class="who"><div class="t">DeepSeek 官方 <span class="badge ok"><span class="lamp g"></span>正常</span></div>
+            <div class="s">deepseek-chat · response_format=json · 4,096</div></div>
+          <div class="ops"><button class="iconbtn del">✕</button></div>
+        </div>
+        <div class="dim" style="padding-top:4px">JSON 场景不挂小模型和串行中转 —— 格式不合规会直接毁上游流程，宁可失败也不降级到不可靠的模型。</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-h"><h3>token.vision <span class="sub">多模态理解 · 脸型识别兜底</span></h3>
+        <span class="badge warn">单模型 · 暂无备选</span></div>
+      <div class="chain">
+        <div class="node p0">
+          <span class="grip"></span><span class="pri">p0</span>
+          <div class="who"><div class="t">火山方舟 <span class="badge ok"><span class="lamp g"></span>正常</span></div>
+            <div class="s">doubao-vision-pro · 2,048 · 45s</div></div>
+          <div class="ops"><button class="iconbtn del">✕</button></div>
+        </div>
+        <div class="dim" style="padding-top:4px">只有一家时它挂了就断 —— 建议把 OmniRoute 的 vision 模型补进来当备选。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- --- B4 监控 --- -->
+  <div class="pane" data-p="4">
+    <div class="kpis">
+      <div class="kpi"><div class="l">今日调用</div><div class="v">24,318</div><div class="d up">较昨日 +8.1%</div></div>
+      <div class="kpi"><div class="l">成功率</div><div class="v">99.2<small>%</small></div><div class="d up">降级救回 41 次</div></div>
+      <div class="kpi"><div class="l">p95 首字延迟</div><div class="v">1.8<small>s</small></div><div class="d down">较昨日 +0.2s</div></div>
+      <div class="kpi"><div class="l">今日用量</div><div class="v">3.21<small>M</small></div><div class="d">输出 890K</div></div>
+      <div class="kpi"><div class="l">今日成本</div><div class="v">¥47.2</div><div class="d">火山 67% / DS 20% / 智云 13%</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>模型健康 <span class="sub">成功 / 降级 / 失败占比</span></h3>
+        <span class="badge ok">ACTIVE 模式 · 已开真降级</span></div>
+      <div class="heat">
+        <div class="heat-row">
+          <div class="n"><span class="lamp g"></span>火山 · doubao-pro-32k</div>
+          <div class="track"><i style="width:99.7%;background:var(--success)"></i><i style="width:.2%;background:var(--warning)"></i><i style="width:.1%;background:var(--danger)"></i></div>
+          <div class="v">99.7%</div>
+        </div>
+        <div class="heat-row">
+          <div class="n"><span class="lamp g"></span>DeepSeek · deepseek-chat</div>
+          <div class="track"><i style="width:99.1%;background:var(--success)"></i><i style="width:.6%;background:var(--warning)"></i><i style="width:.3%;background:var(--danger)"></i></div>
+          <div class="v">99.1%</div>
+        </div>
+        <div class="heat-row">
+          <div class="n"><span class="lamp y"></span>OmniRoute · MiniMax-Text-01</div>
+          <div class="track"><i style="width:94.2%;background:var(--success)"></i><i style="width:1.1%;background:var(--warning)"></i><i style="width:4.7%;background:var(--danger)"></i></div>
+          <div class="v">94.2%</div>
+        </div>
+        <div class="heat-row">
+          <div class="n"><span class="lamp r"></span>百炼 · qwen-max</div>
+          <div class="track"><i style="width:0%;background:var(--success)"></i><i style="width:100%;background:var(--danger)"></i></div>
+          <div class="v">0%</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>最近调用 <span class="sub">文本线按真实 usage 精算，不是估的</span></h3>
+        <button class="btn sm ghost">导出 CSV</button></div>
+      <div class="wf">
+        <div class="wf-row" style="font-size:11px;color:var(--text-3);font-weight:600;background:var(--surface-2)">
+          <div class="cid">call_id</div><div class="md">厂商 / 模型</div><div class="at">尝试</div>
+          <div class="barw">耗时</div><div class="ms">ms</div><div class="tk">in</div><div class="tk">out</div><div class="st">结果</div><div class="cost">费用</div>
+        </div>
+        <div class="wf-row"><div class="cid">e81c40a7</div><div class="md">火山 · doubao-pro-32k</div><div class="at">1</div>
+          <div class="barw"><i style="width:22%"></i></div><div class="ms">2,140</div>
+          <div class="tk"><b>3,120</b></div><div class="tk"><b>640</b></div>
+          <div class="st"><span class="badge ok">成功</span></div><div class="cost">¥0.0038</div></div>
+        <div class="wf-row"><div class="cid">f2a9143c</div><div class="md">火山 · doubao-pro-32k</div><div class="at">1</div>
+          <div class="barw"><i class="r" style="width:4%"></i></div><div class="ms">380</div>
+          <div class="tk">—</div><div class="tk">—</div>
+          <div class="st"><span class="badge warn">限流 429</span></div><div class="cost">0</div></div>
+        <div class="wf-row"><div class="cid">f2a9143c</div><div class="md">DeepSeek · deepseek-chat</div><div class="at">2</div>
+          <div class="barw"><i style="width:41%"></i></div><div class="ms">3,920</div>
+          <div class="tk"><b>3,140</b></div><div class="tk"><b>702</b></div>
+          <div class="st"><span class="badge ok">成功 · 降级</span></div><div class="cost">¥0.0119</div></div>
+        <div class="wf-row"><div class="cid">a5c3f190</div><div class="md">智云 · MiniMax-Text-01</div><div class="at">1</div>
+          <div class="barw"><i class="f" style="width:96%"></i></div><div class="ms">15,020</div>
+          <div class="tk">—</div><div class="tk">—</div>
+          <div class="st"><span class="badge bad">排队 504</span></div><div class="cost">0</div></div>
+        <div class="wf-row"><div class="cid">a5c3f190</div><div class="md">火山 · doubao-pro-32k</div><div class="at">2</div>
+          <div class="barw"><i style="width:26%"></i></div><div class="ms">2,480</div>
+          <div class="tk"><b>2,860</b></div><div class="tk"><b>512</b></div>
+          <div class="st"><span class="badge ok">成功 · 降级</span></div><div class="cost">¥0.0033</div></div>
+        <div class="wf-row"><div class="cid">b6d0e8f2</div><div class="md">百炼 · qwen-max</div><div class="at">3</div>
+          <div class="barw"><i class="f" style="width:2%"></i></div><div class="ms">190</div>
+          <div class="tk">—</div><div class="tk">—</div>
+          <div class="st"><span class="badge bad">401 密钥</span></div><div class="cost">0</div></div>
+      </div>
+    </div>
+
+    <div class="note" style="margin-top:14px;margin-bottom:0">
+      <div><b>两条线共用余额、分开记账。</b>门店仍然只有一个 token 余额（<span class="mono">lc_store_quota_model</span>），试戴和文本都从这扣 —— 但流水按 <span class="mono">agent_type</span> 分开记、监控分开看，并且可以给业务线设占比上限（比如文本线最多占 40%），防止批量任务把试戴额度烧光。<b>分成两个钱包反而会让门店困惑「我充的钱怎么用不了」。</b></div>
+    </div>
+  </div>
+  </div><!-- /lineToken -->
+
+</div>
+
+<script>
+/* 页签：只在「当前业务线」内部切换，两条线互不干扰 */
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click',function(){ switchTab(t.dataset.p); });
+});
+function switchTab(p){
+  var w = document.querySelector('.linewrap.on');
+  if (!w) return;
+  w.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('on', x.dataset.p === String(p)); });
+  w.querySelectorAll('.pane').forEach(function(x){ x.classList.toggle('on', x.dataset.p === String(p)); });
+}
+/* 业务线切换：试戴 / 通用 Token */
+function switchBiz(key){
+  document.querySelectorAll('.biz').forEach(function(b){ b.classList.toggle('on', b.dataset.biz === key); });
+  document.querySelectorAll('.linewrap').forEach(function(w){
+    w.classList.toggle('on', w.id === 'line' + (key === 'tryon' ? 'Tryon' : 'Token'));
+  });
+  /* 头部模式徽章跟随业务线：试戴线仍在 SHADOW 观察期，Token 线已开真降级 */
+  var mb = document.getElementById('modeBadge');
+  if (mb) {
+    mb.textContent = '运行模式 · ' + (key === 'tryon' ? 'SHADOW' : 'ACTIVE');
+    mb.className = key === 'tryon' ? 'badge warn' : 'badge ok';
+  }
+  switchTab(1);
+  window.scrollTo(0,0);
+}
+/* 支持 ?line=token 直接开文本线、#p3 直接开到第 3 页 */
+(function(){
+  var m = /[?&]line=(tryon|token)/.exec(location.search || '');
+  if (m) switchBiz(m[1]);
+  var h = (location.hash || '').slice(1);
+  if (/^p[1-4]$/.test(h)) { switchTab(h.slice(1)); window.scrollTo(0,0); }
+})();
+/* 支持 ?theme=dark 直接看夜间效果 */
+(function(){
+  var m = /[?&]theme=(dark|light)/.exec(location.search || '');
+  if (m) document.documentElement.dataset.theme = m[1];
+})();
+function toggleTheme(){
+  var h=document.documentElement;
+  h.dataset.theme = h.dataset.theme==='dark' ? 'light' : 'dark';
+}
+function runProbe(){
+  var w = document.querySelector('.linewrap.on');
+  if (!w) return;
+  var b = w.querySelector('.probe');
+  if (!b) return;
+  b.classList.add('on');
+  b.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+</script>
+</body>
+</html>

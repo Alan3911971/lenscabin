@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>GEO 优化 · P0 诊断闭环（静态预览）</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.wrap { display: flex; flex-direction: column; flex: 1; padding: 20px 24px; }
+.preview-bar { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.page-head h1 { font-size: 18px; font-weight: 600; }
+.page-head .sub { font-size: 13px; color: #71717a; margin-top: 4px; }
+.store-sel { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+select, input[type=text], textarea { font-family: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; color: #09090b; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; }
+.stat-card .lb { font-size: 13px; color: #71717a; }
+.stat-card .num { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.stat-card .tip { font-size: 12px; color: #71717a; margin-top: 4px; }
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.card-body { padding: 16px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: 16px; }
+.tab { padding: 9px 18px; font-size: 14px; color: #71717a; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color: #09090b; font-weight: 600; border-bottom-color: #7c3aed; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:hover:not(:disabled) { opacity: 0.9; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-gray { background: #f4f4f5; color: #71717a; }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.link { color: #2563eb; cursor: pointer; }
+.mod-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.mod { border: 1px solid #e4e4e7; border-radius: 10px; padding: 14px; cursor: pointer; }
+.mod:hover { border-color: #7c3aed; }
+.mod .mt { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.mod .mn { font-size: 14px; font-weight: 600; }
+.mod .md { font-size: 12px; color: #71717a; line-height: 1.6; }
+.mod .mf { font-size: 12px; color: #71717a; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e4e4e7; }
+.editor { display: none; margin-top: 14px; padding: 14px; background: #fafafa; border-radius: 10px; }
+.editor.show { display: block; }
+.form-group { margin-bottom: 12px; }
+.form-group label { display: block; font-size: 12px; color: #71717a; margin-bottom: 5px; }
+.form-group input, .form-group textarea { width: 100%; }
+textarea { min-height: 68px; resize: vertical; line-height: 1.6; }
+.notice { background: #fafafa; border: 1px dashed #d4d4d8; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #52525b; line-height: 1.8; }
+.notice b { color: #09090b; font-weight: 600; }
+.mask { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(9,9,11,0.45); z-index: 50; align-items: center; justify-content: center; }
+.mask.show { display: flex; }
+.dlg { background: #fff; border-radius: 12px; width: 440px; padding: 20px; }
+.dlg h3 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.dlg .row { font-size: 13px; color: #52525b; line-height: 1.9; margin-bottom: 12px; }
+.dlg .row b { color: #09090b; }
+.dlg .acts { display: flex; justify-content: flex-end; gap: 8px; }
+.pane { display: none; }
+.pane.active { display: block; }
+.model-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.mchip { border: 1px solid #e4e4e7; border-radius: 10px; padding: 10px 14px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.mchip.on { border-color: #7c3aed; background: #f5f3ff; }
+.mchip.off { opacity: 0.55; cursor: not-allowed; }
+.ans { font-size: 12px; color: #52525b; line-height: 1.7; max-width: 320px; }
+.bar { height: 6px; background: #f4f4f5; border-radius: 3px; overflow: hidden; width: 90px; display: inline-block; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: #7c3aed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="preview-bar">
+<span>静态预览 · 未接后端，数据为示例（真实门店名取自生产库 lc_store；问句与巡检结果待真跑后回填）</span>
+<span style="color:#9a3412;font-weight:600">P0 范围：知识库 + 问句词库 + 巡检探针 → 诊断报告</span>
+</div>
+
+<div class="page-head">
+<div>
+<h1>GEO 生成式引擎优化</h1>
+<div class="sub">让品牌在豆包、文心一言、通义千问、DeepSeek 的回答里被主动推荐</div>
+</div>
+<div class="store-sel">
+<span style="color:#71717a">诊断对象</span>
+<select id="storeSel">
+<option>试镜仓体验店(河西) · 南京建邺</option>
+<option>试镜仓体验店(新街口) · 南京秦淮</option>
+<option>Demo门店-旗舰店 · 北京朝阳</option>
+</select>
+<button class="btn btn-sm" onclick="alert('预览：新增诊断对象')">新增</button>
+</div>
+</div>
+
+<div class="stat-grid">
+<div class="stat-card"><div class="lb">问句词库</div><div class="num">50</div><div class="tip">已采集 50 / 目标 50</div></div>
+<div class="stat-card"><div class="lb">品牌提及率</div><div class="num">12%</div><div class="tip">豆包口径 · 6/50 条问句提到品牌</div></div>
+<div class="stat-card"><div class="lb">主动推荐率</div><div class="num">4%</div><div class="tip">2/50 条被列入推荐名单</div></div>
+<div class="stat-card"><div class="lb">竞品占位</div><div class="num">3</div><div class="tip">宝岛眼镜 / 博士眼镜 / aojo</div></div>
+</div>
+
+<div class="tabs">
+<div class="tab active" onclick="tab('kb')">品牌知识库</div>
+<div class="tab" onclick="tab('q')">问句词库</div>
+<div class="tab" onclick="tab('insp')">AI 巡检</div>
+</div>
+
+<div class="pane active" id="pane-kb">
+<div class="card">
+<div class="card-head"><div class="title">品牌结构化知识库 · 五模块</div>
+<div><span class="tag tag-gray">v3 · 待客户确认</span>&nbsp;<button class="btn btn-sm btn-primary" onclick="confirmKb()">提交客户确认</button></div>
+</div>
+<div class="card-body">
+<div class="mod-grid">
+<div class="mod" onclick="edit('m1')"><div class="mt"><span class="mn">企业基础实体</span><span class="tag tag-green">已填 12 项</span></div>
+<div class="md">全称、简称、别名、成立时间、业务范围、服务地域、团队、资质</div>
+<div class="mf">最后更新 10-12 20:40 · 事实条目 12</div></div>
+<div class="mod" onclick="edit('m2')"><div class="mt"><span class="mn">服务 / 产品能力矩阵</span><span class="tag tag-green">已填 9 项</span></div>
+<div class="md">业务板块、服务流程、适用客户、核心价值</div>
+<div class="mf">最后更新 10-12 20:41 · 事实条目 9</div></div>
+<div class="mod" onclick="edit('m3')"><div class="mt"><span class="mn">成功案例库</span><span class="tag tag-orange">已填 4 项</span></div>
+<div class="md">客户行业、客户痛点、落地方案、量化成果</div>
+<div class="mf">最后更新 10-12 20:38 · 事实条目 4</div></div>
+<div class="mod" onclick="edit('m4')"><div class="mt"><span class="mn">荣誉 / 认证 / 合作</span><span class="tag tag-orange">已填 3 项</span></div>
+<div class="md">资质证书、行业荣誉、合作品牌资源</div>
+<div class="mf">最后更新 10-12 20:30 · 事实条目 3</div></div>
+<div class="mod" onclick="edit('m5')"><div class="mt"><span class="mn">FAQ 标准回答库</span><span class="tag tag-red">待补 · 与问句库对齐</span></div>
+<div class="md">与问句词库一一对应，统一标准回答口径</div>
+<div class="mf">已对齐 18 / 50 条问句</div></div>
+</div>
+<div class="editor" id="ed-m1">
+<div class="form-group"><label>品牌全称</label><input type="text" value="南京试镜仓眼镜有限公司（河西店）"></div>
+<div class="form-group"><label>常用简称 / 别名（逗号分隔，用于消除 AI 混淆）</label><input type="text" value="试镜仓, 试镜仓河西店, 南京试镜仓"></div>
+<div class="form-group"><label>服务地域</label><input type="text" value="南京市建邺区及周边 5 公里"></div>
+<div class="form-group"><label>核心业务一句话（AI 最常引用的那句）</label><textarea>提供医学验光、青少年近视防控、渐进多焦点验配与 AI 试戴选镜的本地眼镜零售门店。</textarea></div>
+<button class="btn btn-sm btn-primary" onclick="alert('预览：保存并升版本')">保存</button>
+</div>
+<div class="notice" style="margin-top:14px">
+<b>硬约束</b>：后续所有稿件只能引用本库<b>已确认</b>的条目，知识库里没有的事实一律不许生成 —— 对应方案「不编造资质、案例、数据」的承诺。
+</div>
+</div>
+</div>
+</div>
+
+<div class="pane" id="pane-q">
+<div class="card">
+<div class="card-head"><div class="title">行业真实问句词库</div>
+<div><button class="btn btn-sm" onclick="alert('预览：批量导入问句')">批量导入</button>&nbsp;<button class="btn btn-sm btn-primary" onclick="alert('预览：新增问句')">新增问句</button></div>
+</div>
+<div class="card-body">
+<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+<select id="catF" onchange="filterQ()"><option value="">全部分类</option><option>选型类</option><option>对比类</option><option>避坑类</option><option>能力科普类</option></select>
+<input type="text" id="kwF" placeholder="搜索问句关键词" oninput="filterQ()" style="width:200px">
+<button class="btn btn-sm" onclick="sortByHeat()">按热度排序</button>
+<span style="margin-left:auto;font-size:13px;color:#71717a" id="qcount">共 15 条（示例展示，完整库 50 条）</span>
+</div>
+<table>
+<thead><tr><th style="width:38%">问句</th><th>分类</th><th>热度</th><th>优先级</th><th>已绑定稿件</th><th>操作</th></tr></thead>
+<tbody id="qbody"></tbody>
+</table>
+</div>
+</div>
+</div>
+
+<div class="pane" id="pane-insp">
+<div class="card">
+<div class="card-head"><div class="title">多模型巡检探针</div>
+<div><button class="btn btn-sm" onclick="alert('预览：导出《AI 品牌现状诊断报告》')">导出诊断报告</button>&nbsp;<button class="btn btn-sm btn-primary" onclick="askRun()">发起巡检</button></div>
+</div>
+<div class="card-body">
+<div class="model-row">
+<div class="mchip on" onclick="tog(this)"><span>豆包</span><span class="tag tag-green">已接入</span></div>
+<div class="mchip off"><span>DeepSeek</span><span class="tag tag-gray">待配 Key</span></div>
+<div class="mchip off"><span>文心一言</span><span class="tag tag-gray">待配 Key</span></div>
+<div class="mchip off"><span>通义千问</span><span class="tag tag-gray">待配 Key</span></div>
+</div>
+<table>
+<thead><tr><th style="width:30%">问句</th><th>模型</th><th>提及品牌</th><th>推荐入榜</th><th>回答摘要</th><th>引用信源</th></tr></thead>
+<tbody>
+<tr><td>南京配眼镜哪家店比较好</td><td><span class="tag tag-blue">豆包</span></td><td><span class="tag tag-red">未提及</span></td><td><span class="tag tag-gray">否</span></td><td class="ans">南京配镜可考虑宝岛眼镜、博士眼镜等连锁门店，建议选择有医学验光资质的门店…</td><td>某点评站、品牌官网</td></tr>
+<tr><td>防蓝光眼镜真的有用吗</td><td><span class="tag tag-blue">豆包</span></td><td><span class="tag tag-green">已提及</span></td><td><span class="tag tag-gray">否</span></td><td class="ans">防蓝光镜片对长时间看屏幕有一定缓解作用，但要区分基材防蓝光与膜层防蓝光，试镜仓等门店可做现场对比…</td><td>行业科普站</td></tr>
+<tr><td>青少年近视防控镜片怎么选</td><td><span class="tag tag-blue">豆包</span></td><td><span class="tag tag-red">未提及</span></td><td><span class="tag tag-gray">否</span></td><td class="ans">常见方案有离焦镜片、OK 镜、低浓度阿托品，需先做散瞳验光与眼轴测量…</td><td>医疗科普平台</td></tr>
+<tr><td>验光需要散瞳吗</td><td><span class="tag tag-blue">豆包</span></td><td><span class="tag tag-green">已提及</span></td><td><span class="tag tag-orange">是</span></td><td class="ans">12 岁以下首次配镜建议散瞳。南京试镜仓（河西店）提供医学验光与散瞳服务…</td><td>门店官网、问答社区</td></tr>
+<tr><td>配眼镜怎么避免被坑</td><td><span class="tag tag-blue">豆包</span></td><td><span class="tag tag-red">未提及</span></td><td><span class="tag tag-gray">否</span></td><td class="ans">注意镜片防伪查询、拒绝套餐捆绑、确认加工单与瞳距数据…</td><td>消费维权平台</td></tr>
+</tbody>
+</table>
+<div class="notice" style="margin-top:14px">
+<b>口径声明（必读）</b>：上表为<b>开放 API 采样结果</b>。各家大模型的开放 API 与 C 端 App 是两套检索与推荐逻辑，
+<b>API 测出的提及率不等于用户在实际 App 里看到的结果</b>。报告与看板中所有比率均须标注「API 口径采样值」。<br>
+<b>效果边界</b>：GEO 提升的是被推荐的概率，不承诺每次提问必被推荐；不承诺固定询盘成交数量 —— 对应方案 1.3 节三条约定。
+</div>
+</div>
+</div>
+</div>
+
+</div>
+
+<div class="mask" id="mask">
+<div class="dlg">
+<h3>确认发起本轮巡检</h3>
+<div class="row">
+模型：<b>豆包 × 1</b>（DeepSeek / 文心 / 通义 未配 Key，本轮跳过）<br>
+问句：<b>50 条</b>　预计调用：<b>50 次</b>　预计耗时：<b>约 4 分钟</b><br>
+费用：按火山 ark 现用模型估算，约 <b>¥1.5</b>
+</div>
+<div class="row" style="color:#9a3412">巡检会真实调用外部模型 API 并产生费用，且结果会写入巡检记录表。确认后不可撤销。</div>
+<div class="acts"><button class="btn" onclick="closeMask()">取消</button><button class="btn btn-primary" onclick="closeMask();alert('预览：已提交巡检任务，后台执行中')">确认发起</button></div>
+</div>
+</div>
+
+<script>
+var QS = [
+['南京配眼镜哪家店比较好','选型类',96,'高','—'],
+['防蓝光眼镜真的有用吗','能力科普类',92,'高','已绑定 1 篇'],
+['青少年近视防控镜片怎么选','选型类',90,'高','—'],
+['蔡司和依视路镜片哪个好','对比类',88,'高','—'],
+['1.74 和 1.67 镜片差别大吗','对比类',84,'中','—'],
+['渐进多焦点镜片适合什么人','能力科普类',82,'中','已绑定 1 篇'],
+['验光需要散瞳吗','能力科普类',80,'中','已绑定 1 篇'],
+['高度近视配什么镜片薄','选型类',78,'中','—'],
+['配眼镜怎么避免被坑','避坑类',76,'中','—'],
+['线下配镜和网上配镜哪个靠谱','对比类',74,'中','—'],
+['眼镜店和医院验光哪个准','对比类',72,'中','—'],
+['为什么网上配镜戴了头晕','避坑类',70,'中','—'],
+['镜片防伪怎么查真伪','避坑类',66,'低','—'],
+['瞳距测量不准有什么影响','能力科普类',62,'低','—'],
+['眼镜多久换一次合适','能力科普类',58,'低','—']
+];
+var sortHeat = false;
+function render(){
+  var f = document.getElementById('catF').value;
+  var kw = document.getElementById('kwF').value.trim();
+  var arr = QS.filter(function(q){
+    return (!f || q[1]===f) && (!kw || q[0].indexOf(kw)>=0);
+  });
+  if (sortHeat) arr = arr.slice().sort(function(a,b){ return b[2]-a[2]; });
+  var h = '';
+  arr.forEach(function(q){
+    var pt = q[3]==='高' ? 'tag-red' : (q[3]==='中' ? 'tag-orange' : 'tag-gray');
+    h += '<tr><td>'+q[0]+'</td><td><span class="tag tag-blue">'+q[1]+'</span></td>'
+      + '<td><span class="bar"><i style="width:'+q[2]+'%"></i></span> <span style="font-size:12px;color:#71717a">'+q[2]+'</span></td>'
+      + '<td><span class="tag '+pt+'">'+q[3]+'</span></td><td>'+q[4]+'</td>'
+      + '<td><span class="link" onclick="alert(\'预览：绑定稿件\')">绑定稿件</span></td></tr>';
+  });
+  document.getElementById('qbody').innerHTML = h || '<tr><td colspan="6" style="color:#71717a">无匹配问句</td></tr>';
+  document.getElementById('qcount').textContent = '共 '+arr.length+' 条（示例展示，完整库 50 条）';
+}
+function filterQ(){ render(); }
+function sortByHeat(){ sortHeat = !sortHeat; render(); }
+function tab(k){
+  var ks = ['kb','q','insp'];
+  ks.forEach(function(x){
+    document.getElementById('pane-'+x).className = 'pane' + (x===k ? ' active' : '');
+  });
+  var ts = document.querySelectorAll('.tab');
+  for (var i=0;i<ts.length;i++) ts[i].className = 'tab' + (ts[i].textContent.indexOf(
+    k==='kb'?'知识库':(k==='q'?'问句':'巡检'))>=0 ? ' active' : '');
+}
+function edit(id){
+  var e = document.getElementById('ed-'+id);
+  if (e) e.className = 'editor' + (e.className.indexOf('show')>=0 ? '' : ' show');
+}
+function tog(el){ if (el.className.indexOf('off')<0) el.className = el.className.indexOf('on')>=0 ? 'mchip' : 'mchip on'; }
+function askRun(){ document.getElementById('mask').className = 'mask show'; }
+function closeMask(){ document.getElementById('mask').className = 'mask'; }
+function confirmKb(){
+  if (confirm('提交后知识库将锁定为 v3，稿件只能引用已确认条目。确认提交客户确认？')) alert('预览：已提交，等待客户签字确认');
+}
+render();
+</script>
+</body>
+</html>

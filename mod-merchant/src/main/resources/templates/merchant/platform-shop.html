@@ -1,0 +1,100 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}"><title th:text="|${pageTitle} - 商家|">多平台开店</title>  
+  <style th:fragment="pageStyle">
+  .ps-tip{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;font-size:13px;color:#4b5563;line-height:1.9}
+  .ps-tip b{color:#111827}
+  .ps-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;height:100%;display:flex;flex-direction:column}
+  .ps-hd{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #f1f2f4}
+  .ps-logo{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
+  .ps-name{font-size:15px;font-weight:700;color:#111827}
+  .ps-sub{font-size:12px;color:#9ca3af}
+  .ps-body{padding:14px 18px;flex:1}
+  .ps-step{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed #f1f2f4}
+  .ps-step:last-child{border-bottom:0}
+  .ps-no{flex:0 0 20px;height:20px;border-radius:50%;background:#eef2ff;color:#4f46e5;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
+  .ps-step-title{font-size:13px;font-weight:600;color:#111827}
+  .ps-step-desc{font-size:12px;color:#6b7280;line-height:1.7;margin:3px 0 8px}
+  .ps-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+  .ps-badge-ok{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+
+</style>
+</head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<div class="page-header">
+  <div>
+    <h4>多平台开店</h4>
+    <div class="page-desc">把 LensCabin 的商品卖到淘宝、京东、拼多多、抖音小店</div>
+  </div>
+</div>
+
+<div class="ps-tip mb-3">
+  <b>先说清楚哪一步是自动的、哪一步不是。</b><br>
+  ① <b>开店</b>：四个平台都要营业执照 + 法人实名 + 类目资质 + 保证金，是平台人工审核，任何系统都代不了。这里只放官方入驻入口和资料清单。<br>
+  ② <b>授权店铺</b>：要平台开放平台应用（AppKey / AppSecret）才能拿到发布商品的接口权限，现在没配，所以显示「待接入」。<br>
+  ③ <b>发布商品</b>：现在可用的是导出商品包（xlsx，含标题、价格、库存、图片链接、规格），到平台商家后台用「批量发布 / 批量导入」上传。AppKey 到位后换成接口直发。
+  <br><span style="color:#9ca3af">本店当前商品 <b th:text="${productCount}">0</b> 款，其中有货在售 <b th:text="${onSaleCount}">0</b> 款。</span>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6" th:each="p : ${platforms}">
+    <div class="ps-card">
+      <div class="ps-hd">
+        <div class="ps-logo" th:style="'background:' + ${p.color}"><i th:class="${p.icon}"></i></div>
+        <div class="flex-grow-1">
+          <div class="ps-name" th:text="${p.name}">淘宝</div>
+          <div class="ps-sub">店铺授权 <span class="ps-badge">待接入</span></div>
+        </div>
+      </div>
+      <div class="ps-body">
+        <div class="ps-step">
+          <div class="ps-no">1</div>
+          <div class="flex-grow-1">
+            <div class="ps-step-title">开店入驻</div>
+            <div class="ps-step-desc">准备营业执照、法人身份证、对公账户、行业资质；平台审核 1–7 个工作日，需缴保证金。</div>
+            <a class="btn btn-sm btn-outline-primary" th:href="${p.entryUrl}" target="_blank" rel="noopener">
+              <i class="fas fa-external-link-alt me-1"></i>去平台开店
+            </a>
+          </div>
+        </div>
+        <div class="ps-step">
+          <div class="ps-no">2</div>
+          <div class="flex-grow-1">
+            <div class="ps-step-title">授权绑定</div>
+            <div class="ps-step-desc">店铺审核通过后，需要平台开放平台应用（AppKey/AppSecret）才能授权本系统代发商品。未配置时不可点。</div>
+            <button class="btn btn-sm btn-secondary" disabled><i class="fas fa-link me-1"></i>待接入 AppKey</button>
+          </div>
+        </div>
+        <div class="ps-step">
+          <div class="ps-no">3</div>
+          <div class="flex-grow-1">
+            <div class="ps-step-title">发布商品</div>
+            <div class="ps-step-desc" th:text="'导出后在「' + ${p.publishHint} + '」上传；列名以平台后台下载的最新模板为准。'">导出后上传</div>
+            <a class="btn btn-sm btn-primary" th:href="@{/merchant/platform-shop/export(platform=${p.code})}">
+              <i class="fas fa-file-excel me-1"></i>导出商品包
+            </a>
+            <a class="btn btn-sm btn-outline-secondary ms-1" th:href="${p.sellerUrl}" target="_blank" rel="noopener">
+              去商家后台
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ps-tip mt-3" style="border-style:dashed">
+  <b>想把第 2 步变成真的？</b> 给我任一平台的开放平台应用（AppKey / AppSecret，商家授权后拿到的 token 也行），我就能接上商品发布接口——建议先做抖音小店，审核最快，也和你现有的抖音小程序是一套生态。四家一起做是四套类目映射，工程量按周算。
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

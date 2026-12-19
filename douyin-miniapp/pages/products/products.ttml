@@ -1,0 +1,92 @@
+<!--pages/products/products.wxml-->
+<view class="page">
+  <!-- 搜索栏 -->
+  <view class="search-bar">
+    <view class="search-input-wrap">
+      <text class="search-icon">🔍</text>
+      <input class="search-input" placeholder="搜索镜框名称、材质..." value="{{searchValue}}" bindinput="onSearchInput" confirm-type="search" />
+      <view class="clear-btn" tt:if="{{searchValue}}" bindtap="clearSearch">✕</view>
+    </view>
+  </view>
+
+  <!-- 分类标签 -->
+  <view class="tab-bar">
+    <view class="tab-item {{activeTab === 'all' ? 'active' : ''}}" data-tab="all" bindtap="switchTab">全部</view>
+    <view class="tab-item {{activeTab === 'hot' ? 'active' : ''}}" data-tab="hot" bindtap="switchTab" tt:if="{{showHot}}">🔥 精品</view>
+    <view class="tab-item {{activeTab === 'new' ? 'active' : ''}}" data-tab="new" bindtap="switchTab" tt:if="{{showNew}}">✨ 新品</view>
+    <view class="tab-item {{activeTab === 'recommend' ? 'active' : ''}}" data-tab="recommend" bindtap="switchTab" tt:if="{{showRecommend}}">👍 热销</view>
+  </view>
+
+  <!-- 分类筛选 -->
+  <scroll-view class="cat-scroll" scroll-x="true" tt:if="{{categories.length > 0}}">
+    <view class="cat-inner">
+      <view class="cat-item {{activeCat === null ? 'active' : ''}}" data-id="{{0}}" bindtap="filterByCategory">全部</view>
+      <view tt:for="{{categories}}" tt:key="id" class="cat-item {{activeCat === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterByCategory">{{item.name}}</view>
+    </view>
+  </scroll-view>
+
+  <!-- 结果信息 -->
+  <view class="result-info" tt:if="{{!loading}}">
+    <text>共 {{filtered.length}} 款镜框</text>
+  </view>
+
+  <!-- 商品网格 -->
+  <view class="products-grid">
+    <!-- 加载状态 -->
+    <block tt:if="{{loading}}">
+      <view class="loading-state">
+        <view class="spinner"></view>
+        <text>正在加载商品...</text>
+      </view>
+    </block>
+
+    <!-- 空状态 -->
+    <block tt:elif="{{filtered.length === 0}}">
+      <view class="empty-state">
+        <text class="empty-icon">🔍</text>
+        <text class="empty-title">没有找到符合条件的镜框</text>
+        <text class="empty-desc">试试其他关键词或分类吧</text>
+        <view class="empty-btn" bindtap="clearFilters">清除筛选</view>
+      </view>
+    </block>
+
+    <!-- 商品列表 -->
+    <block tt:else>
+      <view class="product-card" tt:for="{{filtered}}" tt:key="id" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="product-image">
+          <image tt:if="{{item.mainImage}}" src="{{item.mainImage}}" mode="aspectFit"></image>
+          <text class="img-ph" tt:else>暂无图片</text>
+          <view class="product-tag" tt:if="{{item.tag}}">{{item.tag}}</view>
+        </view>
+        <view class="product-info">
+          <text class="product-brand">{{item.brand || 'LensCabin'}}</text>
+          <text class="product-name">{{item.name}}</text>
+          <view class="product-meta" tt:if="{{item.material || item.shape}}">
+            <text>{{item.material || ''}}</text>
+            <text tt:if="{{item.material && item.shape}}"> · </text>
+            <text>{{item.shape || ''}}</text>
+          </view>
+          <view class="product-price">
+            <text class="current">¥{{item.price}}</text>
+            <text class="original" tt:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
+          </view>
+          <view class="product-actions">
+            <view class="action-btn tryon" tt:if="{{aiTryon}}" catch:tap="goTryon" data-id="{{item.id}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
+              <view style="display:inline-block;width:18rpx;height:16rpx;background:#fff;border-radius:2rpx"></view>
+              <view style="display:inline-block;width:0;height:0;border-top:10rpx solid transparent;border-bottom:10rpx solid transparent;border-left:12rpx solid #fff"></view>
+              <text>AI 试戴</text>
+            </view>
+            <view class="action-row" style="display:flex;gap:8px">
+              <view class="action-btn cart" catch:tap="addToCart" data-id="{{item.id}}" style="flex:1;background:#fff;color:#333;border:1px solid #ddd"><image class="action-icon" src="/images/icon-cart.png" mode="aspectFit"></image><text>加入购物车</text></view>
+              <view class="action-btn buy" catch:tap="buyNow" data-id="{{item.id}}" style="flex:1;background:#e74c3c;color:#fff"><image class="action-icon" src="/images/icon-bag.png" mode="aspectFit"></image><text>立即购买</text></view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 底部留白 -->
+  <view class="bottom-space"></view>
+</view>
+

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO 效果巡检 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+.card { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:#7c3aed;color:#fff; }
+.btn.gray { background:var(--surface-2);color:var(--text-3); }
+.btn:disabled { background:#c4b5fd;cursor:not-allowed; }
+.fld { padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;box-sizing:border-box; }
+table { width:100%;border-collapse:collapse;font-size:13px; }
+th { text-align:left;padding:10px;background:var(--surface);color:var(--text-3);font-weight:500;border-bottom:1px solid var(--border); }
+td { padding:10px;border-bottom:1px solid #f4f4f5;color:var(--text); }
+.mask { position:fixed;inset:0;background:rgba(9,9,11,0.4);display:none;align-items:center;justify-content:center;z-index:1200;padding:20px; }
+.mask .inner { background:var(--surface);border-radius:12px;padding:20px;max-width:900px;width:100%;max-height:80vh;overflow:auto; }
+.chk { display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text); }
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">GEO 第六步 · 效果巡检</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">拿问句去问大模型，看品牌有没有被提到、被推荐。串行执行，按实际 token 计费。</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
+        <div>
+            <div th:replace="~{ai/geo-frag :: gtabs('inspect')}"></div>
+            <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+
+            <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div id="geoProjBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;"></div>
+                <span style="font-size:12px;color:var(--text-3);">采样条数</span>
+                <input id="fLimit" class="fld" style="width:70px;" type="number" value="10" min="1" max="100"/>
+                <span id="probeFlag" style="font-size:12px;color:var(--text-3);"></span>
+                <button id="btnRun" class="btn" onclick="startRun()">开始巡检</button>
+                <button class="btn gray" onclick="loadRuns()">刷新列表</button>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px;">巡检模型</div>
+                <div style="font-size:12px;color:var(--text-3);margin-bottom:12px;">中转站并发池只有 1，巡检必须串行。没配 Key 的模型勾了也不会跑。</div>
+                <div id="modelBox" style="display:flex;gap:16px;flex-wrap:wrap;">
+                    <label class="chk"><input type="checkbox" value="zhiyun" checked/> 智云豆包（已配置）</label>
+                    <label class="chk"><input type="checkbox" value="minimax"/> MiniMax（旧通道，Key 已失效）</label>
+                    <label class="chk"><input type="checkbox" value="doubao"/> 豆包（需接入点 ID）</label>
+                    <label class="chk"><input type="checkbox" value="deepseek"/> DeepSeek（需 Key）</label>
+                    <label class="chk"><input type="checkbox" value="wenxin"/> 文心一言（需双字段 Key）</label>
+                    <label class="chk"><input type="checkbox" value="qwen"/> 通义千问（需 Key）</label>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                    <div style="font-size:15px;font-weight:600;color:var(--text);">巡检批次</div>
+                    <div style="font-size:12px;color:var(--text-3);">点「明细」看每条问句的实际回答</div>
+                </div>
+                <table>
+                    <thead><tr><th>轮次</th><th>模型</th><th>采样</th><th>消耗 token</th><th>状态</th><th>开始</th><th>结束</th><th>扣费流水</th><th style="width:80px;">明细</th></tr></thead>
+                    <tbody id="runList"><tr><td colspan="9" style="color:var(--text-3);">加载中…</td></tr></tbody>
+                </table>
+                <div style="margin-top:12px;font-size:12px;color:var(--text-3);line-height:1.6;">口径：提及率 / 推荐率为 API 口径采样值，由设定的问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。调用失败不扣费。</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mask" id="mask" onclick="if(event.target===this)closeDetail()">
+    <div class="inner">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div style="font-size:16px;font-weight:600;color:var(--text);" id="dTitle">巡检明细</div>
+            <button class="btn gray" onclick="closeDetail()">关闭</button>
+        </div>
+        <div id="dBody" style="font-size:13px;color:var(--text-3);">加载中…</div>
+    </div>
+</div>
+
+<script>
+function loadRuns() {
+    var pid = window.GEO.pid;
+    if (!pid) { document.getElementById('runList').innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">请先建项目</td></tr>'; return; }
+    window.GEO.get('/merchant/api/geo/inspect/runs?projectId=' + pid).then(function (res) {
+        var tb = document.getElementById('runList');
+        if (!res || !res.success) {
+            tb.innerHTML = '<tr><td colspan="9" style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</td></tr>';
+            return;
+        }
+        if (res.probeReady === false) {
+            document.getElementById('probeFlag').innerHTML = '<span style="color:#dc2626;">探针脚本未部署，巡检不可用</span>';
+            document.getElementById('btnRun').disabled = true;
+        } else {
+            document.getElementById('probeFlag').textContent = '探针已就绪';
+        }
+        var list = res.list || [];
+        if (!list.length) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">还没有巡检记录，点右上角「开始巡检」跑第一轮</td></tr>'; return; }
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i];
+            var st = r.status || '-';
+            var c = (st === 'DONE') ? '#16a34a' : ((st === 'RUNNING') ? '#d97706' : '#dc2626');
+            h += '<tr><td>第 ' + r.roundNo + ' 轮</td>'
+                + '<td style="font-size:12px;">' + window.GEO.esc(r.modelList || '-') + '</td>'
+                + '<td>' + window.GEO.num(r.questionCount) + '</td>'
+                + '<td>' + window.GEO.num(r.modelTokens) + '</td>'
+                + '<td style="color:' + c + ';font-weight:600;">' + st + '</td>'
+                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(r.startedAt || '-') + '</td>'
+                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(r.finishedAt || '-') + '</td>'
+                + '<td style="font-size:12px;color:var(--text-3);">' + (r.quotaConsumptionId ? ('#' + r.quotaConsumptionId) : '未扣费') + '</td>'
+                + '<td><button class="btn" style="padding:4px 10px;" onclick="showDetail(' + r.id + ')">明细</button></td></tr>';
+        }
+        tb.innerHTML = h;
+    });
+}
+
+/* 触发后轮询批次状态：巡检是异步跑的，原来只刷新一次，界面上看不到什么时候跑完 */
+var _pollTimer = null;
+function pollRuns(pid, done) {
+    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+    var n = 0;
+    _pollTimer = setInterval(function () {
+        n++;
+        if (n > 75) { clearInterval(_pollTimer); _pollTimer = null; if (done) done(); return; }
+        window.GEO.get('/merchant/api/geo/inspect/runs?projectId=' + pid).then(function (res) {
+            var list = (res && res.list) || [];
+            var running = false;
+            for (var i = 0; i < list.length; i++) { if (list[i].status === 'RUNNING') { running = true; break; } }
+            loadRuns();
+            if (!running) {
+                clearInterval(_pollTimer); _pollTimer = null;
+                if (done) done();
+                window.GEO.toast('本轮巡检已结束，列表已刷新');
+            }
+        }).catch(function () { });
+    }, 8000);
+}
+
+function startRun() {
+    var pid = window.GEO.pid;
+    if (!pid) { window.GEO.toast('请先建项目', false); return; }
+    var boxes = document.querySelectorAll('#modelBox input[type=checkbox]');
+    var models = [];
+    for (var i = 0; i < boxes.length; i++) { if (boxes[i].checked) { models.push(boxes[i].value); } }
+    if (!models.length) { window.GEO.toast('至少选一个模型', false); return; }
+    var btn = document.getElementById('btnRun');
+    btn.disabled = true;
+    btn.textContent = '已排队…';
+    window.GEO.post('/merchant/api/geo/inspect/run', {
+        projectId: pid,
+        models: models,
+        limit: Number(document.getElementById('fLimit').value || 10)
+    }).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = '开始巡检';
+        if (!res || !res.success) {
+            window.GEO.toast((res && res.error) || '触发失败', false);
+            return;
+        }
+        window.GEO.toast(res.tip || '巡检已排队');
+        btn.disabled = true;
+        btn.textContent = '执行中…';
+        setTimeout(loadRuns, 2500);
+        pollRuns(pid, function () { btn.disabled = false; btn.textContent = '开始巡检'; });
+    }).catch(function (e) {
+        btn.disabled = false;
+        btn.textContent = '开始巡检';
+        window.GEO.toast('触发失败：' + e.message, false);
+    });
+}
+
+function showDetail(runId) {
+    document.getElementById('mask').style.display = 'flex';
+    document.getElementById('dTitle').textContent = '第 ' + runId + ' 批巡检明细';
+    document.getElementById('dBody').innerHTML = '加载中…';
+    window.GEO.get('/merchant/api/geo/inspect/results?runId=' + runId).then(function (res) {
+        var box = document.getElementById('dBody');
+        if (!res || !res.success) { box.innerHTML = '<span style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</span>'; return; }
+        var list = res.list || [];
+        if (!list.length) { box.innerHTML = '该批次还没有明细（可能仍在跑）'; return; }
+        var men = 0, rec = 0;
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            var x = list[i];
+            if (Number(x.mentioned) === 1) { men++; }
+            if (Number(x.recommended) === 1) { rec++; }
+            h += '<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;">'
+                + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">'
+                + '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:#ede9fe;color:#7c3aed;">' + window.GEO.esc(x.model) + '</span>'
+                + '<span style="font-size:13px;font-weight:600;color:var(--text);">' + window.GEO.esc(x.question) + '</span>'
+                + (Number(x.mentioned) === 1 ? '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:#f0fdf4;color:#16a34a;">已提及</span>' : '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-3);">未提及</span>')
+                + (Number(x.recommended) === 1 ? '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:#eff6ff;color:#2563eb;">已推荐</span>' : '')
+                + '</div>'
+                + '<div style="font-size:12px;color:var(--text-3);line-height:1.6;white-space:pre-wrap;">' + window.GEO.esc(x.answer || '') + '</div>'
+                + (x.competitor_hits ? '<div style="font-size:12px;color:#d97706;margin-top:6px;">命中竞品：' + window.GEO.esc(x.competitor_hits) + '</div>' : '')
+                + '</div>';
+        }
+        var rate = (Math.round(men * 1000 / list.length) / 10.0);
+        var rrate = (Math.round(rec * 1000 / list.length) / 10.0);
+        box.innerHTML = '<div style="margin-bottom:12px;font-size:13px;color:var(--text);">共 ' + list.length + ' 条采样 · 提及率 <b>' + rate + '%</b> · 推荐率 <b>' + rrate + '%</b>'
+            + '<span style="color:var(--text-3);font-size:12px;"> （' + (res.caliber || 'API 口径采样值') + '）</span></div>' + h;
+    });
+}
+
+function closeDetail() { document.getElementById('mask').style.display = 'none'; }
+
+window.GEO.onReady(function (pid) { loadRuns(); });
+</script>
+</body>
+</html>

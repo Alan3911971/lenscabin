@@ -1,0 +1,59 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>品质管控</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全厂质检记录全量，不受下方工单筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<form class="row g-2" method="get">
+<div class="col-auto"><select name="workOrderId" class="form-select form-select-sm"><option value="">全部工单</option><option th:each="o : ${orders}" th:value="${o.id}" th:text="${o.workOrderNo}" th:selected="${workOrderId == o.id}"></option></select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+<button class="btn btn-sm btn-outline-success ms-2" onclick="document.getElementById('createForm').style.display='block'">+ 新建质检</button>
+</form></div></div>
+<div id="createForm" class="card border-0 shadow-sm mb-3 bg-light" style="display:none"><div class="card-body">
+<form method="post" th:action="@{/merchant/erp/qc/create}" class="row g-2">
+<div class="col-2"><select name="workOrderId" class="form-select form-select-sm" required><option value="">选择工单</option><option th:each="o : ${orders}" th:value="${o.id}" th:text="${o.workOrderNo}"></option></select></div>
+<div class="col-2"><select name="inspectionType" class="form-select form-select-sm"><option value="FIRST">首检</option><option value="PATROL">巡检</option><option value="FINAL">成品检</option></select></div>
+<div class="col-1"><input name="totalQty" class="form-control form-control-sm" placeholder="检验数" type="number"></div>
+<div class="col-1"><input name="defectiveQty" class="form-control form-control-sm" placeholder="不良数" type="number"></div>
+<div class="col-2"><select name="defectCategory" class="form-select form-select-sm"><option value="">不良分类</option><option value="SCRATCH">划痕</option><option value="PRISM">光度偏差</option><option value="PLATING">电镀瑕疵</option><option value="ASSEMBLY">装配缺陷</option></select></div>
+<div class="col-2"><select name="result" class="form-select form-select-sm"><option value="PASS">通过</option><option value="FAIL">不合格</option><option value="REWORK">返工</option></select></div>
+<div class="col-2"><button class="btn btn-sm btn-success w-100">保存</button></div>
+</form></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-check-circle me-2"></i>质检记录</h6></div>
+<div class="pv2-panel-bd is-flush">
+<div th:if="${#lists.isEmpty(inspections)}" class="text-center py-5 text-muted"><i class="fas fa-search fa-3x mb-3 d-block"></i><span>暂无质检记录</span></div>
+<table class="table table-hover mb-0" th:unless="${#lists.isEmpty(inspections)}">
+<thead class="table-light"><tr><th>质检单号</th><th>工单</th><th>类型</th><th>检验数</th><th>不良数</th><th>不良率</th><th>分类</th><th>结果</th><th>检验员</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="q : ${inspections}">
+<td class="small" th:text="${q.inspectionNo}">QC</td>
+<td th:text="${q.workOrderId}">WO</td>
+<td th:text="${q.inspectionType}">FINAL</td><td th:text="${q.totalQty}">0</td>
+<td th:text="${q.defectiveQty}">0</td><td th:text="${q.defectiveRate}">0%</td>
+<td th:text="${q.defectCategory ?: '-'}">-</td>
+<td><span class="badge" th:classappend="${q.result == 'PASS' ? 'bg-success' : 'bg-danger'}" th:text="${q.result}">PASS</span></td>
+<td th:text="${q.inspector ?: '-'}">-</td>
+<td>
+  <span class="row-actions">
+    <span class="row-readonly" title="质检记录为只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+  </span>
+</td>
+</tr></tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

@@ -1,0 +1,254 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>系统配置 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="'/static/admin/fontawesome/css/all.min.css'">
+    <link rel="stylesheet" th:href="'/static/admin/admin.css'">
+    <link rel="stylesheet" th:href="'/static/admin/layout-v2.css'">
+    <script th:src="'/static/admin/theme-switch.js'"></script>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:if="${false}"></div>
+    <div class="admin-main">
+        <div th:if="${false}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'系统配置'">页面</h1>
+              </div>
+            </div>
+
+            <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+
+            <div class="alert alert-light border mb-3 small text-muted">
+                展示分层说明：本页按「试戴 / 试戴主备治理 / 文本对话 / 视频生成」四条业务线分组。
+                标注「未初始化」的键表示白名单已登记、库中尚无该行，保存即首次建档（空值不会覆盖服务层默认语义）。
+                标注“待补 · 当前不可保存”的目标态键尚未入库且未登记白名单，本阶段不提供输入框。
+                选路、主备降级与计费逻辑在服务端实现，本页只维护参数，保存接口与字段提交规则保持原样。
+            </div>
+
+            <form method="post" th:action="'/admin/saas/config/save'" id="saasConfigForm">
+
+                <!-- ===== 业务线一：试戴 · AI 图像试戴（来源：火山引擎组 huoshan.*；智云通道仅只读占位）===== -->
+                <div th:if="${groups['火山引擎'] != null}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-user-astronaut me-2"></i>试戴 · AI 图像试戴（火山 ARK 静态凭证）</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted mb-3">以下为火山方舟 ARK 图像试戴的 AK/SK、Bearer Key 与模型；账号余额、当前激活与手动切换在「模型配置」页维护，不在本卡片操作。</p>
+                        <div th:each="entry : ${groups['火山引擎']}"
+                             th:if="${#strings.startsWith(entry.key,'huoshan.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div th:each="entry : ${groups['火山引擎']}"
+                             th:if="${!#strings.startsWith(entry.key,'huoshan.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+
+                        <div class="border rounded p-3 bg-light">
+                            <div class="fw-bold small mb-1">智云试戴通道 <span class="badge bg-success">S2 已接线 · 见下方「试戴主备治理」卡</span></div>
+                            <ul class="small text-muted mb-0 ps-3">
+                                <li>端点 <code>https://aigw.telecomjs.com/v1/images/generations</code>；候选梯队已生效：按 rank 顺序尝试 <code>tryon.candidates.json</code> 中的 verified 候选，块内仅对超时、5xx、429、404、401 顺序尝试；欠费不跨钱包、不替付，提示充值。</li>
+                                <li>梯队与各候选 key 的维护入口在下方「试戴主备治理」卡片（候选梯队表 + tryon.zy.candN.key 凭证行）。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 业务线一之二：试戴主备治理（P2 结构化块：备块门禁 + 降级参数）===== -->
+                <div th:if="${groups['试戴主备治理'] != null}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-shield-halved me-2"></i>试戴主备治理（主块 智云 / 备块 火山 ARK）</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted mb-3">
+                            总开关默认关闭：关闭时每次请求恒走主块，不写主备状态、不切换，与改造前完全等价。
+                            打开后按「连续可降级失败达阈值 → 转备」；回主需冷却期满<b>且</b>主连续真实成功达阈值，或调用手动回主。
+                            仅超时 / 5xx / 429 / 404 / 401 计入降级；欠费不跨块、不替付。备块无真实凭证时不会把流量打到备。
+                        </p>
+                        <!-- ===== S2 §6：主块候选梯队（只读视图；数据源 tryon.candidates.json，tryOn 按序尝试）===== -->
+                        <div class="fw-bold small mb-2">主块候选梯队（智云内按序尝试）</div>
+                        <div th:if="${#lists.isEmpty(tryonLadder)}" class="border rounded p-3 bg-light small text-muted mb-3">
+                            未配置（<code>tryon.candidates.json</code> 缺失或为空）—— 试戴走单模型路径。
+                        </div>
+                        <div th:if="${!#lists.isEmpty(tryonLadder)}" class="table-responsive mb-3">
+                            <table class="table table-sm table-bordered align-middle mb-0 small">
+                                <thead class="table-light">
+                                <tr>
+                                    <th style="width:56px">rank</th>
+                                    <th>模型 code</th>
+                                    <th style="width:120px">协议</th>
+                                    <th style="width:220px">key（keyRef → 尾号）</th>
+                                    <th style="width:110px">状态</th>
+                                    <th style="width:200px">备注</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="row : ${tryonLadder}">
+                                    <td th:text="${row.order}">1</td>
+                                    <td><code th:text="${row.code}">Doubao-seedream-4.5</code></td>
+                                    <td><span class="badge" th:classappend="${row.protocol == 'qwen_chat'} ? 'bg-info text-dark' : 'bg-light text-dark border'"
+                                              th:text="${row.protocol}">ark</span></td>
+                                    <td>
+                                        <span class="small text-muted" th:text="${row.keyRef}">tryon.zy.cand1.key</span><br/>
+                                        <span class="small" th:text="${row.keyTail}">尾号 xxxx</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${row.usable}" class="badge bg-success">启用</span>
+                                        <span th:if="${!row.usable}" class="badge bg-secondary">排除</span>
+                                    </td>
+                                    <td class="text-muted" th:text="${row.reason}"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="border rounded p-2 bg-light small text-muted mb-3">
+                            梯队来源 <code>tryon.candidates.json</code>（在下方编辑框中维护 JSON，保存后即时生效）；
+                            块内仅对超时 / 5xx / 429 / 404 / 401 顺序尝试下一候选；欠费即停（不跨钱包替付，含网关「in arrears」报文）；
+                            <code>verified=false</code> 或 keyRef 无对应 key 行的候选自动排除；
+                            <code>protocol=qwen_chat</code> 走 chat 式 input.messages 适配器，缺省为 ark 同构。
+                        </div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${entry.key == 'tryon.candidates.json'}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div class="fw-bold small mb-2">备块门禁</div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${#strings.startsWith(entry.key,'volc.tryon.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div class="border-top pt-3 mt-1 mb-2">
+                            <div class="fw-bold small mb-2">降级与回主参数</div>
+                        </div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${#strings.startsWith(entry.key,'tryon.standby.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div class="border-top pt-3 mt-1 mb-2">
+                            <div class="fw-bold small mb-2">候选 key 凭证（tryon.zy.candN.key，供梯队 keyRef 解引用）</div>
+                        </div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${#strings.startsWith(entry.key,'tryon.zy.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div class="border rounded p-3 bg-light small text-muted">
+                            <div class="fw-bold mb-1">运行时状态不在此页</div>
+                            主备计数值是 <code>8081</code> 进程内存态（重启清零），后台 <code>8089</code> 读到的是另一个进程，故不在此渲染计数。
+                            查看状态 / 手动回主请调用 <code>GET /api/internal/tryon/route/status</code> 与
+                            <code>POST /api/internal/tryon/route/recover</code>，请求头 <code>X-Internal-Token</code> 取本页
+                            <code>internal.api.token</code>；该键为空时接口整体 403。
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 业务线二：文本对话 · OmniRoute（来源：AI配置组 ai.omniroute.*；旧 ai.api_* 旁线标注）===== -->
+                <div th:if="${groups['AI配置'] != null}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-comments me-2"></i>文本对话 · OmniRoute（按 token 计费）</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted mb-3">主用文本网关配置；模型字段目标态仅接受组合名（下拉白名单），组合名强校验后续实现。</p>
+                        <div th:each="entry : ${groups['AI配置']}"
+                             th:if="${#strings.startsWith(entry.key,'ai.omniroute.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+
+                        <div class="fw-bold small text-muted mt-3 mb-1">旧单块旁线 <span class="badge bg-warning text-dark">待 S4 收敛</span></div>
+                        <div th:each="entry : ${groups['AI配置']}"
+                             th:if="${entry.key == 'ai.api_url' or entry.key == 'ai.api_key'}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+
+                        <div class="border rounded p-3 bg-light">
+                            <div class="fw-bold small mb-1">火山文本独立块 / 组合名白名单 <span class="badge bg-secondary">待补键 · 当前不可保存</span></div>
+                            <ul class="small text-muted mb-0 ps-3">
+                                <li>目标态（S4 / S1 §2.6）：新增 <code>volc.text.omniroute.api_url/model/api_key/timeout</code>，与主块独立；model 限定组合名枚举，拒绝厂商 code。</li>
+                                <li>主正常检测后自动回切主块；跨块降级仅限超时、5xx、429、404、401；余额不足不跨块、不替付（Governor 后续实现，本页无切换按钮）。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 业务线三：视频生成（来源：AI配置组 ai.video.*；本期不扣账 S5）===== -->
+                <div th:if="${groups['AI配置'] != null}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-video me-2"></i>视频生成（本期不扣账 · S5）</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted mb-3">现状视频网关配置；提交后异步轮询结果，本阶段不写视频消耗流水。</p>
+                        <div th:each="entry : ${groups['AI配置']}"
+                             th:if="${#strings.startsWith(entry.key,'ai.video.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+
+                        <div class="border rounded p-3 bg-light">
+                            <div class="fw-bold small mb-1">时长/画幅参数化 · 火山视频块 <span class="badge bg-secondary">待补键 · 当前不可保存</span></div>
+                            <ul class="small text-muted mb-0 ps-3">
+                                <li>目标态（S5）：duration、ratio 支持按块配置；现状代码内硬编码 10 秒、9:16。</li>
+                                <li>本期是否计入额度（D10）、火山视频独立块实测前置（D13）未定稿，未提供可保存字段。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== AI 内容生成与定时调度：AI配置组中不属于上述三条线的剩余键 ===== -->
+                <div th:if="${groups['AI配置'] != null}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-robot me-2"></i>AI 内容生成与定时调度（品牌信息 / 自动化任务）</h6>
+                    </div>
+                    <div class="card-body">
+                        <div th:each="entry : ${groups['AI配置']}"
+                             th:if="${!(#strings.startsWith(entry.key,'ai.omniroute.')
+                                    or #strings.startsWith(entry.key,'ai.video.')
+                                    or entry.key == 'ai.api_url'
+                                    or entry.key == 'ai.api_key')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                    </div>
+                </div>
+
+                <!-- ===== 其余原有分组：额度 / 邮件 / 阿里云 / 支付 / 其他（行为不变，原样渲染）===== -->
+                <div th:each="groupEntry : ${groups}"
+                     th:if="${groupEntry.key != 'AI配置' and groupEntry.key != '火山引擎' and groupEntry.key != '试戴主备治理'}"
+                     class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold" th:text="${groupEntry.key}">分组</h6>
+                    </div>
+                    <div class="card-body">
+                        <div th:each="entry : ${groupEntry.value}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                    </div>
+                </div>
+
+                <div class="pv2-formfoot"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存配置</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div th:if="${false}"></div>
+<script th:inline="none">
+/* 密钥显示/隐藏切换 */
+document.querySelectorAll('.toggle-secret').forEach(function(btn){
+    btn.addEventListener('click', function(){
+        var input = this.parentElement.querySelector('.secret-input');
+        var icon  = this.querySelector('i');
+        if (input.type === 'password') {
+            input.type = 'text';
+            icon.className = 'fas fa-eye-slash';
+        } else {
+            input.type = 'password';
+            icon.className = 'fas fa-eye';
+        }
+    });
+});
+
+/* 表单提交前: 把用户编辑过的密钥值同步到 hidden (hidden 才是实际提交给后端的字段)
+ * 兼容 MASK-002 部署前场景: 此时 rawValue == configValue (后端未脱敏), 用户即使"未编辑",也只看到原文,工作正常 */
+document.getElementById('saasConfigForm').addEventListener('submit', function(){
+    document.querySelectorAll('.secret-input').forEach(function(inp){
+        var row = inp.closest('.row');
+        if (!row) return;
+        var hidden = row.querySelector('.secret-raw');
+        if (!hidden) return;
+        var originalMask = inp.getAttribute('data-original') || '';
+        // 用户编辑过 (visible 值 != 初始掩码) -> 把新值写入 hidden, 提交即保存新值
+        if (inp.value !== originalMask) {
+            hidden.value = inp.value;
+        }
+        // 未编辑: hidden 保持原始 rawValue (后端 MASK-002 提供) 或原文 (MASK-002 之前) - 两者一致即可
+    });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家|">库存调拨</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2">
+        <div class="pv2-head">
+          <div class="pv2-head-titles">
+            <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+          </div>
+        </div>
+
+
+        <!-- 指标卡：口径为全量调拨单（方向/状态筛选之前），不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <!-- 流程指引卡（原「流程」卡原样保留；原「待确认」KPI 卡已并入上方标准指标卡，避免同屏两套口径） -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <h6 class="mb-1">
+                        <i class="fas fa-truck-loading me-2 text-primary" th:if="${factoryAdmin}"></i>
+                        <i class="fas fa-clipboard-check me-2 text-primary" th:unless="${factoryAdmin}"></i>
+                        <span th:text="${factoryAdmin ? '总仓出库流程' : '待确认入库流程'}">流程</span>
+                    </h6>
+                    <p class="text-muted small mb-0" th:if="${factoryAdmin}">
+                        选择出库门店和目标门店 → 出库立即扣减库存 → 目标门店确认 → 自动入库。每个门店都是一个仓库。
+                    </p>
+                    <p class="text-muted small mb-0" th:unless="${factoryAdmin}">
+                        总仓/其他门店出库到本店 → 确认后自动增加本店库存 → 库存日志自动记录。
+                    </p>
+                </div>
+                <a th:if="${factoryAdmin}" th:href="@{/merchant/inventory/transfers/create}" class="btn btn-primary">
+                    <i class="fas fa-plus me-1"></i>新建出库单
+                </a>
+            </div>
+        </div>
+
+        <!-- 筛选 -->
+        <div class="pv2-panel pv2-filters">
+          <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+            <div class="pv2-panel-bd">
+                <form class="row g-2 align-items-end" method="get">
+                    <div class="col-auto" th:if="${factoryAdmin}">
+                        <label class="form-label small">方向</label>
+                        <select name="direction" class="form-select form-select-sm" style="width:auto;">
+                            <option value="">全部</option>
+                            <option value="outbound" th:selected="${direction == 'outbound'}">出库记录</option>
+                            <option value="inbound" th:selected="${direction == 'inbound'}">待确认入库</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small">状态</label>
+                        <select name="status" class="form-select form-select-sm" style="width:auto;">
+                            <option value="">全部</option>
+                            <option value="PENDING" th:selected="${status == 'PENDING'}">待确认</option>
+                            <option value="CONFIRMED" th:selected="${status == 'CONFIRMED'}">已确认</option>
+                            <option value="CANCELLED" th:selected="${status == 'CANCELLED'}">已取消</option>
+                        </select>
+                    </div>
+                    <div class="col-auto pt-3">
+                        <button class="btn btn-sm btn-primary"><i class="fas fa-filter me-1"></i>筛选</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 调拨单列表 -->
+        <div class="pv2-panel">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">
+                    <i class="fas fa-list me-2"></i>
+                    <span th:text="${factoryAdmin ? '出库单列表' : '入库单列表'}">列表</span>
+                </h6>
+                <span class="badge bg-secondary" th:text="${#lists.size(orders)}">0</span>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div th:if="${#lists.isEmpty(orders)}" class="text-center py-5 text-muted">
+                    <i class="fas fa-truck-loading fa-3x mb-3 d-block" th:if="${factoryAdmin}"></i>
+                    <i class="fas fa-clipboard-check fa-3x mb-3 d-block" th:unless="${factoryAdmin}"></i>
+                    <span th:text="${factoryAdmin ? '暂无出库单' : '暂无待确认入库单'}">暂无</span>
+                </div>
+                <table class="table table-hover mb-0" th:unless="${#lists.isEmpty(orders)}">
+                    <thead class="table-light">
+                        <tr>
+                            <th>单号</th>
+                            <th th:if="${factoryAdmin}">出库门店</th>
+                            <th>目标门店</th>
+                            <th>数量</th>
+                            <th>金额</th>
+                            <th>状态</th>
+                            <th>创建时间</th>
+                            <th style="width:96px">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td>
+                                <a th:href="@{'/merchant/inventory/transfers/' + ${o.id}}" class="text-decoration-none">
+                                    <strong th:text="${o.transferNo}">单号</strong>
+                                </a>
+                            </td>
+                            <td th:if="${factoryAdmin}" th:text="${o.fromStoreName}">出库门店</td>
+                            <td th:text="${o.toStoreName}">目标门店</td>
+                            <td><strong th:text="${o.totalQty}">0</strong>件</td>
+                            <td th:text="'¥' + ${o.totalAmount}">¥0.00</td>
+                            <td>
+                                <span th:if="${o.status == 'PENDING'}" class="badge bg-warning">待确认</span>
+                                <span th:if="${o.status == 'CONFIRMED'}" class="badge bg-success">已确认</span>
+                                <span th:if="${o.status == 'CANCELLED'}" class="badge bg-secondary">已取消</span>
+                            </td>
+                            <td class="small" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">时间</td>
+                            <td>
+                                <span class="row-actions">
+                                    <a th:href="@{'/merchant/inventory/transfers/' + ${o.id}}" class="row-act is-primary" title="查看详情">
+                                        <i class="fas fa-eye"></i><span>详情</span>
+                                    </a>
+                                </span>
+                                <!-- 门店后台：调入且待确认 → 确认入库 -->
+                                <form th:if="${!factoryAdmin and o.toStoreId == currentStoreId and o.status == 'PENDING'}"
+                                      th:action="@{'/merchant/inventory/transfers/confirm/' + ${o.id}}" method="post"
+                                      style="display:inline;" onsubmit="return confirm('确认入库？将增加本店库存。')">
+                                    <button class="btn btn-sm btn-success"><i class="fas fa-check me-1"></i>确认入库</button>
+                                </form>
+                                <!-- 商家后台：待确认 → 取消 -->
+                                <form th:if="${factoryAdmin and o.status == 'PENDING'}"
+                                      th:action="@{'/merchant/inventory/transfers/cancel/' + ${o.id}}" method="post"
+                                      style="display:inline;" onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
+                                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-times me-1"></i>取消</button>
+                                </form>
+                                <!-- 门店后台：调出且待确认 → 取消 -->
+                                <form th:if="${!factoryAdmin and o.fromStoreId == currentStoreId and o.status == 'PENDING'}"
+                                      th:action="@{'/merchant/inventory/transfers/cancel/' + ${o.id}}" method="post"
+                                      style="display:inline;" onsubmit="return confirm('取消调拨？将回滚本店库存。')">
+                                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-times me-1"></i>取消</button>
+                                </form>
+                                <!-- 详情链接已上移到本单元格开头的 .row-actions（标准操作列），绑定未改 -->
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+</body>
+</html>

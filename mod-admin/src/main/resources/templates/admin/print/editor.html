@@ -1,0 +1,186 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">模板编辑</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+              </div>
+            </div>
+
+
+            <form method="post" th:action="@{/admin/print/save}">
+                <input type="hidden" name="id" th:value="${template.id}">
+
+                <div class="row g-4">
+                    <!-- 左: 设置 -->
+                    <div class="col-md-4">
+                        <div class="pv2-panel card border-0 shadow-sm core-v2">
+                            <div class="pv2-panel-hd card-header core-v2 bg-white py-3">
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-cog me-2"></i>模板设置</h6>
+                            </div>
+                            <div class="pv2-panel-bd card-body core-v2">
+                                <div class="mb-3">
+                                    <label class="form-label">模板名称</label>
+                                    <input type="text" name="templateName" class="form-control" th:value="${template.templateName}" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">文档类型</label>
+                                    <select name="docType" class="form-select" th:if="${template.id == null}">
+                                        <option th:each="dn : ${docTypeNames}" th:value="${dn.key}" th:text="${dn.value}"
+                                            th:selected="${template.docType == dn.key}"></option>
+                                    </select>
+                                    <input type="hidden" name="docType" th:value="${template.docType}" th:if="${template.id != null}">
+                                    <span class="form-text" th:if="${template.id != null}" th:text="${docTypeNames.get(template.docType)}">类型</span>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">描述</label>
+                                    <textarea name="description" class="form-control" rows="2" th:text="${template.description}"></textarea>
+                                </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label">宽度(mm)</label>
+                                        <input type="number" name="pageWidth" class="form-control" th:value="${template.pageWidth}" min="50" max="500">
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label">高度(mm)</label>
+                                        <input type="number" name="pageHeight" class="form-control" th:value="${template.pageHeight}" min="50" max="500">
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">状态</label>
+                                    <select name="status" class="form-select">
+                                        <option value="ACTIVE" th:selected="${template.status == 'ACTIVE'}">启用</option>
+                                        <option value="DISABLED" th:selected="${template.status == 'DISABLED'}">禁用</option>
+                                    </select>
+                                </div>
+
+                                <div class="pv2-formfoot"><button type="submit" class="btn btn-primary w-100 mb-2">
+                                    <i class="fas fa-save me-1"></i>保存模板
+                                </button>
+                                </div>
+                                <a th:href="@{/admin/print}" class="btn btn-outline-secondary w-100">
+                                    <i class="fas fa-arrow-left me-1"></i>返回列表
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 可用变量 -->
+                        <div class="pv2-panel card border-0 shadow-sm core-v2 mt-4">
+                            <div class="pv2-panel-hd card-header core-v2 bg-white py-3">
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-code me-2"></i>可用变量</h6>
+                            </div>
+                            <div class="pv2-panel-bd card-body core-v2">
+                                <p class="small text-muted">在 HTML 中使用 <code>{{变量名}}</code> 引用</p>
+                                <div th:if="${#lists.isEmpty(variables)}" class="text-muted small">该类型暂无可用变量</div>
+                                <div th:unless="${#lists.isEmpty(variables)}" class="d-flex flex-wrap gap-1">
+                                    <span th:each="v : ${variables}"
+                                          class="badge bg-light text-dark border"
+                                          style="cursor:pointer;font-size:12px;"
+                                          onclick="insertVar('{{' + '${v.key}' + '}}')"
+                                          th:title="${v.label}"
+                                          th:text="'{{' + v.key + '}}'">变量</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右: 编辑器 -->
+                    <div class="col-md-8">
+                        <div class="pv2-panel card border-0 shadow-sm core-v2">
+                            <div class="pv2-panel-hd card-header core-v2 bg-white py-3 d-flex justify-content-between align-items-center">
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-code me-2"></i>HTML 模板</h6>
+                                <div>
+                                    <button type="button" class="btn btn-sm btn-outline-info" onclick="preview()">
+                                        <i class="fas fa-eye me-1"></i>预览
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="pv2-panel-bd card-body core-v2 p-0">
+                                <textarea name="htmlContent" id="htmlEditor" class="form-control border-0"
+                                          style="font-family:'Courier New',monospace;font-size:13px;min-height:300px;resize:vertical;"
+                                          rows="15" th:text="${template.htmlContent}">HTML内容</textarea>
+                            </div>
+                        </div>
+
+                        <div class="pv2-panel card border-0 shadow-sm core-v2 mt-3">
+                            <div class="pv2-panel-hd card-header core-v2 bg-white py-3">
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-paint-brush me-2"></i>CSS 样式</h6>
+                            </div>
+                            <div class="pv2-panel-bd card-body core-v2 p-0">
+                                <textarea name="cssContent" id="cssEditor" class="form-control border-0"
+                                          style="font-family:'Courier New',monospace;font-size:13px;min-height:150px;resize:vertical;"
+                                          rows="8" th:text="${template.cssContent}">CSS内容</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 预览 Modal -->
+<div id="previewModal" class="modal-overlay" style="display:none;">
+    <div class="modal-dialog" style="max-width:800px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">模板预览</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="previewFrame" style="width:100%;height:500px;border:none;"></iframe>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+// 插入变量到 HTML 编辑器
+function insertVar(varText) {
+    var editor = document.getElementById('htmlEditor');
+    var start = editor.selectionStart;
+    var end = editor.selectionEnd;
+    editor.value = editor.value.substring(0, start) + varText + editor.value.substring(end);
+    editor.selectionStart = editor.selectionEnd = start + varText.length;
+    editor.focus();
+}
+
+// 预览
+function preview() {
+    document.getElementById('previewModal').style.display = 'flex';
+    var frame = document.getElementById('previewFrame');
+    // 先预览默认模板（如果有ID）
+    var templateId = document.querySelector('input[name="id"]').value;
+    if (templateId) {
+        frame.src = '/admin/print/preview/' + templateId;
+    } else {
+        frame.srcdoc = '<p class="text-muted text-center mt-5">请先保存模板后再预览</p>';
+    }
+}
+</script>
+<style>
+.badge { cursor: pointer; transition: all .2s; }
+.badge:hover { background: #0d6efd !important; color: white !important; }
+.modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,.5); z-index: 1050; align-items: center; justify-content: center; }
+.modal-dialog { background: #fff; border-radius: 12px; width: 90%; max-height: 90vh; overflow: hidden; }
+.modal-header, .modal-footer { padding: 12px 16px; }
+.modal-body { padding: 0; }
+</style>
+</body>
+</html>

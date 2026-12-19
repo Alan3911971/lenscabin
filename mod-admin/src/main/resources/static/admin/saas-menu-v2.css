@@ -1,0 +1,503 @@
+/* ==========================================================================
+   LensCabin SaaS 后台 · 侧栏 V2（菜单信息架构 + 浅色皮肤）
+   --------------------------------------------------------------------------
+   背景：mod-admin 的 SaaS 菜单此前是 15 条扁平 nav-link，从未做过 V2。
+        商家后台（mod-merchant）已上线的 menu-group / menu-toggle 交互，
+        在 admin 里只有 admin.css 预留了 focus-visible 样式，从未被使用。
+
+   重要前提（2026-12-13 实测，不是推测）：
+        现网 SaaS 侧栏是「深墨绿渐变 + 白字」，由 store-spec.css
+        `html .admin-sidebar { background: ... !important }` 强制；
+        theme.css 里同位置也带 !important。所以本文件要与两支样式表正面相抗：
+        凡对方用了 !important 的属性，这里必须同属性 !important +
+        更高特异性（html:not([data-theme="dark"]) 前缀 = (0,3,1) > 对方 (0,2,1)），
+        否则浅底上会留下白字 = 看不见。每条 !important 都是被逼的，不是偷懒。
+
+   方针：① 只换皮 + 加分组折叠，不新增/删除任何路由与权限判断；
+        ② 夜间主题（html[data-theme="dark"]）完全不动，交给 theme.css / store-spec；
+        ③ 菜单项继续保留 .nav-link 类，layout.html 底部的当前页高亮脚本
+           （按 .admin-sidebar nav a.nav-link 匹配）无需改动即可继续工作。
+   加载：admin/layout.html head 末尾，须在 store-spec.css 之后。
+   ========================================================================== */
+
+/* ── 1. 侧栏壳：渐变深底 → 浅底 + 细边框 ───────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar {
+    background: #F4F7F7 !important;
+    border-right: 1px solid #D8E5E1 !important;
+
+    --lc-line: #E2ECE9;
+    --lc-brand: #0E7A6B;
+    --lc-brand-deep: #0A5F54;
+    --lc-brand-soft: #EAF4F1;
+    --lc-hover: #EDF5F2;
+    --lc-ink: #0F1728;
+    --lc-ink-2: #3A544D;
+    --lc-ink-3: #527168;
+    --lc-danger: #C62828;
+}
+
+/* ── 2. 品牌区 ─────────────────────────────────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .brand {
+    height: 58px;
+    padding: 0 14px;
+    font-size: 15.5px;
+    letter-spacing: -.2px;
+    color: var(--lc-ink) !important;
+    background: transparent;
+    border-bottom: 1px solid var(--lc-line) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .brand i {
+    font-size: 17px;
+    color: var(--lc-brand) !important;
+}
+
+/* ── 3. 分组头：可点击的 menu-toggle（新结构，无历史包袱） ─────────────── */
+.menu-group { margin-top: 2px; }
+
+.admin-sidebar .menu-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 9px 12px 5px;
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    text-align: left;
+    color: var(--lc-ink-3, #5B7A71);
+    cursor: pointer;
+    transition: color .15s;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-toggle { color: var(--lc-ink-3); }
+html:not([data-theme="dark"]) .admin-sidebar .menu-toggle:hover { color: var(--lc-brand-deep); }
+.admin-sidebar .menu-toggle .mt-label { flex: 1; min-width: 0; }
+
+/* 箭头用边框三角，不用字形：9px 的 ▾ 在 230px 侧栏里会被抗锯齿糊成一个点 */
+.admin-sidebar .menu-toggle .mt-chev {
+    width: 0; height: 0; flex: 0 0 auto;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid currentColor;
+    transition: transform .16s ease;
+}
+.admin-sidebar .menu-group.closed .mt-chev { transform: rotate(-90deg); }
+.admin-sidebar .menu-group.closed > .menu-body { display: none; }
+
+/* 折叠体：组间留 6px 节奏 */
+.admin-sidebar .menu-body { padding: 1px 0 4px; }
+
+/* ── 4. 菜单项：浅底配色（对方 4 条 !important 逐一压制） ──────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .nav-link {
+    color: var(--lc-ink-2) !important;
+    font-size: 13px;
+    padding: 8px 12px;
+    border-radius: 7px;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link:hover {
+    color: var(--lc-brand-deep) !important;
+    background: var(--lc-hover) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active {
+    color: var(--lc-brand-deep) !important;
+    background: var(--lc-brand-soft) !important;
+    font-weight: 700;
+    box-shadow: none;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active::before {
+    background: var(--lc-brand);
+    border-radius: 2px;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link i { color: var(--lc-ink-2) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .nav-link:hover i { color: var(--lc-brand-deep) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active i { color: var(--lc-brand-deep) !important; }
+
+/* ── 5. 分区标题（门店角色的旧结构，只换色不折叠） ────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-section-title,
+html:not([data-theme="dark"]) .admin-sidebar .nav-section {
+    color: var(--lc-ink-3) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-section-title i { color: var(--lc-ink-3); }
+
+/* ── 6. 徽章 / 二级项 / 分隔线 / 危险项 ────────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .nav-link .badge {
+    background: var(--lc-brand-soft) !important;
+    color: var(--lc-brand-deep) !important;
+    border: 1px solid #C7DED8 !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-sub {
+    color: var(--lc-ink-2) !important;
+}
+/* 旧值 #FFB4AC 与 #f87171 在浅底上对比度不足 3:1，换深红 */
+html:not([data-theme="dark"]) .admin-sidebar .text-danger { color: var(--lc-danger) !important; }
+html:not([data-theme="dark"]) .admin-sidebar hr { border-color: var(--lc-line) !important; }
+
+/* ── 7. 滚动条：深底细条在浅底上是一条黑杠 ────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar nav::-webkit-scrollbar-thumb { background: #C7D8D3; }
+@supports not selector(::-webkit-scrollbar) {
+    html:not([data-theme="dark"]) .admin-sidebar nav { scrollbar-color: #C7D8D3 transparent; }
+}
+
+/* ── 8. 焦点环与减少动效 ───────────────────────────────────────────────── */
+.admin-sidebar .menu-toggle:focus-visible,
+.admin-sidebar a.nav-link:focus-visible {
+    outline: 2px solid #0E7A6B;
+    outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .admin-sidebar .menu-toggle,
+    .admin-sidebar .menu-toggle .mt-chev,
+    .admin-sidebar .nav-link { transition: none; }
+}
+
+/* ── 9. 分组色相系统（2026-12-13 像素君） ────────────────────────────────
+   问题：改版后浅色侧栏从品牌区到底部全是 #F4F7F7 一个颜色，6 个分组在视觉
+        上没有分界，长侧栏读起来像一条平铺的链接列表，扫读成本高。
+   做法：给 6 个分组各配一个低饱和色相，作为「分区标识」而非装饰——
+        ① 侧栏壳改极淡纵向渐变（去掉死板单色）
+        ② 分组头左侧 3px 色条 + 组色标题
+        ③ 分组容器极淡色底 + 组色描边，形成卡片式分区
+        ④ 组内菜单项 hover / active 用该组色相
+   约束：只加颜色，不改任何 DOM、路由、权限判断与折叠脚本；
+        夜间主题完全不动（沿用本文件第 2 条方针，交给 theme.css）。
+   特异性：全部带 html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="x"]
+        （= 0,4,1），对抗 admin.css 的 !important 侧栏规则。 */
+
+/* 9.1 侧栏壳：纵向极淡渐变（顶部品牌区略深，向下渐浅） */
+html:not([data-theme="dark"]) .admin-sidebar {
+    background: linear-gradient(180deg, #EFF5F4 0%, #F7FAFA 240px, #F2F7F6 100%) !important;
+}
+
+/* 9.2 分组卡片：极淡色底 + 组色左边框（低饱和，只做分区不抢视线） */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group {
+    margin: 5px 8px 0;
+    padding: 0 0 3px;
+    border-radius: 8px;
+    border-left: 3px solid var(--grp);
+    background: var(--grp-soft);
+    transition: background .15s;
+}
+
+/* 9.3 分组头：组色标题（加重字号与字重，脱离被色块压住的观感） */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .menu-toggle {
+    color: var(--grp-ink) !important;
+    padding: 8px 10px 3px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-transform: none;
+    gap: 6px;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .menu-toggle:hover { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .menu-toggle .mt-chev { border-top-color: var(--grp-ink); }
+/* 箭头贴着标题，不再被 flex:1 推到最右（原来像两件不相干的事） */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .menu-toggle .mt-label { flex: 0 1 auto; }
+
+/* 9.4 组内菜单项：默认透明（靠分组底色分层），hover/active 用组色 */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link {
+    margin: 1px 6px;
+    padding: 7px 10px;
+    color: var(--lc-ink-2) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link i { color: var(--grp-ink) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link:hover {
+    background: var(--grp-hover) !important;
+    color: var(--grp-ink-strong) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link:hover i { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link.active {
+    background: var(--grp-active) !important;
+    color: var(--grp-ink-strong) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link.active i { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group .nav-link.active::before { background: var(--grp); }
+
+/* 9.5 六组色相定义
+   --grp-soft 刻意压到极淡（接近中性灰，仅带一点色相），避免大面积彩色块喧宾夺主；
+   色相主要靠 3px 左边框 + 组标题色承载。--grp-ink 均 ≥4.5:1（AA 正文）。 */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="overview"] {
+    --grp: #0E7A6B; --grp-ink: #0A5F54; --grp-ink-strong: #08483F;
+    --grp-soft: #F1F7F5; --grp-hover: #E3F0EC; --grp-active: #D5E9E3;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="merchants"] {
+    --grp: #1D6FB8; --grp-ink: #17578C; --grp-ink-strong: #0F4270;
+    --grp-soft: #F1F6FB; --grp-hover: #E2EDF7; --grp-active: #CFE2F2;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="quota"] {
+    --grp: #B07A16; --grp-ink: #8A5D0C; --grp-ink-strong: #6B4708;
+    --grp-soft: #FAF6EE; --grp-hover: #F5EDDC; --grp-active: #EDDDBE;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="site"] {
+    --grp: #0E7C86; --grp-ink: #0A6069; --grp-ink-strong: #074A51;
+    --grp-soft: #F0F7F7; --grp-hover: #E1EFF0; --grp-active: #CFE6E7;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="model"] {
+    --grp: #6B4BB8; --grp-ink: #523593; --grp-ink-strong: #402874;
+    --grp-soft: #F5F2FB; --grp-hover: #EAE4F7; --grp-active: #DCD2F0;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="system"] {
+    --grp: #B03A62; --grp-ink: #8C2B4B; --grp-ink-strong: #6D2039;
+    --grp-soft: #FAF2F5; --grp-hover: #F5E3EA; --grp-active: #EDCDD9;
+}
+/* 2026-12-15 新增：开店申请（门店开通/审批）。
+   与 merchants(蓝) / quota(金) 区分，用琥珀棕；--grp-ink ≥4.5:1（AA 正文）。 */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="saas-apply"] {
+    --grp: #A8541C; --grp-ink: #8A4215; --grp-ink-strong: #6B3310;
+    --grp-soft: #FAF3ED; --grp-hover: #F4E6DA; --grp-active: #ECD3BE;
+}
+
+/* 9.6 折叠态：收起时容器底色仍保留分组标识，避免"折叠后完全算出哪组" */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group.closed { padding-bottom: 0; }
+
+/* ── 9.7 夜间映射（2026-12-14 像素君） ──────────────────────────────────────
+   起因：用户报障截图是深色主题，侧栏分组标题显示为白底方块。排查后确认是
+        「页面根本没加载本文件」，导致 <button class="menu-toggle"> 退回浏览器默认样式；
+        同时深色下也确实没有组色。
+
+   深绿侧栏底（store-spec.css：#0B4038 → #0C4A41 → #0B443C）上，浅色主题那套组色
+   实测只有 1.74–2.95 : 1，远低于 AA —— 深底必须换更亮的色，不能直接搬。
+   本节用亮度更高的专用色（4.65–6.18 : 1，全部达 AA），
+   块底不用实色而用「组色低透明度叠在深绿上」，保持品牌深绿基调不被彩色块冲淡。
+
+   作用域：html[data-theme="dark"]，与 9.1–9.6 的浅色规则互不重叠。 */
+html[data-theme="dark"] .admin-sidebar .menu-group {
+    margin: 5px 8px 0;
+    padding: 0 0 3px;
+    border-radius: 8px;
+    border-left: 3px solid var(--grp);
+    background: var(--grp-soft);
+}
+html[data-theme="dark"] .admin-sidebar .menu-group .menu-toggle {
+    color: var(--grp-ink) !important;
+    padding: 8px 10px 3px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-transform: none;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group .menu-toggle:hover { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group .menu-toggle .mt-chev { border-top-color: var(--grp-ink); }
+html[data-theme="dark"] .admin-sidebar .menu-group .menu-toggle .mt-label { flex: 0 1 auto; }
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link {
+    margin: 1px 6px;
+    padding: 7px 10px;
+    color: var(--lc-ink-2, #B9C9C4) !important;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link i { color: var(--grp-ink) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link:hover {
+    background: var(--grp-hover) !important;
+    color: var(--grp-ink-strong) !important;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link:hover i { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link.active {
+    background: var(--grp-active) !important;
+    color: var(--grp-ink-strong) !important;
+    font-weight: 700;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link.active i { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group .nav-link.active::before { background: var(--grp); }
+
+/* 深色 6 组色相：亮色版（对深绿底 4.65–6.18 : 1，达 WCAG AA）
+   --grp-soft/hover/active 为组色以 8%/14%/22% 透明度叠在深绿底上的等效实色 */
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="overview"] {
+    --grp: #3FD3B8; --grp-ink: #3FD3B8; --grp-ink-strong: #8FE8D6;
+    --grp-soft: #104F47; --grp-hover: #13584E; --grp-active: #1A6457;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="merchants"] {
+    --grp: #74B8F0; --grp-ink: #74B8F0; --grp-ink-strong: #A8D4F8;
+    --grp-soft: #144D4B; --grp-hover: #1B5456; --grp-active: #226064;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="quota"] {
+    --grp: #F0B95C; --grp-ink: #F0B95C; --grp-ink-strong: #F8D69B;
+    --grp-soft: #1E4D3F; --grp-hover: #2C5441; --grp-active: #3A6047;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="site"] {
+    --grp: #4FD0DC; --grp-ink: #4FD0DC; --grp-ink-strong: #9BE5EC;
+    --grp-soft: #114F4A; --grp-hover: #155853; --grp-active: #1C6660;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="model"] {
+    --grp: #B49BF0; --grp-ink: #B49BF0; --grp-ink-strong: #D5C6F8;
+    --grp-soft: #194B4B; --grp-hover: #245056; --grp-active: #2D6066;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="system"] {
+    --grp: #F08CB0; --grp-ink: #F08CB0; --grp-ink-strong: #F8BED2;
+    --grp-soft: #1E4A46; --grp-hover: #2C4E4D; --grp-active: #385A59;
+}
+/* 2026-12-15 开店申请分组色相（暗色版） */
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="saas-apply"] {
+    --grp: #F0A868; --grp-ink: #F0A868; --grp-ink-strong: #F8C79B;
+    --grp-soft: #1E4A42; --grp-hover: #2C4E49; --grp-active: #3A5E55;
+}
+
+
+
+/* ── 10. 门店后台侧栏：分组色相（2026-12-14 像素君） ──────────────────────
+   背景：门店角色分支（GUIDE/STORE_STAFF/MANAGER…）此前是 12 个扁平分区标题，
+        无折叠、无色相，与平台后台的 6 组可折叠风格割裂。
+   做法：模板侧把扁平分区重组为 menu-group + data-group（store-* 前缀），
+        本节给 8 个组配色相，结构规则与平台后台（第 9 节）同构。
+
+   注意：门店组用 store-* 前缀，与平台组的 6 个 data-group 名互不冲突；
+        两套组变量名相同（--grp / --grp-ink / --grp-soft / --grp-hover / --grp-active），
+        因为结构规则完全一致，只换色值。
+
+   浅色块底用「组色 5.5% 叠侧栏底」，深色用「组色 8%/14%/22% 叠深绿底」，
+   避免大面积实色块压掉品牌深绿基调。
+   对比度：浅色标题 5.01–7.89、激活 6.63–9.02、菜单项 7.04–7.16；
+          深色标题 4.65–6.18 —— 全部达 WCAG AA(4.5)。 */
+
+/* 10.1 结构规则（与平台后台第 9 节同构，仅作用域限定为门店组） */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] {
+    margin: 5px 8px 0;
+    padding: 0 0 3px;
+    border-radius: 8px;
+    border-left: 3px solid var(--grp);
+    background: var(--grp-soft);
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle {
+    color: var(--grp-ink) !important;
+    padding: 8px 10px 3px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-transform: none;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle:hover { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle .mt-chev { border-top-color: var(--grp-ink); }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle .mt-label { flex: 0 1 auto; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link {
+    margin: 1px 6px;
+    padding: 7px 10px;
+    color: var(--lc-ink-2) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link i { color: var(--grp-ink) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link:hover {
+    background: var(--grp-hover) !important;
+    color: var(--grp-ink-strong) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link:hover i { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active {
+    background: var(--grp-active) !important;
+    color: var(--grp-ink-strong) !important;
+    font-weight: 700;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active i { color: var(--grp-ink-strong) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active::before { background: var(--grp); }
+
+/* 10.2 门店 8 组色相（浅色） */
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-trade"] {
+    --grp: #1D6FB8; --grp-ink: #17578C; --grp-ink-strong: #0F4270;
+    --grp-soft: #F0F5FA; --grp-hover: #DFEAF5; --grp-active: #CBDDF0;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-guide"] {
+    --grp: #6B4BB8; --grp-ink: #523593; --grp-ink-strong: #402874;
+    --grp-soft: #F4F2FA; --grp-hover: #E7E1F5; --grp-active: #D9D0EF;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-goods"] {
+    --grp: #0E7C86; --grp-ink: #0A6069; --grp-ink-strong: #074A51;
+    --grp-soft: #EFF6F6; --grp-hover: #DCEEEF; --grp-active: #C9E3E5;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-shop"] {
+    --grp: #B07A16; --grp-ink: #8A5D0C; --grp-ink-strong: #6B4708;
+    --grp-soft: #F9F5ED; --grp-hover: #F4EBD9; --grp-active: #EBDCB9;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-marketing"] {
+    --grp: #B03A62; --grp-ink: #8C2B4B; --grp-ink-strong: #6D2039;
+    --grp-soft: #F9F1F4; --grp-hover: #F4E1E8; --grp-active: #EBCED9;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-finance"] {
+    --grp: #0E7490; --grp-ink: #0A5A70; --grp-ink-strong: #084758;
+    --grp-soft: #EFF5F7; --grp-hover: #DCEAF0; --grp-active: #C9E0E8;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-agent"] {
+    --grp: #4C51BF; --grp-ink: #3A3E92; --grp-ink-strong: #2C3070;
+    --grp-soft: #F1F2F8; --grp-hover: #E3E4F1; --grp-active: #D3D5E9;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-group[data-group="store-system"] {
+    --grp: #5A6B78; --grp-ink: #43525D; --grp-ink-strong: #333F48;
+    --grp-soft: #F1F4F5; --grp-hover: #E2E7E9; --grp-active: #D2D9DC;
+}
+
+/* 10.3 门店 8 组色相（夜间映射） */
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] {
+    margin: 5px 8px 0;
+    padding: 0 0 3px;
+    border-radius: 8px;
+    border-left: 3px solid var(--grp);
+    background: var(--grp-soft);
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle {
+    color: var(--grp-ink) !important;
+    padding: 8px 10px 3px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-transform: none;
+    gap: 6px;
+    background: transparent;
+    border: 0;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle:hover { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle .mt-chev { border-top-color: var(--grp-ink); }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .menu-toggle .mt-label { flex: 0 1 auto; }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link {
+    margin: 1px 6px;
+    padding: 7px 10px;
+    color: var(--lc-ink-2, #B9C9C4) !important;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link i { color: var(--grp-ink) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link:hover {
+    background: var(--grp-hover) !important;
+    color: var(--grp-ink-strong) !important;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link:hover i { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active {
+    background: var(--grp-active) !important;
+    color: var(--grp-ink-strong) !important;
+    font-weight: 700;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active i { color: var(--grp-ink-strong) !important; }
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group^="store-"] .nav-link.active::before { background: var(--grp); }
+
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-trade"] {
+    --grp: #74B8F0; --grp-ink: #74B8F0; --grp-ink-strong: #A8D4F8;
+    --grp-soft: #144D4B; --grp-hover: #1B5456; --grp-active: #235E64;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-guide"] {
+    --grp: #B49BF0; --grp-ink: #B49BF0; --grp-ink-strong: #D5C6F8;
+    --grp-soft: #194B4B; --grp-hover: #245056; --grp-active: #315764;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-goods"] {
+    --grp: #4FD0DC; --grp-ink: #4FD0DC; --grp-ink-strong: #9BE5EC;
+    --grp-soft: #114F4A; --grp-hover: #155853; --grp-active: #1C6360;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-shop"] {
+    --grp: #F0B95C; --grp-ink: #F0B95C; --grp-ink-strong: #F8D69B;
+    --grp-soft: #1E4D3F; --grp-hover: #2C5441; --grp-active: #3E5E44;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-marketing"] {
+    --grp: #F08CB0; --grp-ink: #F08CB0; --grp-ink-strong: #F8BED2;
+    --grp-soft: #1E4A46; --grp-hover: #2C4E4D; --grp-active: #3E5456;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-finance"] {
+    --grp: #67C7E0; --grp-ink: #67C7E0; --grp-ink-strong: #A3E1F0;
+    --grp-soft: #134E4A; --grp-hover: #195654; --grp-active: #206161;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-agent"] {
+    --grp: #A0A5F5; --grp-ink: #A0A5F5; --grp-ink-strong: #CBCDF9;
+    --grp-soft: #184C4C; --grp-hover: #215257; --grp-active: #2D5965;
+}
+html[data-theme="dark"] .admin-sidebar .menu-group[data-group="store-system"] {
+    --grp: #AFC0CC; --grp-ink: #AFC0CC; --grp-ink-strong: #D3DFE7;
+    --grp-soft: #194E48; --grp-hover: #235551; --grp-active: #305F5C;
+}

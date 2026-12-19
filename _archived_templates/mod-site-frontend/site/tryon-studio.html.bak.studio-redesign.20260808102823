@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='AI 试戴工作室')}"><title>AI试戴工作室 - LensCabin</title></head>
+<style>
+:root{--primary:#6366f1;--primary-dark:#4f46e5;--primary-light:#eef2ff;--ink:#0f172a;--ink-2:#475569;--ink-3:#94a3b8;--line:#e2e8f0;--bg:#f8fafc;--card:#fff;--ok:#10b981}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.ts-hero{background:linear-gradient(135deg,#1e1b4b,#312e81 45%,#4338ca);color:#fff;padding:56px 20px 96px;text-align:center;position:relative;overflow:hidden}
+.ts-hero::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 20% 20%,rgba(129,140,248,.35),transparent 45%),radial-gradient(circle at 80% 70%,rgba(165,180,252,.25),transparent 40%)}
+.ts-hero .inner{position:relative;max-width:1100px;margin:0 auto}
+.ts-hero h1{margin:0 0 10px;font-size:34px;font-weight:800;letter-spacing:.5px}
+.ts-hero p{margin:0 auto;max-width:560px;font-size:15px;line-height:1.7;color:#c7d2fe}
+.ts-hero .steps{display:flex;gap:28px;justify-content:center;margin-top:26px;flex-wrap:wrap}
+.ts-hero .step{display:flex;align-items:center;gap:8px;font-size:13px;color:#e0e7ff;font-weight:600}
+.ts-hero .step .num{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.15);display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.ts-shell{max-width:1100px;margin:-56px auto 48px;padding:0 16px;position:relative}
+.ts-upload-card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 10px 30px rgba(15,23,42,.08);padding:28px;margin-bottom:20px}
+.ts-upload-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.ts-upload-head .ico{width:44px;height:44px;border-radius:12px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:20px}
+.ts-upload-head h2{margin:0;font-size:18px;font-weight:700}
+.ts-upload-head span{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
+.upload-box{border:2px dashed #cbd5e1;border-radius:14px;padding:44px 24px;text-align:center;background:#fbfcfe;cursor:pointer;transition:all .25s;position:relative;min-height:200px;display:flex;align-items:center;justify-content:center}
+.upload-box:hover{border-color:var(--primary);background:var(--primary-light)}
+.upload-box.has-image{border-style:solid;padding:12px;cursor:default;background:#fff}
+.upload-box img{max-width:100%;max-height:340px;border-radius:10px;display:block;margin:0 auto}
+.upload-box .ph .big{font-size:52px;margin-bottom:10px}
+.upload-box .ph p{margin:4px 0;font-size:15px;font-weight:600;color:var(--ink)}
+.upload-box .ph .sub{margin:0;font-size:12px;color:var(--ink-3);font-weight:400}
+.upload-box .change{position:absolute;right:14px;top:14px;background:rgba(15,23,42,.7);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;display:none}
+.upload-box.has-image:hover .change{display:inline-flex;align-items:center;gap:6px}
+.ts-status{display:none;margin-top:16px;padding:14px 18px;border-radius:12px;font-size:13px;line-height:1.6;align-items:flex-start;gap:10px}
+.ts-status.show{display:flex}
+.ts-status.loading{background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3}
+.ts-status.error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.ts-status.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.ts-status .spin{width:16px;height:16px;border:2px solid #c7d2fe;border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0;margin-top:2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ts-face{display:none;margin-top:20px;background:linear-gradient(135deg,#eef2ff,#f5f3ff);border:1px solid #e0e7ff;border-radius:14px;padding:20px 22px}
+.ts-face.show{display:block}
+.ts-face .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ts-face .shape-badge{display:inline-flex;align-items:center;gap:8px;background:var(--primary);color:#fff;padding:8px 18px;border-radius:999px;font-size:16px;font-weight:700}
+.ts-face .conf{font-size:12px;color:var(--ink-2)}
+.ts-face .advice{margin-top:12px;font-size:13px;color:var(--ink-2);line-height:1.7;padding-top:12px;border-top:1px dashed #c7d2fe}
+.ts-groups{display:none;margin-top:24px}
+.ts-groups.show{display:block}
+.ts-group-head{display:flex;align-items:center;gap:10px;margin:26px 0 14px}
+.ts-group-head .tag{background:var(--primary);color:#fff;font-size:13px;font-weight:700;padding:4px 12px;border-radius:6px}
+.ts-group-head h3{margin:0;font-size:16px;font-weight:700}
+.ts-group-head .reason{font-size:12px;color:var(--ink-3)}
+.ts-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.ts-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:all .2s;display:flex;flex-direction:column}
+.ts-card:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(15,23,42,.1);border-color:#c7d2fe}
+.ts-card .pic{height:150px;background:linear-gradient(135deg,#eef2ff,#faf5ff);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.ts-card .pic img{width:100%;height:100%;object-fit:cover}
+.ts-card .pic .ph{font-size:44px}
+.ts-card .body{padding:12px 14px;flex:1;display:flex;flex-direction:column}
+.ts-card .name{font-size:14px;font-weight:700;color:var(--ink);line-height:1.4}
+.ts-card .meta{font-size:11px;color:var(--ink-3);margin:4px 0}
+.ts-card .price{color:var(--primary);font-weight:800;font-size:15px;margin-top:auto;padding-top:8px}
+.ts-card .act{margin-top:10px}
+.ts-card .try-btn{width:100%;background:var(--primary);color:#fff;border:none;border-radius:8px;padding:9px 0;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s}
+.ts-card .try-btn:hover{background:var(--primary-dark)}
+.ts-card .try-btn:disabled{opacity:.55;cursor:not-allowed}
+.ts-card .try-btn.done{background:var(--ok)}
+.ts-empty{grid-column:1/-1;text-align:center;padding:40px 0;color:var(--ink-3);font-size:13px}
+.ts-result-modal{position:fixed;inset:0;background:rgba(15,23,42,.78);display:none;align-items:center;justify-content:center;z-index:9999;padding:20px}
+.ts-result-modal.show{display:flex}
+.ts-result-card{background:#fff;border-radius:18px;max-width:520px;width:100%;padding:26px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);max-height:92vh;overflow:auto}
+.ts-result-card h3{margin:0 0 4px;font-size:18px}
+.ts-result-card .sub{font-size:12px;color:var(--ink-3);margin-bottom:14px}
+.ts-result-card img{max-width:100%;max-height:46vh;border-radius:12px;margin:0 auto 16px;display:block;border:1px solid var(--line)}
+.ts-result-card .loading .spin{width:34px;height:34px;border:3px solid #e2e8f0;border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+.ts-result-card .actions{display:flex;gap:10px;justify-content:center;margin-top:16px}
+.ts-btn{padding:10px 22px;border-radius:10px;border:none;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s}
+.ts-btn.pri{background:var(--primary);color:#fff}
+.ts-btn.pri:hover{background:var(--primary-dark)}
+.ts-btn.ghost{background:#f1f5f9;color:var(--ink-2)}
+.ts-btn.ghost:hover{background:#e2e8f0}
+@media (max-width:820px){.ts-grid{grid-template-columns:1fr 1fr}.ts-hero h1{font-size:26px}.ts-hero{padding:40px 16px 80px}}
+@media (max-width:520px){.ts-grid{grid-template-columns:1fr}.ts-upload-card{padding:16px}.upload-box{padding:28px 14px}}
+</style>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+
+<div class="ts-hero">
+  <div class="inner">
+    <h1>AI 试戴工作室</h1>
+    <p>上传一张正面照片，AI 识别您的脸型，从商家眼镜库中智能匹配最适合的镜框类型，每一类精选 3 款，一键在线试戴。</p>
+    <div class="steps">
+      <div class="step"><span class="num">1</span>上传照片</div>
+      <div class="step"><span class="num">2</span>AI 识别脸型</div>
+      <div class="step"><span class="num">3</span>分类推荐镜框</div>
+      <div class="step"><span class="num">4</span>一键 AI 试戴</div>
+    </div>
+  </div>
+</div>
+
+<div class="ts-shell">
+  <div class="ts-upload-card">
+    <div class="ts-upload-head">
+      <div class="ico">📷</div>
+      <div><h2>上传正面照片</h2><span>支持 JPG / PNG，建议正面免冠、光线充足</span></div>
+    </div>
+    <div class="upload-box" id="uploadBox">
+      <input type="file" id="photoInput" accept="image/*" style="display:none">
+      <div class="ph" id="uploadPlaceholder">
+        <div class="big">📷</div>
+        <p>点击或拖拽上传照片</p>
+        <p class="sub">仅用于本次 AI 分析，不会保存</p>
+      </div>
+      <img id="previewImg" alt="预览" style="display:none">
+      <button type="button" class="change" id="changeBtn">🔄 更换照片</button>
+    </div>
+    <div class="ts-status" id="statusBox">
+      <span class="spin" id="statusSpin" style="display:none"></span>
+      <span id="statusText"></span>
+    </div>
+    <div class="ts-face" id="faceResult">
+      <div class="row">
+        <span class="shape-badge" id="faceBadge">鹅蛋脸</span>
+        <span class="conf" id="faceConf"></span>
+      </div>
+      <div class="advice" id="faceAdvice"></div>
+    </div>
+  </div>
+
+  <div class="ts-groups" id="groupsWrap">
+    <div class="ts-group-head" style="margin-top:0">
+      <span class="tag">为你推荐</span>
+      <h3>适合您脸型的镜框</h3>
+      <span class="reason" id="groupsHint"></span>
+    </div>
+    <div id="groups"></div>
+  </div>
+</div>
+
+<div class="ts-result-modal" id="resultModal">
+  <div class="ts-result-card">
+    <h3>AI 试戴效果</h3>
+    <div class="sub" id="resultSub">正在生成...</div>
+    <div id="resultLoading" class="loading"><div class="spin"></div><div style="font-size:13px;color:var(--ink-3)">火山引擎 AI 正在生成，约需 5~20 秒，请稍候...</div></div>
+    <img id="resultImage" src="" alt="试戴效果" style="display:none">
+    <div class="actions" id="resultActions" style="display:none">
+      <button class="ts-btn ghost" onclick="closeResult()">继续挑选</button>
+      <button class="ts-btn pri" onclick="closeResult()">完成</button>
+    </div>
+  </div>
+</div>
+
+<div th:replace="~{fragments/layout :: footer}"></div>
+
+<script>
+var PRODUCTS = /*[[${products}]]*/ [];
+var FACE_NAMES = /*[[${faceShapes}]]*/ {};
+var currentPhoto = null;
+function $(id){return document.getElementById(id)}
+function showStatus(t,text,s){var b=$('statusBox');b.className='ts-status show '+t;$('statusText').textContent=text;$('statusSpin').style.display=s?'inline-block':'none'}
+function hideStatus(){$('statusBox').className='ts-status'}
+$('uploadBox').addEventListener('click',function(e){if(e.target.id==='changeBtn'){$('photoInput').click();return}if($('uploadBox').classList.contains('has-image'))return;$('photoInput').click()});
+$('changeBtn').addEventListener('click',function(e){e.stopPropagation();$('photoInput').click()});
+$('photoInput').addEventListener('change',function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(ev){currentPhoto=ev.target.result;$('previewImg').src=currentPhoto;$('previewImg').style.display='block';$('uploadPlaceholder').style.display='none';$('uploadBox').classList.add('has-image');$('faceResult').className='ts-face';$('groupsWrap').className='ts-groups';$('groups').innerHTML='';analyze()};r.readAsDataURL(f)});
+$('uploadBox').addEventListener('dragover',function(e){e.preventDefault()});
+$('uploadBox').addEventListener('drop',function(e){e.preventDefault();if($('uploadBox').classList.contains('has-image'))return;var f=e.dataTransfer.files[0];if(f&&f.type.indexOf('image')===0){var dt=new DataTransfer();dt.items.add(f);$('photoInput').files=dt.files;$('photoInput').dispatchEvent(new Event('change'))}});
+function analyze(){showStatus('loading','AI 正在分析脸型，请稍候...',true);fetch('/tryon/studio/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photoBase64:currentPhoto})}).then(function(res){return res.json()}).then(function(d){if(!d.success){showStatus('error',d.message||'分析失败');return}hideStatus();var names=FACE_NAMES||{};$('faceBadge').textContent=d.faceName||(names[d.faceShape]||d.faceShape);$('faceConf').textContent='识别置信度 '+Math.round((d.confidence||0)*100)+'%';$('faceAdvice').textContent=d.advice||'';$('faceResult').className='ts-face show';renderGroups(d.groups||[])}).catch(function(e){showStatus('error','网络异常，请重试')})}
+function renderGroups(groups){var wrap=$('groupsWrap'),box=$('groups');box.innerHTML='';if(!groups.length){box.innerHTML='<div class="ts-empty">暂无可推荐的镜框，请联系商家上架眼镜</div>';wrap.className='ts-groups show';return}var total=0;groups.forEach(function(g){total+=(g.products||[]).length;var sec=document.createElement('div');var head=document.createElement('div');head.className='ts-group-head';head.innerHTML='<span class="tag">'+(g.typeName||g.type)+'</span><h3>'+(g.reason||'')+'</h3>';var grid=document.createElement('div');grid.className='ts-grid';(g.products||[]).forEach(function(p){grid.appendChild(buildCard(p))});sec.appendChild(head);sec.appendChild(grid);box.appendChild(sec)});$('groupsHint').textContent='共 '+total+' 款';wrap.className='ts-groups show';wrap.scrollIntoView({behavior:'smooth',block:'start'})}
+function buildCard(p){var d=document.createElement('div');d.className='ts-card';var img=p.image?'<img src="'+p.image+'" alt="'+p.name+'" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.querySelector(\'.ph\').style.display=\'flex\'"><div class="ph" style="display:none">👓</div>':'<div class="ph">👓</div>';d.innerHTML='<div class="pic">'+img+'</div><div class="body"><div class="name">'+(p.name||'眼镜')+'</div><div class="meta">'+[p.brand,p.material,p.color].filter(Boolean).join(' · ')+'</div><div class="price">¥'+(p.price!=null?p.price:'-')+'</div><div class="act"><button class="try-btn" data-id="'+p.id+'">✨ 试戴这款</button></div></div>';d.querySelector('.try-btn').addEventListener('click',function(){startTryon(p,this)});return d}
+function startTryon(p,btn){if(!currentPhoto)return;btn.disabled=true;btn.textContent='生成中...';openResult();fetch('/tryon/studio/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photoBase64:currentPhoto,productId:p.id})}).then(function(res){return res.json()}).then(function(d){if(d.success){$('resultSub').textContent=(p.name||'')+' 试戴效果';$('resultImage').src=d.resultImage;$('resultImage').style.display='block';$('resultLoading').style.display='none';$('resultActions').style.display='flex';btn.disabled=false;btn.textContent='✅ 已试戴';btn.classList.add('done')}else{$('resultSub').textContent='生成失败';$('resultLoading').innerHTML='<div style="font-size:13px;color:#991b1b;padding:10px 0">'+(d.message||'请重试')+'</div>';setTimeout(function(){closeResult()},3000);btn.disabled=false;btn.textContent='✨ 试戴这款'}}).catch(function(e){$('resultSub').textContent='网络异常';$('resultLoading').innerHTML='<div style="font-size:13px;color:#991b1b;padding:10px 0">请重试</div>';setTimeout(function(){closeResult()},3000);btn.disabled=false;btn.textContent='✨ 试戴这款'})}
+function openResult(){$('resultModal').className='ts-result-modal show';$('resultSub').textContent='正在生成...';$('resultLoading').style.display='block';$('resultImage').style.display='none';$('resultActions').style.display='none'}
+function closeResult(){$('resultModal').className='ts-result-modal';$('resultLoading').style.display='block';$('resultImage').style.display='none';$('resultActions').style.display='none'}
+</script>
+</body>
+</html>

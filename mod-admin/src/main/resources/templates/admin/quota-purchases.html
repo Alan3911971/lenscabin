@@ -1,0 +1,187 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>充值记录 - LensCabin SaaS</title>
+    <style>
+        .qp-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #F1F3F5; border-radius: 10px; }
+        .qp-tabs .tab { padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+                       color: var(--sp-ink-3); cursor: pointer; transition: all .12s; text-decoration: none; }
+        .qp-tabs .tab:hover { color: var(--sp-ink); }
+        .qp-tabs .tab.active { background: var(--sp-card); color: var(--sp-ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+        .qp-form-label { display: block; font-size: 12.5px; font-weight: 650; color: var(--sp-ink); margin-bottom: 6px; }
+        .qp-form-label .req { color: var(--sp-danger); margin-right: 2px; }
+        .qp-hint { font-size: 11.5px; color: var(--sp-ink-3); margin-top: 6px; }
+        .qp-num { font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
+        .qp-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+        .qp-chip { padding: 5px 11px; font-size: 12px; font-weight: 600; border: 1px solid var(--sp-line-2);
+                   border-radius: 999px; background: var(--sp-card); color: var(--sp-ink-2); cursor: pointer; transition: all .12s; }
+        .qp-chip:hover { border-color: var(--sp-brand); color: var(--sp-brand-deep); }
+        .qp-chip.set { background: var(--sp-brand-soft); border-color: var(--sp-brand); color: var(--sp-brand-deep); }
+        .qp-total { display: flex; align-items: center; justify-content: space-between; padding: 13px 15px;
+                    border-radius: 10px; background: var(--sp-brand-soft); border: 1px solid #CFE7E1; }
+        .qp-total .l { font-size: 12.5px; font-weight: 650; color: var(--sp-brand-deep); }
+        .qp-total .v { font-size: 22px; font-weight: 750; color: var(--sp-brand-deep); font-variant-numeric: tabular-nums; }
+        html[data-theme="dark"] .qp-total { background: rgba(14,122,107,.14); border-color: rgba(14,122,107,.4); }
+    </style></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('充值记录')}"></div><div class="admin-content pv2">
+
+<div class="sp-pagehead">
+    <div>
+        <div class="sp-title">充值记录</div>
+        <div class="sp-sub">门店 AI 积分的充值与赠送流水，提交即到账，可在 AI 积分台账核对余额</div>
+    </div>
+    <div class="sp-actions">
+        <a class="btn" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-1"></i>手动充值</a>
+        <a class="btn" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-1"></i>AI 积分台账</a>
+    </div>
+</div>
+
+<div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+<div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+<div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+<div class="card mb-3">
+    <div class="sp-toolbar" style="justify-content:space-between">
+        <div class="qp-tabs">
+            <a class="tab" th:classappend="${view != 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/purchases}">积分充值</a>
+            <a class="tab" th:classappend="${view == 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/purchases(view='legacy')}">历史采购</a>
+        </div>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#topupModal"><i class="fas fa-plus me-1"></i>新增充值</button>
+    </div>
+
+    <!-- 积分充值视图 -->
+    <div th:if="${view != 'legacy'}">
+        <div class="table-wrap">
+            <table class="sp-table">
+                <thead><tr><th>时间</th><th>门店</th><th>类型</th><th class="num">入账积分</th><th class="num">入账后余额</th><th>备注</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${creditTopups}">
+                    <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.createdAt}">—</td>
+                    <td style="font-weight:600" th:text="${r.storeName}">门店</td>
+                    <td>
+                        <span class="badge-tag is-amber" th:if="${r.refType == 'TOPUP'}">充值</span>
+                        <span class="badge-tag is-blue" th:if="${r.refType == 'GIFT'}">赠送</span>
+                    </td>
+                    <td class="num"><strong style="color:var(--sp-brand-deep)" th:text="'+' + ${r.change}">+0</strong></td>
+                    <td class="num" th:text="${r.balanceAfter}">0</td>
+                    <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.remark != null ? r.remark : '—'}">—</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(creditTopups)}"><td colspan="6"><div class="sp-empty"><div class="e-title">还没有充值记录</div><div class="e-desc">点击右上角「新增充值」为门店充值 AI 积分</div></div></div></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 历史采购视图（旧批发池单据，只读） -->
+    <div th:if="${view == 'legacy'}">
+        <div class="sp-note is-warn" style="margin:0 18px 14px">
+            <i class="fas fa-circle-exclamation me-1"></i>此处为旧「次数 / Token」采购单据，仅供历史对账查看，不能再新增。新的充值请用「积分充值」。
+        </div>
+        <div class="table-wrap">
+            <table class="sp-table">
+                <thead><tr><th>商家</th><th>类型</th><th>数量</th><th>单价</th><th>总价</th><th>状态</th><th>操作员</th><th>时间</th><th>操作</th></tr></thead>
+                <tbody>
+                <tr th:each="p : ${purchases}">
+                    <td style="font-weight:600" th:text="${p.factoryName}">商家</td>
+                    <td><span class="badge-tag" th:text="${p.quotaType == 'TRYON' ? 'AI试戴' : '模型API'}">类型</span></td>
+                    <td th:text="${p.modelAmount}">0</td>
+                    <td th:text="|¥${p.unitPrice}|">0</td>
+                    <td style="font-weight:700" th:text="|¥${p.totalAmount}|">0</td>
+                    <td><span class="badge-tag is-brand" th:if="${p.paymentStatus == 'PAID'}">已到账</span><span class="badge-tag is-amber" th:if="${p.paymentStatus != 'PAID'}">待确认</span></td>
+                    <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${p.operator}">管理员</td>
+                    <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                    <td>
+                        <!-- 2026-12-18 像素君：改用标准操作列规格。
+                             本页是「单动作页」：无独立详情页，只有「确认到账」一个动作，
+                             故不套「详情 + ⋯更多」（没详情可点），只把按钮换成标准操作按钮外观。 -->
+                        <span class="so-actions">
+                            <form th:if="${p.paymentStatus == 'UNPAID'}" method="post" th:action="@{/admin/quota/purchases/confirm/{id}(id=${p.id})}" onsubmit="return confirm('确认该笔充值已到账？确认后额度立即入账')" style="display:inline">
+                                <button type="submit" class="so-act is-primary" title="确认该笔充值已到账？确认后额度立即入账">确认到账</button>
+                            </form>
+                            <span th:unless="${p.paymentStatus == 'UNPAID'}" class="so-readonly" title="该笔充值已到账，无待办操作"><i class="fas fa-lock"></i><span>只读</span></span>
+                        </span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(purchases)}"><td colspan="9"><div class="sp-empty"><div class="e-title">没有历史采购单据</div></div></div></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 新增充值（充 AI 积分） -->
+<div class="modal-overlay" id="topupModal"><div class="modal-content">
+<form method="post" th:action="@{/admin/quota/recharge/credit}" id="topupForm">
+    <div class="modal-header"><h5>新增充值 · AI 积分</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+    <div class="modal-body">
+        <div class="mb-3">
+            <label class="qp-form-label"><span class="req">*</span>充值门店</label>
+            <select name="storeId" id="storeId" class="form-select" required>
+                <option value="">请选择门店</option>
+                <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}">门店</option>
+            </select>
+            <div class="qp-hint">积分记入该门店 AI 积分账户，员工按动作消耗</div>
+        </div>
+        <div class="mb-3">
+            <label class="qp-form-label"><span class="req">*</span>充值积分</label>
+            <input type="number" name="credits" id="credits" class="form-control" min="1" max="100000" value="100" step="1" required>
+            <div class="qp-chips">
+                <span class="qp-chip set" data-set="50">50</span>
+                <span class="qp-chip" data-set="100">100</span>
+                <span class="qp-chip" data-set="300">300</span>
+                <span class="qp-chip" data-set="1000">1000</span>
+                <span class="qp-chip" data-set="5000">5000</span>
+            </div>
+            <div class="qp-hint">单次上限 100000 积分；积分长期有效，不清零</div>
+        </div>
+        <div class="mb-3">
+            <label class="qp-form-label">备注</label>
+            <input type="text" name="remark" class="form-control" placeholder="选填，如：线下收款 / 补偿赠送">
+        </div>
+        <div class="qp-total">
+            <span class="l">预计金额（参考单价 <span th:text="${creditPrice}">0.099</span> 元/分）</span>
+            <span class="v" id="amountView">¥9.90</span>
+        </div>
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary">确认充值（即时到账）</button></div>
+</form></div></div>
+
+<script th:inline="javascript">
+var CREDIT_PRICE = /*[[${creditPrice}]]*/ '0.099';
+function calcAmount() {
+    var n = parseInt(document.getElementById('credits').value, 10) || 0;
+    var p = parseFloat(CREDIT_PRICE) || 0;
+    document.getElementById('amountView').textContent = '¥' + (n * p).toFixed(2);
+}
+function syncChips() {
+    var v = String(document.getElementById('credits').value);
+    document.querySelectorAll('.qp-chip').forEach(function (c) {
+        c.classList.toggle('set', c.getAttribute('data-set') === v);
+    });
+}
+document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('credits').addEventListener('input', function () { syncChips(); calcAmount(); });
+    document.querySelectorAll('.qp-chip').forEach(function (c) {
+        c.addEventListener('click', function () {
+            document.getElementById('credits').value = c.getAttribute('data-set');
+            syncChips(); calcAmount();
+        });
+    });
+    calcAmount();
+});
+</script>
+<div th:replace="~{admin/layout :: scripts}"></div></div></body></html>

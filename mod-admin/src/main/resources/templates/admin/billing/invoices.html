@@ -1,0 +1,192 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">发票管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+              </div>
+            </div>
+
+
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+                <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+                <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+
+            <!-- 指标卡：口径为全量发票，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+            <!-- 筛选区（标准外壳） -->
+            <div class="pv2-panel pv2-filters">
+                <div class="pv2-panel-hd">
+                    <span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span>
+                    <div class="pv2-panel-actions">
+                        <a th:href="@{/admin/billing/invoices}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-undo me-1"></i>重置全部</a>
+                    </div>
+                </div>
+                <div class="pv2-panel-bd">
+                    <form class="row g-2 align-items-end" method="get" th:action="@{/admin/billing/invoices}">
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">商家</label>
+                            <select name="merchantId" class="form-select form-select-sm">
+                                <option value="">全部商家</option>
+                                <option th:each="m : ${merchants}" th:value="${m.id}" th:text="${m.factoryName}"
+                                    th:selected="${merchantId == m.id}">商家</option>
+                            </select>
+                        </div>
+                        <div class="col-md-9 text-end">
+                            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+                            <a th:href="@{/admin/billing/invoices}" class="btn btn-outline-secondary btn-sm">重置</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="pv2-panel">
+                <div class="pv2-panel-hd card-header core-v2 bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-file-invoice me-2"></i>发票管理</h6>
+                    <div class="d-flex gap-2">
+                        <a th:href="@{/admin/billing}" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>返回账单
+                        </a>
+                    </div>
+                </div>
+                <div class="pv2-panel-bd is-flush">
+                    <div th:if="${#lists.isEmpty(invoices)}" class="text-center py-5 text-muted">
+                        <i class="fas fa-file-invoice fa-3x mb-3 d-block"></i>
+                        <span>暂无发票记录</span>
+                        <p class="small mt-2">支付账单后可从账单页面申请发票</p>
+                    </div>
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(invoices)}">
+                        <table class="table table-hover admin-table core-v2 admin-table mb-0 core-v2">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>发票号</th>
+                                    <th>商家</th>
+                                    <th>类型</th>
+                                    <th>抬头</th>
+                                    <th>金额</th>
+                                    <th>状态</th>
+                                    <th>申请时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="inv : ${invoices}">
+                                    <td class="small" th:text="${inv.invoiceNo != null ? inv.invoiceNo : '-'}">INV2026...</td>
+                                    <td th:text="${inv.merchantId}">商家</td>
+                                    <td>
+                                        <span th:if="${inv.invoiceType == 'NORMAL'}" class="badge bg-info">普票</span>
+                                        <span th:if="${inv.invoiceType == 'SPECIAL'}" class="badge bg-warning">专票</span>
+                                    </td>
+                                    <td th:text="${inv.title}">抬头</td>
+                                    <td class="fw-bold" th:text="|¥${#numbers.formatDecimal(inv.amount, 1, 2)}|">5000</td>
+                                    <td>
+                                        <span th:if="${inv.status == 'PENDING'}" class="badge bg-warning">待开具</span>
+                                        <span th:if="${inv.status == 'ISSUED'}" class="badge bg-success">已开具</span>
+                                        <span th:if="${inv.status == 'CANCELLED'}" class="badge bg-secondary">已作废</span>
+                                    </td>
+                                    <td class="small" th:text="${#temporals.format(inv.createdAt, 'yyyy-MM-dd')}">日期</td>
+                                    <td>
+                                        <div class="so-actions">
+                                            <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                            <button class="btn btn-sm btn-outline-success" th:if="${inv.status == 'PENDING'}"
+                                                    onclick="showIssueModal(${inv.id})" title="开具">
+                                                <i class="fas fa-check"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary" th:if="${inv.status == 'ISSUED'}"
+                                                    onclick="showCancelModal(${inv.id})" title="作废">
+                                                <i class="fas fa-ban"></i>
+                                            </button>
+                                            <a th:if="${inv.fileUrl != null}" th:href="${inv.fileUrl}" class="btn btn-sm btn-outline-info" target="_blank" title="下载">
+                                                <i class="fas fa-download"></i>
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 开具 Modal -->
+            <div id="issueModal" class="modal-overlay" style="display:none;">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">开具发票</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal">&times;</button>
+                        </div>
+                        <form method="post" th:action="@{/admin/billing/invoices/issue/0}" id="issueForm">
+                            <div class="modal-body">
+                                <div class="mb-3">
+                                    <label class="form-label">发票号码</label>
+                                    <input type="text" name="invoiceNo" class="form-control" placeholder="自动生成可不填">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">文件URL（电子票）</label>
+                                    <input type="text" name="fileUrl" class="form-control" placeholder="PDF/OFD文件链接">
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                                <button type="submit" class="btn btn-success"><i class="fas fa-check me-1"></i>确认开具</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 作废 Modal -->
+            <div id="cancelModal" class="modal-overlay" style="display:none;">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">作废发票</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal">&times;</button>
+                        </div>
+                        <form method="post" th:action="@{/admin/billing/invoices/cancel/0}" id="cancelForm">
+                            <div class="modal-body">
+                                <p class="text-danger">确定要作废此发票吗？此操作不可撤销。</p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                                <button type="submit" class="btn btn-danger"><i class="fas fa-ban me-1"></i>确认作废</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function showIssueModal(invId) {
+    document.getElementById('issueForm').action = '/admin/billing/invoices/issue/' + invId;
+    document.getElementById('issueModal').style.display = 'flex';
+}
+function showCancelModal(invId) {
+    document.getElementById('cancelForm').action = '/admin/billing/invoices/cancel/' + invId;
+    document.getElementById('cancelModal').style.display = 'flex';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本结算单关联的全量订单 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="page-header"><div><h4>结算明细</h4><div class="page-desc" th:text="${settlement.settlementNo}">-</div></div>
+<div class="d-flex gap-2">
+<a class="btn btn-outline-secondary btn-sm" href="/merchant/profit-settlements"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+<button type="button" class="btn btn-outline-success btn-sm" th:if="${settlement.status == 'PENDING'}" th:onclick="'showPayModal(' + ${settlement.id} + ')'"><i class="fas fa-check me-1"></i>支付结算</button>
+<a class="btn btn-outline-primary btn-sm" th:href="@{'/merchant/profit-settlements/export/' + ${settlement.id}}"><i class="fas fa-download me-1"></i>导出CSV</a>
+</div></div>
+
+<!-- Flash消息显示 -->
+<div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+<span th:text="${success}"></span>
+<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+<div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+<span th:text="${error}"></span>
+<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+
+<!-- 结算单信息 -->
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+<div class="row g-3">
+<div class="col-md-3"><div class="text-muted small">结算单号</div><div class="fw-bold" th:text="${settlement.settlementNo}">-</div></div>
+<div class="col-md-3"><div class="text-muted small">结算类型</div><div><span class="badge bg-info" th:text="${settlement.settlementType}">-</span></div></div>
+<div class="col-md-3"><div class="text-muted small">结算期间</div><div class="fw-bold" th:text="${settlement.period}">-</div></div>
+<div class="col-md-3"><div class="text-muted small">状态</div><div><span class="badge" th:classappend="${settlement.status == 'PAID' ? 'bg-success' : 'bg-warning'}" th:text="${settlement.status == 'PAID' ? '已支付' : '待支付'}">待支付</span></div></div>
+<div class="col-md-3"><div class="text-muted small">订单数量</div><div class="fw-bold" th:text="${settlement.orderCount} + ' 笔'">0 笔</div></div>
+<div class="col-md-3"><div class="text-muted small">订单总金额</div><div class="fw-bold text-primary" th:text="'¥' + ${settlement.orderAmount}">¥0.00</div></div>
+<div class="col-md-3"><div class="text-muted small">佣金比例</div><div class="fw-bold" th:text="${settlement.commissionRate} + '%'">0%</div></div>
+<div class="col-md-3"><div class="text-muted small">佣金金额</div><div class="fw-bold text-warning" th:text="'¥' + ${settlement.commissionAmount}">¥0.00</div></div>
+<div class="col-md-3"><div class="text-muted small">平台服务费</div><div class="fw-bold text-danger" th:text="'¥' + ${settlement.platformFee}">¥0.00</div></div>
+<div class="col-md-3"><div class="text-muted small">净结算金额</div><div class="fw-bold text-success h5" th:text="'¥' + ${settlement.netAmount}">¥0.00</div></div>
+<div class="col-md-3"><div class="text-muted small">已付金额</div><div class="fw-bold" th:text="'¥' + ${settlement.paidAmount}">¥0.00</div></div>
+<div class="col-md-3"><div class="text-muted small">创建时间</div><div class="small" th:text="${settlement.createdAt}">-</div></div>
+<div class="col-md-3"><div class="text-muted small">支付时间</div><div class="small" th:text="${settlement.paidAt != null ? settlement.paidAt : '-'}">-</div></div>
+<div class="col-md-3"><div class="text-muted small">创建人</div><div class="small" th:text="${settlement.createdBy != null ? settlement.createdBy : '-'}">-</div></div>
+<div class="col-md-3"><div class="text-muted small">支付人</div><div class="small" th:text="${settlement.paidBy != null ? settlement.paidBy : '-'}">-</div></div>
+<div class="col-md-12" th:if="${settlement.remark != null && !settlement.remark.isEmpty()}"><div class="text-muted small">备注</div><div class="small" th:text="${settlement.remark}">-</div></div>
+</div>
+</div></div>
+
+<!-- 关联订单列表 -->
+<div class="pv2-panel"><div class="card-header bg-white"><h6 class="mb-0">关联订单列表（<span th:text="${orders.size()}">0</span>笔）</h6></div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
+<thead><tr><th>订单号</th><th>顾客姓名</th><th>顾客电话</th><th>镜框</th><th>镜片</th><th>订单金额</th><th>实付金额</th><th>支付时间</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+<tbody><tr th:each="o : ${orders}">
+<td class="small" th:text="${o.orderNo}">-</td>
+<td th:text="${o.consumerName != null ? o.consumerName : '-'}">-</td>
+<td th:text="${o.consumerPhone != null ? o.consumerPhone : '-'}">-</td>
+<td class="small" th:text="${o.frameName != null ? o.frameName : '-'}">-</td>
+<td class="small" th:text="${o.lensName != null ? o.lensName : '-'}">-</td>
+<td th:text="'¥' + ${o.totalAmount != null ? o.totalAmount : 0}">¥0.00</td>
+<td class="fw-bold text-primary" th:text="'¥' + ${o.actualPayAmount != null ? o.actualPayAmount : 0}">¥0.00</td>
+<td class="small" th:text="${o.payTime != null ? o.payTime : '-'}">-</td>
+<td><span class="badge bg-success" th:text="${o.status}">-</span></td>
+<td><span class="row-actions">
+  <a class="row-act is-primary" title="查看详情" th:href="@{/merchant/orders/{id}(id=${o.id})}">
+    <i class="fas fa-eye"></i><span>详情</span>
+  </a>
+</span></td>
+</tr><tr th:if="${#lists.isEmpty(orders)}"><td colspan="10" class="text-center text-muted py-4">暂无关联订单</td></tr></tbody>
+</table></div></div></div></div>
+
+<!-- 支付结算弹窗 -->
+<div class="modal fade" id="payModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title">支付结算单</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+<div class="modal-body">
+<form id="payForm" method="post">
+<div class="alert alert-info">确认支付该结算单吗？支付后状态将变为"已支付"。</div>
+<div class="mb-3"><label class="form-label">备注</label>
+<textarea name="remark" class="form-control" rows="3" placeholder="可选，填写支付备注信息"></textarea>
+</div>
+</form>
+</div>
+<div class="modal-footer">
+<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+<button type="button" class="btn btn-success" onclick="document.getElementById('payForm').submit()"><i class="fas fa-check me-1"></i>确认支付</button>
+</div>
+</div></div></div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function showPayModal(id) {
+    var form = document.getElementById('payForm');
+    form.action = '/merchant/profit-settlements/pay/' + id;
+    var modal = new bootstrap.Modal(document.getElementById('payModal'));
+    modal.show();
+}
+</script>
+</body></html>

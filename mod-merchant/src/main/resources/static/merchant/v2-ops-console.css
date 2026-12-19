@@ -1,0 +1,1129 @@
+/* ==========================================================================
+   LensCabin 商家后台 · V2 作战台版面层（ops console）
+   依据：ai__workbench-light-v2.html（用户 2026-12-11 已确认的浅色作战台）
+   作用：把生产 `.pv2-*` 体系从「换色后的旧表格页」升级为用户确认的 V2 版面语言
+        （页头带计数、KPI 独立卡、面板卡头、筛选密度、表格层级、操作列）
+   约束：纯 CSS 增量层，不改 DOM / 不改 JS / 不伪造数据与控件
+   ========================================================================== */
+
+/* ── 1. 局部令牌（不依赖 design-v2-system 是否先加载） ── */
+.merchant-content {
+    --oc-bg: #EDF2F1;
+    --oc-card: #FFFFFF;
+    --oc-soft: #EAF4F1;
+    --oc-soft2: #F4F9F7;
+    --oc-line: #DFEAE7;
+    --oc-line-2: #C7D8D3;
+    --oc-ink: #0F1728;
+    --oc-ink-2: #527168;
+    --oc-ink-3: #6B847C;
+    --oc-brand: #0E7A6B;
+    --oc-brand-deep: #0A5F54;
+    --oc-info: #0E7490;
+    --oc-warn: #966000;
+    --oc-danger: #C62828;
+    --oc-info-soft: #E6F4F7;
+    --oc-warn-soft: #FFF6E6;
+    --oc-danger-soft: #FDECEA;
+    --oc-r: 12px;
+    --oc-shadow: 0 1px 2px rgba(15, 23, 40, .06), 0 10px 22px -16px rgba(14, 122, 107, .30);
+    --oc-mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    --oc-sans: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+    padding: 18px 22px 28px !important;
+    background: var(--oc-bg);
+    color: var(--oc-ink);
+    font-family: var(--oc-sans);
+}
+
+/* ── 2. 页头：标题 + 计数 chip + 副标题 / 右侧操作 ── */
+.merchant-content .pv2-head {
+    display: flex !important;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 2px 0 16px !important;
+    margin: 0 0 16px !important;
+    border-bottom: 1px solid var(--oc-line);
+}
+.merchant-content .pv2-head-titles { min-width: 0; }
+.merchant-content .pv2-title {
+    margin: 0 !important;
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    letter-spacing: -.3px !important;
+    color: var(--oc-ink) !important;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.merchant-content .pv2-title > i {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    background: var(--oc-soft); color: var(--oc-brand);
+    display: inline-grid; place-items: center; font-size: 13px !important;
+}
+.merchant-content .pv2-count {
+    font: 700 10.5px var(--oc-mono) !important;
+    letter-spacing: .3px; color: var(--oc-brand) !important;
+    background: var(--oc-soft) !important;
+    border: 1px solid #D3E8E2;
+    border-radius: 999px !important;
+    padding: 3px 9px !important;
+    white-space: nowrap;
+}
+.merchant-content .pv2-sub {
+    margin: 6px 0 0 !important;
+    font-size: 12.5px !important;
+    line-height: 1.65 !important;
+    color: var(--oc-ink-2) !important;
+    max-width: 82ch;
+}
+.merchant-content .pv2-sub b {
+    color: var(--oc-ink); font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.merchant-content .pv2-head-actions {
+    display: flex !important; align-items: center; gap: 8px !important; flex: none;
+}
+.merchant-content .pv2-head-actions .btn,
+.merchant-content .pv2-head-actions a.btn {
+    height: 34px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 13px !important; border-radius: 8px !important;
+    font-size: 12.5px !important; font-weight: 700 !important;
+    white-space: nowrap;
+}
+
+/* ── 3. KPI：一整条被竖线切分 → 独立卡片阵列 ── */
+.merchant-content .pv2-stats {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)) !important;
+    gap: 12px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 0 16px !important;
+    overflow: visible !important;
+}
+.merchant-content .pv2-stat {
+    position: relative;
+    display: flex !important;
+    flex-direction: column;      /* 与 workbench V2 一致：标签在上、数值在下 */
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    min-height: 84px;
+    padding: 13px 15px 14px !important;
+    background: var(--oc-card) !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow);
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.merchant-content .pv2-stat:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 4px 18px -10px rgba(14, 122, 107, .45);
+}
+.merchant-content .pv2-stat::before {
+    content: ""; position: absolute; left: 15px; right: 15px; top: 0;
+    height: 2px; border-radius: 0 0 2px 2px;
+    background: var(--oc-line-2);
+}
+.merchant-content .pv2-stat-lbl {
+    font-size: 11.5px !important;
+    font-weight: 600;
+    letter-spacing: .2px;
+    color: var(--oc-ink-2) !important;
+    white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+}
+.merchant-content .pv2-stat-val {
+    font-size: 25px !important;
+    font-weight: 700 !important;
+    line-height: 1.06 !important;
+    letter-spacing: -.6px;
+    color: var(--oc-ink) !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+    margin-top: auto;
+}
+.merchant-content .pv2-stat-val.is-accent { color: var(--oc-brand) !important; }
+.merchant-content .pv2-stat:has(.is-accent) {
+    background: linear-gradient(180deg, #F2FAF8 0%, #FFFFFF 68%) !important;
+}
+.merchant-content .pv2-stat:has(.is-accent)::before { background: var(--oc-brand); }
+
+/* ── 4. 面板：卡片化 + 卡头（竖条 + 标题 + 右侧 meta） ── */
+.merchant-content .pv2-panel {
+    background: var(--oc-card) !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--oc-shadow) !important;
+    margin-bottom: 16px !important;
+    overflow: hidden;
+}
+.merchant-content .pv2-panel-hd {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 16px !important;
+    background: #FCFDFC !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+}
+.merchant-content .pv2-panel-title {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: var(--oc-ink) !important;
+    letter-spacing: -.1px;
+}
+.merchant-content .pv2-panel-title::before {
+    content: ""; width: 3px; height: 14px; border-radius: 2px;
+    background: var(--oc-brand); flex: none;
+}
+.merchant-content .pv2-panel-title > i { display: none; }   /* 竖条取代图标，减少噪音 */
+.merchant-content .pv2-panel-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.merchant-content .pv2-panel-meta {
+    font: 700 10.5px var(--oc-mono) !important;
+    letter-spacing: .3px;
+    color: var(--oc-ink-3) !important;
+    background: var(--oc-soft2);
+    border: 1px solid var(--oc-line);
+    border-radius: 999px;
+    padding: 3px 9px;
+}
+.merchant-content .pv2-panel-bd { padding: 16px 16px 18px !important; }
+.merchant-content .pv2-panel-bd.is-flush { padding: 0 !important; }
+
+/* ── 5. 筛选：6 列挤压 → 4 列舒适栅格 + 36px 控件 ── */
+.merchant-content .pv2-filters .pv2-panel-bd { padding: 14px 16px 16px !important; }
+.merchant-content .pv2-filters form.row,
+.merchant-content .pv2-filters .row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px 14px !important;
+    margin: 0 !important;
+}
+.merchant-content .pv2-filters [class*="col-"] {
+    width: auto !important; max-width: none !important;
+    flex: none !important; padding: 0 !important; margin: 0 !important;
+}
+.merchant-content .pv2-filters .col-md-4,
+.merchant-content .pv2-filters .col-md-5,
+.merchant-content .pv2-filters .col-md-6 { grid-column: span 2; }
+.merchant-content .pv2-filters .text-end {
+    grid-column: 1 / -1;
+    display: flex !important; justify-content: flex-end; align-items: center; gap: 8px;
+    padding-top: 4px !important;
+    margin-top: 2px;
+    border-top: 1px dashed var(--oc-line);
+}
+.merchant-content .pv2-filters .form-label {
+    margin: 0 0 5px !important;
+    font-size: 11px !important;
+    font-weight: 600;
+    letter-spacing: .2px;
+    color: var(--oc-ink-2) !important;
+}
+.merchant-content .pv2-filters .form-control,
+.merchant-content .pv2-filters .form-select,
+.merchant-content .pv2-filters .input-group-text {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--oc-line-2) !important;
+    background: #fff !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+}
+.merchant-content .pv2-filters .input-group .form-control:first-child { border-radius: 8px 0 0 8px !important; }
+.merchant-content .pv2-filters .input-group .form-control:last-child { border-radius: 0 8px 8px 0 !important; }
+.merchant-content .pv2-filters .form-control:focus,
+.merchant-content .pv2-filters .form-select:focus {
+    border-color: var(--oc-brand) !important;
+    box-shadow: 0 0 0 3px rgba(14, 122, 107, .13) !important;
+    outline: none !important;
+}
+.merchant-content .pv2-filters .btn { height: 36px; padding: 0 14px !important; font-size: 12.5px !important; border-radius: 8px !important; }
+
+/* ── 6. 表格：作战台密度与层级 ── */
+.merchant-content .pv2-panel .table-responsive { scrollbar-width: thin; }
+.merchant-content .pv2-panel .table-responsive::-webkit-scrollbar { height: 9px; }
+.merchant-content .pv2-panel .table-responsive::-webkit-scrollbar-thumb {
+    background: #CBD9D5; border-radius: 5px;
+}
+.merchant-content .admin-table,
+.merchant-content .order-table {
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.merchant-content .admin-table > thead > tr > th {
+    position: sticky; top: 0; z-index: 2;
+    height: 40px;
+    padding: 0 12px !important;
+    background: #F7FAF9 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: .4px;
+    color: var(--oc-ink-2) !important;
+    text-transform: none;
+    white-space: nowrap;
+}
+.merchant-content .admin-table > tbody > tr > td {
+    height: 54px;
+    padding: 8px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid #EEF4F2 !important;
+    vertical-align: middle !important;
+    background: transparent;
+}
+.merchant-content .admin-table > tbody > tr:last-child > td { border-bottom: 0 !important; }
+.merchant-content .admin-table > tbody > tr:hover > td { background: #F7FBFA !important; }
+.merchant-content .admin-table .small { font-size: 11.5px !important; }
+.merchant-content .admin-table .font-monospace,
+.merchant-content .admin-table a.font-monospace {
+    font-family: var(--oc-mono) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: -.2px;
+}
+.merchant-content .admin-table .amount-cell,
+.merchant-content .admin-table .text-end.amount-cell {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+.merchant-content .admin-table .text-danger.amount-cell { color: #B3261E !important; }
+.merchant-content .admin-table .text-success.amount-cell { color: var(--oc-brand-deep) !important; }
+
+/* 加工进度：细条 + 语义色统一 */
+.merchant-content .admin-table .progress {
+    height: 5px !important; width: 74px !important;
+    border-radius: 3px; background: #E7EFEC !important;
+}
+.merchant-content .admin-table .progress-bar { border-radius: 3px; }
+.merchant-content .admin-table .progress-bar.bg-primary { background: var(--oc-brand) !important; }
+.merchant-content .admin-table .progress-bar.bg-success { background: #16866F !important; }
+.merchant-content .admin-table .progress-bar.bg-warning { background: #D89A2B !important; }
+
+/* ── 7. 状态徽标：语义化 soft 底 + 深字（含内联杂色映射） ── */
+.merchant-content .status-badge {
+    display: inline-flex !important; align-items: center;
+    height: 21px;
+    padding: 0 8px !important;
+    border-radius: 6px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: .1px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    background: #EFF3F2; color: var(--oc-ink-2);
+}
+.merchant-content .status-badge.status-pending { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2; }
+.merchant-content .status-badge.status-processing { background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF; }
+.merchant-content .status-badge.status-delivery { background: #EFEBFA !important; color: #5B4A9E !important; border-color: #DED6F2; }
+.merchant-content .status-badge.status-completed,
+.merchant-content .status-badge.status-paid { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2; }
+.merchant-content .status-badge.status-refunded { background: #F1F3F5 !important; color: #5A6672 !important; border-color: #E1E6EA; }
+
+/* 内联杂色 → 语义 soft（模板里 th:if 分支配的固定色） */
+.merchant-content .status-badge[style*="background:#5f6368"] { background: #EFF3F2 !important; color: #55625C !important; border-color: #E1E8E5 !important; }
+.merchant-content .status-badge[style*="background:#3f51b5"] { background: #E9EEFB !important; color: #33459B !important; border-color: #D6DEF6 !important; }
+.merchant-content .status-badge[style*="background:#e91e63"] { background: #FDECEF !important; color: #B01942 !important; border-color: #F8D8DF !important; }
+.merchant-content .status-badge[style*="background:#2e7d32"] { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.merchant-content .status-badge[style*="background:#b45309"] { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important; }
+.merchant-content .status-badge[style*="background:#067f45"] { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.merchant-content .status-badge[style*="background:#0b5fd0"] { background: #E9F0FC !important; color: #134C9E !important; border-color: #D6E2F7 !important; }
+.merchant-content .status-badge[style*="background:#9c27b0"] { background: #F5EAF8 !important; color: #7A2C8C !important; border-color: #EBD9F0 !important; }
+
+/* ── 8. 操作列：sticky 右固定 + 28px 方形图标按钮（原来挤成两行） ── */
+.merchant-content .admin-table > thead > tr > th:last-child,
+.merchant-content .admin-table > tbody > tr > td:last-child {
+    position: sticky; right: 0; z-index: 3;
+    background: #fff !important;
+    box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .35);
+    white-space: nowrap;
+    text-align: right;
+    padding: 6px 12px 6px 8px !important;
+}
+.merchant-content .admin-table > thead > tr > th:last-child { background: #F7FAF9 !important; }
+.merchant-content .admin-table > tbody > tr:hover > td:last-child { background: #F7FBFA !important; }
+.merchant-content .admin-table td:last-child > .btn {
+    width: 27px !important; height: 27px !important; padding: 0 !important;
+    min-width: 0;
+    display: inline-grid !important; place-items: center;
+    border-radius: 7px !important;
+    font-size: 11px !important;
+    margin: 2px 0 2px 3px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--oc-ink-3) !important;
+    vertical-align: middle;
+    transition: all .14s ease;
+}
+.merchant-content .admin-table td:last-child > .btn:hover {
+    border-color: #CFE2DD !important;
+    color: var(--oc-brand) !important;
+    background: var(--oc-soft) !important;
+}
+.merchant-content .admin-table td:last-child > .btn-outline-primary:hover { border-color: var(--oc-brand) !important; color: var(--oc-brand) !important; }
+.merchant-content .admin-table td:last-child > .btn-outline-success:hover { border-color: #16866F !important; color: #16866F !important; }
+.merchant-content .admin-table td:last-child > .btn-outline-danger:hover { border-color: var(--oc-danger) !important; color: var(--oc-danger) !important; }
+
+/* 表格内复选框 */
+.merchant-content .admin-table .form-check-input {
+    width: 15px !important; height: 15px !important; margin: 0 !important;
+    border: 1px solid #B9CCC7 !important; border-radius: 4px !important;
+    cursor: pointer;
+}
+.merchant-content .admin-table .form-check-input:checked {
+    background-color: var(--oc-brand) !important; border-color: var(--oc-brand) !important;
+}
+
+/* ── 9. 通用按钮 / 链接在内容区的统一 ── */
+.merchant-content .btn { border-radius: 8px !important; font-weight: 600; }
+.merchant-content .btn-sm { font-size: 12.5px !important; }
+.merchant-content .btn-primary,
+.merchant-content .btn-success {
+    background: var(--oc-brand) !important; border-color: var(--oc-brand) !important;
+    color: #fff !important;
+}
+.merchant-content .btn-primary:hover,
+.merchant-content .btn-success:hover { background: var(--oc-brand-deep) !important; border-color: var(--oc-brand-deep) !important; }
+.merchant-content .btn-outline-primary { color: var(--oc-brand) !important; border-color: var(--oc-line-2) !important; }
+.merchant-content .btn-outline-primary:hover { background: var(--oc-soft) !important; border-color: var(--oc-brand) !important; color: var(--oc-brand-deep) !important; }
+.merchant-content .btn-outline-secondary { color: var(--oc-ink-2) !important; border-color: var(--oc-line-2) !important; background: #fff !important; }
+.merchant-content .btn-outline-secondary:hover { background: var(--oc-soft2) !important; border-color: #B9CCC7 !important; color: var(--oc-ink) !important; }
+.merchant-content .text-primary { color: var(--oc-brand) !important; }
+
+/* ── 10. 表单控件在面板内的通用高度（非筛选区） ── */
+.merchant-content .pv2-panel .form-control,
+.merchant-content .pv2-panel .form-select { border-color: var(--oc-line-2); border-radius: 8px; font-size: 12.5px; }
+.merchant-content .pv2-panel .form-control:focus,
+.merchant-content .pv2-panel .form-select:focus {
+    border-color: var(--oc-brand); box-shadow: 0 0 0 3px rgba(14, 122, 107, .13);
+}
+
+/* ── 11. 空状态（tbody 无数据时的占位行，仅视觉强化） ── */
+.merchant-content .admin-table > tbody > tr > td[colspan] {
+    padding: 34px 12px !important;
+    text-align: center;
+    color: var(--oc-ink-3) !important;
+    font-size: 12.5px;
+}
+
+
+
+/* ==========================================================================
+   13. 通用元素层：Bootstrap 原色徽标 / 裸表格 / 卡片 / 分页 / 提示条 / 标签页
+   说明：这 143 页里有相当一部分不是 pv2 结构，而是 Bootstrap 原生 .card/.table/.badge，
+        逐页改 DOM 不现实，先把「元素级」统一到 V2 语言（不改结构与交互）。
+   ========================================================================== */
+
+/* 13.1 徽标：bg-dark/bg-danger 等原色 → V2 soft 语义（bg-dark 黑底是最大视觉噪音） */
+.merchant-content .badge {
+    display: inline-flex !important; align-items: center;
+    height: 21px; padding: 0 8px !important;
+    border-radius: 6px !important;
+    font-size: 11px !important; font-weight: 700 !important; line-height: 1 !important;
+    letter-spacing: .1px; border: 1px solid transparent;
+}
+.merchant-content .badge.bg-dark {
+    background: #EFF3F2 !important; color: #55625C !important; border-color: #E1E8E5 !important;
+}
+.merchant-content .badge.bg-danger {
+    background: var(--oc-danger-soft) !important; color: #B3261E !important; border-color: #F8D8DF !important;
+}
+.merchant-content .badge.bg-success {
+    background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important;
+}
+.merchant-content .badge.bg-warning {
+    background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important;
+}
+.merchant-content .badge.bg-info {
+    background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF !important;
+}
+.merchant-content .badge.bg-primary {
+    background: #E9EEFB !important; color: #33459B !important; border-color: #D6DEF6 !important;
+}
+.merchant-content .badge.bg-secondary {
+    background: #EEF2F1 !important; color: #5F6B72 !important; border-color: #E1E8E5 !important;
+}
+
+/* 13.2 裸表格（非 admin-table）→ 同一套作战台表格 */
+.merchant-content .table:not(.admin-table):not(.order-table) {
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+    border-collapse: separate; border-spacing: 0;
+}
+.merchant-content .table:not(.admin-table) > thead > tr > th {
+    height: 38px; padding: 0 12px !important;
+    background: #F7FAF9 !important; border: 0 !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 11px !important; font-weight: 600 !important; letter-spacing: .4px;
+    color: var(--oc-ink-2) !important; white-space: nowrap; vertical-align: middle;
+}
+.merchant-content .table:not(.admin-table) > tbody > tr > td {
+    height: 48px; padding: 8px 12px !important;
+    border: 0 !important; border-bottom: 1px solid #EEF4F2 !important;
+    vertical-align: middle !important; background: transparent;
+}
+.merchant-content .table:not(.admin-table) > tbody > tr:last-child > td { border-bottom: 0 !important; }
+.merchant-content .table:not(.admin-table) > tbody > tr:hover > td { background: #F7FBFA !important; }
+.merchant-content .table:not(.admin-table) .small { font-size: 11.5px !important; }
+.merchant-content .table-striped > tbody > tr:nth-of-type(odd) > * { background: transparent !important; }
+.merchant-content .table-striped > tbody > tr:nth-of-type(odd) > td { background: transparent !important; }
+
+/* 13.3 卡片：Bootstrap .card → V2 卡片（营销看板/各类统计卡） */
+.merchant-content .card {
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow) !important;
+    background: #fff !important;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.merchant-content .card:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 6px 20px -12px rgba(14, 122, 107, .42) !important;
+}
+.merchant-content .card-header {
+    min-height: 46px; padding: 0 16px !important;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #FCFDFC !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 13px !important; font-weight: 700 !important; color: var(--oc-ink) !important;
+}
+.merchant-content .card-body { padding: 16px !important; }
+.merchant-content .card-body.py-3 { padding: 13px 15px !important; }
+.merchant-content .card .text-muted { color: var(--oc-ink-2) !important; }
+.merchant-content .card .fs-4 { font-size: 24px !important; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.merchant-content .card .fs-5 { font-size: 19px !important; font-variant-numeric: tabular-nums; }
+
+/* 13.4 分页：Bootstrap 方块 → V2 圆角轻量 */
+.merchant-content .pagination { gap: 4px; margin: 0; }
+.merchant-content .pagination .page-link {
+    min-width: 30px; height: 30px; padding: 0 9px !important;
+    display: inline-grid; place-items: center;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: 7px !important;
+    background: #fff !important; color: var(--oc-ink-2) !important;
+    font-size: 12px !important; font-weight: 600;
+}
+.merchant-content .pagination .page-link:hover { background: var(--oc-soft2) !important; color: var(--oc-brand) !important; border-color: #B9CCC7 !important; }
+.merchant-content .pagination .page-item.active .page-link {
+    background: var(--oc-brand) !important; border-color: var(--oc-brand) !important; color: #fff !important;
+}
+.merchant-content .pagination .page-item.disabled .page-link { opacity: .45; background: #F4F7F6 !important; }
+.merchant-content .page-item .page-link[disabled] { opacity: .45; }
+
+/* 13.5 提示条 / 空态 */
+.merchant-content .alert {
+    border-radius: 10px !important;
+    border: 1px solid var(--oc-line) !important;
+    font-size: 12.5px !important;
+    padding: 10px 14px !important;
+}
+.merchant-content .alert-success { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.merchant-content .alert-danger { background: var(--oc-danger-soft) !important; color: #B3261E !important; border-color: #F8D8DF !important; }
+.merchant-content .alert-warning { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important; }
+.merchant-content .alert-info { background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF !important; }
+/* 空提示条（success="" 时 th:text 输出空串，模板仍渲染容器）→ 不占位 */
+.merchant-content .alert:empty { display: none !important; }
+
+/* 13.6 标签页：Bootstrap nav-tabs → V2 胶囊条 */
+.merchant-content .nav-tabs {
+    border-bottom: 1px solid var(--oc-line) !important;
+    gap: 4px;
+}
+.merchant-content .nav-tabs .nav-link {
+    height: 34px; display: inline-flex; align-items: center;
+    padding: 0 13px !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px 8px 0 0 !important;
+    color: var(--oc-ink-2) !important; font-size: 12.5px !important; font-weight: 600;
+}
+.merchant-content .nav-tabs .nav-link:hover { color: var(--oc-brand) !important; background: var(--oc-soft2) !important; }
+.merchant-content .nav-tabs .nav-link.active {
+    background: #fff !important; color: var(--oc-brand) !important;
+    border-color: var(--oc-line) var(--oc-line) #fff !important; font-weight: 700;
+}
+
+/* 13.7 空页头（模板未传 pageTitle 时 pv2-head 会只剩一条分隔线） */
+.merchant-content .pv2-head:empty,
+.merchant-content .pv2-head:not(:has(*)) { display: none !important; border: 0 !important; }
+.merchant-content .pv2-head-titles:empty { display: none !important; }
+
+
+/* 13.8 「整行都是卡片」的 Bootstrap 栅格 → 等分卡片阵列（统计卡最常见的旧写法）
+       :has 只认「每个直接子列里都有 .card」的行，混排行不受影响 */
+/* 2026-12-14 像素君：收窄 :has() 命中范围 —— 原选择器会把「表单内含 .card 的栅格行」
+   也判成 KPI 卡片阵列（display:grid !important），导致该行的 Bootstrap 栅格整体塌掉、
+   字段被挤成等分网格。表单栅格（form.row）不属于 KPI 卡片带，排除掉。
+   受影响页面示例：inbound-create（入库新建）等含 .card 的表单页。 */
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) {
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 1fr !important;
+    gap: 12px !important;
+    margin: 0 0 16px !important;
+}
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) > [class*="col-"] {
+    width: auto !important; max-width: none !important; flex: none !important;
+    padding: 0 !important; margin: 0 !important;
+}
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) > [class*="col-"] > .card {
+    height: 100%;
+}
+/* 卡内指标排版：标签 11.5 / 数值 25 mono 数字 */
+.merchant-content .card-body > .text-muted.small,
+.merchant-content .card-body > .small.text-muted { font-size: 11.5px !important; font-weight: 600; letter-spacing: .2px; }
+
+
+/* 13.9 「整行卡片」里的 KPI 内文：统一左对齐 + 数字档位（兼容 h4 / .fs-4 / .fw-bold 三种旧写法） */
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body.text-center { text-align: left !important; }
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > h3,
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > h4,
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > h5,
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > .fw-bold:not(.small) {
+    font-size: 24px !important; line-height: 1.1 !important; font-weight: 700 !important;
+    letter-spacing: -.5px !important; margin: 0 !important;
+    color: var(--oc-ink) !important; font-variant-numeric: tabular-nums;
+}
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > .text-muted.small,
+.merchant-content .row:not(form.row):has(> [class*="col-"] > .card) .card-body > .small.text-muted {
+    display: block; font-size: 11.5px !important; font-weight: 600; letter-spacing: .2px;
+    color: var(--oc-ink-2) !important; margin: 0 0 6px !important;
+}
+
+/* ── 14. 响应式 ── */
+@media (max-width: 1320px) {
+    .merchant-content .pv2-filters form.row,
+    .merchant-content .pv2-filters .row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 1040px) {
+    .merchant-content { padding: 14px 14px 24px !important; }
+    .merchant-content .pv2-filters form.row,
+    .merchant-content .pv2-filters .row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .merchant-content .pv2-head { flex-wrap: wrap; align-items: flex-start; }
+}
+
+/* ==========================================================================
+   15. 无侧栏独立页（车间看板 / 大屏 / 打印视图 / 登录壳）
+       merchant.css 里 body{display:flex} 是给「侧栏 + 主区」双栏用的；
+       没有侧栏的页面被这条规则横向并排，会整页崩塌（卡片拉成竖条、内容垂直居中）。
+   ========================================================================== */
+body:not(:has(.merchant-sidebar)):not(:has(.admin-sidebar)) {
+    display: block !important;
+}
+
+/* 15.1 车间生产看板（erp/kanban）：深色全屏 → V2 浅色看板 */
+body:has(.kanban-header) {
+    background: var(--oc-bg, #EFF3F2) !important;
+    color: var(--oc-ink, #0F1728) !important;
+    padding: 18px 22px !important;
+    font-family: var(--oc-sans, "Microsoft YaHei", "PingFang SC", sans-serif) !important;
+}
+body:has(.kanban-header) .kanban-header {
+    border-bottom: 1px solid #CBD9D5 !important;
+    padding: 0 4px 14px !important;
+}
+body:has(.kanban-header) .kanban-header h1 {
+    font-size: 21px !important; font-weight: 700 !important; color: #0F1728 !important;
+    letter-spacing: -.3px;
+}
+body:has(.kanban-header) .kanban-header h1 i { color: #0E7A6B !important; }
+body:has(.kanban-header) #clock { color: #527168 !important; font: 600 13px var(--oc-mono, monospace) !important; }
+body:has(.kanban-header) .kpi-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 12px !important; margin: 16px 0 !important;
+}
+body:has(.kanban-header) .kpi-card {
+    background: #fff !important;
+    border: 1px solid #CBD9D5 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 40, .04), 0 8px 24px -18px rgba(14, 122, 107, .35) !important;
+    padding: 16px 18px !important;
+    text-align: left !important;
+    border-left-width: 4px !important;
+}
+body:has(.kanban-header) .kpi-card > div:first-child {
+    font-size: 30px !important; line-height: 1.05 !important; letter-spacing: -.8px;
+    font-variant-numeric: tabular-nums;
+}
+body:has(.kanban-header) .kpi-card > div:last-child {
+    color: #527168 !important; font-size: 11.5px !important; font-weight: 600;
+    margin-top: 6px !important;
+}
+body:has(.kanban-header) .alert {
+    background: #FDECEA !important; color: #B3261E !important;
+    border: 1px solid #F8D8DF !important; border-radius: 10px !important;
+}
+
+/* ==========================================================================
+   16. 页头统一：站内并存三套页头（.pv2-head / .page-header+h4 / 无）
+       统一成同一视觉语言，并且只在「页内已有标题」时隐藏顶栏的重复标题。
+   ========================================================================== */
+.merchant-content .page-header {
+    display: flex !important; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+    padding: 2px 0 14px !important;
+    margin: 0 0 16px !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    background: transparent !important;
+}
+.merchant-content .page-header h1,
+.merchant-content .page-header h2,
+.merchant-content .page-header h3,
+.merchant-content .page-header h4,
+.merchant-content .page-header h5 {
+    margin: 0 !important;
+    font-size: 21px !important; font-weight: 700 !important;
+    line-height: 1.25 !important; letter-spacing: -.3px !important;
+    color: var(--oc-ink) !important;
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+.merchant-content .page-header h1 > i,
+.merchant-content .page-header h2 > i,
+.merchant-content .page-header h4 > i {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    background: var(--oc-soft); color: var(--oc-brand);
+    display: inline-grid; place-items: center; font-size: 12px !important;
+}
+.merchant-content .page-desc,
+.merchant-content .page-header .text-muted,
+.merchant-content .page-header small {
+    display: block;
+    margin: 6px 0 0 !important;
+    font-size: 12.5px !important; line-height: 1.65;
+    color: var(--oc-ink-2) !important;
+    font-weight: 400;
+}
+.merchant-content .page-header > .d-flex,
+.merchant-content .page-header > div:last-child:not(:first-child) { flex: none; }
+
+/* 16.1 顶栏标题 → 面包屑：页内已有大标题时，顶栏改为小字号层级定位（与 workbench 一致），
+       既不重复抢视线，也不留一块空白 */
+body:has(.merchant-content .pv2-title) .admin-header .page-title,
+body:has(.merchant-content .page-header h1) .admin-header .page-title,
+body:has(.merchant-content .page-header h2) .admin-header .page-title,
+body:has(.merchant-content .page-header h3) .admin-header .page-title,
+body:has(.merchant-content .page-header h4) .admin-header .page-title {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: .1px !important;
+    color: var(--oc-ink-3) !important;
+    display: inline-flex !important; align-items: center; gap: 6px;
+    white-space: nowrap;
+}
+body:has(.merchant-content .pv2-title) .admin-header .page-title::before,
+body:has(.merchant-content .page-header h4) .admin-header .page-title::before,
+body:has(.merchant-content .page-header h1) .admin-header .page-title::before {
+    content: "商家后台 / ";
+    color: #9FB2AC; font-weight: 500; letter-spacing: .1px;
+}
+
+/* 16.2 内容区通用标题（没有 page-header 包裹的裸 h2/h3 也统一色调与字重） */
+.merchant-content > h2, .merchant-content > h3 { color: var(--oc-ink); letter-spacing: -.2px; }
+
+/* ==========================================================================
+   17. 收编 layout-v2.css 的旧「指标带」（一条大卡 + 竖线分隔 + 内卡透明）
+       V2 语言要求 KPI 是独立卡阵列（workbench 已确认）：各自圆角、各自阴影、12px 间距。
+       原规则权重 (0,4,0)，这里用 (0,5,0) + !important 精确覆盖。
+   ========================================================================== */
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) {
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 1fr !important;
+    gap: 12px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 0 16px !important;
+    overflow: visible !important;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] {
+    border-left: 0 !important;
+    padding: 0 !important;
+    min-width: 0;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card {
+    background: #fff !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow) !important;
+    margin: 0 !important;
+    height: 100%;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 6px 20px -12px rgba(14, 122, 107, .42) !important;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card > .card-body {
+    padding: 13px 15px 14px !important;
+    text-align: left !important;
+    display: flex; flex-direction: column; gap: 6px; height: 100%;
+    min-height: 84px;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .card-body > div:first-child {
+    font-size: 11.5px !important; font-weight: 600 !important;
+    color: var(--oc-ink-2) !important; margin: 0 !important;
+    letter-spacing: .2px;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4 {
+    font-size: 25px !important; line-height: 1.1 !important; font-weight: 700 !important;
+    letter-spacing: -.6px !important; color: var(--oc-ink) !important;
+    margin-top: auto;
+}
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4.text-danger { color: #B3261E !important; }
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4.text-success { color: var(--oc-brand-deep) !important; }
+/* 卡内第二行说明（如「成交单 0 · 客单价 —」） */
+.merchant-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .card-body > div:last-child:not(:first-child) {
+    font-size: 11px !important; color: var(--oc-ink-3) !important;
+    margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 13.10 宽表格末列吸附（Bootstrap .table 没有操作列结构时也会横向溢出，末列常被裁半） */
+.merchant-content .table:not(.admin-table) > thead > tr > th:last-child,
+.merchant-content .table:not(.admin-table) > tbody > tr > td:last-child {
+    position: sticky; right: 0; z-index: 2;
+    background: #fff; white-space: nowrap;
+    box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .30);
+}
+.merchant-content .table:not(.admin-table) > thead > tr > th:last-child { background: #F7FAF9; }
+.merchant-content .table:not(.admin-table) > tbody > tr:hover > td:last-child { background: #F7FBFA; }
+
+/* ── 17. AI 子屏外壳（chat / draft-review / draft-todo）：.admin-main 是布局壳，不是内容盒 ──
+   实测缺陷（2026-12-12，1416 视口）：
+     ① design-v2-system 把 .admin-main 当内容盒加了 padding → 全局顶栏上方露 22px 底色，
+        内容区双倍右留白，整页高度超出视口 56px（chat/draft 页永远挂着纵向滚动条）；
+     ② draft-review 的 .workbench-container 只有 max-width + margin:auto、没有 width:100%，
+        flex column 父级里 auto margin 吃掉剩余空间 → 容器塌成 424px，卡片被压成
+        「一个字段一行」的竖条（360px 宽的卡里塞全部审核字段）。
+   作用域仅限「直接含 .workbench-container 的 .admin-main」，
+   不碰已按确认稿重做的数字员工中心（.v2-page-head 结构）与 platform-accounts。 */
+.admin-main:has(> .workbench-container) { padding: 0 !important; }
+.admin-main:has(> .workbench-container) > .admin-header { padding: 0 32px; }
+.admin-main:has(> .workbench-container) > .workbench-container {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto !important;
+    padding: 18px 32px 26px !important;
+    box-sizing: border-box;
+}
+
+/* 17.1 描述型卡片（.card > .info-row 字段列表）：一行一个字段 → 3 列描述栅格
+   原状：1416 视口下也把「草稿类型 / 草稿ID / 创建时间」各占一整行，一张卡 600px 高，
+   4 张卡就要滚 3 屏，同一批字段没有任何对齐关系（不可扫读）。
+   改为：卡头跨全列 + 字段 3 列等宽，label 定宽 92px、value 左对齐。 */
+.admin-main:has(> .workbench-container) .card:has(> .info-row) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 0 22px;
+    padding-bottom: 14px;
+}
+.admin-main:has(> .workbench-container) .card:has(> .info-row) > h2 {
+    grid-column: 1 / -1;
+    margin: 0 0 4px;
+}
+.admin-main:has(> .workbench-container) .card:has(> .info-row) > .item-list,
+.admin-main:has(> .workbench-container) .card:has(> .info-row) > .btn,
+.admin-main:has(> .workbench-container) .card:has(> .info-row) > div:not(.info-row):not(.item-list) {
+    grid-column: 1 / -1;
+}
+.admin-main:has(> .workbench-container) .info-row {
+    border-bottom: 1px solid #EFF3F2;
+    padding: 9px 0;
+    min-width: 0;
+}
+.admin-main:has(> .workbench-container) .info-row .label {
+    width: 92px;
+    font-size: 12px;
+    color: #6B847C;
+    letter-spacing: .2px;
+}
+.admin-main:has(> .workbench-container) .info-row .value {
+    font-size: 13px;
+    color: #0F1728;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 17.2 描述卡卡头：18px 绿字 H2（与页面大标题抢层级）→ V2 卡头 14px 深字 */
+.admin-main:has(> .workbench-container) .card:has(> .info-row) {
+    padding: 16px 18px 14px;
+}
+.admin-main:has(> .workbench-container) .card:has(> .info-row) > h2 {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: #0F1728 !important;
+    letter-spacing: 0;
+    margin: 0 0 10px !important;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #EFF3F2;
+}
+
+/* 17.3 AI 二级导航：旧紫色 hover（#f0f2ff/#667eea，靠内联 onmouseover 写死）→ V2 青绿 pill
+   实体侧改动：chat / draft-todo 两页已删掉 14 处内联 onmouseover/onmouseout，交给本节 CSS。 */
+.admin-main > div[style*="height:52px"] {
+    background: #fff !important;
+    border-bottom: 1px solid #DFEAE7 !important;
+    height: 46px !important;
+    padding: 0 32px !important;
+    gap: 4px !important;
+}
+.admin-main > div[style*="height:52px"] > a {
+    width: 64px !important;
+    height: 38px !important;
+    border-radius: 9px !important;
+    color: #527168 !important;
+    transition: background .15s, color .15s;
+}
+.admin-main > div[style*="height:52px"] > a > span[style*="font-size"] { font-size: 15px !important; }
+.admin-main > div[style*="height:52px"] > a:hover,
+.admin-main > div[style*="height:52px"] > a:focus-visible {
+    background: #EAF4F1 !important;
+    color: #0A5F54 !important;
+}
+
+/* 17.4 子屏铺满：wc 的 min-height:calc(100vh-60px) 只算了顶栏，没算 46px 二级导航，
+   且 flex 收缩后只剩 421px → 聊天页输入区悬在半空、下方露出 380px 底。补足到视口高度。 */
+.admin-main:has(> .workbench-container) {
+    background: #EDF2F1 !important;
+}
+.admin-main:has(> .workbench-container) > .workbench-container {
+    min-height: calc(100vh - 106px) !important;
+}
+
+/* 17.5 聊天子屏左右分栏：DOM 里是「两个 .ai-chat-area」（左=入口列表，右=对话区），
+   但 .workbench-container 行内写死 flex-direction:column → 两块上下排，
+   左栏那块被 flex:1 撑成半屏空白白板，对话区被挤到页面下半截。
+   改回左右分栏：左 236px 固定入口卡，右 flex:1 对话卡。 */
+.admin-main:has(> .workbench-container) > .workbench-container:has(> .ai-chat-area + .ai-chat-area) {
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 16px;
+}
+.admin-main:has(> .workbench-container) > .workbench-container:has(> .ai-chat-area + .ai-chat-area) > .ai-chat-area:first-of-type {
+    flex: 0 0 236px !important;
+    min-width: 0;
+    background: #fff !important;
+    border: 1px solid #DFEAE7;
+    border-radius: 12px;
+    padding: 10px;
+    overflow-y: auto;
+    gap: 6px;
+}
+.admin-main:has(> .workbench-container) > .workbench-container:has(> .ai-chat-area + .ai-chat-area) > .ai-chat-area + .ai-chat-area {
+    flex: 1 1 auto !important;
+    min-width: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    background: #fff !important;
+    border: 1px solid #DFEAE7;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* ── 18. AI 独立壳页（根容器 .og-root）：页内组件的旧紫色与塌陷 ──
+   这些页（automation / config / geo-* / launch / member / monitor / distribute / pipeline）
+   线上根容器没有内容区语义类，页内的 .stepper / .tab 仍走 shadcn 旧紫（#7c3aed），
+   且 .step 是 flex row 横向 → 圈和文字并排、文字被挤到 44px 宽换行。 */
+.og-root .stepper { display: flex; gap: 10px; }
+.og-root .step {
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px;
+}
+.og-root .step > .label {
+    width: auto !important;
+    max-width: none !important;
+    white-space: nowrap;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    color: var(--oc-ink-3, #6B847C) !important;
+}
+.og-root .step.active > .label,
+.og-root .step.done > .label { color: var(--oc-brand-deep, #0A5F54) !important; font-weight: 600 !important; }
+.og-root .step.active > .circle,
+.og-root .step.done > .circle {
+    background: var(--oc-brand, #0E7A6B) !important;
+    border-color: var(--oc-brand, #0E7A6B) !important;
+    color: #fff !important;
+}
+
+/* 页内标签页：旧紫下划线 → 青绿 */
+.og-root .tab { color: var(--oc-ink-3, #6B847C) !important; }
+.og-root .tab:hover { color: var(--oc-brand, #0E7A6B) !important; }
+.og-root .tab.active {
+    color: var(--oc-brand-deep, #0A5F54) !important;
+    border-bottom-color: var(--oc-brand, #0E7A6B) !important;
+    font-weight: 600 !important;
+}
+
+/* 安全网：没有 .merchant-content 的页，别让 design-v2 的「80px 窄栏改横向」
+   只命中改写栅格那一半（单列 + 竖排 = 整屏大白板，线上 automation 就是这样崩的）。 */
+body:not(:has(.merchant-content)) div[style*="grid-template-columns:80px"],
+body:not(:has(.merchant-content)) div[style*="grid-template-columns: 80px"] {
+    grid-template-columns: 80px 1fr !important;
+}
+
+/* 18.1 GEO 系页的二级导航是**纯内联样式**的 div（没有 .sidebar 类）：
+   栅格被 design-v2 改成单列（正确），但「横排标签条」那半条规则只写了 .merchant-content .sidebar，
+   命中不了 → 竖排 9 项各占满整行 = 整屏大白板（线上 geo-* 全这样）。
+   用 :has 按「容器里有 /merchant/ai/ 入口」定位，把内联竖排改成横向标签条。 */
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: auto !important;
+    background: #fff !important;
+    border: 1px solid #DFEAE7 !important;
+    border-radius: 10px !important;
+    padding: 6px !important;
+    gap: 5px !important;
+    overflow-x: auto;
+    margin-bottom: 14px !important;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div[onclick*="/merchant/ai/"] {
+    flex-direction: row !important;
+    align-items: center !important;
+    width: auto !important;
+    flex: none !important;
+    gap: 7px !important;
+    padding: 7px 10px !important;
+    border-radius: 8px !important;
+    transition: background .15s;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div[onclick*="/merchant/ai/"]:hover {
+    background: #EAF4F1 !important;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div[onclick*="/merchant/ai/"] > span {
+    font-size: 12px !important;
+    color: #527168 !important;
+    white-space: nowrap;
+}
+
+/* ── 19. 旧 .layout 壳页（ai/brand/onboarding 等）：步骤条旧紫 + 侧栏不撑满 ──
+   这批页根容器是 .layout > .sidebar + .main，既没有 .merchant-content，也没有 .og-root，
+   所以第 17/18 节的规则一条都命中不了：步骤圈仍是 shadcn 旧紫 rgb(124,58,237)。
+   注：侧栏高度实测本来就是满高（三版都在 y=900 采样到纯白），不需要处理，
+   早前「侧栏塌了」是看图误判，此处只留步骤条一条改动。 */
+
+/* 步骤条：圈色与文字层级对齐 V2（与 18 节同口径，只是作用域换成 .layout） */
+.layout .step {
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px;
+}
+.layout .step > .circle {
+    background: #fff !important;
+    border: 1.5px solid #D8E4E1 !important;
+    color: #6B847C !important;
+}
+.layout .step.active > .circle,
+.layout .step.done > .circle {
+    background: var(--oc-brand, #0E7A6B) !important;
+    border-color: var(--oc-brand, #0E7A6B) !important;
+    color: #fff !important;
+}
+.layout .step > .label {
+    width: auto !important;
+    max-width: none !important;
+    white-space: nowrap;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    color: #6B847C !important;
+}
+.layout .step.active > .label,
+.layout .step.done > .label { color: #0A5F54 !important; font-weight: 600 !important; }
+
+/* ── 20. 流水线看板页（ai/pipeline）：6 列栅格被「防白板」规则误伤成单列 ──
+   .pipeline-grid 行内写死 grid-template-columns:80px 180px 200px 240px 240px 1fr
+   （8 个 DOM 子元素正好对应：竖向图标导轨 + 关键词分组 + 关键词 + 选题大纲 + 内容列表 + 内容详情）。
+   design-v2-system 的 div[style*="grid-template-columns:80px"] { grid-template-columns:1fr !important }
+   本意是收窄竖栏，却把这条 6 列声明整条吃掉 → 六列全塌成一列纵向堆叠，整页 3000px 高、右侧全空。
+   ⚠ 特异性陷阱：那条是 div[style*=..]（0,0,1,1），`.pipeline-grid`（0,0,1,0）同为 !important 时打不过，
+   必须用 div.pipeline-grid[style*=..]（0,0,2,1）才赢。 */
+div.pipeline-grid[style*="grid-template-columns:80px"],
+div.pipeline-grid[style*="grid-template-columns: 80px"] {
+    grid-template-columns: 80px 180px 200px 240px 240px minmax(0, 1fr) !important;
+    align-items: start;
+}
+/* 导轨保持竖向（18.1 的横条规则已排除 .pipeline-grid，这里显式兜住） */
+.pipeline-grid > div:first-child {
+    flex-direction: column !important;
+    align-items: center !important;
+    height: 100%;
+    min-height: 420px;
+    padding-top: 10px !important;
+    gap: 14px !important;
+}
+.pipeline-grid > div:first-child > div {
+    flex-direction: column !important;
+    align-items: center !important;
+    width: 100%;
+    gap: 3px !important;
+}
+
+/* 18.2 导航项统一为横排 pill —— 修「激活项上下排」
+   激活项（当前页）在 HTML 里是纯 div、**没有 onclick**，只按 [onclick*="/merchant/ai/"]
+   选会漏掉它：它保持行内 flex-direction:column + 40px 图标块，与其它横排项宽度 40 vs 87 对不齐，
+   在成员管理/自动化等页表现为「一个方块图标 + 文字掉到下一行」。
+   这里把「所有直接子项」统一成 icon+text 横排，激活态用青绿软底区分（替代原来的 #dbeafe 蓝底）。 */
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    gap: 6px !important;
+    padding: 6px 10px !important;
+    border-radius: 8px !important;
+    min-width: 72px;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div > div {
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: #527168 !important;
+    font-size: 13px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div > span {
+    font-size: 12px !important;
+    color: #527168 !important;
+    white-space: nowrap !important;
+    font-weight: 500 !important;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div:not([onclick]) {
+    background: #EAF4F1 !important;
+}
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div:not([onclick]) > div { color: #0A5F54 !important; }
+.og-root div[style*="grid-template-columns"]:not(.pipeline-grid) > div:first-child:has(> div[onclick*="/merchant/ai/"]) > div:not([onclick]) > span {
+    color: #0A5F54 !important;
+    font-weight: 600 !important;
+}

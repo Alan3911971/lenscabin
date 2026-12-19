@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">AI 积分</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">AI 积分</div>
+                    <div class="sp-sub">店主按动作扣积分；token 仅内部核算，不对外展示</div>
+                </div>
+                <div class="sp-actions">
+                    <span class="badge-tag is-brand" style="padding:8px 12px">全部门店余额合计 <strong th:text="${totalBalance}">0</strong> 分</span>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${!#strings.isEmpty(success)}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${!#strings.isEmpty(error)}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-note mb-3">
+                新店开通自动赠送 50 积分。扣分规则：AI 对话/简报 1 分、拍照识别 2 分、经营诊断 3 分、内容生成/营销方案 5 分；调用失败自动退还。
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">门店积分账户</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(rows)} 家|">共 0 家</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>门店</th><th>编号</th><th class="num">剩余积分</th><th class="num">累计充值</th><th class="num">累计消耗</th><th style="width:340px">充积分</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${rows}">
+                            <td><a th:href="@{/admin/ai-credit(storeId=${r.storeId})}" style="color:var(--sp-brand-deep);font-weight:600;text-decoration:none" th:text="${r.storeName}">门店</a></td>
+                            <td style="font-family:ui-monospace,monospace;font-size:12px;color:var(--sp-ink-3)" th:text="${r.storeCode != null ? r.storeCode : '—'}">—</td>
+                            <td class="num">
+                                <strong th:text="${r.balance}">0</strong>
+                                <span class="badge-tag is-amber" th:if="${r.balance < 5}" style="margin-left:5px">偏低</span>
+                            </td>
+                            <td class="num" th:text="${r.totalRecharged}">0</td>
+                            <td class="num" th:text="${r.totalConsumed}">0</td>
+                            <td>
+                                <form th:action="@{/admin/ai-credit/topup}" method="post" style="display:flex;gap:6px">
+                                    <input type="hidden" name="storeId" th:value="${r.storeId}">
+                                    <input type="number" name="amount" class="form-control" style="width:90px" min="1" max="100000" placeholder="积分" required>
+                                    <input type="text" name="remark" class="form-control" style="flex:1;min-width:90px" placeholder="备注（选填）">
+                                    <button class="btn btn-sm btn-primary" type="submit">充值</button>
+                                </form>
+                            </td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/ai-credit(storeId=${r.storeId})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(rows)}">
+                    <div class="e-title">还没有门店</div>
+                    <div class="e-desc">门店开通后会自动出现在这里</div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">积分流水
+                        <span style="font-weight:400;color:var(--sp-ink-3);font-size:12px" th:text="${selectedStoreId != null ? '· 门店 ' + selectedStoreId : ''}"></span>
+                    </span>
+                    <span class="sp-count">最近 50 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>时间</th><th>类型</th><th>动作</th><th class="num">变动</th><th class="num">余额</th><th>备注</th></tr></thead>
+                        <tbody>
+                        <tr th:each="l : ${logs}">
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${l.time}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${l.type == 'CONSUME'}" th:text="${l.change} + ' 消耗'">消耗</span>
+                                <span class="badge-tag is-amber" th:if="${l.type == 'TOPUP'}">充值</span>
+                                <span class="badge-tag is-blue" th:if="${l.type == 'GIFT'}">赠送</span>
+                                <span class="badge-tag" th:if="${l.type == 'REFUND'}">退还</span>
+                                <span class="badge-tag" th:if="${l.type != 'CONSUME' and l.type != 'TOPUP' and l.type != 'GIFT' and l.type != 'REFUND'}" th:text="${l.type}">—</span>
+                            </td>
+                            <td th:text="${l.actionName}">—</td>
+                            <td class="num" th:text="${l.change}">0</td>
+                            <td class="num" th:text="${l.balanceAfter}">0</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${l.remark != null ? l.remark : '—'}">—</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(logs)}">
+                    <div class="e-title">还没有流水</div>
+                    <div class="e-desc">选择门店或充值后会产生记录</div>
+                </div>
+                <div th:if="${!matched}" class="sp-note is-warn" style="margin:0 16px 14px">
+                    该门店账户余额与流水合计不一致，请核对 lc_store_ai_credit 与 lc_ai_credit_log。
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">店主自助购买记录</span>
+                    <span class="sp-count">最近 50 单</span>
+                </div>
+                <div class="card-body" style="padding:12px 16px 0">
+                    <div class="sp-hint" style="margin:0">
+                        套餐：<th:block th:each="p, s : ${packages}"><span th:text="|${p.credits} 积分 ¥${p.price}|">100 积分 ¥9.90</span><span th:if="${!s.last}"> · </span></th:block>（长期有效，不清零）。
+                        只有 <strong style="color:var(--sp-ink)">PAID</strong> 表示已到账并加积分；UNPAID 是店主点了购买但未支付。
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>下单时间</th><th>门店</th><th>订单号</th><th class="num">积分</th><th class="num">金额</th><th>状态</th><th>支付时间</th></tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${o.createdAt}">—</td>
+                            <td th:text="${o.storeName}">—</td>
+                            <td style="font-family:ui-monospace,monospace;font-size:11px;color:var(--sp-ink-3)" th:text="${o.orderNo}">—</td>
+                            <td class="num" th:text="${o.credits}">0</td>
+                            <td class="num" th:text="|¥${o.amount}|">¥0</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${o.status == 'PAID'}">已支付</span>
+                                <span class="badge-tag is-amber" th:if="${o.status != 'PAID'}" th:text="${o.status}">未支付</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${o.paidAt != null ? o.paidAt : '—'}">—</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(orders)}">
+                    <div class="e-title">还没有购买记录</div>
+                    <div class="e-desc">店主在小程序购买积分后出现在这里</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

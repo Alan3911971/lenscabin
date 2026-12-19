@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>拼团活动 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .gb-table th:nth-child(1){width:200px}
+        .gb-table th:nth-child(2){width:130px}
+        .gb-table th:nth-child(3){width:130px}
+        .gb-table th:nth-child(4){width:96px}
+        .gb-table th:nth-child(5){width:110px}
+        .gb-table th:nth-child(7){width:88px}
+        .gb-old { text-decoration: line-through; color: var(--sp-ink-3); font-size: 12px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('拼团活动')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">拼团活动</div>
+                    <div class="sp-sub">按商品开团，达到成团人数后订单自动进入待发货</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/group-buy/add}"><i class="fas fa-plus"></i> 新建拼团</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${msg}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${msg}"></span></div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(groups)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(groups)} 个拼团活动|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table gb-table">
+                        <thead><tr><th>商品</th><th class="text-end">团购价</th><th class="text-end">原价</th><th class="text-end">成团人数</th><th>状态</th><th class="text-end">已成团</th><th style="width:150px">操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="item : ${groups}">
+                                <td th:text="${item.productName != null ? item.productName : '未命名商品'}">-</td>
+                                <td class="sp-money text-end" style="color:var(--sp-brand-deep)" th:text="|¥${item.groupPrice}|">-</td>
+                                <td class="text-end"><span class="gb-old" th:text="|¥${item.originalPrice}|">-</span></td>
+                                <td class="num text-end" th:text="${item.groupSize}">2</td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${item.status == 'ACTIVE' ? 'is-brand' : (item.status == 'ENDED' ? '' : (item.status == 'CANCELLED' ? 'is-danger' : 'is-amber'))}"
+                                          th:text="${item.status == 'ACTIVE' ? '进行中' : (item.status == 'ENDED' ? '已结束' : (item.status == 'CANCELLED' ? '已取消' : '草稿'))}">草稿</span>
+                                </td>
+                                <td class="num text-end" th:text="${item.formedGroups}">0</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/group-buy/edit/{id}(id=${item.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/group-buy/edit/{id}(id=${item.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(groups)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-users"></i></div>
+                    <div class="e-title">还没有拼团活动</div>
+                    <div class="e-desc">选一个走量商品开团，成团价通常比单买低 15%–25%</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/group-buy/add}"><i class="fas fa-plus"></i> 新建拼团</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

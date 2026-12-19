@@ -1,0 +1,65 @@
+/* ==========================================================================
+ * LensCabin 门店后台 · 列表页「视觉一致性」守卫层
+ * 文件：mod-admin/src/main/resources/static/admin/list-consistency.css
+ * 设计 / 落地：像素君 · 2026-12-14
+ *
+ * 定位：防御性守卫层。诊断实测 admin/store 列表页已 100% 统一：
+ *       - badge：307 处全部是规范 .badge-tag，裸 badge = 0
+ *       - KPI：全部是规范 .sp-kpi / .sp-kpi-grid，裸 stat-card = 0
+ *       所以本层【当前不改变任何页面的视觉】，只做两件事：
+ *         ① 兜底：若将来某页误用裸 Bootstrap .badge，收敛为 badge-tag 胶囊外观；
+ *         ② 锁死：把 badge-tag 的关键几何在 store 作用域内再声明一次，防止被
+ *            后续 saas-ops-v2.css 等层的通用规则冲淡。
+ *
+ * 不改 DOM / 文本 / JS / 数据。作用域限定 .admin-content（门店后台内容区），
+ * 不影响平台后台（saas）自己的徽章体系。
+ *
+ * 夜间模式：badge-tag 在 store-spec.css 已有 html[data-theme="dark"] 映射；
+ * 兜底的裸 badge 也补齐夜间映射，避免夜间白底刺眼。
+ *
+ * 缓存戳：layout.html 引用为 ?v=20261214a，改本文件要同步递增。
+ * 回滚：删除本文件 + 删除 layout.html 中对应 link 行即可，零副作用。
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. 兜底：门店后台内容区内，任何裸 Bootstrap .badge → badge-tag 胶囊外观
+ *    当前 0 处命中（纯防御）。用 :not(.badge-tag) 确保不覆盖已规范徽章。
+ * -------------------------------------------------------------------------- */
+.admin-content .badge:not(.badge-tag) {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  border: 1px solid var(--sp-line-2, #E4E8EC);
+  background: #F1F3F5;
+  color: var(--sp-ink-2, #475467);
+}
+html[data-theme="dark"] .admin-content .badge:not(.badge-tag) {
+  background: var(--surface-3, #2A2F3A);
+  color: var(--text-2, #B6BDC8);
+  border-color: var(--line, #3A4150);
+}
+
+/* --------------------------------------------------------------------------
+ * 2. 锁死：badge-tag 关键几何在门店后台作用域内再声明一次
+ *    值与 store-spec.css §04 完全一致，叠加零视觉变化。
+ * -------------------------------------------------------------------------- */
+.admin-content .badge-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}

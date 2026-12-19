@@ -1,0 +1,140 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>额度管理 - LensCabin SaaS</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        .qm-usage { width: 110px; height: 7px; background: #F1F3F5; border-radius: 99px; overflow: hidden; flex-shrink: 0; }
+        .qm-usage > div { height: 100%; border-radius: 99px; transition: width .3s; }
+        .qm-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #F1F3F5; border-radius: 10px; }
+        .qm-tabs .tab { padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+                       color: var(--sp-ink-3); cursor: pointer; text-decoration: none; transition: all .12s; }
+        .qm-tabs .tab:hover { color: var(--sp-ink); }
+        .qm-tabs .tab.active { background: var(--sp-card); color: var(--sp-ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('额度管理')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">额度管理</div>
+                    <div class="sp-sub">平台门店 AI 积分的充值与消耗总览，积分是门店与员工实际使用的额度单位</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-1"></i>积分台账</a>
+                    <a class="btn" th:href="@{/admin/quota/purchases}"><i class="fas fa-list me-1"></i>充值记录</a>
+                    <a class="btn btn-primary" th:href="@{/admin/quota/recharge}"><i class="fas fa-plus me-1"></i>充值积分</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card mb-3">
+                <div class="sp-toolbar" style="justify-content:space-between">
+                    <div class="qm-tabs">
+                        <a class="tab" th:classappend="${view != 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/tryon}">AI 积分</a>
+                        <a class="tab" th:classappend="${view == 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/tryon(view='legacy')}">历史额度（已停用）</a>
+                    </div>
+                    <span class="sp-count">共 <span th:text="${#lists.size(creditRows)}">0</span> 家门店</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>门店</th><th class="num">当前余额</th><th class="num">累计充值</th><th class="num">累计消耗</th><th style="width:170px">消耗占比</th><th class="text-end">操作</th></tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${creditRows}">
+                            <td style="font-weight:600" th:text="${r.storeName}">门店</td>
+                            <td class="num">
+                                <strong th:text="${r.balance}">0</strong>
+                                <span class="badge-tag is-amber" th:if="${r.balance < 5}" style="margin-left:5px">偏低</span>
+                            </td>
+                            <td class="num" th:text="${r.totalRecharged}">0</td>
+                            <td class="num" th:text="${r.totalConsumed}">0</td>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:8px">
+                                    <div class="qm-usage"><div th:style="'width:' + (${r.totalRecharged > 0 ? (r.totalConsumed * 100 / r.totalRecharged) : 0}) + '%'" th:classappend="${r.totalRecharged > 0 and (r.totalConsumed * 100 / r.totalRecharged) > 80 ? 'bg-danger' : (r.totalRecharged > 0 and (r.totalConsumed * 100 / r.totalRecharged) > 50 ? 'bg-warning' : 'bg-success')}"></div></div>
+                                    <small style="font-size:11px;color:var(--sp-ink-3);font-variant-numeric:tabular-nums" th:text="${r.totalRecharged > 0 ? (r.totalConsumed * 100 / r.totalRecharged) + '%' : '0%'}">0%</small>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <!-- 2026-12-18 像素君：改为标准操作列「详情 + ⋯更多」。
+                                     详情=主按钮（跳门店积分档案），充值=次要动作收进 ⋯ 菜单，
+                                     菜单项由 window.lcRowMoreItems 提供，通用机制在 static/admin/list-standard.js。 -->
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/ai-credit(storeId=${r.storeId})}" title="查看门店积分档案"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <button type="button" class="so-act is-more" title="更多操作"
+                                            th:attr="data-row-id=${r.storeId}, onclick='LCMore.open(this, lcRowMoreItems(this.getAttribute(&quot;data-row-id&quot;), this))'">
+                                        <i class="fas fa-ellipsis-h"></i>
+                                    </button>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(creditRows)}"><td colspan="6"><div class="sp-empty"><div class="e-title">还没有门店积分账户</div><div class="e-desc">门店开通后自动建账，可在「充值积分」为门店充值</div></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${view == 'legacy'}">
+                <div class="sp-toolbar"><span style="font-size:14px;font-weight:700;color:var(--sp-ink)">历史额度（已停用）</span></div>
+                <div class="sp-note is-warn" style="margin:0 18px 14px">
+                    <i class="fas fa-circle-exclamation me-1"></i>旧「AI 试戴次数 / 模型 Token」批发池已停止新增，仅保留供历史对账查看。现行额度单位是 AI 积分。
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>商家</th><th class="num">已采购</th><th class="num">已分销</th><th class="num">剩余</th><th>类型</th></tr></thead>
+                        <tbody>
+                        <tr th:each="q : ${quotas}">
+                            <td style="font-weight:600" th:text="${q.factoryName}">商家</td>
+                            <td class="num" th:text="${q.totalPurchased}">0</td>
+                            <td class="num" th:text="${q.totalDistributed}">0</td>
+                            <td class="num" th:text="${q.balance}">0</td>
+                            <td><span class="badge-tag">AI试戴次数</span></td>
+                        </tr>
+                        <tr th:each="q : ${modelQuotas}">
+                            <td style="font-weight:600" th:text="${q.factoryName}">商家</td>
+                            <td class="num" th:text="${q.totalPurchased}">0</td>
+                            <td class="num" th:text="${q.totalDistributed}">0</td>
+                            <td class="num" th:text="${q.balance}">0</td>
+                            <td><span class="badge-tag">模型 Token</span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(quotas) and #lists.isEmpty(modelQuotas)}"><td colspan="5"><div class="sp-empty"><div class="e-title">没有历史额度记录</div></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="sp-note">
+                <i class="fas fa-circle-info me-1"></i>
+                <b>积分消耗规则</b>：AI 对话 / 简报 1 分 · 拍照识别建档 2 分 · 经营诊断 3 分 · 内容生成 / 营销方案 5 分 · AI 试戴 1 分；调用失败自动退还，不扣分。
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<script>
+    // 2026-12-18：列表页标准块 · 更多菜单项（通用机制见 static/admin/list-standard.js）
+    function lcRowMoreItems(storeId) {
+        return '<button type="button" onclick="location.href=\'/admin/quota/recharge?storeId=\' + storeId + '\'"><i class="fas fa-coins"></i>充值积分</button>';
+    }
+</script>
+</body></html>

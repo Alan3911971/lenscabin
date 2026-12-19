@@ -1,0 +1,59 @@
+<!--pages/login/login.wxml-->
+<view class="login-page">
+  <image class="bg-image" src="https://lenscabin.com/uploads/login_bg.jpg" mode="aspectFill"></image>
+  <view class="bg-mask"></view>
+
+  <view class="login-hero">
+    <view class="brand-badge">
+      <text class="brand-badge-text">LensCabin</text>
+    </view>
+    <text class="hero-title">AI 智能试戴</text>
+    <text class="hero-sub">选到最适合你的眼镜</text>
+  </view>
+
+  <view class="login-panel">
+    <!-- 抖音一键授权登录：手机号授权为主入口（无需先授权头像），头像昵称授权为可选增强 -->
+    <button tt:if="{{loginType === 'wechat' && phoneAuthReady}}" class="btn-primary wechat-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhone" loading="{{logging}}" disabled="{{logging}}">
+      <text class="btn-icon">📱</text>
+      <text>授权手机号登录</text>
+    </button>
+    <button tt:if="{{loginType === 'wechat' && !authAvatar}}" class="btn-primary wechat-btn" bindtap="onGetUserProfile" loading="{{logging}}" disabled="{{logging}}">
+      <text class="btn-icon">💬</text>
+      <text>授权头像昵称（可选）</text>
+    </button>
+
+    <!-- 登录方式切换 2026-11-09：删掉「手机号验证码」tab —— 抖音里没有微信公众号，验证码通道不可用 -->
+    <view class="login-tabs">
+      <view class="login-tab {{loginType === 'wechat' ? 'active' : ''}}" bindtap="switchLoginType" data-type="wechat">一键授权登录</view>
+      <view class="login-tab {{loginType === 'password' ? 'active' : ''}}" bindtap="switchLoginType" data-type="password">手机号密码</view>
+    </view>
+
+    <!-- 手机号密码登录 -->
+    <view class="login-form" tt:if="{{loginType === 'password'}}">
+      <input class="login-input" placeholder="请输入手机号" type="number" maxlength="11" value="{{phone}}" bindinput="onPhoneInput" />
+      <input class="login-input" placeholder="请输入密码" password="true" value="{{password}}" bindinput="onPasswordInput" />
+      <button class="btn-primary" bindtap="passwordLogin" loading="{{logging}}" disabled="{{logging}}">
+        <text>登录</text>
+      </button>
+    </view>
+
+    <view class="login-agree" style="display:flex;align-items:flex-start;justify-content:center;flex-wrap:wrap;padding:0 30rpx;">
+      <view class="agree-checkbox" bindtap="toggleAgree" style="display:flex;align-items:center;flex-wrap:wrap;justify-content:center;">
+        <view class="agree-checkbox-box" style="width:30rpx;height:30rpx;border:2rpx solid #bbb;border-radius:6rpx;display:flex;align-items:center;justify-content:center;margin-right:10rpx;{{agreeChecked ? 'background:#2563EB;border-color:#2563EB;' : ''}}">
+          <text tt:if="{{agreeChecked}}" style="color:#fff;font-size:18rpx;line-height:1;">✓</text>
+        </view>
+        <text style="font-size:22rpx;color:#888;">我已阅读并同意</text>
+        <text class="agree-link" data-type="service" catch:tap="openAgreement" style="font-size:22rpx;color:#2563EB;text-decoration:underline;">《用户协议》</text>
+        <text style="font-size:22rpx;color:#888;">和</text>
+        <text class="agree-link" data-type="privacy" catch:tap="openAgreement" style="font-size:22rpx;color:#2563EB;text-decoration:underline;">《隐私政策》</text>
+      </view>
+    </view>
+    <view class="login-cancel" bindtap="cancel">暂不登录，先逛逛</view>
+
+    <!-- 店主入口：店主不走抖音授权，直接用门店账号密码进自己的后台 -->
+    <view class="owner-entry" bindtap="goOwnerAdmin">
+      <text class="owner-entry-t">{{ownerLoggedIn ? '已登录 · 进店主后台' : '我是店主，用门店账号登录'}}</text>
+      <text class="owner-entry-ar">→</text>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,94 @@
+<!-- 列表页标准块改造（2026-12-17）：本页为验光处置单「新建/编辑」表单页，非列表页，不适用指标卡与操作列，跳过。 -->
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>验光处置单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .rx-table th:nth-child(1){width:170px}
+        .rx-table td { padding: 8px 12px; }
+        .rx-table td:first-child { font-weight: 650; color: var(--sp-ink-2); font-size: 12.5px; background: var(--sp-brand-softer); }
+        .rx-table input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+        .rx-form-card { max-width: 920px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('验光处置单管理')}"></div><div class="admin-content pv2 pv2-form">
+
+<div class="sp-pagehead">
+    <div>
+        <div class="sp-title" th:text="${prescription.id != null ? '编辑验光处置单' : '新建验光处置单'}">新建验光处置单</div>
+        <div class="sp-sub">屈光度填写右眼 / 左眼分列，球镜与柱镜步进 0.25，轴位 0–180</div>
+    </div>
+    <div class="sp-actions">
+        <a class="btn" th:href="@{/admin/store/prescription}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+    </div>
+</div>
+
+<form method="post" th:action="@{/admin/store/prescription/save}" class="rx-form-card">
+    <input type="hidden" name="id" th:value="${prescription.id}">
+
+    <div class="card border-0 mb-3">
+        <div class="card-body" style="padding:18px 20px">
+            <div class="sx"><span class="sx-n">1</span><span class="sx-t">患者与处方类型</span><span class="sx-line"></span></div>
+            <div class="row">
+                <div class="col-md-4">
+                    <label class="form-label">患者姓名</label>
+                    <input class="form-control" name="memberName" th:value="${prescription.memberName}" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">联系电话</label>
+                    <input class="form-control" name="memberPhone" th:value="${prescription.memberPhone}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">处方类型</label>
+                    <select class="form-select" name="prescType">
+                        <option value="SINGLE" th:selected="${prescription.prescType == 'SINGLE'}">单光</option>
+                        <option value="PROGRESSIVE" th:selected="${prescription.prescType == 'PROGRESSIVE'}">渐进</option>
+                        <option value="ANTI_FATIGUE" th:selected="${prescription.prescType == 'ANTI_FATIGUE'}">抗疲劳</option>
+                        <option value="DML" th:selected="${prescription.prescType == 'DML'}">离焦防控</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 mb-3">
+        <div class="card-body" style="padding:18px 20px">
+            <div class="sx"><span class="sx-n">2</span><span class="sx-t">屈光参数</span><span class="sx-line"></span></div>
+            <div class="table-wrap">
+                <table class="sp-table rx-table">
+                    <thead><tr><th>参数</th><th>右眼（R）</th><th>左眼（L）</th></tr></thead>
+                    <tbody>
+                        <tr><td>SPH 球镜</td><td><input class="form-control" name="sphRight" th:value="${prescription.sphRight}" step="0.25" type="number" placeholder="-2.00"></td><td><input class="form-control" name="sphLeft" th:value="${prescription.sphLeft}" step="0.25" type="number" placeholder="-2.00"></td></tr>
+                        <tr><td>CYL 柱镜</td><td><input class="form-control" name="cylRight" th:value="${prescription.cylRight}" step="0.25" type="number" placeholder="-0.50"></td><td><input class="form-control" name="cylLeft" th:value="${prescription.cylLeft}" step="0.25" type="number" placeholder="-0.50"></td></tr>
+                        <tr><td>AXIS 轴位</td><td><input class="form-control" name="axisRight" th:value="${prescription.axisRight}" type="number" min="0" max="180" placeholder="0–180"></td><td><input class="form-control" name="axisLeft" th:value="${prescription.axisLeft}" type="number" min="0" max="180" placeholder="0–180"></td></tr>
+                        <tr><td>ADD 下加光</td><td><input class="form-control" name="addRight" th:value="${prescription.addRight}" step="0.25" type="number" placeholder="+1.50"></td><td><input class="form-control" name="addLeft" th:value="${prescription.addLeft}" step="0.25" type="number" placeholder="+1.50"></td></tr>
+                        <tr><td>VA 矫正视力</td><td><input class="form-control" name="vaRight" th:value="${prescription.vaRight}" step="0.1" type="number" min="0" max="2" placeholder="1.0"></td><td><input class="form-control" name="vaLeft" th:value="${prescription.vaLeft}" step="0.1" type="number" min="0" max="2" placeholder="1.0"></td></tr>
+                        <tr><td>PD 瞳距（mm）</td><td><input class="form-control" name="pdRight" th:value="${prescription.pdRight}" type="number" placeholder="右眼"></td><td><input class="form-control" name="pdLeft" th:value="${prescription.pdLeft}" type="number" placeholder="左眼"></td></tr>
+                        <tr><td>PH 瞳高（mm）</td><td><input class="form-control" name="phRight" th:value="${prescription.phRight}" type="number"></td><td><input class="form-control" name="phLeft" th:value="${prescription.phLeft}" type="number"></td></tr>
+                        <tr><td>双眼瞳距</td><td colspan="2"><input class="form-control" style="width:160px;margin-left:auto" name="pdTotal" th:value="${prescription.pdTotal}" type="number" placeholder="mm"></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-3">
+                <label class="form-label">备注</label>
+                <textarea class="form-control" name="notes" rows="2" th:text="${prescription.notes}" placeholder="佩戴习惯、旧镜度数、特殊要求"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 justify-content-end">
+        <a th:href="@{/admin/store/prescription}" class="btn">取消</a>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存处方</button>
+    </div>
+</form>
+
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div></body></html>
+

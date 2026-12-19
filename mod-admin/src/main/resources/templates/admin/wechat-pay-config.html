@@ -1,0 +1,137 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>微信支付配置 - LensCabin SaaS</title>
+    <style>
+        .wechat-page { padding: 0; }
+        .wechat-page .page-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+        .wechat-page .page-toolbar h1 { font-size:20px; font-weight:700; color:var(--text); margin:0; }
+        .wechat-page .page-toolbar .sub { color:var(--text-secondary); font-size:13px; margin-top:2px; }
+        .wechat-page .data-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); }
+        .wechat-page .data-card .data-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); }
+        .wechat-page .data-card .data-head h2 { font-size:15px; font-weight:700; margin:0; }
+        .wechat-page table.admin-table thead th { background:#f9fafb; color:#6b7280; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.4px; }
+        .wechat-page table.admin-table tbody td { vertical-align:middle; }
+        .wechat-page .btn { padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+        .wechat-page .btn-primary { background:#2563eb; color:#fff; }
+        .wechat-page .btn-primary:hover { background:#1d4ed8; }
+        .wechat-page .btn-outline-primary { background:var(--surface); color:#2563eb; border:1px solid #2563eb; }
+        .wechat-page .btn-outline-primary:hover { background:#eff6ff; }
+        .wechat-page .btn-outline-danger { background:var(--surface); color:#dc2626; border:1px solid #dc2626; }
+        .wechat-page .btn-outline-danger:hover { background:#fef2f2; }
+        .wechat-page .btn-sm { padding:6px 12px; font-size:12px; }
+        .wechat-page .badge { padding:4px 10px; border-radius:999px; font-size:11px; font-weight:600; }
+        .wechat-page .badge-success { background:#d1fae5; color:#059669; }
+        .wechat-page .badge-secondary { background:#f3f4f6; color:#6b7280; }
+        .wechat-page .empty-state { padding:48px 16px; text-align:center; color:var(--text-secondary); }
+        .wechat-page .empty-state i { font-size:36px; opacity:0.4; display:block; margin-bottom:8px; }
+        .wechat-page .cert-preview { max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:monospace; font-size:11px; color:#6b7280; }
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('微信支付配置')}"></div>
+        <div class="admin-content wechat-page pv2">
+
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">微信支付配置</h1>
+              </div>
+            </div>
+            <!-- 指标卡：口径为全量微信支付配置（含启用/禁用/证书完整度） -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+            <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+            <div class="page-toolbar">
+                <div>
+                    <h1>微信支付配置</h1>
+                    <div class="sub">管理SaaS平台的微信支付商户号配置，用于商家和门店购买额度时的微信支付</div>
+                </div>
+                <div class="toolbar-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/wechat-pay/create}"><i class="fas fa-plus"></i>新增配置</a>
+                </div>
+            </div>
+
+            <div class="data-card">
+                <div class="data-head">
+                    <h2><i class="fab fa-weixin" style="color:#07c160;"></i> 微信支付配置列表</h2>
+                    <span class="text-muted" th:text="${#lists.size(configs)} + ' 条配置'">0 条配置</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table admin-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>商户号</th>
+                                <th>API证书</th>
+                                <th>公钥ID</th>
+                                <th>状态</th>
+                                <th>备注</th>
+                                <th>创建时间</th>
+                                <th class="text-end">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="config : ${configs}">
+                                <td th:text="${config.id}">1</td>
+                                <td class="fw-bold" th:text="${config.mchId}">商户号</td>
+                                <td>
+                                    <div class="cert-preview" th:text="${config.apiCert != null and config.apiCert.length() > 50 ? config.apiCert.substring(0, 50) + '...' : (config.apiCert != null ? config.apiCert : '未配置')}">证书</div>
+                                </td>
+                                <td th:text="${config.pubKeyId}">公钥ID</td>
+                                <td>
+                                    <span class="badge" th:classappend="${config.enabled ? 'badge-success' : 'badge-secondary'}" th:text="${config.enabled ? '已启用' : '已禁用'}">状态</span>
+                                </td>
+                                <td th:text="${config.remark}">备注</td>
+                                <td th:text="${#temporals.format(config.createdAt, 'yyyy-MM-dd HH:mm')}">创建时间</td>
+                                <td class="text-end">
+                                    <a class="so-act" th:href="@{/admin/wechat-pay/edit/{id}(id=${config.id})}"><i class="fas fa-edit"></i>编辑</a>
+                                    <form th:if="${!config.enabled}" th:action="@{/admin/wechat-pay/enable/{id}(id=${config.id})}" method="post" style="display:inline;">
+                                        <button type="submit" class="so-act"><i class="fas fa-check"></i>启用</button>
+                                    </form>
+                                    <form th:if="${config.enabled}" th:action="@{/admin/wechat-pay/disable/{id}(id=${config.id})}" method="post" style="display:inline;">
+                                        <button type="submit" class="so-act"><i class="fas fa-ban"></i>禁用</button>
+                                    </form>
+                                    <form th:action="@{/admin/wechat-pay/delete/{id}(id=${config.id})}" method="post" style="display:inline;" onsubmit="return confirm('确定要删除这个配置吗？');">
+                                        <button type="submit" class="so-act"><i class="fas fa-trash"></i>删除</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(configs)}">
+                                <td colspan="8">
+                                    <div class="empty-state">
+                                        <i class="fas fa-inbox"></i>
+                                        <div>暂无微信支付配置</div>
+                                        <a class="btn btn-sm btn-primary mt-2" th:href="@{/admin/wechat-pay/create}"><i class="fas fa-plus"></i>立即新增</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<script th:src="@{/static/admin/js/bootstrap.bundle.min.js}"></script>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

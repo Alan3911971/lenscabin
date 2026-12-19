@@ -1,0 +1,22 @@
+# 数据面网关的第三方依赖，全部有 manylinux / win wheel，可离线预装进镜像。
+# 刻意不用 FastAPI/uvicorn：数据面追求"能起、能查、能验"，不追求框架。
+cryptography>=42
+PyYAML>=6
+
+# JSON Schema Draft 2020-12 官方实现（工具注册的强制校验器）。
+# ★ 不自研校验器：自研的必然漏语义，漏的那一条恰好就是被绕过的那一条。
+#   （规范 03：没有 Schema 就没有参数级鉴权，Schema 是整个工具权限体系的地基）
+# 纯 Python + 已编译 wheel（rpds-py 有 manylinux 包），无需 Rust 工具链，离线镜像可装。
+jsonschema>=4.20
+
+# PG 是生产后端（compose 里就是 pg 容器），所以这两个是必需依赖而不是可选项。
+#   psycopg[binary]  : 驱动（binary 版免编译，离线镜像必须用 binary）
+#   psycopg-pool     : 连接池。★ 必须：gateway 每请求一线程，无池时 200 并发
+#                      会顶爆 PG max_connections(默认 100)，报
+#                      "FATAL: sorry, too many clients already"。
+#                      本机 sqlite 验证永远暴露不了这个问题。
+psycopg[binary]>=3.1
+psycopg-pool>=3.2
+
+# 仅本地/CI 验证用（PG 方言静态校验），不进运行镜像。
+# sqlglot>=25

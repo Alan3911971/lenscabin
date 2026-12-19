@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">退换货管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .rt-no { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; }
+        .rt-ops { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .rt-ops form { display: inline-flex; gap: 4px; align-items: center; }
+        .rt-ops .form-control { height: 28px; width: 96px; font-size: 12px; padding: 2px 8px; }
+        .rt-kv .k { width: 96px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">退换货管理</div>
+                    <div class="sp-sub">退款仅限已取镜 / 已完成订单，审核仅店长操作</div>
+                </div>
+                <div class="sp-actions">
+                    <button class="btn btn-primary" onclick="openCreate()"><i class="fas fa-rotate-left"></i> 申请退换</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <a class="btn btn-sm" th:classappend="${filterStatus == null or filterStatus == '' ? 'btn-primary' : ''}" th:href="@{/admin/store/return(type=${filterType})}">全部</a>
+                    <a class="btn btn-sm" th:classappend="${filterStatus == 'PENDING' ? 'btn-primary' : ''}" th:href="@{/admin/store/return(status='PENDING', type=${filterType})}">待审核</a>
+                    <a class="btn btn-sm" th:classappend="${filterStatus == 'APPROVED' ? 'btn-primary' : ''}" th:href="@{/admin/store/return(status='APPROVED', type=${filterType})}">已同意</a>
+                    <a class="btn btn-sm" th:classappend="${filterStatus == 'REFUNDED' or filterStatus == 'DONE' ? 'btn-primary' : ''}" th:href="@{/admin/store/return(status='REFUNDED', type=${filterType})}">已完成</a>
+                    <a class="btn btn-sm" th:classappend="${filterStatus == 'REJECTED' ? 'btn-primary' : ''}" th:href="@{/admin/store/return(status='REJECTED', type=${filterType})}">已拒绝</a>
+                </div>
+                <select name="type" class="form-select form-select-sm" style="width:150px">
+                    <option value="">全部类型</option>
+                    <option value="RETURN" th:selected="${filterType == 'RETURN'}">退货退款</option>
+                    <option value="EXCHANGE" th:selected="${filterType == 'EXCHANGE'}">换货</option>
+                </select>
+                <button class="btn btn-sm"><i class="fas fa-filter"></i> 筛选</button>
+                <span class="sp-count" style="margin-left:auto" th:text="|共 ${#lists.size(returns)} 单|">共 0 单</span>
+            </form>
+
+            <div class="card">
+                <div class="table-wrap" th:if="${!#lists.isEmpty(returns)}">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>退单号</th><th>类型</th><th>原因</th><th class="num">金额</th><th>退款方式</th><th>状态</th><th>申请人</th><th style="width:240px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${returns}">
+                            <td class="rt-no" th:text="${r.returnNo}">T202608010001</td>
+                            <td>
+                                <span class="badge-tag is-blue" th:if="${r.returnType == 'RETURN'}">退货退款</span>
+                                <span class="badge-tag is-amber" th:if="${r.returnType == 'EXCHANGE'}">换货</span>
+                                <span class="badge-tag" th:if="${r.returnType != 'RETURN' and r.returnType != 'EXCHANGE'}">仅退款</span>
+                            </td>
+                            <td style="font-size:12.5px;color:var(--sp-ink-2);max-width:200px"
+                                th:text="${r.reason + (r.reasonDetail != null ? ' · ' + r.reasonDetail : '')}">原因</td>
+                            <td class="num" style="font-weight:600" th:text="|¥${r.refundAmount}|">¥0</td>
+                            <td style="font-size:12px" th:text="${r.refundMethod == 'ORIGINAL' ? '原路退回' : (r.refundMethod == 'CASH' ? '现金' : '会员钱包')}">原路</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${r.status == 'REFUNDED' or r.status == 'DONE'}">已完成</span>
+                                <span class="badge-tag is-amber" th:if="${r.status == 'PENDING'}">待审核</span>
+                                <span class="badge-tag is-blue" th:if="${r.status == 'APPROVED'}">已同意</span>
+                                <span class="badge-tag" th:if="${r.status == 'REJECTED'}" style="color:var(--sp-danger)">已拒绝</span>
+                                <span class="badge-tag is-amber" th:if="${r.status == 'REFUNDING'}">退款中</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.applyByName != null ? r.applyByName : '—'}">—</td>
+                            <td>
+                                <span class="so-actions">
+                                <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                <div class="rt-ops">
+                                    <div th:if="${r.status == 'PENDING' and isManager}" style="display:inline-flex;gap:4px">
+                                        <form method="post" th:action="@{/admin/store/return/audit/{id}(id=${r.id})}">
+                                            <input type="hidden" name="action" value="approve">
+                                            <button class="btn btn-sm btn-primary"><i class="fas fa-check"></i> 同意</button>
+                                        </form>
+                                        <form method="post" th:action="@{/admin/store/return/audit/{id}(id=${r.id})}" onsubmit="return confirm('确定拒绝？')">
+                                            <input type="hidden" name="action" value="reject">
+                                            <input type="text" name="auditNote" placeholder="拒绝理由" class="form-control">
+                                            <button class="btn btn-sm" style="color:var(--sp-danger)"><i class="fas fa-xmark"></i></button>
+                                        </form>
+                                    </div>
+                                    <form th:if="${r.status == 'APPROVED' and r.refundMethod != 'ORIGINAL'}" method="post"
+                                          th:action="@{/admin/store/return/refund/{id}(id=${r.id})}" onsubmit="return confirm('确认执行退款？')">
+                                        <button class="btn btn-sm btn-primary"><i class="fas fa-money-bill-wave"></i> 退款</button>
+                                    </form>
+                                    <button th:if="${r.status == 'APPROVED' and r.refundMethod == 'ORIGINAL'}" class="btn btn-sm" disabled title="原路退款依赖支付商户号接通">原路待通</button>
+                                    <form th:if="${r.status == 'APPROVED' and r.returnType == 'EXCHANGE'}" method="post"
+                                          th:action="@{/admin/store/return/exchange/{id}(id=${r.id})}">
+                                        <input type="number" name="newOrderId" placeholder="新单 ID" class="form-control" required>
+                                        <button class="btn btn-sm"><i class="fas fa-arrows-rotate"></i> 换货完成</button>
+                                    </form>
+                                    <button class="btn btn-sm" onclick="viewReturn(${r.id})"><i class="fas fa-eye"></i></button>
+                                </div>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(returns)}">
+                    <div class="e-title">暂无退换记录</div>
+                    <div class="e-desc">顾客申请退货或换货后在这里审核处理</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- 申请退换 -->
+<div class="modal-overlay" id="createModal">
+    <div class="modal" style="max-width:560px">
+        <form th:action="@{/admin/store/return/create}" method="post">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+                <span style="font-weight:650;font-size:14px"><i class="fas fa-rotate-left" style="color:var(--sp-brand)"></i> 申请退换</span>
+                <button type="button" class="btn btn-sm" onclick="closeCreate()">&times;</button>
+            </div>
+            <div style="padding:16px 18px">
+                <div class="mb-3"><label class="form-label">原配镜单 ID *</label><input type="number" name="orderId" class="form-control" required></div>
+                <div class="row">
+                    <div class="col-md-6 mb-3"><label class="form-label">类型 *</label>
+                        <select name="returnType" class="form-select" required>
+                            <option value="RETURN">退货退款</option><option value="EXCHANGE">换货</option>
+                        </select></div>
+                    <div class="col-md-6 mb-3"><label class="form-label">退款方式</label>
+                        <select name="refundMethod" class="form-select">
+                            <option value="ORIGINAL">原路退回（待渠道接通）</option><option value="CASH">现金</option><option value="WALLET">会员钱包</option>
+                        </select></div>
+                    <div class="col-md-6 mb-3"><label class="form-label">原因 *</label>
+                        <select name="reason" class="form-select" required>
+                            <option value="QUALITY">质量问题</option><option value="PRESCRIPTION">度数不适</option>
+                            <option value="STYLE">款式不喜欢</option><option value="PRICE">差价</option><option value="OTHER">其他</option>
+                        </select></div>
+                    <div class="col-md-6 mb-3"><label class="form-label">退款金额 *</label>
+                        <input type="number" name="refundAmount" step="0.01" class="form-control" required></div>
+                </div>
+                <div class="mb-3"><label class="form-label">补充说明</label><input type="text" name="reasonDetail" class="form-control"></div>
+                <div class="sp-hint">退款金额不得超过原单实付减已退金额。</div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--sp-line)">
+                <button type="button" class="btn" onclick="closeCreate()">取消</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> 提交申请</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 详情 -->
+<div class="modal-overlay" id="viewModal">
+    <div class="modal" style="max-width:520px">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+            <span style="font-weight:650;font-size:14px"><i class="fas fa-file-invoice" style="color:var(--sp-brand)"></i> 退换单详情</span>
+            <button type="button" class="btn btn-sm" onclick="closeView()">&times;</button>
+        </div>
+        <div style="padding:16px 18px" id="viewBody">加载中…</div>
+        <div style="display:flex;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--sp-line)">
+            <button type="button" class="btn" onclick="closeView()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    function openCreate() { document.getElementById('createModal').classList.add('show'); }
+    function closeCreate() { document.getElementById('createModal').classList.remove('show'); }
+    function closeView() { document.getElementById('viewModal').classList.remove('show'); }
+
+    var TYPE_NAME = { REFUND: '仅退款', RETURN: '退货退款', EXCHANGE: '换货' };
+    var METHOD_NAME = { ORIGINAL: '原路退回', CASH: '现金', WALLET: '会员钱包' };
+    var STATUS_NAME = { PENDING: '待审核', APPROVED: '已同意', REJECTED: '已拒绝', REFUNDING: '退款中', REFUNDED: '已退款', DONE: '已完成' };
+    var REASON_NAME = { QUALITY: '质量问题', PRESCRIPTION: '度数不适', STYLE: '款式不喜欢', PRICE: '差价', OTHER: '其他' };
+
+    function row(k, v) { return '<div class="sp-kv-row"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
+
+    function viewReturn(id) {
+        var body = document.getElementById('viewBody');
+        body.innerHTML = '加载中…';
+        fetch('/admin/store/return/detail/' + id).then(function (r) { return r.json(); }).then(function (res) {
+            if (!res.success) { body.innerHTML = '<div class="sp-error">' + (res.error || '加载失败') + '</div>'; return; }
+            var r = res['return'];
+            body.innerHTML = '<div class="sp-kv rt-kv">' +
+                row('退单号', '<span style="font-family:ui-monospace,monospace">' + (r.returnNo || '—') + '</span>') +
+                row('原配镜单', res.orderNo || r.orderId || '—') +
+                row('客户', (res.consumerName || '—') + ' <span style="color:var(--sp-ink-3)">' + (res.consumerPhone || '') + '</span>') +
+                row('类型', TYPE_NAME[r.returnType] || r.returnType || '—') +
+                row('原因', (REASON_NAME[r.reason] || r.reason || '—') + (r.reasonDetail ? ' · ' + r.reasonDetail : '')) +
+                row('退款金额', '¥' + (r.refundAmount == null ? '0' : r.refundAmount) + ' <span style="color:var(--sp-ink-3)">（' + (METHOD_NAME[r.refundMethod] || r.refundMethod || '—') + '）</span>') +
+                row('原单实付/已退', '¥' + (res.originalPay || 0) + ' / ¥' + (res.consumed || 0)) +
+                row('状态', STATUS_NAME[r.status] || r.status || '—') +
+                row('申请人', r.applyByName || '—') +
+                row('审核', (r.auditByName || '—') + (r.auditNote ? '（' + r.auditNote + '）' : '') + (r.auditedAt ? ' · ' + r.auditedAt : '')) +
+                (r.newOrderId ? row('换货新单', r.newOrderId) : '') +
+                row('创建时间', r.createdAt || '—') +
+                '</div>';
+        }).catch(function () { body.innerHTML = '<div class="sp-error">加载失败</div>'; });
+        document.getElementById('viewModal').classList.add('show');
+    }
+
+    document.querySelectorAll('.modal-overlay').forEach(function (ov) {
+        ov.addEventListener('click', function (e) { if (e.target === ov) ov.classList.remove('show'); });
+    });
+</script>
+</body>
+</html>
+

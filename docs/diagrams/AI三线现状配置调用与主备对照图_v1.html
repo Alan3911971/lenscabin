@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LensCabin 三线现状配置调用结构 × 主备治理目标态对照</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='5' width='5' height='14' fill='%232563eb'/%3E%3Crect x='10' y='5' width='5' height='14' fill='%23ea580c'/%3E%3Crect x='17' y='5' width='5' height='14' fill='%2316a34a'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#1f2937; --muted:#64748b; --paper:#f6f7f9; --panel:#ffffff; --line:#e2e8f0;
+    --blue:#2563eb; --blue-bg:#eff6ff; --orange:#ea580c; --orange-bg:#fff7ed;
+    --green:#16a34a; --green-bg:#f0fdf4; --gray:#475569; --gray-bg:#f1f5f9;
+    --amber:#b45309; --amber-bg:#fffbeb; --violet:#7c3aed;
+    --mono:ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+    font-size:14px;line-height:1.55;}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px;}
+  header.page{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px;}
+  h1{font-size:20px;margin:0 0 6px;font-weight:700;}
+  .sub{color:var(--muted);font-size:12.5px;}
+  .notice{margin-top:10px;padding:8px 12px;border:1px solid var(--line);background:var(--gray-bg);
+    border-radius:8px;font-size:12.5px;color:var(--gray);}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}
+  nav.toc a{text-decoration:none;font-size:12.5px;padding:5px 12px;border:1px solid var(--line);
+    border-radius:999px;background:var(--panel);color:var(--gray);}
+  nav.toc a:hover{border-color:var(--blue);color:var(--blue);}
+  h2.sec{font-size:16px;margin:22px 0 10px;padding-left:10px;border-left:3px solid var(--gray);}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-bottom:12px;}
+  .legend span{border:1px solid;border-radius:6px;padding:3px 10px;}
+  .lg-blue{color:var(--blue);border-color:#bfdbfe!important;background:var(--blue-bg);}
+  .lg-orange{color:var(--orange);border-color:#fed7aa!important;background:var(--orange-bg);}
+  .lg-green{color:var(--green);border-color:#bbf7d0!important;background:var(--green-bg);}
+  .lg-gray{color:var(--gray);border-color:#cbd5e1!important;background:var(--gray-bg);}
+  .lg-dash{color:var(--muted);border-style:dashed!important;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;}
+  .config-panel{border-left:4px solid var(--gray);}
+  .grid-config{display:grid;gap:10px;grid-template-columns:1fr;}
+  @media(min-width:860px){.grid-config{grid-template-columns:1fr 1fr 1fr;}}
+  .store-bar{margin-top:10px;text-align:center;font-size:12.5px;padding:8px;border:1px dashed #cbd5e1;
+    border-radius:8px;background:var(--gray-bg);color:var(--gray);}
+  .arrow{text-align:center;color:var(--muted);font-size:13px;margin:4px 0;}
+  .lanes{display:grid;gap:14px;grid-template-columns:1fr;}
+  @media(min-width:900px){.lanes{grid-template-columns:repeat(3,1fr);}}
+  .lane{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;}
+  .lane.blue{border-top:4px solid var(--blue);}
+  .lane.orange{border-top:4px solid var(--orange);}
+  .lane.green{border-top:4px solid var(--green);}
+  .lane h3{font-size:14px;margin:0 0 8px;}
+  .lane.blue h3{color:var(--blue);} .lane.orange h3{color:var(--orange);} .lane.green h3{color:var(--green);}
+  .node{border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:12.5px;margin-bottom:6px;min-width:0;}
+  .node .t{font-weight:600;display:block;margin-bottom:2px;}
+  .node.blue{background:var(--blue-bg);border-color:#bfdbfe;}
+  .node.orange{background:var(--orange-bg);border-color:#fed7aa;}
+  .node.green{background:var(--green-bg);border-color:#bbf7d0;}
+  .node.ledger{background:#faf5ff;border-color:#ddd6fe;}
+  .node.warn{background:var(--amber-bg);border-color:#fcd34d;color:var(--amber);}
+  code,.chip{font-family:var(--mono);font-size:11.5px;background:#f1f5f9;border-radius:4px;padding:1px 5px;}
+  .chain{display:flex;flex-direction:column;gap:5px;}
+  .subchain{border:1px dashed #fcd34d;border-radius:6px;padding:6px 8px;font-size:11.8px;background:#fffbeb;}
+  .bottom{display:grid;gap:12px;grid-template-columns:1fr;margin-top:14px;}
+  @media(min-width:860px){.bottom{grid-template-columns:repeat(3,1fr);}}
+  .btm{font-size:12.5px;}
+  .btm b{display:block;margin-bottom:4px;}
+  /* matrix */
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);}
+  table.matrix{border-collapse:collapse;width:100%;min-width:780px;table-layout:fixed;font-size:12.5px;}
+  table.matrix th,table.matrix td{padding:9px 11px;vertical-align:top;text-align:left;border-top:1px solid var(--line);}
+  table.matrix thead th{background:#0f172a;color:#fff;border-top:none;}
+  table.matrix td.cur{background:#f8fafc;}
+  table.matrix tbody td:nth-child(3){background:var(--blue-bg);}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid;}
+  .tag.cur{color:var(--muted);border-color:#cbd5e1;background:var(--gray-bg);}
+  .tag.tgt{color:var(--blue);border-color:#bfdbfe;background:var(--blue-bg);}
+  .tag.warn{color:var(--amber);border-color:#fcd34d;background:var(--amber-bg);}
+  .foot{margin-top:22px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--muted);}
+  ul{margin:6px 0 0 18px;padding:0;} li{margin:2px 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <h1>LensCabin 三线现状配置调用结构 × 主备治理目标态对照</h1>
+    <div class="sub">文本 MODEL（token）/ 试戴 TRYON（次）/ 视频 VIDEO（本期不扣账）；技术参考图，依据当前源码核实绘制，离线静态、无外部请求。</div>
+    <div class="notice">口径：左半「现状」＝已运行代码实况；右半「目标态」＝S1–S6 设计稿建议、待评审编码，<b>尚未实现</b>。代码常量默认值仅兜底，不等于线上现值；线上真值以 <code>lc_saas_config</code> / <code>lc_volc_account</code> 实际值为准。</div>
+    <nav class="toc">
+      <a href="#sec-current">一、现状配置调用结构图</a>
+      <a href="#sec-gap">二、现状 × S1–S6 目标态对照矩阵</a>
+      <a href="#sec-src">来源与边界</a>
+    </nav>
+  </header>
+
+  <h2 class="sec" id="sec-current">一、现状配置调用结构图（原实现 · 代码核实）</h2>
+  <div class="legend">
+    <span class="lg-blue">蓝 文本 MODEL · BIGINT token</span>
+    <span class="lg-orange">橙 试戴 TRYON · INT 次</span>
+    <span class="lg-green">绿 视频 VIDEO · 不扣账</span>
+    <span class="lg-gray">灰 配置面 / 入账总闸 / 只读账面</span>
+    <span class="lg-dash" style="border:1px dashed #94a3b8;color:#64748b;">虚线＝配置读取 / 不在线扣费</span>
+  </div>
+
+  <div class="card config-panel">
+    <b style="font-size:13.5px;">① 配置写入面（8089 mod-admin：只写配置、不发起推理）</b>
+    <div class="grid-config" style="margin-top:8px;">
+      <div class="node"><span class="t">SaasConfigController · /admin/saas/config</span>
+        文本主线 <code>ai.omniroute.*</code>；视频 <code>ai.video.*</code>；试戴火山 <code>huoshan.*</code>；额度 <code>quota.*</code>；旧文本旁线 <code>ai.api_url / ai.api_key</code>（被 AiAgentService / merchant 控制器消费，非主对话计费链）；<code>huoshan.ark_endpoint</code> 仅预置、全仓无读取方（死键）。<br>保存语义：仅 <code>findByConfigKey</code> 命中的<b>既有键</b>才更新；键不存在静默跳过、<b>不新增行</b>；密钥字段脱敏展示。</div>
+      <div class="node"><span class="t">AdminVolcAccountController · /admin/volc-accounts</span>
+        键：<code>geo.provider.active</code>、<code>geo.provider.list</code>(JSON：渠道/模型/key)；保存后 <code>initActiveAccount()</code> 热刷新；支持余额 refresh / 账号 switch。</div>
+      <div class="node"><span class="t">加载注入（启动 / 热刷新）</span>
+        HuoshanConfigLoader + VolcAccountService → <code>configureZy</code> / <code>configureArk</code> / <code>configure(AK,SK,region)</code> 写入试戴服务内存字段。</div>
+    </div>
+    <div class="arrow">↓ 读写 ↓</div>
+    <div class="store-bar">统一存储：<code>lc_saas_config</code>（SaasConfigRepository.findByConfigKey）＋ <code>lc_volc_account</code>（active 唯一期望为 1，承载 ARK Bearer / CV AK-SK）</div>
+  </div>
+
+  <div class="lanes" style="margin-top:14px;">
+    <!-- 文本 -->
+    <section class="lane blue">
+      <h3>② 文本对话线 MODEL · token（BIGINT）</h3>
+      <div class="chain">
+        <div class="node"><span class="t">入口调用方</span>BaseAgentPlugin / AgentEngine（8090 · mod-ai-agent）、MerchantWxAgentController、流水线文本步骤</div>
+        <div class="arrow">↓</div>
+        <div class="node blue"><span class="t">ModelRouterService（mod-saas-core）</span>读 <code>ai.omniroute.api_url/model/api_key/timeout</code>；方法 chatCompletion(WithImages) / chatCompletionNoQuota；缺失回落代码默认 high-availability · 60s。<code>model</code> 为自由文本、无组合名下拉/白名单；无火山独立文本块。旧 <code>ai.api_url/ai.api_key</code> 属另一旁线，不被本服务读取。</div>
+        <div class="arrow">↓ OpenAI 兼容 chat/completions</div>
+        <div class="node blue"><span class="t">唯一上游：OmniRoute 单网关</span>应用层不做第二供应商、不做 failover；高可用与多模型聚合在网关内部完成。</div>
+        <div class="arrow">↓ 记账</div>
+        <div class="node ledger"><span class="t">账本动作（应用内）</span>
+          ①预扣 deductBalanceAtomic(storeId,maxTokens)，影响 0 行抛额度不足；<br>
+          ②成功多退 refund / 少补 deduct，失败全额退；<br>
+          ③流水 QuotaConsumption(MODEL, source=AGENT, modelTokens, refId=taskId)；另写 lc_ai_call_log。</div>
+        <div class="node warn">chatCompletionNoQuota（无 storeId 内部调用）：不扣账、不写流水（归属口径待定 D6）。</div>
+        <div class="node" style="font-size:11.8px;color:var(--muted);">余额表：<code>lc_store_quota_model</code>（BIGINT token）</div>
+      </div>
+    </section>
+
+    <!-- 试戴 -->
+    <section class="lane orange">
+      <h3>③ AI 试戴线 TRYON · 次（INT）</h3>
+      <div class="chain">
+        <div class="node"><span class="t">入口调用方</span>TryonDeviceApiController（8081 mod-site-api）→ HuoshanTryonService.tryOn()</div>
+        <div class="arrow">↓ 预检 checkStoreQuota(balance&gt;0)；未配置 → initActiveAccount() 重载</div>
+        <div class="node orange"><span class="t">HuoshanTryonService · 运行时已注入通道（按内存字段判定，无供应商级 failover）</span></div>
+        <div class="subchain"><b>1 智云 ZY（优先）</b>：URL <code>aigw.telecomjs.com/v1/images/generations</code> 硬编码不可配 · OpenAI Images 兼容 · 默认 <code>Doubao-seedream-4.5</code>；key/model 由 <code>applyZyBridge()</code> 从 <code>geo.provider.active=model_seller</code> + <code>geo.provider.list</code>(JSON) 中取“首个 code 含 seedream 且有 apiKey”的项，<b>只取 1 个、无候选梯队、无模型选择 UI</b>；欠费/429/quota 不足不跨供应商、提示充值。</div>
+        <div class="subchain"><b>2 火山 Ark Bearer 同步</b>：ark.cn-beijing.volces.com/api/v3/images/generations · Bearer；主来源 <code>lc_volc_account</code> 激活账号，缺失才回落 env→yml→<code>huoshan.ark_api_key/ark_model</code>；默认 doubao-seedream-3-0-t2i-250415（类字段）。</div>
+        <div class="subchain"><b>3 火山 CV 异步</b>：visual.volcengineapi.com · CVSync2AsyncSubmit/GetResult · AK/SK 签名(cv,cn-north-1) · 轮询 2s×30。</div>
+        <div class="node warn" style="font-size:11.8px;">启动期二选一：<code>initActiveAccount()</code> 在 <code>model_seller</code> 时仅注入智云、火山账号不应用并直接返回；火山模式则清除智云。现无“主活备 + 主恢复自动回切”。下方“余额&lt;5 元换号”只是同一火山账号池内换号，不是智云/火山主备切换。</div>
+        <div class="node" style="font-size:11.8px;">账号容错 VolcAccountService：余额 &lt;5.0 元触发同池换号；≤3 次；余额“--”/null 不误拦放行。</div>
+        <div class="arrow">↓ 成功后才记账</div>
+        <div class="node ledger"><span class="t">账本动作</span>成功 → deductStoreQuota → deductBalanceAtomic(storeId,1)；流水 QuotaConsumption(TRYON, tryonCount=1, source=STORE_TRYON)。</div>
+        <div class="node warn">现状：扣减返回 0 行仅记 error 日志、不写流水且不阻断出图（语义待优化 D2）。</div>
+        <div class="node" style="font-size:11.8px;color:var(--muted);">余额表：<code>lc_store_quota_tryon</code>（INT 次）</div>
+      </div>
+    </section>
+
+    <!-- 视频 -->
+    <section class="lane green">
+      <h3>④ 视频线 VIDEO · 本期不扣账</h3>
+      <div class="chain">
+        <div class="node"><span class="t">入口调用方</span>ContentPipelineService.triggerVideoGeneration / pollVideoStatus（mod-ai-agent，仅 8090 装配 bean）</div>
+        <div class="arrow">↓</div>
+        <div class="node green"><span class="t">VideoGenerationService（mod-ai-agent）</span>读 <code>ai.video.api_url/query_url/model/api_key/timeout</code>；构造器只注入 SaasConfigRepository，无任何额度仓库（零扣费实证）。</div>
+        <div class="arrow">↓ 异步：提交 taskId → 轮询 → 转存</div>
+        <div class="node green"><span class="t">上游：提交 POST + 查询 GET 分离</span>代码默认方舟 …/contents/generations/tasks · seedance-1-0-pro-250528；查询端点须独立配置（智云网关 GET 同前缀 401）；线上现值以库为准。</div>
+        <div class="arrow">↓ 仅状态，不记账</div>
+        <div class="node" style="border-style:dashed;"><span class="t">持久化（非额度账）</span>ContentPipeline.videoTaskId / videoStatus / videoUrl / lastError；发布台账 AiPublishTask。</div>
+        <div class="node warn" style="background:var(--gray-bg);border-color:#cbd5e1;color:var(--gray);">不写 lc_quota_consumption、不调用 deduct/refund、不发计费探测；扣账单位/表归属未定（D10），本期保持不扣。</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <div class="card btm" style="border-left:4px solid var(--gray);">
+      <b>⑤ 入账总闸 QuotaLedgerService（只加钱）</b>creditStore(TRYON/MODEL) → addBalanceAtomic + lc_quota_topup(EFFECTIVE)；creditFactory 同构；paymentRef 幂等；不在在线调用里扣费。
+    </div>
+    <div class="card btm" style="border-left:4px solid var(--gray);border-style:dashed;">
+      <b>⑥ 工厂批发池（只读账面）</b>lc_wholesale_quota_model / _tryon 仅 addBalanceAtomic；批发模型 deduct 方法零业务调用、试戴批发仓库无 deduct；门店消耗不回扣工厂，两级库存恒等式未闭环、不在本期。
+    </div>
+    <div class="card btm" style="border-left:4px solid var(--amber);">
+      <b>⑦ 现状边界</b>应用层无统一主备 Governor、无跨供应商自动降级（目标态见 S1–S6）；另有旧站点元计费 mock（AiModelService / BalanceService）并存，非本图主链、未展开。
+    </div>
+  </div>
+
+  <h2 class="sec" id="sec-gap">二、现状 × S1–S6 主备治理目标态 · 八维对照矩阵</h2>
+  <div class="tablewrap">
+    <table class="matrix">
+      <colgroup>
+        <col style="width:14%"><col style="width:32%"><col style="width:34%"><col style="width:20%">
+      </colgroup>
+      <thead>
+        <tr><th>维度</th><th>现状（原实现 · 已核实）</th><th>S1–S6 目标态（待编码）</th><th>决策点 / 章节</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>文本上游</b></td>
+          <td class="cur">ModelRouterService 直连单一 OmniRoute；应用层无第二档案、无 failover；网关内部自行均衡/转移。</td>
+          <td>主 text.omniroute.* + 备 volc.text.omniroute.* 两套档案；TextGovernor 显式路由；组合名白名单校验、拒绝厂商 code。</td>
+          <td>D7 / D8 / D9；S4、S1</td>
+        </tr>
+        <tr>
+          <td><b>试戴上游</b></td>
+          <td class="cur">应用内顺序 智云 → 火山 Ark 同步 → 火山 CV 异步；账号余额 &lt;5 元切号重试 ≤3；欠费/429/quota 混在同一分支。</td>
+          <td>显式主/备块与真实模型 code；六类错误差异化降级；欠费永不跨钱包；onceFallback=false、防抖双门、手动回主为主。</td>
+          <td>D3 / D4 / D5 / D2；S2、S3</td>
+        </tr>
+        <tr>
+          <td><b>视频上游</b></td>
+          <td class="cur">单块 ai.video.*；提交 taskId → GET 轮询 → 本地转存；无主备、无 Governor；查询端点靠路径翻译。</td>
+          <td>主 zhiyun.video.* / 备 volc.video.*；决策只在提交前、在途任务不迁移；零探测；备块无实测保持 enabled=false。</td>
+          <td>D13 / D11；S5</td>
+        </tr>
+        <tr>
+          <td><b>配置组织</b></td>
+          <td class="cur">键散落 ai.omniroute.* / ai.video.* / huoshan.* / geo.provider.*；旧键直读 + 代码常量兜底；无主备概念、无 key 去重；旧 ai.api_* 与主线双轨并存。</td>
+          <td>分块逻辑键（primary/standby 成对）；旧键只读兜底不回写；跨块/跨线 key 重复保存即拒；短 TTL 热刷新、异常不落危险默认。</td>
+          <td>S1 §2/§3；S6 §8；§9.B-1</td>
+        </tr>
+        <tr>
+          <td><b>后台可保存性</b></td>
+          <td class="cur">save 只更新已存在键、不新增行；智云梯队、火山文本/视频独立块当前无配置行，手填被静默跳过；huoshan.ark_endpoint 为无读取方死键；新块须后端先支持“新增键 + 服务读取”。</td>
+          <td>展示层先做只读分块与占位；P1 显式路由、P2 拆 client + 三区后台后新键才可保存生效；OmniRoute model 改组合名白名单选择控件。</td>
+          <td>S1；S2/S4；展示层说明 §5、§13；基线 v1 §5</td>
+        </tr>
+        <tr>
+          <td><b>错误语义</b></td>
+          <td class="cur">笼统 RuntimeException；超时/5xx/欠费/限流未分桶；试戴切换、账号切换、视频轮询失败语义混用。</td>
+          <td>统一六类：UPSTREAM_UNAVAILABLE / RATE_LIMITED / AUTH_FAIL / CONFIG_ERROR / FUND_EXHAUSTED / LOCAL_QUOTA；提交区决策、轮询区不换块。</td>
+          <td>S1 §1；S3 §4；S5 §5；S6 §3.1</td>
+        </tr>
+        <tr>
+          <td><b>记账口径</b></td>
+          <td class="cur">文本预扣 + 多退少补；试戴成功扣 1 次但扣减 0 行仅告警、不阻断出图；视频不扣；批发池只读、无业务扣减。</td>
+          <td>D2 定稿扣 0 不得交付成功图；D6 无 storeId 调用只记事件不扣门店账；D10 视频书面确认本期不扣；批发闭环不在本期。</td>
+          <td>D2 / D6 / D8 / D10；S2、S4、S5 §6；S6 §4</td>
+        </tr>
+        <tr>
+          <td><b>治理状态</b></td>
+          <td class="cur">无 Governor；试戴集中 8081、视频仅 8090、文本跨 8089/8090；无降级/回切状态机与计数。</td>
+          <td>Governor 复用内核（状态/计数/双门回切/forcePrimary）；开发期内存态；多副本一致性转产前按 D14 选型。</td>
+          <td>D14 / D17；S3、S6 §2/§6</td>
+        </tr>
+        <tr>
+          <td><b>可观测</b></td>
+          <td class="cur">lc_ai_call_log + 业务 lastError 文本；无分块/分错误类计数；配置现值不可掩码回看。</td>
+          <td>最小观测集：当前路由状态、六类计数、DEGRADED/FAILBACK/FUND 事件、掩码配置现值、最近事件流；欠费独立告警、终端脱敏。</td>
+          <td>S6 §3；转产门禁 §10.1</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bottom" style="margin-top:12px;">
+    <div class="card" style="border-left:3px solid var(--amber);">
+      <span class="tag warn">本期刻意不变</span>
+      <ul>
+        <li>视频本期不新增扣账；不引入 Redis / 熔断框架；不新建模型字典/路由表。</li>
+        <li>不自动跨钱包替付；不发计费探测；未实测备块保持关闭。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag cur">范围边界</span>
+      <ul>
+        <li>本矩阵只对比“现状代码 ↔ 主备治理 S1–S6”。</li>
+        <li>租户周期票 / PG 双账本属另一蓝图方案，不在本对照内，两套不混用。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag tgt">推进顺序建议</span>
+      <ul>
+        <li>先定 D2 / D6 / D10 财务语义 → S1 地基 → S2 试戴显式化 → S3 Governor → S4 文本收敛 → S5 视频后置。</li>
+        <li>S6 为转产前门禁（观测、对账、阈值校准、Go/No-Go）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="foot" id="sec-src">
+    <b>来源代码与文档（现状列依据）：</b>
+    <ul>
+      <li>服务：ModelRouterService.java、HuoshanTryonService.java、VideoGenerationService.java、QuotaLedgerService.java、VolcAccountService.java、HuoshanConfigLoader.java。</li>
+      <li>DDL：schema-mysql.sql（lc_saas_config / lc_store_quota_tryon / lc_store_quota_model / lc_quota_consumption / lc_wholesale_*）、migration_volc_account_001.sql、docs/sql/20261027_quota_topup_ledger.sql。</li>
+      <li>目标态列依据：主稿 v1.5.1 与 S1–S6 细化设计稿、决策点拍板清单 D2–D17；目标值须经只读现值核查包（Q0–Q7）回填与决策拍板后方可进入编码。</li>
+      <li>行级事实配套：《AI三线模型调用现状与配置键位基线_v1.md》（键位来源/可保存性/差距定位）、《AI现状源码补核事实卡_文本重试_用量估算_视频轮询_v1.md》（重试/usage/轮询机制）、《AI展示层分块_系统配置视图改动说明_v1.md》（后台视图分块与静态校验）。</li>
+    </ul>
+    说明：本页为静态技术参考，不含可执行逻辑、不含外部 CDN/字体；密钥在任何视图中均不展示明文。生成日期口径：2026-11，代码行号随重构漂移，以类名/配置键/表名为复核锚点。
+  </div>
+</div>
+</body>
+</html>

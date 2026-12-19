@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">店员权限</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .pm-card { height: 100%; }
+        .pm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; }
+        .pm-item { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 8px; }
+        .pm-item:hover { background: var(--sp-brand-softer); }
+        .pm-item input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--sp-brand); }
+        .pm-item label { font-size: 13px; cursor: pointer; margin: 0; color: var(--sp-ink); }
+        .pm-key { font-size: 11px; color: var(--sp-ink-3); font-family: ui-monospace, monospace; margin-left: 4px; }
+        .pm-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--sp-brand-soft); color: var(--sp-brand-deep); }
+        .pm-foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--sp-line); padding-top: 14px; margin-top: 16px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">店员权限</div>
+                    <div class="sp-sub">店长自动拥有全部功能，此处只配店员与验光师</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/staff}"><i class="fas fa-users-gear"></i> 角色管理</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-note is-warn mb-3"><i class="fas fa-triangle-exclamation"></i><div th:text="${error}"></div></div>
+
+            <div class="sp-note mb-3">
+                <i class="fas fa-circle-info"></i>
+                <div>修改后受影响的员工需 <strong>重新登录</strong> 才会生效；未被勾选的模块对选中的角色直接隐藏。</div>
+            </div>
+
+            <div class="row">
+                <!-- 店员 -->
+                <div class="col-md-6 mb-3">
+                    <div class="card pm-card">
+                        <div class="pm-foot" style="border-top:none;margin:0;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                            <div class="d-flex align-items-center gap-2">
+                                <span style="font-weight:650;font-size:13px">店员权限</span>
+                            </div>
+                            <form method="post" th:action="@{/admin/store/permissions/reset}" style="margin:0">
+                                <input type="hidden" name="role" value="STAFF">
+                                <button class="btn btn-sm" onclick="return confirm('重置为默认权限？')"><i class="fas fa-rotate-left"></i> 重置</button>
+                            </form>
+                        </div>
+                        <div class="card-body" style="padding:10px 16px 16px">
+                            <form method="post" th:action="@{/admin/store/permissions/save}">
+                                <input type="hidden" name="role" value="STAFF">
+                                <div class="pm-grid" th:utext="${permHtmlStaff}"></div>
+                                <div class="pm-foot">
+                                    <span style="font-size:12px;color:var(--sp-ink-3)">勾选即授权</span>
+                                    <button type="submit" class="btn btn-outline-primary"><i class="fas fa-save"></i> 保存店员权限</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 验光师 -->
+                <div class="col-md-6 mb-3">
+                    <div class="card pm-card">
+                        <div class="pm-foot" style="border-top:none;margin:0;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                            <div class="d-flex align-items-center gap-2">
+                                <span style="font-weight:650;font-size:13px">验光师权限</span>
+                            </div>
+                            <form method="post" th:action="@{/admin/store/permissions/reset}" style="margin:0">
+                                <input type="hidden" name="role" value="OPTICIAN">
+                                <button class="btn btn-sm" onclick="return confirm('重置为默认权限？')"><i class="fas fa-rotate-left"></i> 重置</button>
+                            </form>
+                        </div>
+                        <div class="card-body" style="padding:10px 16px 16px">
+                            <form method="post" th:action="@{/admin/store/permissions/save}">
+                                <input type="hidden" name="role" value="OPTICIAN">
+                                <div class="pm-grid" th:utext="${permHtmlOptician}"></div>
+                                <div class="pm-foot">
+                                    <span style="font-size:12px;color:var(--sp-ink-3)">勾选即授权</span>
+                                    <button type="submit" class="btn btn-outline-primary"><i class="fas fa-save"></i> 保存验光师权限</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="padding:13px 16px;border-bottom:1px solid var(--sp-line);font-weight:650;font-size:13px">
+                    <i class="fas fa-circle-question" style="color:var(--sp-brand);margin-right:6px"></i>权限说明
+                </div>
+                <div class="card-body" style="font-size:13px;color:var(--sp-ink-2);line-height:1.9">
+                    <ul style="margin:0;padding-left:18px">
+                        <li><strong>店长</strong> — 拥有全部功能权限，包括店员管理与权限配置</li>
+                        <li><strong>店员</strong> — 默认可访问：配镜开单、验光处置单、库存管理、取镜管理、订单管理、会员管理、试戴看板、消息通知、交接班、客户跟进</li>
+                        <li><strong>验光师</strong> — 默认可访问：验光处置单、库存管理、订单管理、会员管理、试戴看板、消息通知</li>
+                        <li>权限修改后，受影响员工需 <strong>重新登录</strong> 生效</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+
+
+

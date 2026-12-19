@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>消息通知 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .nt-item { display: flex; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--sp-line); position: relative; }
+        .nt-item:last-child { border-bottom: 0; }
+        .nt-item.is-unread { background: var(--sp-brand-softer); }
+        .nt-ico { width: 34px; height: 34px; border-radius: 9px; flex: 0 0 34px; display: flex; align-items: center;
+                  justify-content: center; font-size: 13px; background: #fff; border: 1px solid var(--sp-line-2); color: var(--sp-ink-2); }
+        .nt-item.is-unread .nt-ico { background: var(--sp-brand-soft); border-color: #cfe9e3; color: var(--sp-brand-deep); }
+        .nt-main { flex: 1; min-width: 0; }
+        .nt-title { font-size: 13.5px; color: var(--sp-ink); margin-bottom: 3px; }
+        .nt-item.is-unread .nt-title { font-weight: 650; }
+        .nt-desc { font-size: 12.5px; color: var(--sp-ink-2); line-height: 1.65; }
+        .nt-foot { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 11.5px; color: var(--sp-ink-3); }
+        .nt-dot { position: absolute; right: 14px; top: 16px; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-danger); }
+        .nt-pager { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--sp-line); }
+        .nt-pager span { font-size: 12px; color: var(--sp-ink-3); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('消息通知')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">消息通知</div>
+                    <div class="sp-sub">系统、订单、取镜、维修、日结与回访提醒</div>
+                </div>
+                <div class="sp-actions">
+                    <span class="badge-tag is-amber">未读 <strong id="unreadBadge">0</strong></span>
+                    <button class="btn" id="readAllBtn"><i class="fas fa-check-double"></i> 全部已读</button>
+                </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap" id="typeTabs">
+                    <button class="btn btn-sm btn-primary" data-type="">全部</button>
+                    <button class="btn btn-sm" data-type="SYSTEM">系统</button>
+                    <button class="btn btn-sm" data-type="ORDER">订单</button>
+                    <button class="btn btn-sm" data-type="PICKUP">取镜</button>
+                    <button class="btn btn-sm" data-type="REPAIR">维修</button>
+                    <button class="btn btn-sm" data-type="SETTLEMENT">日结</button>
+                    <button class="btn btn-sm" data-type="FOLLOW">回访</button>
+                </div>
+                <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--sp-ink-2);cursor:pointer">
+                    <input type="checkbox" id="unreadOnly"> 只看未读
+                </label>
+            </div>
+
+            <div class="card">
+                <div id="notifyList" style="min-height:180px">
+                    <div style="padding:40px 0;text-align:center;color:var(--sp-ink-3);font-size:12.5px">
+                        <i class="fas fa-spinner fa-spin"></i> 加载中…
+                    </div>
+                </div>
+                <div class="nt-pager">
+                    <span id="pageInfo">第 1 页</span>
+                    <div style="display:flex;gap:8px">
+                        <button class="btn btn-sm" id="prevBtn"><i class="fas fa-chevron-left"></i> 上一页</button>
+                        <button class="btn btn-sm" id="nextBtn">下一页 <i class="fas fa-chevron-right"></i></button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+(function () {
+    var TYPE_ICON = {
+        SYSTEM: 'fas fa-gear', ORDER: 'fas fa-receipt', PICKUP: 'fas fa-box-open',
+        REPAIR: 'fas fa-screwdriver-wrench', SETTLEMENT: 'fas fa-file-invoice-dollar',
+        FOLLOW: 'fas fa-user-clock', MARKETING: 'fas fa-bullhorn'
+    };
+    var TYPE_NAME = {
+        SYSTEM: '系统', ORDER: '订单', PICKUP: '取镜', REPAIR: '维修',
+        SETTLEMENT: '日结', FOLLOW: '回访', MARKETING: '营销'
+    };
+    var state = { type: '', unread: false, page: 1, size: 20, total: 0 };
+    var listEl = document.getElementById('notifyList');
+
+    function renderItem(n) {
+        var icon = TYPE_ICON[n.type] || 'fas fa-bell';
+        var name = TYPE_NAME[n.type] || n.type;
+        var unread = n.readFlag === 0;
+        var div = document.createElement('div');
+        div.className = 'nt-item' + (unread ? ' is-unread' : '');
+        div.innerHTML =
+            (unread ? '<span class="nt-dot"></span>' : '') +
+            '<div class="nt-ico"><i class="' + icon + '"></i></div>' +
+            '<div class="nt-main">' +
+                '<div class="nt-title">' + esc(n.title) + '</div>' +
+                '<div class="nt-desc">' + esc(n.content) + '</div>' +
+                '<div class="nt-foot">' +
+                    '<span class="badge-tag">' + name + '</span>' +
+                    '<span>' + esc(n.createdAt || '') + '</span>' +
+                    (n.refId ? '<a href="#" class="ref-link" data-ref="' + esc(n.refType || '') + '" data-rid="' + n.refId + '" style="color:var(--sp-brand-deep);text-decoration:none">查看关联单据 <i class="fas fa-arrow-right"></i></a>' : '') +
+                '</div>' +
+            '</div>' +
+            (unread ? '<button class="btn btn-sm read-one" data-id="' + n.id + '">标记已读</button>' : '');
+        return div;
+    }
+
+    function load() {
+        var params = 'page=' + state.page + '&size=' + state.size;
+        if (state.type) params += '&type=' + encodeURIComponent(state.type);
+        if (state.unread) params += '&unreadOnly=true';
+        fetch('/admin/store/notify/api/list?' + params, { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res.success) {
+                    listEl.innerHTML = '<div class="sp-error" style="margin:16px">' + esc(res.message || '加载失败') + '</div>';
+                    return;
+                }
+                state.total = res.total;
+                document.getElementById('unreadBadge').textContent = res.unread || 0;
+                listEl.innerHTML = '';
+                if (!res.data || res.data.length === 0) {
+                    listEl.innerHTML = '<div class="sp-empty"><div class="e-title">暂无通知</div><div class="e-desc">有新订单、取镜或维修进度时会推送到这里</div></div>';
+                } else {
+                    res.data.forEach(function (n) { listEl.appendChild(renderItem(n)); });
+                }
+                var pages = Math.max(1, Math.ceil(state.total / state.size));
+                document.getElementById('pageInfo').textContent = '第 ' + state.page + ' / ' + pages + ' 页 · 共 ' + state.total + ' 条';
+                document.getElementById('prevBtn').disabled = state.page <= 1;
+                document.getElementById('nextBtn').disabled = state.page >= pages;
+            })
+            .catch(function () {
+                listEl.innerHTML = '<div class="sp-empty"><div class="e-title">加载失败</div><div class="e-desc">请刷新页面重试</div></div>';
+            });
+    }
+
+    document.querySelectorAll('#typeTabs .btn').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            document.querySelectorAll('#typeTabs .btn').forEach(function (t) {
+                t.classList.remove('btn-primary');
+            });
+            tab.classList.add('btn-primary');
+            state.type = tab.getAttribute('data-type');
+            state.page = 1;
+            load();
+        });
+    });
+    document.getElementById('unreadOnly').addEventListener('change', function () {
+        state.unread = this.checked; state.page = 1; load();
+    });
+    document.getElementById('readAllBtn').addEventListener('click', function () {
+        fetch('/admin/store/notify/api/read-all', { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) { if (res.success) { state.page = 1; load(); } });
+    });
+    listEl.addEventListener('click', function (ev) {
+        var readBtn = ev.target.closest('.read-one');
+        if (readBtn) {
+            fetch('/admin/store/notify/api/read/' + readBtn.getAttribute('data-id'), { method: 'POST' })
+                .then(function () { load(); });
+            return;
+        }
+        var ref = ev.target.closest('.ref-link');
+        if (ref) {
+            ev.preventDefault();
+            var refType = ref.getAttribute('data-ref');
+            var map = { spectacle_order: '/admin/store/pickup', repair_order: '/admin/store/repair', return_order: '/admin/store/refunds' };
+            location.href = map[refType] || '/admin/store/notify';
+        }
+    });
+    document.getElementById('prevBtn').addEventListener('click', function () { if (state.page > 1) { state.page--; load(); } });
+    document.getElementById('nextBtn').addEventListener('click', function () { state.page++; load(); });
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    load();
+    setInterval(function () {
+        fetch('/admin/store/notify/api/unread-count', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (res) { if (res.success) document.getElementById('unreadBadge').textContent = res.count || 0; });
+    }, 30000);
+})();
+</script>
+</body>
+</html>
+

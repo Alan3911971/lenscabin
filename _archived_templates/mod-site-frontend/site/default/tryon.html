@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="${product != null ? 'AI试戴 - ' + product.name : 'AI试戴'}">AI试戴</title></head>
+<body>
+    <div th:replace="~{fragments/layout :: header}"></div>
+
+    <div class="container mt-4" th:if="${product != null}">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a th:href="@{/}">首页</a></li>
+                <li class="breadcrumb-item"><a th:href="@{/product/{id}(id=${product.id})}" th:text="${product.name}">产品</a></li>
+                <li class="breadcrumb-item active">AI 智能试戴</li>
+            </ol>
+        </nav>
+
+        <div class="row g-4">
+            <!-- 产品信息 -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm">
+                    <img class="card-img-top" th:src="${product.mainImage ?: '/img/placeholder.svg'}"
+                         th:alt="${product.name}" style="height:250px;object-fit:contain;background:#f8f9fa;">
+                    <div class="card-body">
+                        <h5 class="fw-bold" th:text="${product.name}">产品名称</h5>
+                        <p class="text-muted small" th:text="${product.description}">描述</p>
+                        <div class="d-flex align-items-center">
+                            <span class="text-danger fw-bold fs-5" th:text="|¥${product.price}|">¥199</span>
+                            <span class="text-decoration-line-through text-muted ms-2 small"
+                                  th:if="${product.originalPrice != null and product.originalPrice > product.price}" th:text="|¥${product.originalPrice}|">¥299</span>
+                        </div>
+                        <div class="mt-2">
+                            <span class="badge bg-light text-dark me-1" th:text="${product.frameColor}">黑色</span>
+                            <span class="badge bg-light text-dark me-1" th:text="${product.frameShape}">圆形</span>
+                            <span class="badge bg-light text-dark" th:text="${product.frameMaterial}">钛合金</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI 试戴区域 -->
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0 fw-bold"><i class="fas fa-robot me-2 text-primary"></i>AI 智能试戴</h5>
+                        <span class="badge bg-danger rounded-pill" id="costBadge">
+                            <i class="fas fa-coins me-1"></i>每次 ¥1.00
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <!-- 左侧：上传照片 -->
+                            <div class="col-md-6">
+                                <h6 class="fw-bold mb-3"><i class="fas fa-camera me-2"></i>上传您的照片</h6>
+                                <div class="upload-area border-2 rounded-3 p-4 text-center bg-light"
+                                     style="border-style:dashed;border-color:#ccc;cursor:pointer;min-height:280px;"
+                                     onclick="document.getElementById('photoInput').click()"
+                                     id="uploadArea">
+                                    <div id="uploadPlaceholder">
+                                        <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
+                                        <p class="text-muted mb-1">点击上传您的正面照片</p>
+                                        <small class="text-muted">支持 JPG/PNG，建议正面免冠照</small>
+                                    </div>
+                                    <div id="uploadPreview" style="display:none;">
+                                        <img id="previewImage" class="img-fluid rounded"
+                                             style="max-height:260px;object-fit:contain;">
+                                        <button class="btn btn-sm btn-outline-secondary mt-2" type="button"
+                                                onclick="resetUpload()">
+                                            <i class="fas fa-redo me-1"></i>重新上传
+                                        </button>
+                                    </div>
+                                </div>
+                                <input type="file" id="photoInput" accept="image/*"
+                                       style="display:none" onchange="previewPhoto(event)">
+                            </div>
+
+                            <!-- 右侧：试戴结果 -->
+                            <div class="col-md-6">
+                                <h6 class="fw-bold mb-3"><i class="fas fa-magic me-2 text-warning"></i>试戴效果</h6>
+                                <div class="bg-light rounded-3 p-4 text-center"
+                                     style="min-height:280px;display:flex;align-items:center;justify-content:center;"
+                                     id="resultArea">
+                                    <div id="resultPlaceholder">
+                                        <i class="fas fa-image fa-3x text-muted mb-2"></i>
+                                        <p class="text-muted small">上传照片后点击下方按钮开始试戴</p>
+                                    </div>
+                                    <div id="resultContent" style="display:none;">
+                                        <img id="resultImage" class="img-fluid rounded"
+                                             style="max-height:260px;object-fit:contain;">
+                                        <div class="mt-2">
+                                            <span class="badge bg-success" id="resultStatus">试戴成功</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 操作按钮 -->
+                        <div class="d-flex justify-content-between align-items-center mt-4 p-3 rounded-3"
+                             style="background:linear-gradient(135deg,#667eea10,#764ba210);">
+                            <div>
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    上传照片即表示您同意我们的
+                                    <a href="#" class="text-decoration-none">隐私政策</a>。
+                                    照片仅用于本次试戴。
+                                </small>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-ai-tryon rounded-pill px-4" id="tryonBtn"
+                                        onclick="startTryon(${product.id})" disabled>
+                                    <i class="fas fa-robot me-2"></i>开始试戴
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 加载状态 -->
+                        <div id="loadingIndicator" class="text-center py-3" style="display:none;">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">加载中...</span>
+                            </div>
+                            <p class="text-muted mt-2 mb-0">AI 正在为您试戴，请稍候...</p>
+                        </div>
+
+                        <!-- 余额信息 -->
+                        <div class="mt-3 d-flex justify-content-between align-items-center">
+                            <small class="text-muted">
+                                <i class="fas fa-wallet me-1"></i>
+                                当前余额：<strong id="balanceDisplay">加载中...</strong>
+                            </small>
+                            <small class="text-muted">
+                                <a href="#" class="text-decoration-none" onclick="loadCallLogs(event)">
+                                    <i class="fas fa-history me-1"></i>调用记录
+                                </a>
+                            </small>
+                        </div>
+
+                        <!-- 调用记录 -->
+                        <div id="callLogs" class="mt-3" style="display:none;">
+                            <hr>
+                            <h6 class="fw-bold small">最近调用记录</h6>
+                            <div id="callLogsContent" class="small text-muted">
+                                <p class="mb-0 text-center py-2">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div th:replace="~{fragments/layout :: footer}"></div>
+    <div th:replace="~{fragments/layout :: scripts}"></div>
+
+    <script>
+    let selectedProductId = null;
+
+    // 照片预览
+    function previewPhoto(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('uploadPlaceholder').style.display = 'none';
+            document.getElementById('uploadPreview').style.display = 'block';
+            document.getElementById('previewImage').src = e.target.result;
+            document.getElementById('tryonBtn').disabled = false;
+            document.getElementById('uploadArea').classList.remove('bg-light');
+            document.getElementById('uploadArea').style.borderColor = '#28a745';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function resetUpload() {
+        document.getElementById('photoInput').value = '';
+        document.getElementById('uploadPlaceholder').style.display = 'block';
+        document.getElementById('uploadPreview').style.display = 'none';
+        document.getElementById('tryonBtn').disabled = true;
+        document.getElementById('uploadArea').classList.add('bg-light');
+        document.getElementById('uploadArea').style.borderColor = '#ccc';
+    }
+
+    // AI 试戴 API 调用
+    async function startTryon(productId) {
+        const file = document.getElementById('photoInput').files[0];
+        if (!file) return;
+
+        const btn = document.getElementById('tryonBtn');
+        const loading = document.getElementById('loadingIndicator');
+        const resultPlaceholder = document.getElementById('resultPlaceholder');
+        const resultContent = document.getElementById('resultContent');
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>处理中...';
+        loading.style.display = 'block';
+        resultPlaceholder.style.display = 'none';
+        resultContent.style.display = 'none';
+
+        const formData = new FormData();
+        formData.append('productId', productId);
+        formData.append('photo', file);
+
+        try {
+            const response = await fetch('/api/v1/saas/tryon', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                resultContent.style.display = 'block';
+                document.getElementById('resultImage').src = data.resultImage;
+                document.getElementById('resultStatus').textContent = '试戴成功 ✓';
+                document.getElementById('resultStatus').className = 'badge bg-success';
+            } else {
+                resultContent.style.display = 'block';
+                document.getElementById('resultImage').style.display = 'none';
+                document.getElementById('resultStatus').textContent = data.message || '试戴失败';
+                document.getElementById('resultStatus').className = 'badge bg-danger';
+            }
+        } catch (err) {
+            resultContent.style.display = 'block';
+            document.getElementById('resultImage').style.display = 'none';
+            document.getElementById('resultStatus').textContent = '网络错误，请重试';
+            document.getElementById('resultStatus').className = 'badge bg-danger';
+        }
+
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-robot me-2"></i>重新试戴';
+        loading.style.display = 'none';
+
+        // 刷新余额
+        loadBalance();
+    }
+
+    // 加载余额
+    async function loadBalance() {
+        try {
+            const resp = await fetch('/api/v1/saas/balance');
+            const data = await resp.json();
+            document.getElementById('balanceDisplay').textContent = '¥' + (data.balance || '0');
+        } catch (e) {
+            document.getElementById('balanceDisplay').textContent = '获取失败';
+        }
+    }
+
+    // 加载调用记录
+    async function loadCallLogs(event) {
+        if (event) event.preventDefault();
+        const logsDiv = document.getElementById('callLogs');
+        const contentDiv = document.getElementById('callLogsContent');
+
+        if (logsDiv.style.display !== 'none') {
+            logsDiv.style.display = 'none';
+            return;
+        }
+
+        logsDiv.style.display = 'block';
+        try {
+            const resp = await fetch('/api/v1/saas/call-logs?limit=10');
+            const data = await resp.json();
+
+            if (data.success && data.logs.length > 0) {
+                let html = '<table class="table table-sm table-borderless mb-0">' +
+                    '<thead><tr><th>类型</th><th>费用</th><th>状态</th><th>时间</th></tr></thead><tbody>';
+                data.logs.forEach(log => {
+                    html += '<tr>' +
+                        '<td>' + (log.type === 'tryon' ? 'AI试戴' : log.type) + '</td>' +
+                        '<td>¥' + log.cost + '</td>' +
+                        '<td>' + (log.status === 'SUCCESS' ?
+                            '<span class="text-success">成功</span>' :
+                            '<span class="text-danger">失败</span>') + '</td>' +
+                        '<td>' + (log.time ? log.time.substring(0,16) : '-') + '</td>' +
+                        '</tr>';
+                });
+                html += '</tbody></table>';
+                contentDiv.innerHTML = html;
+            } else {
+                contentDiv.innerHTML = '<p class="text-center text-muted py-2 mb-0">暂无调用记录</p>';
+            }
+        } catch (e) {
+            contentDiv.innerHTML = '<p class="text-center text-danger py-2 mb-0">加载失败</p>';
+        }
+    }
+
+    // 页面加载时加载余额
+    document.addEventListener('DOMContentLoaded', function() {
+        loadBalance();
+    });
+    </script>
+
+    <style>
+    .upload-area:hover {
+        border-color: var(--accent) !important;
+        background-color: #f0f0f0 !important;
+    }
+    </style>
+</body>
+</html>

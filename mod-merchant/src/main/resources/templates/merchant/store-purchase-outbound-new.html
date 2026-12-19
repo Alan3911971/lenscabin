@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>采购出库 - LensCabin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
+    <style>
+        .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
+        .kpi-card { background:linear-gradient(135deg,#0ea5e9 0%,#2563eb 100%); border-radius:14px; color:#fff; }
+        .kpi-card .stat { background:rgba(255,255,255,.14); border-radius:10px; padding:10px 14px; }
+        .kpi-card .stat .k { font-size:12px; opacity:.85; }
+        .kpi-card .stat .v { font-size:18px; font-weight:700; }
+        .order-no { font-family:Consolas,Menlo,monospace; font-size:12px; color:#64748b; }
+        .status-tag { font-size:11px; padding:3px 9px; border-radius:20px; font-weight:600; }
+        .st-PENDING      { background:#e0e7ff; color:#4338ca; }
+        .st-IN_PRODUCTION{ background:#fef3c7; color:#92400e; }
+        .st-READY_SHIP   { background:#dbeafe; color:#1e40af; }
+        .st-SHIPPED      { background:#d1fae5; color:#065f46; }
+        .st-COMPLETED    { background:#e5e7eb; color:#374151; }
+        .order-row:hover { background:var(--surface); cursor:pointer; }
+        .scan-input { font-family:Consolas,Menlo,monospace; letter-spacing:1px; }
+        .scan-matched { box-shadow:0 0 0 2px #10b981; }
+        .filter-bar { background:var(--surface); border:1px solid #eef2f7; border-radius:10px; padding:12px 14px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 2026-12-17 列表页标准块：本页不走 layout :: head，需自行引入公共操作列样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header('采购出库')}"></div>
+    <div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span>采购出库</span></h1>
+      </div>
+    </div>
+
+        <!-- 后端能力提示(仅演示/接口不可达时展示) -->
+        <div class="alert demo-banner py-2" id="demoBanner">
+            <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/merchant/store-purchases/{id}/ship</code> 不可达，出库与物流信息不会真实落库。
+        </div>
+
+        <!--
+          2026-12-17 列表页标准块改造记录（store-purchase-outbound-new.html · 采购出库工作台）：
+          - 本页是前端 JS 渲染页（契约 GET /merchant/store-purchases、POST /{id}/ship），
+            Controller（MerchantPurchasePageController#outbound）只注入 pageTitle、不查库，
+            故指标卡不走服务端 stats 片段：直接用标准类名 pv2-stats / pv2-stat / pv2-stat-lbl / pv2-stat-val，
+            数值由原 renderKPI() 按同一批 DOM id（kpiReady/kpiShipped/kpiAmount/kpiItems）实时填入，id 未改。
+          - 原蓝色渐变 .kpi-card 已移除，避免同屏两套口径；「刷新」按钮移到扫码面板标题栏（onclick="refresh()" 原样）。
+          - 本页没有 submit 式筛选表单（只有门店下拉 + 扫码定位），故不套 pv2-filters；
+            待出库列表表头「操作」列与行内按钮改为标准 .row-actions / .row-act.is-primary（onclick 未改）。
+        -->
+
+        <!-- ===== 指标卡（标准块，JS 填充） ===== -->
+        <div class="pv2-stats mb-3" id="kpiStats">
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-hourglass-half me-1"></i>待出库</span>
+                <span class="pv2-stat-val is-accent" id="kpiReady">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-truck me-1"></i>今日已发</span>
+                <span class="pv2-stat-val is-ok" id="kpiShipped">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-coins me-1"></i>待出库金额</span>
+                <span class="pv2-stat-val" id="kpiAmount">¥ —</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-boxes me-1"></i>出库明细行</span>
+                <span class="pv2-stat-val" id="kpiItems">—</span>
+            </div>
+        </div>
+
+        <!-- ===== 扫码确认 ===== -->
+        <div class="pv2-panel mb-3">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-qrcode me-1"></i>扫码确认出库</span>
+                <div class="pv2-panel-actions">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="refresh()"><i class="fas fa-sync me-1"></i>刷新</button>
+                </div>
+            </div>
+            <div class="pv2-panel-bd">
+                <div class="row g-2 align-items-center">
+                    <div class="col-auto">
+                        <i class="fas fa-qrcode fa-lg text-primary"></i>
+                    </div>
+                    <div class="col-md-4">
+                        <input type="text" id="scanInput" class="form-control scan-input" placeholder="扫码 / 输入采购单号 回车确认出库"
+                               autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();scanMatch();}">
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-outline-primary btn-sm" onclick="scanMatch()"><i class="fas fa-crosshairs me-1"></i>定位</button>
+                    </div>
+                    <div class="col-auto text-muted small">
+                        <span id="scanResult">扫描后自动匹配下方待出库列表</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 待出库列表 ===== -->
+        <div class="pv2-panel">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-list me-1"></i>待出库列表</span>
+                <span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span>
+                <div class="pv2-panel-actions">
+                    <select class="form-select form-select-sm d-inline-block w-auto" id="filterStore" onchange="renderList()">
+                        <option value="">全部门店</option>
+                    </select>
+                </div>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div class="table-responsive">
+                    <table class="table admin-table mb-0">
+                        <thead>
+                        <tr>
+                            <th style="width:32px"></th>
+                            <th>单号</th><th>门店</th><th>商品明细</th><th>金额</th>
+                            <th>状态</th><th>提交时间</th><th style="width:96px">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="outBody">
+                        <tr><td colspan="8" class="text-center text-muted py-4">加载中…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 出库确认弹窗(扫码确认 → 选物流 → 提交) ===== -->
+<div class="modal fade" id="shipModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-box-open me-2 text-success"></i>确认出库发货 <span class="text-muted small ms-2" id="smNo">—</span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">门店</div><div class="fw-semibold" id="smStore">—</div></div></div>
+                    <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">金额</div><div class="fw-semibold text-primary" id="smAmount">¥ —</div></div></div>
+                    <div class="col-md-4"><div class="border rounded p-2"><div class="small text-muted">状态</div><div id="smStatus">—</div></div></div>
+                </div>
+                <h6 class="mt-3"><i class="fas fa-boxes me-2"></i>出库明细</h6>
+                <table class="table table-sm admin-table">
+                    <thead><tr><th>类型</th><th>名称</th><th>数量</th></tr></thead>
+                    <tbody id="smItems"><tr><td colspan="3" class="text-center text-muted">—</td></tr></tbody>
+                </table>
+                <div class="mt-3">
+                    <label class="form-label fw-semibold"><i class="fas fa-truck me-1 text-primary"></i>选择物流</label>
+                    <select id="smLogistics" class="form-select">
+                        <option value="SF">顺丰速运</option>
+                        <option value="YT">圆通速递</option>
+                        <option value="ZT">中通快递</option>
+                        <option value="DB">德邦物流</option>
+                        <option value="PICKUP" selected>门店自提</option>
+                    </select>
+                    <div class="row g-2 mt-2">
+                        <div class="col-12">
+                            <label class="form-label small text-muted mb-1"><i class="fas fa-barcode me-1"></i>快递单号</label>
+                            <input type="text" id="smTrackingNo" class="form-control" placeholder="非必填,门店自提可留空" maxlength="100">
+                        </div>
+                    </div>
+                    <div class="form-text">物流公司与快递单号将随 <code>ship</code> 接口保存到采购单。</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="submitShip()"><i class="fas fa-paper-plane me-1"></i>确认出库并提交</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* ===== Contract: GET /merchant/store-purchases?status= → { orders:[...], stores:[...] } ; POST /merchant/store-purchases/{id}/ship → { success, status } ===== */
+const API_BASE = '/merchant/store-purchases';
+const SHIP_STATUS = ['IN_PRODUCTION', 'READY_SHIP'];
+let STATE = { orders: [], stores: [], current: null };
+
+const STATUS_LABEL = {
+    PENDING: '待处理', IN_PRODUCTION: '生产中', READY_SHIP: '待发货',
+    SHIPPED: '已发货', RECEIVED: '已收货', COMPLETED: '已完成', CANCELLED: '已取消'
+};
+const LOGI_LABEL = { SF: '顺丰速运', YT: '圆通速递', ZT: '中通快递', DB: '德邦物流', PICKUP: '门店自提' };
+
+function fmtMoney(n) { return n == null ? '¥ —' : ('¥' + Number(n).toFixed(2)); }
+function fmtTime(s) { if (!s) return '—'; return s.replace('T', ' ').substring(0, 16); }
+
+async function tryFetch(url, opts) {
+    try {
+        const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+    } catch (e) { return null; }
+}
+
+function parseItems(items) {
+    if (Array.isArray(items)) return items;
+    if (typeof items === 'string') { try { return JSON.parse(items); } catch (e) { return []; } }
+    return [];
+}
+
+function itemDesc(items) {
+    const arr = parseItems(items);
+    if (!arr.length) return '—';
+    return arr.slice(0, 2).map(i => (i.skuName || i.skuType || '商品') + '×' + (i.qty || 1)).join('，') + (arr.length > 2 ? '…' : '');
+}
+
+function itemTotalQty(items) {
+    return parseItems(items).reduce((s, i) => s + Number(i.qty || 0), 0);
+}
+
+async function loadStores() {
+    const data = await tryFetch(API_BASE + '?storeId=');
+    if (data && data.stores) {
+        STATE.stores = data.stores;
+        const sel = document.getElementById('filterStore');
+        STATE.stores.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id; opt.textContent = s.storeName || ('门店#' + s.id);
+            sel.appendChild(opt);
+        });
+    }
+}
+
+async function loadList() {
+    let url = API_BASE + '?';
+    url += SHIP_STATUS.map(s => 'status=' + s).join('&');
+    const data = await tryFetch(url);
+    if (data && Array.isArray(data.orders)) {
+        STATE.orders = data.orders;
+    } else {
+        // 后端不支持多 status 时退化为全量,由前端过滤
+        const all = await tryFetch(API_BASE);
+        STATE.orders = (all && all.orders || []).filter(o => SHIP_STATUS.includes(o.status));
+    }
+    renderKPI();
+    renderList();
+}
+
+function renderKPI() {
+    const orders = STATE.orders;
+    document.getElementById('kpiReady').textContent = orders.length;
+    const amount = orders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+    document.getElementById('kpiAmount').textContent = fmtMoney(amount);
+    document.getElementById('kpiItems').textContent = orders.reduce((s, o) => s + itemTotalQty(o.items), 0);
+    document.getElementById('kpiShipped').textContent = '—';
+    document.getElementById('listCount').textContent = orders.length + ' 条';
+}
+
+function renderList() {
+    const storeId = document.getElementById('filterStore').value;
+    let orders = STATE.orders;
+    if (storeId) orders = orders.filter(o => String(o.storeId) === storeId);
+
+    const body = document.getElementById('outBody');
+    if (!orders.length) {
+        body.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-box-open fa-2x d-block mb-2"></i>暂无待出库订单</td></tr>';
+        return;
+    }
+    body.innerHTML = orders.map(o => {
+        const items = parseItems(o.items);
+        const qty = items.reduce((s, i) => s + Number(i.qty || 0), 0);
+        return '<tr class="order-row" id="row-' + o.id + '" onclick="openShip(' + o.id + ')">'
+            + '<td class="text-center text-muted"><i class="fas fa-qrcode"></i></td>'
+            + '<td><span class="order-no">' + (o.orderNo || ('#' + o.id)) + '</span></td>'
+            + '<td>' + (o.storeName || ('#' + o.storeId)) + '</td>'
+            + '<td class="small">' + itemDesc(o.items) + '</td>'
+            + '<td class="fw-semibold">' + fmtMoney(o.totalAmount) + ' <span class="badge bg-light text-muted ms-1">×' + qty + '</span></td>'
+            + '<td><span class="status-tag st-' + (o.status || 'IN_PRODUCTION') + '">' + (STATUS_LABEL[o.status] || o.status) + '</span></td>'
+            + '<td class="small text-muted">' + fmtTime(o.createdAt) + '</td>'
+            + '<td><span class="row-actions"><button type="button" class="row-act is-primary" title="查看详情并出库" onclick="event.stopPropagation();openShip(' + o.id + ')"><i class="fas fa-eye"></i><span>详情</span></button><button type="button" class="row-act" title="确认出库" onclick="event.stopPropagation();openShip(' + o.id + ')"><i class="fas fa-box-open"></i><span>出库</span></button></span></td>'
+            + '</tr>';
+    }).join('');
+}
+
+function scanMatch() {
+    const val = document.getElementById('scanInput').value.trim().toUpperCase();
+    if (!val) return;
+    // 去掉可能的二维码前缀/分隔符
+    const norm = val.replace(/^PO/, '');
+    const o = STATE.orders.find(x =>
+        (x.orderNo && x.orderNo.toUpperCase() === val) ||
+        (x.orderNo && x.orderNo.toUpperCase().endsWith(norm) && norm.length >= 6) ||
+        String(x.id) === norm);
+    const result = document.getElementById('scanResult');
+    if (o) {
+        result.innerHTML = '<span class="text-success"><i class="fas fa-check me-1"></i>已匹配 ' + (o.orderNo || o.id) + '，请确认出库</span>';
+        document.querySelectorAll('.order-row').forEach(r => r.classList.remove('scan-matched'));
+        const row = document.getElementById('row-' + o.id);
+        if (row) { row.classList.add('scan-matched'); row.scrollIntoView({ block: 'center' }); }
+        openShip(o.id);
+    } else {
+        result.innerHTML = '<span class="text-danger"><i class="fas fa-times me-1"></i>未匹配到待出库订单</span>';
+    }
+}
+
+async function openShip(id) {
+    const o = STATE.orders.find(x => x.id === id);
+    if (!o) return;
+    STATE.current = o;
+    const data = await tryFetch(API_BASE + '/' + id);
+    const detail = data && data.order ? data : { order: o, items: parseItems(o.items) };
+
+    document.getElementById('smNo').textContent = detail.order.orderNo || ('#' + detail.order.id);
+    document.getElementById('smStore').textContent = detail.order.storeName || ('#' + detail.order.storeId);
+    document.getElementById('smAmount').textContent = fmtMoney(detail.order.totalAmount);
+    document.getElementById('smStatus').innerHTML = '<span class="status-tag st-' + (detail.order.status || 'IN_PRODUCTION') + '">' + (STATUS_LABEL[detail.order.status] || detail.order.status) + '</span>';
+
+    const items = parseItems(detail.order.items || detail.items);
+    document.getElementById('smItems').innerHTML = items.length
+        ? items.map(i => '<tr><td>' + (i.skuType || '—') + '</td><td>' + (i.skuName || '—') + '</td><td>×' + (i.qty || 1) + '</td></tr>').join('')
+        : '<tr><td colspan="3" class="text-center text-muted">—</td></tr>';
+
+    new bootstrap.Modal(document.getElementById('shipModal')).show();
+}
+
+async function submitShip() {
+    const o = STATE.current;
+    if (!o) return;
+    const logistics = document.getElementById('smLogistics').value;
+    const trackingNo = document.getElementById('smTrackingNo').value.trim();
+    if (!confirm('确认对 ' + (o.orderNo || o.id) + ' 执行出库发货？将写入出库日志并完成工单。')) return;
+    const body = new URLSearchParams();
+    body.set('logisticsCompany', logistics);
+    if (trackingNo) body.set('trackingNo', trackingNo);
+    const res = await tryFetch(API_BASE + '/' + o.id + '/ship', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: body
+    });
+    if (res && res.success) {
+        alert('出库成功，状态: ' + (res.status || 'SHIPPED') + '（物流: ' + (LOGI_LABEL[logistics] || logistics) + (trackingNo ? '，单号: ' + trackingNo : '') + '）');
+    } else {
+        alert('出库失败: ' + (res && res.error || '网络错误或演示模式'));
+    }
+    bootstrap.Modal.getInstance(document.getElementById('shipModal')).hide();
+    document.getElementById('scanInput').value = '';
+    document.getElementById('scanResult').textContent = '扫描后自动匹配下方待出库列表';
+    loadList();
+}
+
+function refresh() { loadList(); }
+
+document.addEventListener('DOMContentLoaded', function () {
+    loadStores().then(() => loadList());
+});
+</script>
+</body>
+</html>

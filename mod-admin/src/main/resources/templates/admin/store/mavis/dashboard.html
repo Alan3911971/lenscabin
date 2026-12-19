@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>数字员工中心 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <style>
+        .wf-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--sp-line); text-decoration: none; color: inherit; }
+        .wf-row:last-child { border-bottom: 0; }
+        .wf-row:hover { background: var(--sp-brand-softer); }
+        .wf-main { flex: 1; min-width: 0; }
+        .wf-name { font-size: 14px; font-weight: 650; color: var(--sp-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wf-meta { font-size: 12px; color: var(--sp-ink-3); margin-top: 3px; }
+        .wf-bar { width: 160px; flex: none; }
+        .wf-bar .track { height: 6px; border-radius: 999px; background: var(--sp-line); overflow: hidden; }
+        .wf-bar .fill { height: 100%; border-radius: 999px; background: var(--sp-brand); }
+        .wf-bar .cap { font-size: 11px; color: var(--sp-ink-3); margin-top: 4px; font-variant-numeric: tabular-nums; }
+        .wf-arrow { color: var(--sp-ink-3); font-size: 12px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('数字员工中心')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">数字员工中心</div>
+                    <div class="sp-sub">门店自动化流程的编排与执行监控，流程由 Agent 任务驱动</div>
+                </div>
+                <div class="sp-actions">
+                    <a th:href="@{/admin/store/agent}" class="btn btn-sm"><i class="fas fa-list-check me-1"></i>Agent 任务</a>
+                </div>
+            </div>
+
+            <div class="sp-kpi-grid mb-3">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">进行中流程</div>
+                    <div class="k-value" th:text="${runningCount}">0</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">流程总数</div>
+                    <div class="k-value" th:text="${#lists.size(workflows)}">0</div>
+                </div>
+                <div class="sp-kpi">
+                    <div class="k-label">已完成</div>
+                    <div class="k-value" th:text="${#lists.size(workflows.?[status == 'COMPLETED'])}">0</div>
+                </div>
+                <div class="sp-kpi is-danger">
+                    <div class="k-label">失败</div>
+                    <div class="k-value" th:text="${#lists.size(workflows.?[status == 'FAILED'])}">0</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="sp-sec"><i class="fas fa-diagram-project me-1"></i>流程列表</div>
+                <div th:if="${#lists.size(workflows) == 0}" class="sp-empty">
+                    <div class="e-title">暂无自动化流程</div>
+                    <div class="e-desc">流程会随 Agent 任务执行自动生成，可从「Agent 任务」发起一次任务后回来查看进度。</div>
+                </div>
+                <div th:if="${#lists.size(workflows) > 0}">
+                    <a class="wf-row" th:each="w : ${workflows}" th:href="@{/admin/store/mavis2/workflow/{id}(id=${w.id})}">
+                        <div class="wf-main">
+                            <div class="wf-name" th:text="${w.workflowName}">流程名称</div>
+                            <div class="wf-meta">
+                                <span class="badge-tag is-blue" th:text="${w.workflowType}">TYPE</span>
+                                <span class="ms-2" th:text="${w.createdAt != null ? #temporals.format(w.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">时间</span>
+                            </div>
+                        </div>
+                        <div class="wf-bar">
+                            <div class="track"><div class="fill" th:style="|width:${w.totalSteps > 0 ? (w.currentStep * 100 / w.totalSteps) : 0}%|"></div></div>
+                            <div class="cap" th:text="|${w.currentStep} / ${w.totalSteps} 步|">0 / 0 步</div>
+                        </div>
+                        <span class="badge-tag"
+                              th:classappend="${w.status == 'RUNNING' ? 'is-amber' : (w.status == 'COMPLETED' ? 'is-brand' : 'is-danger')}"
+                              th:text="${w.status == 'RUNNING' ? '进行中' : (w.status == 'PAUSED' ? '已暂停' : (w.status == 'COMPLETED' ? '已完成' : '失败'))}">状态</span>
+                        <i class="fas fa-chevron-right wf-arrow"></i>
+                    </a>
+                </div>
+            </div>
+
+            <div class="sp-note mt-3">
+                <i class="fas fa-circle-info"></i>流程进度按「已完成步数 / 总步数」计算；暂停或失败的流程可在详情页查看步骤明细。
+            </div>
+
+        </div>
+    </div>
+</div>
+</body>
+</html>
+

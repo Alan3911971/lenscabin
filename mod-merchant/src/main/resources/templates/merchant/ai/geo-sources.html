@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO 信源布局 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+.card { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:#7c3aed;color:#fff; }
+.btn.gray { background:var(--surface-2);color:var(--text-3); }
+.fld { padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;box-sizing:border-box; }
+table { width:100%;border-collapse:collapse;font-size:13px; }
+th { text-align:left;padding:10px;background:var(--surface);color:var(--text-3);font-weight:500;border-bottom:1px solid var(--border); }
+td { padding:10px;border-bottom:1px solid #f4f4f5;color:var(--text); }
+.cat { border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--surface); }
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">GEO 第三步 · 信源布局</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">大模型回答靠检索信源。品牌要被提到，先让品牌出现在它会引用的地方。</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
+        <div>
+            <div th:replace="~{ai/geo-frag :: gtabs('sources')}"></div>
+            <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:4px;">六类信源（已全部纳入）</div>
+                <div style="font-size:12px;color:var(--text-3);margin-bottom:14px;">权重为估值，越高说明该信源对该模型的检索影响越大。短视频信源复用现有发布 Agent 通道。</div>
+                <div id="catBox" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;"></div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:14px;">已纳入执行的信源</div>
+                <table>
+                    <thead><tr><th>平台 / 站点</th><th>类型</th><th>权重</th><th>适配内容</th><th>投放方式</th><th>绑定账号</th></tr></thead>
+                    <tbody id="srcList"><tr><td colspan="6" style="color:var(--text-3);">加载中…</td></tr></tbody>
+                </table>
+            </div>
+
+            <div class="card">
+                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:14px;">新增信源</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <div><label style="font-size:12px;color:var(--text-3);">平台 / 站点名</label>
+                        <input id="sName" class="fld" style="width:100%;" placeholder="如：南京本地宝"/></div>
+                    <div><label style="font-size:12px;color:var(--text-3);">类型</label>
+                        <select id="sType" class="fld" style="width:100%;">
+                            <option value="MEDIA">媒体号</option>
+                            <option value="INDUSTRY">行业站</option>
+                            <option value="QA">问答社区</option>
+                            <option value="WECHAT">公众号</option>
+                            <option value="WHITEPAPER">白皮书/深度报告</option>
+                            <option value="VIDEO">短视频平台</option>
+                        </select></div>
+                    <div><label style="font-size:12px;color:var(--text-3);">权重（0-100）</label>
+                        <input id="sWeight" class="fld" style="width:100%;" type="number" value="70" min="0" max="100"/></div>
+                    <div><label style="font-size:12px;color:var(--text-3);">适配内容</label>
+                        <input id="sFit" class="fld" style="width:100%;" placeholder="如：本地化报道"/></div>
+                    <div><label style="font-size:12px;color:var(--text-3);">绑定账号（可空）</label>
+                        <input id="sAcc" class="fld" style="width:100%;"/></div>
+                    <div style="display:flex;align-items:flex-end;">
+                        <button class="btn" onclick="addSource()">添加信源</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+var CATS = [{"code":"MEDIA","name":"媒体号","desc":"权威媒体报道、企业资质荣誉稿 —— 文心一言权重最高","sources":[{"n":"中华网","w":88,"f":"企业资质/荣誉稿"},{"n":"中国网","w":86,"f":"品牌报道"},{"n":"新浪网","w":84,"f":"行业观点稿"},{"n":"网易号","w":78,"f":"企业动态"},{"n":"搜狐号","w":76,"f":"品牌故事"},{"n":"腾讯新闻","w":80,"f":"行业观察"},{"n":"地方门户","w":72,"f":"本地化报道（如南京本地宝）"}]},{"code":"INDUSTRY","name":"行业站","desc":"垂直行业站点、协会站 —— 通义千问偏好标准化方案与行业数据","sources":[{"n":"中国眼镜协会","w":90,"f":"行业资质/标准"},{"n":"眼镜行业网","w":82,"f":"行业分析"},{"n":"垂直行业门户","w":74,"f":"解决方案稿"},{"n":"本地生活服务平台","w":70,"f":"门店信息/服务范围"}]},{"code":"QA","name":"问答社区","desc":"问答型内容 —— DeepSeek 偏好深度解读与对比分析","sources":[{"n":"知乎","w":85,"f":"深度对比/避坑解读"},{"n":"百度知道","w":68,"f":"基础科普问答"},{"n":"行业垂直问答","w":66,"f":"专业问题解答"}]},{"code":"WECHAT","name":"公众号","desc":"微信生态内容，微信搜一搜与部分模型的重要信源","sources":[{"n":"品牌公众号","w":70,"f":"案例/服务故事"},{"n":"行业公众号","w":64,"f":"观点稿"},{"n":"本地服务号","w":60,"f":"本地化内容"}]},{"code":"WHITEPAPER","name":"白皮书 / 深度报告","desc":"行业白皮书、数据分析报告 —— 通义千问权重最高","sources":[{"n":"行业白皮书平台","w":92,"f":"行业数据/研究报告"},{"n":"数据分析机构","w":86,"f":"数据分析稿件"},{"n":"企业深度报告","w":78,"f":"标准化方案"}]},{"code":"VIDEO","name":"短视频平台","desc":"复用现有 6 个发布 Agent 通道 —— 豆包偏好本地化案例与真实服务故事","sources":[{"n":"抖音","w":76,"f":"客户真实案例/服务故事"},{"n":"快手","w":72,"f":"本地化案例"},{"n":"小红书","w":80,"f":"种草/体验笔记"},{"n":"哔哩哔哩","w":74,"f":"深度科普长视频"},{"n":"头条号","w":70,"f":"资讯类稿件"},{"n":"视频号","w":68,"f":"本地服务内容"}]}];
+
+var TYPE_TEXT = { MEDIA: '媒体号', INDUSTRY: '行业站', QA: '问答社区', WECHAT: '公众号', WHITEPAPER: '白皮书', VIDEO: '短视频' };
+
+function renderCats() {
+    var h = '';
+    for (var i = 0; i < CATS.length; i++) {
+        var c = CATS[i];
+        h += '<div class="cat"><div style="font-size:14px;font-weight:600;color:var(--text);">' + c.name + '</div>'
+            + '<div style="font-size:12px;color:var(--text-3);margin:4px 0 10px;line-height:1.5;">' + c.desc + '</div>';
+        for (var j = 0; j < c.sources.length; j++) {
+            var s = c.sources[j];
+            h += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">'
+                + '<span style="font-size:12px;color:var(--text);width:110px;">' + s.n + '</span>'
+                + '<span style="flex:1;background:var(--surface-2);border-radius:4px;height:8px;overflow:hidden;">'
+                + '<span style="display:block;height:100%;width:' + s.w + '%;background:#7c3aed;"></span></span>'
+                + '<span style="font-size:11px;color:var(--text-3);width:70px;text-align:right;">' + s.f + '</span></div>';
+        }
+        h += '</div>';
+    }
+    document.getElementById('catBox').innerHTML = h;
+}
+
+function loadSources() {
+    window.GEO.get('/merchant/api/geo/sources').then(function (res) {
+        var tb = document.getElementById('srcList');
+        if (!res || !res.success) {
+            tb.innerHTML = '<tr><td colspan="6" style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</td></tr>';
+            return;
+        }
+        var list = res.list || [];
+        if (!list.length) {
+            tb.innerHTML = '<tr><td colspan="6" style="color:var(--text-3);">还没添加信源，可在下方新增</td></tr>';
+            return;
+        }
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            var x = list[i];
+            h += '<tr><td style="font-weight:600;">' + window.GEO.esc(x.platform_name) + '</td>'
+                + '<td>' + window.GEO.esc(TYPE_TEXT[x.source_type] || x.source_type) + '</td>'
+                + '<td>' + window.GEO.esc(x.weight) + '</td>'
+                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(x.fit_content_type || '-') + '</td>'
+                + '<td>' + window.GEO.esc(x.publish_mode || '-') + '</td>'
+                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(x.account_bound || '-') + '</td></tr>';
+        }
+        tb.innerHTML = h;
+    });
+}
+
+function addSource() {
+    var name = document.getElementById('sName').value.trim();
+    if (!name) { window.GEO.toast('请填写平台/站点名', false); return; }
+    window.GEO.post('/merchant/api/geo/sources', {
+        platformName: name,
+        sourceType: document.getElementById('sType').value,
+        weight: Number(document.getElementById('sWeight').value || 70),
+        fitContentType: document.getElementById('sFit').value.trim(),
+        accountBound: document.getElementById('sAcc').value.trim(),
+        publishMode: 'MANUAL'
+    }).then(function (res) {
+        if (!res || !res.success) { window.GEO.toast((res && res.error) || '添加失败', false); return; }
+        window.GEO.toast('已添加信源');
+        document.getElementById('sName').value = '';
+        document.getElementById('sFit').value = '';
+        loadSources();
+    });
+}
+
+renderCats();
+loadSources();
+</script>
+</body>
+</html>

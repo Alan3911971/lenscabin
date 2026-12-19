@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>图片空间 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+        .is-card { border: 1px solid var(--sp-line); border-radius: 12px; overflow: hidden; background: #fff; }
+        .is-thumb { width: 100%; aspect-ratio: 4/3; object-fit: cover; background: var(--sp-brand-softer); display: block; }
+        .is-fallback { width: 100%; aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; color: var(--sp-ink-3); background: var(--sp-brand-softer); font-size: 22px; }
+        .is-meta { padding: 9px 11px; }
+        .is-name { font-size: 12px; font-weight: 600; color: var(--sp-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .is-sub { font-size: 11px; color: var(--sp-ink-3); margin-top: 3px; display: flex; justify-content: space-between; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('图片空间')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">图片空间</div>
+                    <div class="sp-sub">门店 Banner、商品图与品牌素材</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/shop-design/templates}"><i class="fas fa-layer-group"></i> 页面模板</a>
+                    <a class="btn" th:href="@{/admin/store/decoration}"><i class="fas fa-paint-brush"></i> 装修配置</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">全部素材</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(images)} 张|">共 0 张</span>
+                </div>
+                <div class="card-body">
+                    <div class="is-grid" th:if="${#lists.size(images) > 0}">
+                        <div class="is-card" th:each="a : ${images}" th:with="src=${#strings.startsWith(a.filePath,'http') ? a.filePath : (#strings.startsWith(a.filePath,'/') ? a.filePath : '/' + a.filePath)}">
+                            <img class="is-thumb" th:if="${a.filePath != null}" th:src="@{${src}}" th:alt="${a.fileName}" loading="lazy"
+                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                            <div class="is-fallback" th:if="${a.filePath != null}" style="display:none"><i class="fas fa-image"></i></div>
+                            <div class="is-fallback" th:if="${a.filePath == null}"><i class="fas fa-image"></i></div>
+                            <div class="is-meta">
+                                <div class="is-name" th:text="${a.fileName != null ? a.fileName : '未命名'}">未命名</div>
+                                <div class="is-sub">
+                                    <span th:text="${a.category != null ? a.category : 'OTHER'}">OTHER</span>
+                                    <span th:text="${a.createdAt != null ? #temporals.format(a.createdAt,'MM-dd') : ''}"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="sp-empty" th:if="${#lists.isEmpty(images)}">
+                        <div class="e-ico"><i class="fas fa-image"></i></div>
+                        <div class="e-title">图片空间还是空的</div>
+                        <div class="e-desc">小程序上传的门店图片会同步到这里</div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+
+

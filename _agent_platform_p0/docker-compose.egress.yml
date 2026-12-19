@@ -1,0 +1,20 @@
+# 覆盖层：允许出网（仅在客户明确同意、且使用云模型或在线同步时启用）
+#
+#   docker compose -f docker-compose.yml -f docker-compose.egress.yml up -d
+#
+# 注意：compose 合并时服务级 networks 列表会被整体替换，所以这里必须把原有网络重复一遍。
+# 默认不启用 —— 不启用时整包零公网依赖，可断网运行。
+
+services:
+  gw:
+    networks: [data, edge, ext]
+
+  sync:
+    networks: [data, ext]
+
+networks:
+  ext:
+    driver: bridge
+    # 客户若已有出网代理，在此填；没有就走直连白名单
+    # driver_opts:
+    #   com.docker.network.bridge.enable_ip_masquerade: "true"

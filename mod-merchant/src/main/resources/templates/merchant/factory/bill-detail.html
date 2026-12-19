@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <title>对账明细 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        :root{--tc:#0f766e;--tc2:#0d9488;--bg:#f1f5f4;--line:#e3e9e7;--ink:#111827;--mut:#6b7280}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+        .hd{background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px}
+        .hd .nm{font-size:17px;font-weight:700;flex:1;min-width:0;overflow:hidden}
+        .hd .nm small{display:block;font-size:11px;opacity:.8;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .hd a{color:#fff;font-size:13px;text-decoration:none;opacity:.9;border:1px solid rgba(255,255,255,.5);padding:4px 8px;border-radius:16px;margin-left:6px;white-space:nowrap;flex:0 0 auto}
+        .wrap{max-width:920px;margin:0 auto;padding:12px}
+        .back{display:inline-block;font-size:13px;color:var(--tc);text-decoration:none;margin-bottom:10px}
+        .sum{background:#0f766e;color:#fff;border-radius:14px;padding:16px;margin-bottom:12px}
+        .sum .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        .sum .sn{font-size:17px;font-weight:800}
+        .sum .tag{font-size:11px;background:rgba(255,255,255,.2);padding:2px 8px;border-radius:10px;font-weight:600}
+        .sum .calc{font-size:13px;opacity:.92;margin-top:8px}
+        .sum .big{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+        .sum .lab{font-size:12px;opacity:.85}
+        .note{border-radius:10px;padding:10px 12px;font-size:12px;margin-bottom:10px;line-height:1.7;background:#fff;border:1px dashed var(--line);color:var(--mut)}
+        .note.warn{background:#fff7ed;border-color:#fed7aa;color:#c2410c}
+        .note.ok{background:#e6f4f1;border-color:#b9e3da;color:#0f766e}
+        .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+        .r1{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+        .r1 .no{font-size:13px;font-weight:700;color:var(--tc);font-family:ui-monospace,Menlo,monospace}
+        .r1 .st{font-size:11px;background:#e6f4f1;color:#0f766e;padding:2px 8px;border-radius:10px;font-weight:600;margin-left:auto}
+        .r1 .st.deliv{background:#f3f4f6;color:#4b5563}
+        .line{font-size:13px;color:#374151;margin:2px 0}
+        .line .k{color:var(--mut)}
+        .line b{font-weight:700}
+        .code{font-family:ui-monospace,Menlo,monospace;letter-spacing:1px;color:#0f2b27}
+        .empty{text-align:center;color:var(--mut);padding:50px 20px}
+        .empty i{font-size:38px;opacity:.25;display:block;margin-bottom:10px}
+        @media (max-width:420px){
+            .hd{padding:12px;gap:6px}
+            .hd .nm{font-size:15px}
+            .hd .nm small{display:none}
+            .hd a{font-size:11px;padding:3px 7px;margin-left:4px}
+            .wrap{padding:10px}
+            .sum .big{font-size:24px}
+        }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+
+<div class="hd">
+    <div class="nm">
+        <span th:text="${factoryName}">加工厂</span>
+        <small>对账明细 · 这个月这家店做完的每一副</small>
+    </div>
+    <a th:href="@{/merchant/factory/bill(month=${month})}">对账</a>
+    <a th:href="@{/merchant/factory/logout}">退出</a>
+</div>
+
+<div class="wrap">
+
+    <a class="back" th:href="@{/merchant/factory/bill(month=${month})}">
+        <i class="fas fa-chevron-left"></i> 返回 <span th:text="${month}">2026-12</span> 对账
+    </a>
+
+    <div class="sum">
+        <div class="row1">
+            <span class="sn" th:text="${storeName}">门店名</span>
+            <span class="tag" th:text="${storeType == 'EXTERNAL'} ? '平台外的店' : '平台门店'">平台门店</span>
+        </div>
+        <div class="calc">
+            <span th:text="${billQty}">0</span> 副
+            <span th:if="${price != null}"> × ¥<span th:text="${#numbers.formatDecimal(price,1,2)}">0.00</span></span>
+            <span th:if="${price == null}">（还没设结算单价）</span>
+        </div>
+        <div class="big" th:if="${amount != null}" th:text="'¥' + ${#numbers.formatDecimal(amount,1,2)}">¥0.00</div>
+        <div class="lab" th:if="${amount == null}">金额待定：到「门店」里给这家店设一个单价</div>
+    </div>
+
+    <div class="note ok" th:if="${settled}">
+        <i class="fas fa-lock"></i> 这个月已经结过账
+        <span th:if="${settledAt != null}" th:text="'（' + ${#temporals.format(settledAt,'yyyy-MM-dd HH:mm')} + '）'"></span>，
+        副数 / 单价 / 金额按结账那一刻的快照显示，不会被后来的改动改写。下面列的是当前系统里查得到的单，仅供核对。
+    </div>
+
+    <div class="note warn" th:if="${qtyMismatch}">
+        <i class="fas fa-triangle-exclamation"></i>
+        账面 <b th:text="${billQty}">0</b> 副，单据明细实际 <b th:text="${listQty}">0</b> 副，两者对不上 ——
+        结账后这些单被改过（改度数、撤销、作废都会动），请人工核一下再跟门店说明。
+    </div>
+
+    <div class="note" th:if="${!settled and amount != null}">
+        这一页就是跟门店对账的依据：按<b>完工时间</b>落在本月的单，一副一个价。门店拿「这个月是几副」来问，对着下面的单号数就行。
+    </div>
+
+    <div th:if="${#lists.isEmpty(rows)}" class="empty">
+        <i class="fas fa-inbox"></i>
+        <div>这个月这家店没有已完工的单</div>
+        <div style="font-size:12px;margin-top:6px">只有「已完工 / 已交件」的单才进账，还在加工的、已作废的都不算</div>
+    </div>
+
+    <div class="card" th:each="r : ${rows}">
+        <div class="r1">
+            <span class="no" th:text="${r.no}">JF20261201-001</span>
+            <span class="st" th:classappend="${r.status == '已交件'} ? 'deliv' : ''" th:text="${r.status}">已完工</span>
+        </div>
+        <div class="line"><span class="k">顾客：</span><span th:text="${r.customer}">—</span></div>
+        <div class="line"><span class="k">镜架镜片：</span><span th:text="${r.product}">—</span></div>
+        <div class="line">
+            <span class="k">完工：</span><span th:text="${r.endAt}">2026-12-01</span>
+            <span th:if="${r.qty != 1}" th:text="'　·　' + ${r.qty} + ' 副'"> · 2 副</span>
+        </div>
+        <div class="line" th:if="${r.code != null and !r.code.isEmpty()}">
+            <span class="k">取件码：</span><span class="code" th:text="${r.code}">1234</span>
+        </div>
+    </div>
+
+    <div class="note" th:if="${!#lists.isEmpty(rows)}">
+        合计 <b th:text="${#lists.size(rows)}">0</b> 单，<b th:text="${listQty}">0</b> 副。
+    </div>
+
+</div>
+</body>
+</html>

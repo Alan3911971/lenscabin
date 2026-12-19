@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>待履约 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('待履约')}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'待履约'">页面</h1>
+              </div>
+            </div>
+
+            <!-- 列表页标准块（2026-12-17）：未在 mod-admin 找到渲染本模板的 Controller，
+                 仅完成 HTML 侧改造；指标卡片段待 Controller 注入 stats 后生效 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <h5 class="fw-bold mb-4"><i class="fas fa-cogs me-2"></i>待履约</h5>
+            <div class="pv2-panel">
+              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+                <div class="pv2-panel-bd is-flush">
+                    <table class="sp-table">
+                        <thead><tr><th>订单号</th><th>消费者</th><th>商品</th><th>金额</th><th>加工模式</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="o : ${orders}">
+                                <td th:text="${o.orderNo}">-</td>
+                                <td th:text="${o.consumerName}">-</td>
+                                <td th:text="${o.frameName}">-</td>
+                                <td th:text="|¥${o.totalAmount}|">-</td>
+                                <td><span class="badge-tag is-blue" th:text="${o.processMode}">-</span></td>
+                                <td><span class="badge-tag is-amber" th:text="${o.status}">-</span></td>
+                                <td>
+                                    <div class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <form th:if="${o.status == 'PAID'}" th:action="@{/admin/store/fulfillment/start/<built-in function id>(id=${o.id})}" method="post" style="display:inline">
+                                        <button class="btn btn-sm btn-success">开始加工</button>
+                                    </form>
+                                    <form th:if="${o.status == 'PROCESSING'}" th:action="@{/admin/store/fulfillment/complete/<built-in function id>(id=${o.id})}" method="post" style="display:inline">
+                                        <button class="btn btn-sm btn-primary">完成加工</button>
+                                    </form>
+                                    <form th:if="${o.status == 'PENDING_DELIVERY'}" th:action="@{/admin/store/fulfillment/done/<built-in function id>(id=${o.id})}" method="post" style="display:inline">
+                                        <button class="btn btn-sm btn-warning">完成履约</button>
+                                    </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(orders)}"><td colspan="7" class="text-center text-muted py-4">暂无订单</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>

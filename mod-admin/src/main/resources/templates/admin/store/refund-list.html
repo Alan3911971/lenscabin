@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>退款管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('退款管理')}"></div>
+        <div class="admin-content">
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">退款管理</div>
+                    <div class="sp-sub">AI 初审给出资格结论，人工审核通过并确认收货后再执行退款</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/refunds/reviewers}"><i class="fas fa-user-check"></i> 审核成员绑定</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+            <!-- 筛选 -->
+            <div class="card" th:with="KW=${keyword}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px 6px">
+                    <div class="sp-pill-group">
+                        <a class="sp-pill" th:classappend="${currentStatus == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/refunds(keyword=${KW})}">全部 <span th:text="${'(' + countAll + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'SUBMITTED' ? 'active' : ''}" th:href="@{/admin/store/refunds(status='SUBMITTED', keyword=${KW})}">待审核 <span th:text="${'(' + countSubmitted + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'APPROVED' ? 'active' : ''}" th:href="@{/admin/store/refunds(status='APPROVED', keyword=${KW})}">已通过·待寄回 <span th:text="${'(' + countApproved + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'RETURN_SHIPPED' ? 'active' : ''}" th:href="@{/admin/store/refunds(status='RETURN_SHIPPED', keyword=${KW})}">已寄回 <span th:text="${'(' + countShipped + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'COMPLETED' ? 'active' : ''}" th:href="@{/admin/store/refunds(status='COMPLETED', keyword=${KW})}">已退款 <span th:text="${'(' + countCompleted + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'REJECTED' ? 'active' : ''}" th:href="@{/admin/store/refunds(status='REJECTED', keyword=${KW})}">已驳回 <span th:text="${'(' + countRejected + ')'}">(0)</span></a>
+                    </div>
+                    <form method="get" th:action="@{/admin/store/refunds}" style="display:flex;gap:8px;align-items:center">
+                        <input type="hidden" name="status" th:value="${currentStatus == 'ALL' ? '' : currentStatus}">
+                        <input type="text" class="form-control" name="keyword" th:value="${keyword}" placeholder="订单号 / 顾客 / 手机号 / 原因" style="width:240px;height:34px">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass"></i>搜索</button>
+                        <a th:if="${keyword != null or currentStatus != 'ALL'}" class="btn btn-secondary" th:href="@{/admin/store/refunds}">重置</a>
+                    </form>
+                </div>
+                <div class="sp-note" style="margin:8px 18px 14px">
+                    <i class="fas fa-circle-info"></i>
+                    <div>流程：顾客申请 → AI 初审 → 人工审核 → 顾客寄回 → 门店确认收货并退款</div>
+                </div>
+            </div>
+
+            <!-- 列表 -->
+            <div class="card border-0" th:if="${!#lists.isEmpty(refunds)}" style="margin-top:14px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px">
+                    <span class="sp-count">共 <span th:text="${#lists.size(refunds)}">0</span> 笔退款申请，按申请时间倒序</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:128px">顾客</th><th style="width:150px">订单</th><th>退款原因</th>
+                            <th style="width:104px;text-align:right">退款金额</th><th style="width:92px">AI 初审</th><th style="width:132px">状态</th><th style="width:112px">申请时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${refunds}" th:with="rv=${reviews.get(r.id)}">
+                            <td>
+                                <div th:text="${r.customerName != null ? r.customerName : '—'}">顾客</div>
+                                <div class="num" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${r.customerPhone != null ? r.customerPhone : '—'}">-</div>
+                            </td>
+                            <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${(rv != null and rv.orderNo != null) ? rv.orderNo : '#' + r.orderId}">#1</td>
+                            <td style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${r.reason != null ? r.reason : '—'}">原因</td>
+                            <td class="sp-money num" style="text-align:right" th:text="'¥' + ${#numbers.formatDecimal(r.refundAmount != null ? r.refundAmount : 0, 1, 'COMMA', 2, 'POINT')}">¥0.00</td>
+                            <td>
+                                <span th:if="${rv != null}" class="badge-tag" th:classappend="${rv.conclusion == 'PASS' ? 'is-brand' : (rv.conclusion == 'REVIEW' ? 'is-amber' : 'is-danger')}" th:text="${rv.conclusion == 'PASS' ? '通过' : (rv.conclusion == 'REVIEW' ? '存疑' : '驳回')}">通过</span>
+                                <span th:if="${rv == null}" style="color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td><span class="badge-tag" th:classappend="${r.status == 'SUBMITTED' ? 'is-amber' : (r.status == 'COMPLETED' ? 'is-brand' : (r.status == 'REJECTED' ? 'is-danger' : 'is-blue'))}" th:text="${r.status == 'SUBMITTED' ? '待审核' : (r.status == 'APPROVED' ? '已通过·待寄回' : (r.status == 'RETURN_SHIPPED' ? '已寄回' : (r.status == 'COMPLETED' ? '已退款' : (r.status == 'REJECTED' ? '已驳回' : '未知'))))}">待审核</span></td>
+                            <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/refunds/{id}(id=${r.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm" th:classappend="${r.status == 'SUBMITTED' ? 'btn-primary' : 'btn-outline-primary'}" th:href="@{/admin/store/refunds/{id}(id=${r.id})}" th:text="${r.status == 'SUBMITTED' ? '审核' : '查看'}">审核</a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(refunds)}" style="margin-top:14px">
+                <div class="sp-empty" th:if="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-filter"></i></div>
+                    <div class="e-title">没有符合条件的退款申请</div>
+                    <div class="e-desc">当前状态下没有匹配的记录，可以换个关键字或清除筛选条件</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/refunds}">清除筛选</a></div>
+                </div>
+                <div class="sp-empty" th:unless="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-rotate-left"></i></div>
+                    <div class="e-title">暂无退款申请</div>
+                    <div class="e-desc">顾客在商城申请退款后会出现在这里，AI 会先做一轮资格初审</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

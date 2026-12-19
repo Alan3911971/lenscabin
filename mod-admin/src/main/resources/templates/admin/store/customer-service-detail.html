@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">会话详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .cs-msg { display: flex; margin-bottom: 16px; }
+        .cs-msg > div { display: flex; flex-direction: column; max-width: 100%; min-width: 0; }
+        .cs-msg.is-user { justify-content: flex-end; }
+        .cs-msg.is-user > div { align-items: flex-end; }
+        .cs-bubble { max-width: 72%; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.65; word-break: break-word; }
+        .cs-bubble.is-user { background: var(--sp-brand); color: #fff; border-bottom-right-radius: 4px; }
+        .cs-bubble.is-ai { background: #fff; color: var(--sp-ink); border: 1px solid var(--sp-line-2); border-bottom-left-radius: 4px; }
+        .cs-bubble.is-human { background: var(--sp-brand-soft); color: var(--sp-brand-deep); border: 1px solid #cfe9e3; border-bottom-left-radius: 4px; }
+        .cs-tag { font-size: 11px; color: var(--sp-ink-3); margin-bottom: 3px; }
+        .cs-media { max-width: 240px; border-radius: 8px; display: block; }
+        .cs-reply { display: flex; gap: 10px; align-items: stretch; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="|会话 #${cs.id}|">会话</div>
+                    <div class="sp-sub">
+                        <span th:text="${cs.userName != null ? cs.userName : '访客'}">访客</span>
+                        <span style="margin:0 6px;color:var(--sp-line-2)">·</span>
+                        <span th:text="${cs.phone != null ? cs.phone : '无联系方式'}">无联系方式</span>
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/customer-service}"><i class="fas fa-arrow-left"></i> 会话列表</a>
+                    <form method="post" th:action="@{/admin/store/customer-service/{id}/close(id=${cs.id})}" th:if="${cs.status != 'CLOSED'}" style="display:inline">
+                        <button class="btn" type="submit"><i class="fas fa-xmark"></i> 结束会话</button>
+                    </form>
+                    <form method="post" th:action="@{/admin/store/customer-service/{id}/reopen(id=${cs.id})}" th:if="${cs.status == 'CLOSED'}" style="display:inline">
+                        <button class="btn btn-primary" type="submit"><i class="fas fa-rotate-left"></i> 重新打开</button>
+                    </form>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <div style="max-width:900px">
+
+                <div class="card mb-3">
+                    <div class="card-body" style="display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--sp-ink-2)">
+                        <div>用户 <strong style="color:var(--sp-ink)" th:text="${cs.userName != null ? cs.userName : '访客'}">访客</strong></div>
+                        <div>电话 <strong style="color:var(--sp-ink)" th:text="${cs.phone != null ? cs.phone : '—'}">—</strong></div>
+                        <div>用户 ID <strong style="color:var(--sp-ink)" th:text="${cs.userId != null ? cs.userId : '—'}">—</strong></div>
+                        <div>状态
+                            <span class="badge-tag is-amber" th:if="${cs.status == 'WAITING'}">待接入</span>
+                            <span class="badge-tag is-blue" th:if="${cs.status == 'HUMAN'}">人工中</span>
+                            <span class="badge-tag" th:if="${cs.status == 'CLOSED'}">已结束</span>
+                        </div>
+                        <div>创建 <strong style="color:var(--sp-ink)" th:text="${cs.createdAt != null ? #temporals.format(cs.createdAt, 'MM-dd HH:mm') : '—'}">—</strong></div>
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-body" style="background:var(--sp-canvas);min-height:360px;max-height:520px;overflow-y:auto;padding:16px">
+                        <div th:each="m : ${messages}" class="cs-msg" th:classappend="${m.sender == 'user' ? 'is-user' : ''}">
+                            <div>
+                                <div class="cs-tag" th:switch="${m.sender}" th:classappend="${m.sender == 'user' ? 'is-user' : ''}">
+                                    <span th:case="'user'">用户</span>
+                                    <span th:case="'ai'">AI 客服</span>
+                                    <span th:case="'human'">人工客服</span>
+                                </div>
+                                <div class="cs-bubble" th:classappend="${m.sender == 'user' ? 'is-user' : (m.sender == 'human' ? 'is-human' : 'is-ai')}">
+                                    <span th:if="${m.type == null or m.type == 'text'}" th:text="${m.content}">内容</span>
+                                    <img th:if="${m.type == 'image'}" class="cs-media" th:src="${m.mediaUrl != null ? m.mediaUrl : m.content}" alt="图片">
+                                    <video th:if="${m.type == 'video'}" class="cs-media" th:src="${m.mediaUrl != null ? m.mediaUrl : m.content}" controls style="max-height:220px"></video>
+                                    <audio th:if="${m.type == 'audio'}" th:src="${m.mediaUrl != null ? m.mediaUrl : m.content}" controls style="max-width:240px"></audio>
+                                    <a th:if="${m.type == 'file'}" th:href="${m.mediaUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:7px;padding:8px 12px;background:#fff;border:1px solid var(--sp-line-2);border-radius:8px;color:var(--sp-brand-deep);text-decoration:none">
+                                        <i class="fas fa-paperclip"></i><span th:text="${m.content != null ? m.content : '文件'}">文件</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="sp-empty" th:if="${#lists.isEmpty(messages)}" style="padding:40px 0">
+                            <div class="e-title">暂无消息</div>
+                            <div class="e-desc">顾客尚未发言</div>
+                        </div>
+                    </div>
+                </div>
+
+                <form class="card" method="post" th:action="@{/admin/store/customer-service/{id}/reply(id=${cs.id})}">
+                    <div class="card-body">
+                        <div class="cs-reply">
+                            <textarea name="content" class="form-control" style="min-height:86px;resize:vertical" placeholder="输入回复内容，发送后会话转入人工模式…" required></textarea>
+                            <button class="btn btn-primary" type="submit" style="min-width:92px"><i class="fas fa-paper-plane"></i> 发送</button>
+                        </div>
+                        <div class="sp-hint">回复后会话标记为「人工中」，消费者端小程序 5 秒轮询实时收到。</div>
+                    </div>
+                </form>
+
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

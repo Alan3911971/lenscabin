@@ -1,0 +1,195 @@
+<!--pages/order-detail/order-detail.wxml-->
+<view class="page">
+  <!-- 订单状态头部 -->
+  <view class="status-header">
+    <view class="status-bg"></view>
+    <view class="status-content">
+      <text class="status-icon">{{statusInfo.icon}}</text>
+      <text class="status-text">{{statusInfo.text}}</text>
+      <text class="status-desc">{{statusInfo.desc}}</text>
+    </view>
+  </view>
+
+  <!-- 订单流程 -->
+  <view class="section-card">
+    <view class="section-title">订单流程</view>
+    
+    <!-- 物流流程 -->
+    <view class="flow-section" tt:if="{{order.deliveryType === 'express'}}">
+      <view class="flow-type">
+        <text class="flow-type-icon">🚚</text>
+        <text class="flow-type-text">物流配送</text>
+      </view>
+      <view class="flow-timeline">
+        <view class="flow-item {{item.completed ? 'completed' : ''}} {{item.current ? 'current' : ''}}" tt:for="{{expressFlow}}" tt:key="id">
+          <view class="flow-dot"></view>
+          <view class="flow-line" tt:if="{{index < expressFlow.length - 1}}"></view>
+          <view class="flow-info">
+            <text class="flow-name">{{item.name}}</text>
+            <text class="flow-time" tt:if="{{item.time}}">{{item.time}}</text>
+            <text class="flow-desc" tt:if="{{item.desc}}">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+      <!-- 物流信息 -->
+      <view class="logistics-info" tt:if="{{order.logistics}}">
+        <view class="logistics-header">
+          <text class="logistics-company">{{order.logistics.company}}</text>
+          <text class="logistics-no">运单号：{{order.logistics.no}}</text>
+        </view>
+        <view class="logistics-detail">
+          <text class="logistics-text">{{order.logistics.lastStatus}}</text>
+          <text class="logistics-time">{{order.logistics.lastTime}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 自取流程 -->
+    <view class="flow-section" tt:if="{{order.deliveryType === 'pickup'}}">
+      <view class="flow-type">
+        <text class="flow-type-icon">🏪</text>
+        <text class="flow-type-text">门店自取</text>
+      </view>
+      <view class="flow-timeline">
+        <view class="flow-item {{item.completed ? 'completed' : ''}} {{item.current ? 'current' : ''}}" tt:for="{{pickupFlow}}" tt:key="id">
+          <view class="flow-dot"></view>
+          <view class="flow-line" tt:if="{{index < pickupFlow.length - 1}}"></view>
+          <view class="flow-info">
+            <text class="flow-name">{{item.name}}</text>
+            <text class="flow-time" tt:if="{{item.time}}">{{item.time}}</text>
+            <text class="flow-desc" tt:if="{{item.desc}}">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 加工/物流操作记录（后台真实记录） -->
+    <view class="flow-section" tt:if="{{orderLogs.length > 0}}">
+      <view class="flow-type">
+        <text class="flow-type-icon">📋</text>
+        <text class="flow-type-text">操作记录</text>
+      </view>
+      <view class="flow-timeline">
+        <view class="flow-item completed" tt:for="{{orderLogs}}" tt:key="id">
+          <view class="flow-dot"></view>
+          <view class="flow-line" tt:if="{{index < orderLogs.length - 1}}"></view>
+          <view class="flow-info">
+            <text class="flow-name">{{item.action}}</text>
+            <text class="flow-time">{{item.time}}</text>
+            <text class="flow-desc" tt:if="{{item.detail}}">{{item.detail}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 收货信息 -->
+  <view class="section-card" tt:if="{{order.deliveryType === 'express'}}">
+    <view class="section-title">收货信息</view>
+    <view class="address-info">
+      <view class="address-top">
+        <text class="address-name">{{order.shippingName}}</text>
+        <text class="address-phone">{{order.shippingPhone}}</text>
+      </view>
+      <text class="address-detail">{{order.shippingAddress}}</text>
+    </view>
+  </view>
+
+  <!-- 商品信息 -->
+  <view class="section-card">
+    <view class="section-title">商品信息</view>
+    <view class="goods-list">
+      <view class="goods-item" tt:for="{{order.items}}" tt:key="productId">
+        <view class="goods-image">
+          <image src="{{item.image}}" mode="aspectFit"></image>
+        </view>
+        <view class="goods-info">
+          <text class="goods-name">{{item.productName}}</text>
+          <text class="goods-spec" tt:if="{{item.spec}}">{{item.spec}}</text>
+          <view class="goods-bottom">
+            <text class="goods-price">¥{{item.price}}</text>
+            <text class="goods-qty">x{{item.quantity}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 费用明细 -->
+  <view class="section-card">
+    <view class="section-title">费用明细</view>
+    <view class="fee-list">
+      <view class="fee-item">
+        <text class="fee-label">商品金额</text>
+        <text class="fee-value">¥{{order.goodsAmount}}</text>
+      </view>
+      <view class="fee-item" tt:if="{{order.deliveryType === 'express'}}">
+        <text class="fee-label">运费</text>
+        <text class="fee-value">{{order.shippingFee > 0 ? '¥' + order.shippingFee : '免运费'}}</text>
+      </view>
+      <view class="fee-item" tt:if="{{order.discount > 0}}">
+        <text class="fee-label">优惠</text>
+        <text class="fee-value discount">-¥{{order.discount}}</text>
+      </view>
+      <view class="fee-item total">
+        <text class="fee-label">实付金额</text>
+        <text class="fee-value total-price">¥{{order.totalAmount}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 订单信息 -->
+  <view class="section-card">
+    <view class="section-title">订单信息</view>
+    <view class="order-info-grid">
+      <!-- 订单编号 - 整行显示，带复制按钮 -->
+      <view class="info-item full-width">
+        <text class="info-label">订单编号</text>
+        <view class="info-value-row">
+          <text class="info-value order-no">{{order.orderNo}}</text>
+          <view class="copy-btn" bindtap="copyOrderNo">
+            <text class="copy-icon">📋</text>
+            <text>复制</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 下单时间和支付方式 - 两列布局 -->
+      <view class="info-item">
+        <text class="info-label">下单时间</text>
+        <text class="info-value">{{order.createdAt}}</text>
+      </view>
+      <view class="info-item" tt:if="{{order.paymentMethod}}">
+        <text class="info-label">支付方式</text>
+        <text class="info-value">{{order.paymentMethod}}</text>
+      </view>
+
+      <!-- 支付时间 - 整行显示（时间较长） -->
+      <view class="info-item full-width" tt:if="{{order.payTime}}">
+        <text class="info-label">支付时间</text>
+        <text class="info-value">{{order.payTime}}</text>
+      </view>
+
+      <!-- 订单备注 - 整行显示，可能较长 -->
+      <view class="info-item full-width" tt:if="{{order.remark}}">
+        <text class="info-label">订单备注</text>
+        <text class="info-value remark">{{order.remark}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部操作按钮 -->
+  <view class="bottom-bar" tt:if="{{order.status !== 'completed'}}">
+    <view class="action-btn" tt:if="{{order.status === 'pending'}}" bindtap="cancelOrder">取消订单</view>
+    <view class="action-btn" tt:if="{{order.status === 'pending'}}" bindtap="payOrder">去支付</view>
+    <view class="action-btn" tt:if="{{order.status === 'shipped'}}" bindtap="confirmReceive">确认收货</view>
+    <button class="action-btn contact-btn" open-type="contact" session-from="order-{{order.id}}">联系客服</button>
+  </view>
+
+  <!-- 已完成订单底部 -->
+  <view class="bottom-bar" tt:if="{{order.status === 'completed'}}">
+    <view class="action-btn" bindtap="buyAgain">再次购买</view>
+    <view class="action-btn" bindtap="applyRefund">申请退款</view>
+    <button class="action-btn contact-btn" open-type="contact" session-from="order-{{order.id}}">联系客服</button>
+  </view>
+</view>

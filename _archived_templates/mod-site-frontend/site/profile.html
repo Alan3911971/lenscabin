@@ -1,0 +1,151 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='个人中心')}"><title>个人中心 - LensCabin</title></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container">
+    <nav class="breadcrumb-nav">
+        <a th:href="@{/}">首页</a><span class="separator">&rsaquo;</span>
+        <span class="active">个人中心</span>
+    </nav>
+    <h2 class="mb-4"><i class="fas fa-user-circle me-2"></i>个人中心</h2>
+    <div class="profile-layout">
+        <aside class="profile-sidebar">
+            <div class="user-card">
+                <div class="avatar-circle"><i class="fas fa-user"></i></div>
+                <div class="user-name">用户</div>
+                <div class="user-since small text-muted">加入于 2026-01-01</div>
+            </div>
+            <nav class="side-nav">
+                <a th:href="@{/addresses}" class="side-nav-link"><i class="fas fa-map-marker-alt"></i>收货地址</a>
+                <a th:href="@{/profile}" class="side-nav-link active"><i class="fas fa-user-edit"></i>个人信息</a>
+                <a th:href="@{/profile} + '#tryonRecords'" class="side-nav-link"><i class="fas fa-cube"></i>我的 AI 试戴</a>
+                <a th:href="@{/logout}" class="side-nav-link text-danger"><i class="fas fa-sign-out-alt"></i>退出登录</a>
+            </nav>
+        </aside>
+        <main class="profile-main">
+            <div class="profile-card">
+                <h5 class="mb-3">编辑资料</h5>
+                <form th:action="@{/profile/update}" method="post">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">昵称</label>
+                            <input type="text" class="form-control" name="nickname" placeholder="设置昵称">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">手机号</label>
+                            <input type="text" class="form-control" name="phone" placeholder="绑定手机号">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">邮箱</label>
+                            <input type="email" class="form-control" name="email" placeholder="绑定邮箱">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn-save-profile">保存修改</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <div class="profile-card mt-3">
+                <h5 class="mb-3">修改密码</h5>
+                <form th:action="@{/profile/change-password}" method="post">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">原密码</label>
+                            <input type="password" class="form-control" name="oldPassword" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">新密码</label>
+                            <input type="password" class="form-control" name="newPassword" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">确认新密码</label>
+                            <input type="password" class="form-control" name="confirmPassword" required>
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn-outline-accent">更新密码</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <div class="profile-card mt-3" id="tryonRecords">
+                <h5 class="mb-3"><i class="fas fa-cube me-2"></i>我的 AI 试戴</h5>
+                <div class="tryon-records-grid" id="tryonRecordsGrid">
+                    <div class="text-muted small py-2">加载中...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+
+<script>
+(function(){
+  var grid=document.getElementById('tryonRecordsGrid');
+  if(!grid)return;
+  fetch('/tryon/studio/records')
+    .then(function(r){return r.json()})
+    .then(function(d){
+      if(!d.success){grid.innerHTML='<div class="text-muted small py-2">'+((d.message||'').replace(/</g,'&lt;')||'暂无试戴记录')+'</div>';return}
+      var list=d.records||[];
+      if(!list.length){grid.innerHTML='<div class="text-muted small py-2">还没有试戴记录，去 <a href="/tryon/studio" style="color:var(--accent)">AI 试戴工作室</a> 体验一下吧</div>';return}
+      grid.innerHTML='';
+      list.forEach(function(rec){
+        var a=document.createElement('a');
+        a.className='tryon-record-item';a.href=rec.image||'#';a.target='_blank';
+        if(rec.image&&rec.image.indexOf('data:')!==0)a.setAttribute('download','tryon-'+rec.id+'.png');
+        var img=document.createElement('img');img.src=rec.image||'';img.loading='lazy';img.alt=rec.productName||'试戴效果';
+        img.onerror=function(){this.closest('.tryon-record-item').classList.add('broken')};
+        var meta=document.createElement('div');meta.className='tryon-record-meta';
+        var nm=document.createElement('div');nm.className='tryon-record-name';nm.textContent=rec.productName||'试戴效果';
+        var tm=document.createElement('div');tm.className='tryon-record-time';tm.textContent=rec.createdAt||'';
+        meta.appendChild(nm);meta.appendChild(tm);
+        a.appendChild(img);a.appendChild(meta);
+        grid.appendChild(a);
+      });
+    })
+    .catch(function(){grid.innerHTML='<div class="text-muted small py-2">加载失败，请稍后重试</div>'});
+})();
+</script>
+
+<style>
+.breadcrumb-nav{padding:16px 0;font-size:.88rem;color:var(--text-muted)}
+.breadcrumb-nav a{color:var(--text-muted);text-decoration:none}
+.breadcrumb-nav a:hover{color:var(--accent)}
+.breadcrumb-nav .separator{margin:0 8px}
+.breadcrumb-nav .active{color:var(--text);font-weight:500}
+.profile-layout{display:grid;grid-template-columns:260px 1fr;gap:24px;margin-bottom:60px}
+.profile-sidebar{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;height:fit-content}
+.user-card{text-align:center;padding:24px 16px;border-bottom:1px solid var(--border)}
+.avatar-circle{width:72px;height:72px;border-radius:50%;background:var(--accent-light);display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px}
+.avatar-circle i{font-size:2rem;color:var(--accent)}
+.user-name{font-weight:700;font-size:1.05rem}
+.user-since{font-size:.8rem;margin-top:4px}
+.side-nav-link{display:flex;align-items:center;gap:12px;padding:12px 20px;color:var(--text);text-decoration:none;font-size:.9rem;border-left:3px solid transparent;transition:all .12s}
+.side-nav-link:hover{background:var(--accent-light);border-left-color:var(--accent);color:var(--accent)}
+.side-nav-link.active{background:var(--accent-light);border-left-color:var(--accent);color:var(--accent);font-weight:600}
+.side-nav-link i{width:18px;text-align:center}
+.side-nav-link.text-danger:hover{background:#fef2f2;border-left-color:var(--danger);color:var(--danger)}
+.profile-card{background:var(--surface);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow)}
+.profile-card h5{font-weight:700;font-size:1rem}
+.form-label{font-size:.85rem;font-weight:600;color:var(--text);margin-bottom:4px}
+.form-control{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-size:.9rem;transition:border .15s;outline:none}
+.form-control:focus{border-color:var(--accent)}
+.btn-save-profile{padding:10px 28px;background:var(--accent);color:#fff;border:none;border-radius:25px;font-weight:600;font-size:.95rem;cursor:pointer;transition:background .15s}
+.btn-save-profile:hover{background:var(--accent-hover)}
+.tryon-records-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tryon-record-item{display:block;border:1px solid var(--border);border-radius:10px;overflow:hidden;text-decoration:none;transition:transform .15s,box-shadow .15s;background:#fff}
+.tryon-record-item:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.tryon-record-item img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:var(--accent-light)}
+.tryon-record-item.broken img{opacity:.35}
+.tryon-record-meta{padding:8px 10px 10px}
+.tryon-record-name{font-size:.82rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tryon-record-time{font-size:.72rem;color:var(--text-muted);margin-top:2px}
+@media (max-width:768px){
+    .profile-layout{grid-template-columns:1fr}
+}
+</style>
+</body>
+</html>

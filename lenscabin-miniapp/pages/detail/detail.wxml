@@ -1,0 +1,168 @@
+<!--pages/detail/detail.wxml-->
+<view class="page">
+  <!-- 加载状态 -->
+  <view class="loading-state" wx:if="{{loading}}">
+    <view class="spinner"></view>
+    <text>正在加载商品详情...</text>
+  </view>
+
+  <!-- 商品内容 -->
+  <block wx:elif="{{product}}">
+    <!-- 商品图片轮播 -->
+    <view class="dsw">
+      <swiper class="dsw-swiper" indicator-dots indicator-color="rgba(0,0,0,0.2)" indicator-active-color="#1a1a1a" circular>
+        <swiper-item>
+          <view class="swiper-image-wrap">
+            <image src="{{product.mainImage}}" mode="aspectFit" class="swiper-image"></image>
+          </view>
+        </swiper-item>
+        <swiper-item wx:if="{{product.image2}}">
+          <view class="swiper-image-wrap">
+            <image src="{{product.image2}}" mode="aspectFit" class="swiper-image"></image>
+          </view>
+        </swiper-item>
+        <swiper-item wx:if="{{product.image3}}">
+          <view class="swiper-image-wrap">
+            <image src="{{product.image3}}" mode="aspectFit" class="swiper-image"></image>
+          </view>
+        </swiper-item>
+      </swiper>
+    </view>
+
+    <!-- 商品信息 -->
+    <view class="card2">
+      <view class="p2row">
+        <text class="p2">¥{{product.price}}</text>
+        <text class="original-price" wx:if="{{product.originalPrice}}">¥{{product.originalPrice}}</text>
+        <view class="discount-tag" wx:if="{{product.originalPrice}}">{{product.discount}}折</view>
+      </view>
+      <text class="dbrand2">{{product.brand || 'LensCabin'}}</text>
+      <text class="dname2">{{product.name}}</text>
+      <rich-text class="ddesc2" wx:if="{{product.description}}" nodes="{{product.description}}"></rich-text>
+      <text class="ddesc2" wx:else>精选优质材料，舒适佩戴体验</text>
+    </view>
+
+    <!-- 规格选择 -->
+    <view class="card2">
+      <view class="ct">选择颜色</view>
+      <view class="crow2">
+        <view class="cpt {{selectedColor === index ? 'active' : ''}}" wx:for="{{colors}}" wx:key="*this" data-index="{{index}}" bindtap="selectColor">
+          <view class="cpt-dot" style="background:{{item}}"></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 服务保障 -->
+    <view class="card2">
+      <view class="ct">服务保障</view>
+      <view class="svc">
+        <view class="svc-item">
+          <text class="service-icon">🚚</text>
+          <text class="service-text">免费配送</text>
+        </view>
+        <view class="svc-item">
+          <text class="service-icon">🔄</text>
+          <text class="service-text">30天无理由退换</text>
+        </view>
+        <view class="svc-item">
+          <text class="service-icon">🛡️</text>
+          <text class="service-text">正品保障</text>
+        </view>
+        <view class="svc-item">
+          <text class="service-icon">👓</text>
+          <text class="service-text">专业验光</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 商品详情 -->
+    <view class="card2">
+      <view class="ct">商品详情</view>
+      <view class="detail-row" wx:if="{{product.material}}">
+        <text class="detail-label">材质</text>
+        <text class="detail-value">{{product.material}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{product.shape}}">
+        <text class="detail-label">形状</text>
+        <text class="detail-value">{{product.shape}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{product.weight}}">
+        <text class="detail-label">重量</text>
+        <text class="detail-value">{{product.weight}}g</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">适用人群</text>
+        <text class="detail-value">男女通用</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">产地</text>
+        <text class="detail-value">中国</text>
+      </view>
+    </view>
+
+    <!-- 顾客评价（2026-11-23 D7：真实数据，接口失败/无评价时按需降级，不留空白块） -->
+    <view class="card2" wx:if="{{reviewShow}}">
+      <view class="rvhead">
+        <text class="ct rvct">顾客评价</text>
+        <view class="rvsum" wx:if="{{reviewTotal > 0}}">
+          <text class="rvavg">{{reviewAvg || '-'}}</text>
+          <text class="rvmeta">分 · 共 {{reviewTotal}} 条</text>
+        </view>
+      </view>
+      <view class="rvitem" wx:for="{{reviewList}}" wx:key="id">
+        <view class="rvtop">
+          <text class="rvname">{{item.nickname}}</text>
+          <text class="rvstars">{{item.starText}}</text>
+        </view>
+        <text class="rvtext">{{item.content}}</text>
+        <view class="rvimgs" wx:if="{{item.images.length > 0}}">
+          <image class="rvimg"
+                 wx:for="{{item.images}}"
+                 wx:for-item="img"
+                 wx:key="*this"
+                 src="{{img}}"
+                 mode="aspectFill"
+                 data-url="{{img}}"
+                 data-urls="{{item.images}}"
+                 bindtap="previewReviewImage"></image>
+        </view>
+        <text class="rvtime" wx:if="{{item.createdAtText}}">{{item.createdAtText}}</text>
+      </view>
+    </view>
+    <view class="card2 rvempty" wx:elif="{{reviewLoaded && !reviewShow}}">
+      <text class="ct rvct">顾客评价</text>
+      <text class="rvemptytx">暂无评价，期待您的第一条评价</text>
+    </view>
+
+    <!-- 底部操作栏 -->
+    <view class="bbar">
+      <view class="bbar-icons">
+        <view class="bic" bindtap="goCart">
+          <text class="bic-icon">🛒</text>
+          <text class="bic-text">购物车</text>
+          <view class="cart-badge" wx:if="{{cartCount > 0}}">{{cartCount}}</view>
+        </view>
+        <view class="bic" bindtap="goCustomerService">
+          <text class="bic-icon">💬</text>
+          <text class="bic-text">咨询客服</text>
+        </view>
+      </view>
+      <view class="btryon" wx:if="{{aiTryon}}" bindtap="goTryon">
+        <view class="tryon-frame"></view>
+        <view class="tryon-play"></view>
+        <text>AI 试戴</text>
+      </view>
+      <view class="brow">
+        <view class="bbtn bcart" bindtap="addToCart">加入购物车</view>
+        <view class="bbtn bbuy" bindtap="buyNow">立即购买</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 空状态 -->
+  <view class="emptyst" wx:else>
+    <text class="ei">😔</text>
+    <text class="et">商品不存在或已下架</text>
+    <view class="ebtn" bindtap="goBack">返回商品列表</view>
+  </view>
+</view>

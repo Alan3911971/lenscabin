@@ -1,0 +1,75 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">拼团订单</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量拼团订单，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/group-buy}">
+          <div class="col-md-2"><label class="form-label small">活动类型</label>
+            <select name="activityType" class="form-select form-select-sm"><option value="">全部</option><option value="GOODS">商品拼</option><option value="SERVICE">服务拼</option></select>
+          </div>
+          <div class="col-md-2"><label class="form-label small">拼团状态</label>
+            <select name="status" class="form-select form-select-sm"><option value="">全部</option><option value="PENDING">待成团</option><option value="SUCCESS">已成团</option><option value="FAILED">已失败</option></select>
+          </div>
+          <div class="col-md-2"><label class="form-label small">支持定制镜片</label>
+            <select name="customLens" class="form-select form-select-sm"><option value="">全部</option><option value="YES">是</option><option value="NO">否</option></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm"><input type="text" name="keyword" class="form-control" placeholder="订单号/活动名"><button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button></div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/group-buy}" class="btn btn-outline-secondary btn-sm">重置</a>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>拼团订单列表</h6></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>订单号</th><th>活动名称</th><th>类型</th><th>用户</th><th>金额</th><th>状态</th><th>成团进度</th><th>截止时间</th><th style="width:96px">操作</th></tr></thead>
+            <tbody>
+              <tr th:each="o : ${orders}">
+                <td class="small font-monospace" th:text="${o.orderNo} ?: '-'">#</td>
+                <td th:text="${o.frameName} ?: '拼团活动'">-</td>
+                <td><span class="badge bg-info">商品拼</span></td>
+                <td th:text="${o.consumerName} ?: '-'">-</td>
+                <td class="fw-bold small" th:text="${o.totalAmount} ?: '0'">0</td>
+                <td><span class="badge bg-success">已成团</span></td>
+                <td><div class="progress" style="height:6px;width:80px;"><div class="progress-bar" style="width:80%"></div></div><small>4/5</small></td>
+                <td class="small text-muted">2026-08-30 18:00</td>
+                <td>
+                  <span class="row-actions">
+                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无拼团订单</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

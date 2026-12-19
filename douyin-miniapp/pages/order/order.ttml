@@ -1,0 +1,129 @@
+<!--pages/order/order.ttml-->
+<view class="page">
+  <!-- 收货地址（快递配送时展示） -->
+  <view class="address-section" bindtap="selectAddress" tt:if="{{deliveryType === 'express'}}">
+    <view class="address-icon">📍</view>
+    <view class="address-info" tt:if="{{address}}">
+      <view class="address-top">
+        <text class="address-name">{{name}}</text>
+        <text class="address-phone">{{phone}}</text>
+      </view>
+      <text class="address-detail">{{address}}</text>
+    </view>
+    <view class="address-info" tt:else>
+      <text class="address-empty">请选择收货地址</text>
+    </view>
+    <view class="address-arrow">›</view>
+  </view>
+  <!-- 门店自取（自取时展示） -->
+  <view class="address-section pickup" tt:else>
+    <view class="address-icon">🏬</view>
+    <view class="address-info">
+      <text class="address-empty">门店自取 · 配镜加工完成后到店取镜</text>
+    </view>
+  </view>
+
+  <!-- 商品列表 -->
+  <view class="goods-section">
+    <view class="section-title">商品清单</view>
+    <view class="goods-item" tt:for="{{items}}" tt:key="id">
+      <view class="goods-image">
+        <image src="{{item.image}}" mode="aspectFit"></image>
+      </view>
+      <view class="goods-info">
+        <text class="goods-name">{{item.name}}</text>
+        <view class="goods-meta" tt:if="{{item.color}}">
+          <text class="color-dot" style="background:{{item.color}}"></text>
+          <text>颜色已选</text>
+        </view>
+        <view class="goods-bottom">
+          <text class="goods-price">¥{{item.price}}</text>
+          <text class="goods-qty">x{{item.quantity}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 配送方式 -->
+  <view class="option-section">
+    <view class="section-title">配送方式</view>
+    <view class="pay-option {{deliveryType === 'express' ? 'active' : ''}}" data-delivery="express" bindtap="selectDelivery">
+      <text class="pay-name">快递配送</text>
+      <text class="pay-desc">配送到家</text>
+      <view class="pay-radio {{deliveryType === 'express' ? 'checked' : ''}}">
+        <text tt:if="{{deliveryType === 'express'}}">✓</text>
+      </view>
+    </view>
+    <view class="pay-option {{deliveryType === 'pickup' ? 'active' : ''}}" data-delivery="pickup" bindtap="selectDelivery">
+      <text class="pay-name">门店自取</text>
+      <text class="pay-desc">到店取镜</text>
+      <view class="pay-radio {{deliveryType === 'pickup' ? 'checked' : ''}}">
+        <text tt:if="{{deliveryType === 'pickup'}}">✓</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 支付方式 -->
+  <view class="option-section">
+    <view class="section-title">支付方式</view>
+    <view class="pay-option {{payMethod === 'douyin' ? 'active' : ''}}" data-method="douyin" bindtap="selectPayMethod">
+      <view class="pay-icon">🧾</view>
+      <text class="pay-name">抖音支付</text>
+      <text class="pay-desc" tt:if="{{payChannelReady}}">下单后唤起抖音收银台</text>
+      <text class="pay-desc" tt:else>待开通，先下单到店/客服付款</text>
+      <view class="pay-radio {{payMethod === 'douyin' ? 'checked' : ''}}">
+        <text tt:if="{{payMethod === 'douyin'}}">✓</text>
+      </view>
+    </view>
+    <view class="pay-option {{payMethod === 'balance' ? 'active' : ''}}" data-method="balance" bindtap="selectPayMethod">
+      <view class="pay-icon">💰</view>
+      <text class="pay-name">余额支付</text>
+      <text class="pay-balance">余额 ¥0.00</text>
+      <view class="pay-radio {{payMethod === 'balance' ? 'checked' : ''}}">
+        <text tt:if="{{payMethod === 'balance'}}">✓</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 订单备注 -->
+  <view class="remark-section">
+    <text class="remark-label">订单备注</text>
+    <input class="remark-input" placeholder="选填，可填写您的特殊需求" value="{{remark}}" bindinput="setRemark" maxlength="100" />
+  </view>
+
+  <!-- 费用明细 -->
+  <view class="fee-section">
+    <view class="fee-row">
+      <text class="fee-label">商品金额</text>
+      <text class="fee-value">¥{{total}}</text>
+    </view>
+    <view class="fee-row">
+      <text class="fee-label">运费</text>
+      <text class="fee-value free">免运费</text>
+    </view>
+    <view class="fee-row" tt:if="{{firstOrderTag}}">
+      <text class="fee-label">新用户首单</text>
+      <text class="fee-value discount">-¥{{firstOrderDiscount}}</text>
+    </view>
+    <view class="fee-row coupon-row" bindtap="onCouponTap">
+      <text class="fee-label">优惠券</text>
+      <text class="fee-value discount" tt:if="{{couponName}}">{{couponName}} -¥{{couponDiscount}} ›</text>
+      <text class="fee-value coupon-tip" tt:elif="{{couponCount > 0}}">未使用优惠券 · {{couponCount}}张可用 ›</text>
+      <text class="fee-value coupon-tip" tt:else>暂无可用</text>
+    </view>
+    <view class="fee-divider"></view>
+    <view class="fee-row total">
+      <text class="fee-label">实付金额</text>
+      <text class="fee-value total-price">¥{{payTotal}}</text>
+    </view>
+  </view>
+
+  <!-- 底部提交栏 -->
+  <view class="bottom-bar">
+    <view class="bottom-total">
+      <text class="total-label">合计：</text>
+      <text class="total-price">¥{{payTotal}}</text>
+    </view>
+    <view class="submit-btn" bindtap="submit">提交订单</view>
+  </view>
+</view>

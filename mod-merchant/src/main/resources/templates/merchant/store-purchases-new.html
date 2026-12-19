@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>门店采购看板 - LensCabin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
+    <style>
+        .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
+        .kpi-card { background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); border-radius:14px; color:#fff; }
+        .kpi-card .stat { background:rgba(255,255,255,.14); border-radius:10px; padding:10px 14px; }
+        .kpi-card .stat .k { font-size:12px; opacity:.85; }
+        .kpi-card .stat .v { font-size:18px; font-weight:700; }
+        .order-no { font-family:Consolas,Menlo,monospace; font-size:12px; color:#64748b; }
+        .status-tag { font-size:11px; padding:3px 9px; border-radius:20px; font-weight:600; }
+        .st-PENDING      { background:#e0e7ff; color:#4338ca; }
+        .st-IN_PRODUCTION{ background:#fef3c7; color:#92400e; }
+        .st-READY_SHIP   { background:#dbeafe; color:#1e40af; }
+        .st-SHIPPED      { background:#d1fae5; color:#065f46; }
+        .st-COMPLETED    { background:#e5e7eb; color:#374151; }
+        .st-CANCELLED    { background:#fee2e2; color:#991b1b; }
+        .order-row:hover { background:var(--surface); cursor:pointer; }
+        .pay-tag { font-size:11px; padding:2px 8px; border-radius:20px; }
+        .pt-UNPAID     { background:#fee2e2; color:#991b1b; }
+        .pt-INSTALLMENT{ background:#fef3c7; color:#92400e; }
+        .pt-FULL       { background:#d1fae5; color:#065f46; }
+        .filter-bar { background:var(--surface); border:1px solid #eef2f7; border-radius:10px; padding:12px 14px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 2026-12-17 列表页标准块：本页不走 layout :: head，需自行引入公共操作列样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header('门店采购看板')}"></div>
+    <div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span>门店采购看板</span></h1>
+      </div>
+    </div>
+
+        <!--
+          2026-12-17 列表页标准块改造记录（store-purchases-new.html · 门店采购看板）：
+          - 本页是前端 JS 渲染页（契约 GET /merchant/store-purchases，接口不可达时降级 mock），
+            Controller（MerchantPurchasePageController#kanban）只注入 pageTitle、不查库，
+            因此指标卡不走服务端 stats 片段，而是直接使用标准类名 pv2-stats / pv2-stat / pv2-stat-lbl / pv2-stat-val，
+            数值仍由原 renderKPI() 用同一批 DOM id 实时填入（id 一个没改，JS 不报错）。
+          - 原紫色渐变 .kpi-card 已移除，避免同屏两套口径；筛选条换成 pv2-panel pv2-filters 外壳（controls 与 id 原样）。
+          - 列表行操作按钮改为标准 .row-actions / .row-act.is-primary（onclick 未改）。
+        -->
+
+        <!-- 演示模式提示(mock 降级时显示) -->
+        <div class="alert demo-banner py-2 d-none" id="demoBanner">
+            <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/merchant/store-purchases</code> 契约尚未就绪,当前展示 mock 看板数据。
+        </div>
+
+        <!-- ===== 指标卡（标准块，JS 填充） ===== -->
+        <div class="pv2-stats mb-3" id="kpiStats">
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-file-invoice me-1"></i>采购订单总数</span>
+                <span class="pv2-stat-val" id="kpiTotal">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-money-bill-wave me-1"></i>未付款</span>
+                <span class="pv2-stat-val is-warn" id="kpiUnpaidCount">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-hourglass-half me-1"></i>在途</span>
+                <span class="pv2-stat-val" id="kpiTransit">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-truck me-1"></i>已发货</span>
+                <span class="pv2-stat-val is-ok" id="kpiShipped">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-check-circle me-1"></i>已完成</span>
+                <span class="pv2-stat-val is-ok" id="kpiDone">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-coins me-1"></i>采购总金额</span>
+                <span class="pv2-stat-val is-accent" id="kpiAmount">¥ —</span>
+            </div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <span class="small text-muted" id="kpiScope">— 家门店 · 全部状态</span>
+            <button class="btn btn-outline-secondary btn-sm" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出列表</button>
+        </div>
+
+        <!-- ===== 筛选（标准外壳，控件/事件/筛选项原样保留） ===== -->
+        <div class="pv2-panel pv2-filters mb-3">
+            <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+            <div class="pv2-panel-bd">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm" id="filterStore">
+                        <option value="">全部门店</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm" id="filterStatus">
+                        <option value="">全部状态</option>
+                        <option value="PENDING">待处理</option>
+                        <option value="IN_PRODUCTION">生产中</option>
+                        <option value="READY_SHIP">待发货</option>
+                        <option value="SHIPPED">已发货</option>
+                        <option value="COMPLETED">已完成</option>
+                        <option value="CANCELLED">已取消</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm" id="filterPay">
+                        <option value="">全部付款</option>
+                        <option value="UNPAID">未付款</option>
+                        <option value="INSTALLMENT">分期</option>
+                        <option value="FULL">已付清</option>
+                    </select>
+                </div>
+                <div class="col-md-3 text-end">
+                    <button class="btn btn-primary btn-sm" onclick="loadList(true)"><i class="fas fa-search me-1"></i>查询</button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="resetFilter()"><i class="fas fa-undo me-1"></i>重置</button>
+                </div>
+            </div>
+            </div>
+        </div>
+
+        <!-- ===== 采购单列表 ===== -->
+        <div class="pv2-panel">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-list me-1"></i>采购订单</span>
+                <span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div class="table-responsive">
+                    <table class="table admin-table mb-0">
+                        <thead>
+                        <tr>
+                            <th>单号</th><th>门店</th><th>商品明细</th><th>金额</th>
+                            <th>状态</th><th>付款</th><th>提交时间</th><th style="width:96px">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="orderBody">
+                        <tr><td colspan="8" class="text-center text-muted py-4">加载中…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 详情抽屉 ===== -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-file-invoice me-2 text-primary"></i>采购单详情 <span class="text-muted small ms-2" id="dtNo">—</span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">门店</div><div class="fw-semibold" id="dtStore">—</div></div></div>
+                    <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">状态</div><div class="fw-semibold" id="dtStatus">—</div></div></div>
+                    <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">总金额</div><div class="fw-semibold text-primary" id="dtAmount">¥ —</div></div></div>
+                    <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">付款</div><div class="fw-semibold" id="dtPay">—</div></div></div>
+                </div>
+                <h6 class="mt-3"><i class="fas fa-boxes me-2"></i>采购明细</h6>
+                <table class="table table-sm admin-table">
+                    <thead><tr><th>SKU 类型</th><th>名称</th><th>数量</th><th>单价</th><th>小计</th></tr></thead>
+                    <tbody id="dtItems"><tr><td colspan="5" class="text-center text-muted">—</td></tr></tbody>
+                </table>
+                <div class="small text-muted mt-2" id="dtRemark">—</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
+                <button type="button" class="btn btn-primary d-none" id="dtBtnConvert" onclick="convertToWorkOrder()"><i class="fas fa-cogs me-1"></i>转工单</button>
+                <button type="button" class="btn btn-success d-none" id="dtBtnShip" onclick="shipOrder()"><i class="fas fa-truck me-1"></i>发货</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* ===== Contract: GET /merchant/store-purchases?status=&storeId= → { orders:[{id,orderNo,storeId,storeName,status,totalAmount,paymentStatus,paidAmount,createdAt,items:[...]}], stores:[{id,storeName}] } ===== */
+const API_BASE = '/merchant/store-purchases';
+let STATE = { orders: [], stores: [], currentDetail: null };
+
+const STATUS_LABEL = {
+    PENDING: '待处理', IN_PRODUCTION: '生产中', READY_SHIP: '待发货',
+    SHIPPED: '已发货', COMPLETED: '已完成', CANCELLED: '已取消'
+};
+const PAY_LABEL = { UNPAID: '未付款', INSTALLMENT: '分期', FULL: '已付清' };
+
+function fmtMoney(n) {
+    if (n == null) return '¥ —';
+    return '¥' + Number(n).toFixed(2);
+}
+function fmtTime(s) {
+    if (!s) return '—';
+    return s.replace('T', ' ').substring(0, 16);
+}
+
+async function tryFetch(url, opts) {
+    try {
+        const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+    } catch (e) {
+        return null;
+    }
+}
+
+async function loadStores() {
+    const data = await tryFetch(API_BASE + '?storeId=');
+    if (data && data.stores) {
+        STATE.stores = data.stores;
+        const sel = document.getElementById('filterStore');
+        STATE.stores.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id; opt.textContent = s.storeName || ('门店#' + s.id);
+            sel.appendChild(opt);
+        });
+    }
+}
+
+async function loadList(showDemo) {
+    const storeId = document.getElementById('filterStore').value;
+    const status  = document.getElementById('filterStatus').value;
+    const pay     = document.getElementById('filterPay').value;
+
+    let url = API_BASE;
+    const qs = [];
+    if (status) qs.push('status=' + encodeURIComponent(status));
+    if (storeId) qs.push('storeId=' + storeId);
+    if (qs.length) url += '?' + qs.join('&');
+
+    let data = await tryFetch(url);
+    let usedMock = false;
+    if (!data || !Array.isArray(data.orders)) {
+        data = mockData();
+        usedMock = true;
+    }
+    STATE.orders = data.orders;
+    if (data.stores) STATE.stores = data.stores;
+    if (usedMock && showDemo !== false) {
+        document.getElementById('demoBanner').classList.remove('d-none');
+    } else {
+        document.getElementById('demoBanner').classList.add('d-none');
+    }
+
+    // 应用付款筛选(后端可能不直接支持)
+    let orders = STATE.orders;
+    if (pay) orders = orders.filter(o => o.paymentStatus === pay);
+
+    renderKPI(orders);
+    renderList(orders);
+}
+
+function renderKPI(orders) {
+    document.getElementById('kpiTotal').textContent = orders.length;
+    document.getElementById('kpiUnpaidCount').textContent = orders.filter(o => o.paymentStatus !== 'FULL').length;
+    document.getElementById('kpiTransit').textContent = orders.filter(o => ['IN_PRODUCTION','READY_SHIP'].includes(o.status)).length;
+    document.getElementById('kpiShipped').textContent = orders.filter(o => o.status === 'SHIPPED').length;
+    document.getElementById('kpiDone').textContent = orders.filter(o => ['RECEIVED','COMPLETED'].includes(o.status)).length;
+    const totalAmount = orders.reduce((s,o)=>s + Number(o.totalAmount||0), 0);
+    const unpaidAmount = orders.filter(o => o.paymentStatus !== 'FULL').reduce((s,o)=>s + Number(o.totalAmount||0) - Number(o.paidAmount||0), 0);
+    document.getElementById('kpiAmount').textContent = fmtMoney(totalAmount);
+    const scope = document.getElementById('filterStore');
+    const scopeText = scope.value
+        ? (scope.options[scope.selectedIndex].text + ' · ')
+        : '全部门店 · ';
+    document.getElementById('kpiScope').textContent = scopeText + (document.getElementById('filterStatus').value
+        ? STATUS_LABEL[document.getElementById('filterStatus').value] || document.getElementById('filterStatus').value
+        : '全部状态');
+    document.getElementById('listCount').textContent = orders.length + ' 条';
+}
+
+function renderList(orders) {
+    const body = document.getElementById('orderBody');
+    if (!orders.length) {
+        body.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无采购订单</td></tr>';
+        return;
+    }
+    body.innerHTML = orders.map(o => {
+        const items = parseItems(o.items);
+        const itemDesc = items.length
+            ? items.slice(0, 2).map(i => (i.skuName||i.skuType||'商品') + '×' + (i.qty||1)).join('，') + (items.length > 2 ? '…' : '')
+            : '—';
+        return '<tr class="order-row" onclick="showDetail(' + o.id + ')">'
+            + '<td><span class="order-no">' + (o.orderNo || ('#' + o.id)) + '</span></td>'
+            + '<td>' + (o.storeName || ('#' + o.storeId)) + '</td>'
+            + '<td class="small">' + itemDesc + '</td>'
+            + '<td class="fw-semibold">' + fmtMoney(o.totalAmount) + '</td>'
+            + '<td><span class="status-tag st-' + (o.status||'PENDING') + '">' + (STATUS_LABEL[o.status]||o.status||'—') + '</span></td>'
+            + '<td><span class="pay-tag pt-' + (o.paymentStatus||'UNPAID') + '">' + (PAY_LABEL[o.paymentStatus]||o.paymentStatus||'未付款') + '</span></td>'
+            + '<td class="small text-muted">' + fmtTime(o.createdAt) + '</td>'
+            + '<td><span class="row-actions"><button type="button" class="row-act is-primary" title="查看详情" onclick="event.stopPropagation();showDetail(' + o.id + ')"><i class="fas fa-eye"></i><span>详情</span></button></span></td>'
+            + '</tr>';
+    }).join('');
+}
+
+function parseItems(items) {
+    if (Array.isArray(items)) return items;
+    if (typeof items === 'string') {
+        try { return JSON.parse(items); } catch (e) { return []; }
+    }
+    return [];
+}
+
+async function showDetail(id) {
+    const o = STATE.orders.find(x => x.id === id);
+    if (!o) return;
+    STATE.currentDetail = o;
+
+    // 尝试拉详情
+    const data = await tryFetch(API_BASE + '/' + id);
+    const detail = data && data.order ? data : { order: o, items: parseItems(o.items) };
+
+    document.getElementById('dtNo').textContent = detail.order.orderNo || ('#' + detail.order.id);
+    document.getElementById('dtStore').textContent = detail.order.storeName || ('#' + detail.order.storeId);
+    document.getElementById('dtStatus').innerHTML = '<span class="status-tag st-' + (detail.order.status||'PENDING') + '">' + (STATUS_LABEL[detail.order.status]||detail.order.status||'—') + '</span>';
+    document.getElementById('dtAmount').textContent = fmtMoney(detail.order.totalAmount);
+    document.getElementById('dtPay').innerHTML = '<span class="pay-tag pt-' + (detail.order.paymentStatus||'UNPAID') + '">' + (PAY_LABEL[detail.order.paymentStatus]||detail.order.paymentStatus||'未付款') + '</span>'
+        + ' <span class="small text-muted">已付 ' + fmtMoney(detail.order.paidAmount) + '</span>';
+
+    const items = parseItems(detail.order.items || detail.items);
+    const ibody = document.getElementById('dtItems');
+    if (items.length) {
+        ibody.innerHTML = items.map(i =>
+            '<tr><td>' + (i.skuType||'—') + '</td>'
+            + '<td>' + (i.skuName||'—') + '</td>'
+            + '<td>' + (i.qty||1) + '</td>'
+            + '<td>' + fmtMoney(i.unitPrice) + '</td>'
+            + '<td>' + fmtMoney((Number(i.unitPrice||0) * Number(i.qty||1))) + '</td></tr>'
+        ).join('');
+    } else {
+        ibody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">—</td></tr>';
+    }
+    document.getElementById('dtRemark').textContent = detail.order.remark ? '备注: ' + detail.order.remark : '';
+
+    // 操作按钮按状态控制显隐
+    document.getElementById('dtBtnConvert').classList.toggle('d-none', detail.order.status !== 'PENDING');
+    document.getElementById('dtBtnShip').classList.toggle('d-none', !['IN_PRODUCTION','READY_SHIP'].includes(detail.order.status));
+
+    new bootstrap.Modal(document.getElementById('detailModal')).show();
+}
+
+async function convertToWorkOrder() {
+    if (!STATE.currentDetail) return;
+    if (!confirm('确定将该采购单转为生产工单?')) return;
+    const res = await tryFetch(API_BASE + '/' + STATE.currentDetail.id + '/convert-to-work-order', { method: 'POST' });
+    alert(res && res.success ? '已生成工单' : ('操作失败: ' + (res && res.error || '演示模式,操作未生效')));
+    bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();
+    loadList(false);
+}
+
+async function shipOrder() {
+    if (!STATE.currentDetail) return;
+    if (!confirm('确认发货并自动写入出库日志?')) return;
+    const res = await tryFetch(API_BASE + '/' + STATE.currentDetail.id + '/ship', { method: 'POST' });
+    alert(res && res.success ? '已发货' : ('操作失败: ' + (res && res.error || '演示模式,操作未生效')));
+    bootstrap.Modal.getInstance(document.getElementById('detailModal')).hide();
+    loadList(false);
+}
+
+function resetFilter() {
+    document.getElementById('filterStore').value = '';
+    document.getElementById('filterStatus').value = '';
+    document.getElementById('filterPay').value = '';
+    loadList(false);
+}
+
+function exportList() {
+    alert('导出功能待后端提供 /merchant/store-purchases/export 接口');
+}
+
+/* ===== Mock 降级数据 ===== */
+function mockData() {
+    const now = Date.now();
+    return {
+        stores: [
+            { id: 101, storeName: '上海徐汇旗舰店' },
+            { id: 102, storeName: '北京朝阳店' },
+            { id: 103, storeName: '广州天河店' }
+        ],
+        orders: [
+            { id: 9001, orderNo: 'PO20260803001', storeId: 101, storeName: '上海徐汇旗舰店',
+              status: 'PENDING', totalAmount: 3280, paymentStatus: 'UNPAID', paidAmount: 0,
+              createdAt: '2026-08-03T09:12:00',
+              items: [{skuType:'FRAME',skuName:'板材全框',qty:5,unitPrice:280},{skuType:'LENS',skuName:'1.67防蓝光',qty:5,unitPrice:380}] },
+            { id: 9002, orderNo: 'PO20260802002', storeId: 102, storeName: '北京朝阳店',
+              status: 'IN_PRODUCTION', totalAmount: 5600, paymentStatus: 'INSTALLMENT', paidAmount: 2000,
+              createdAt: '2026-08-02T14:30:00',
+              items: [{skuType:'FRAME',skuName:'钛架商务款',qty:10,unitPrice:560}] },
+            { id: 9003, orderNo: 'PO20260801003', storeId: 103, storeName: '广州天河店',
+              status: 'SHIPPED', totalAmount: 1840, paymentStatus: 'FULL', paidAmount: 1840,
+              createdAt: '2026-08-01T11:00:00',
+              items: [{skuType:'CONTACT',skuName:'月抛隐形眼镜',qty:20,unitPrice:92}] },
+            { id: 9004, orderNo: 'PO20260731004', storeId: 101, storeName: '上海徐汇旗舰店',
+              status: 'COMPLETED', totalAmount: 7200, paymentStatus: 'FULL', paidAmount: 7200,
+              createdAt: '2026-07-31T16:45:00',
+              items: [{skuType:'FRAME',skuName:'金属半框',qty:12,unitPrice:300},{skuType:'LENS',skuName:'渐进多焦',qty:12,unitPrice:300}] }
+        ]
+    };
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadStores().then(() => loadList(true));
+});
+</script>
+</body>
+</html>

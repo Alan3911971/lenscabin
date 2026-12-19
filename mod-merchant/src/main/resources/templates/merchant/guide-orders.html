@@ -1,0 +1,1083 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}"><title th:text="|${pageTitle} - 商家|">页面</title>  
+  <style th:fragment="pageStyle">
+.ai-msg{margin-bottom:10px;display:flex;flex-direction:column;}
+.ai-msg.user{align-items:flex-end;}
+.ai-msg .bubble{max-width:84%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.ai-msg.user .bubble{background:#6366f1;color:#fff;border-bottom-right-radius:4px;}
+.ai-msg.bot .bubble{background:var(--surface);color:var(--text);border:1px solid var(--line);border-bottom-left-radius:4px;}
+.ai-msg .img{max-width:180px;border-radius:8px;margin-top:4px;border:1px solid #e5e7eb;}
+.ai-assist-loading{display:inline-flex;align-items:center;gap:6px;color:#6b7280;font-size:12.5px;}
+.ai-assist-loading .spinner{width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#6366f1;border-radius:50%;animation:aiSpin .8s linear infinite;}
+@keyframes aiSpin{to{transform:rotate(360deg);}}
+.ai-draft-card{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:12.5px;}
+.ai-draft-card h6{margin:0 0 6px;color:#92400e;font-size:13px;}
+.ai-draft-row{display:flex;justify-content:space-between;margin:2px 0;color:#57534e;}
+.ai-draft-row b{color:#1a1b1c;text-align:right;}
+.ai-fill-btn{background:#f59e0b;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;width:100%;font-weight:600;}
+.ai-fill-btn:hover{background:#d97706;}
+.ai-pay-btn{background:#16a34a;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:6px;width:100%;font-weight:600;}
+.ai-pay-btn:hover{background:#15803d;}
+.ai-qr-box{text-align:center;padding:12px;background:var(--surface);border:1px solid #e5e7eb;border-radius:10px;margin:8px 0;}
+.ai-qr-box .amt{font-weight:700;font-size:15px;color:#16a34a;margin-bottom:8px;}
+.ai-qr-box .ono{color:#6b7280;font-size:12px;margin-top:6px;}
+@media (max-width: 992px){ .ai-split{flex-direction:column;} .ai-right{width:100% !important;position:static !important;} }
+
+</style>
+</head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<!-- 指标卡：口径为全店导购订单，不受下方「按导购筛选」影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${printOrderId}" id="printOrderId" th:data-order-id="${printOrderId}" style="display:none;"></div>
+<input type="hidden" id="packagesData" th:value="${packagesJson}">
+<!-- 试戴预填数据（服务端序列化成 JSON，避免在 JS 里拼 Thymeleaf 表达式） -->
+<script th:inline="javascript">
+  /*<![CDATA[*/
+  window.__TRYON_PREFILL__ = /*[[${tryonPrefill}]]*/ null;
+  /*]]>*/
+  // 当前登录门店（AI 开单原来硬编码 storeId: 1，等于所有店的开单都记到 1 号店）
+  window.__MERCHANT_STORE_ID__ = /*[[${sessionStoreId}]]*/ null;
+</script>
+<div class="page-header"><div><h4>导购订单</h4><div class="page-desc">门店导购开单与订单列表</div></div></div>
+
+<!--
+  试戴记录横幅（2026-10-18 增量）。
+  原来从「试戴会话管理」点「基于此会话开单」是断的：按钮把 storeId 当 path 传、没带试戴记录，
+  点完落到会员列表页，试戴信息全丢。这里接收 tryonRecordId 后把顾客/镜架/试戴图预填进表单，
+  并用隐藏域把 tryonRecordId 回传给 save()，让订单侧落 order.tryon_record_id。
+  不重写本页任何既有 DOM/class/onclick，只在表单上方插入一段横幅 + 一个隐藏域。
+-->
+<div th:if="${tryonWarn}" class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle me-1"></i><span th:text="${tryonWarn}">提示</span></div>
+<div th:if="${tryonPrefill != null}" class="card border-0 shadow-sm mb-3" style="border-left:4px solid #6366f1;border-radius:10px">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <div class="me-auto">
+        <div class="fw-bold text-primary mb-1">
+          <i class="fas fa-eye me-1"></i>由试戴记录 #<span th:text="${tryonPrefill.id}">-</span> 开单
+          <span class="badge bg-info ms-2" th:if="${tryonPrefill.source == 'DEVICE'}">AI试戴机</span>
+          <span class="badge bg-secondary ms-2" th:if="${tryonPrefill.source == 'ONLINE'}">线上试戴</span>
+          <span class="badge bg-secondary ms-2" th:if="${tryonPrefill.source == null}">来源未知</span>
+        </div>
+        <div class="small text-muted">
+          <span th:if="${tryonPrefill.deviceSn != null and tryonPrefill.deviceSn != ''}">设备 <b th:text="${tryonPrefill.deviceSn}">-</b> · </span>
+          <span th:if="${tryonPrefill.createdAtText != null}">试戴 <span th:text="${tryonPrefill.createdAtText}">时间未知</span></span>
+          <span th:if="${tryonPrefill.createdAtText == null}" class="text-warning">试戴时间未知</span>
+          <span th:if="${tryonPrefill.durationSec != null and tryonPrefill.durationSec > 0}"> · 停留 <b th:text="${tryonPrefill.durationSec}">0</b> 秒</span>
+        </div>
+      </div>
+      <!-- 试戴图：有图才渲染，没图不留空白框 -->
+      <img th:if="${tryonPrefill.resultImage != null and tryonPrefill.resultImage != ''}"
+           th:src="${tryonPrefill.resultImage}" class="rounded border" style="width:72px;height:72px;object-fit:cover" alt="试戴效果图">
+      <img th:unless="${tryonPrefill.resultImage != null and tryonPrefill.resultImage != ''}"
+           th:if="${tryonPrefill.snapshotUrl != null and tryonPrefill.snapshotUrl != ''}"
+           th:src="${tryonPrefill.snapshotUrl}" class="rounded border" style="width:72px;height:72px;object-fit:cover" alt="试戴快照">
+      <div th:if="${(tryonPrefill.resultImage == null or tryonPrefill.resultImage == '') and (tryonPrefill.snapshotUrl == null or tryonPrefill.snapshotUrl == '')}"
+           class="text-muted small text-center" style="width:72px">
+        <i class="fas fa-image fa-2x d-block mb-1"></i>无留证图
+      </div>
+    </div>
+    <!-- 归属别人时不覆盖，只提示 -->
+    <div th:if="${tryonPrefill.alreadyAssignedToOther}" class="alert alert-warning py-1 px-2 mt-2 mb-0 small">
+      <i class="fas fa-user-check me-1"></i>这条试戴记录已归属其他导购，提交后不会抢占其业绩。
+    </div>
+  </div>
+</div>
+
+<div class="ai-split" style="display:flex;gap:20px;align-items:stretch;"><div class="ai-left" style="flex:1;min-width:0;"><div class="pv2-panel" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>导购开单（顾客资料+开单+收费一次完成）</h6></div><div class="pv2-panel-bd is-flush">
+<form method="post" th:action="@{/merchant/guide-orders/save}" class="row g-3">
+<!-- 试戴记录ID：从试戴会话页带过来，submit 后落 order.tryon_record_id。没带就为空，不影响普通开单 -->
+<input type="hidden" name="tryonRecordId" id="tryonRecordIdInput" th:value="${tryonRecordId != null} ? ${tryonRecordId} : ''">
+<!-- 顾客资料 -->
+<div class="col-12"><h6 class="text-primary mb-2"><i class="fas fa-user me-1"></i>顾客资料</h6></div>
+<!-- 会员识别状态条：电话一填就自动查，查到即老顾客，查不到即按新顾客开单（不再分新/已有会员） -->
+<div class="col-12">
+<div id="memberIdentifyBar" class="alert py-1 px-2 mb-0 small alert-light border" style="display:none;">
+  <span id="memberIdentifyText"></span>
+  <span id="memberAssetText" class="ms-2"></span>
+  <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" id="memberHistoryBtn" style="display:none" onclick="showMemberHistory({orders: window.__memberOrders})"><i class="fas fa-history me-1"></i>看历史</button>
+</div>
+</div>
+<div class="col-md-3"><label class="form-label small">顾客电话 <span class="text-danger">*</span></label>
+<input type="text" id="consumerPhone" name="consumerPhone" class="form-control form-control-sm" required
+       placeholder="扫码枪扫或手输手机号" onblur="onPhoneChanged()" onkeypress="onPhoneKeypress(event)">
+<button type="button" class="btn btn-outline-success btn-sm mt-1 w-100" onclick="focusPhoneForScan()"><i class="fas fa-qrcode me-1"></i> 扫码 / 查会员</button></div>
+<div class="col-md-3"><label class="form-label small">顾客姓名 <span class="text-danger">*</span></label><input type="text" id="consumerName" name="consumerName" class="form-control form-control-sm" required></div>
+<div class="col-md-3"><label class="form-label small">发货地址</label><input type="text" name="shippingAddress" class="form-control form-control-sm" placeholder="输入发货地址"></div>
+<!-- 验光度数 -->
+<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-eye me-1"></i>验光度数</h6></div>
+<div class="col-md-3"><label class="form-label small">左眼度数</label><input type="text" name="leftDegree" class="form-control form-control-sm" placeholder="-3.00"></div>
+<div class="col-md-3"><label class="form-label small">右眼度数</label><input type="text" name="rightDegree" class="form-control form-control-sm" placeholder="-3.00"></div>
+<div class="col-md-3"><label class="form-label small">左眼散光</label><input type="text" name="leftAstigmatism" class="form-control form-control-sm" placeholder="-0.50"></div>
+<div class="col-md-3"><label class="form-label small">右眼散光</label><input type="text" name="rightAstigmatism" class="form-control form-control-sm" placeholder="-0.50"></div>
+<!-- 订单信息 -->
+<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-info-circle me-1"></i>订单信息</h6></div>
+<div class="col-md-3"><label class="form-label small">镜片规格</label><input type="text" name="lensSpecs" class="form-control form-control-sm" placeholder="如：1.67非球面"></div>
+<div class="col-md-3"><label class="form-label small">镜片品牌</label><input type="text" name="lensBrand" class="form-control form-control-sm" placeholder="如：蔡司、依视路"></div>
+<div class="col-md-3"><label class="form-label small">开单日期</label><input type="date" name="orderDate" class="form-control form-control-sm" th:value="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}"></div>
+<!-- ★ 2026-10-20 从「顾客资料」区移到「开单日期」后面：导购是业绩归属字段，与订单信息同区更合理；
+     顾客资料区只留顾客信息。非管理员仍锁定为登录员工。 -->
+<div class="col-md-3"><label class="form-label small">导购</label>
+<select name="guideId" class="form-select form-select-sm" th:disabled="${currentRole != 'FACTORY_ADMIN'}" th:title="${currentRole != 'FACTORY_ADMIN' ? '导购默认是登录员工，只有管理员可以修改' : ''}">
+<option value="" th:selected="${currentGuideIdByUser == null}">（未指定）</option>
+<option th:value="${currentUserId}" th:text="${currentUsername}" th:selected="${currentGuideIdByUser == null && currentUserId != null}"></option>
+<option th:each="g : ${guides}" th:value="${g.id}" th:text="${g.id == null ? '-' : (guideNames[g.id] ?: ('导购#' + g.id))}" th:selected="${currentGuideIdByUser != null && currentGuideIdByUser == g.id}">导购</option>
+</select>
+<small class="text-muted" th:if="${currentRole != 'FACTORY_ADMIN'}">默认登录员工，仅管理员可修改</small>
+</div>
+<!-- 商品选择 -->
+<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-glasses me-1"></i>商品选择</h6></div>
+<!-- 已选商品列表 -->
+<div class="col-12 mb-2">
+<div class="d-flex justify-content-between align-items-center mb-2">
+<div class="d-flex align-items-center gap-2">
+<h6 class="mb-0"><i class="fas fa-shopping-cart me-1 text-primary"></i>已选商品</h6>
+<!-- ★ 2026-10-20 用户要求：从下方搜索卡片里提到「已选商品」标题后面。
+     理由：套餐本身就是"往已选里加东西"，紧贴已选列表才顺手；
+     原来放在搜索框上方，视线要来回扫。onchange/applyPackage 逻辑原样保留。 -->
+<div class="input-group input-group-sm" style="width:280px">
+<span class="input-group-text"><i class="fas fa-box"></i></span>
+<select class="form-select form-select-sm" id="packageSelect" onchange="applyPackage(this.value)">
+<option value="">选择配镜套餐</option>
+<option th:each="p : ${packages}" th:value="${p.id}" th:text="${p.packageName} + ' - ¥' + ${p.price}">套餐</option>
+</select>
+</div>
+</div>
+<span class="badge bg-primary" id="selCount">0</span>
+</div>
+<div class="table-responsive" style="min-height:60px;">
+<table class="table table-sm table-bordered mb-0">
+<thead class="table-light">
+<tr>
+<th style="width:40px"></th>
+<th>商品名称</th>
+<th style="width:90px">单价</th>
+<th style="width:80px">数量</th>
+<th style="width:90px">小计</th>
+<th style="width:100px">折扣(%)</th>
+<th style="width:80px">操作</th>
+</tr>
+</thead>
+<tbody id="selItems">
+<tr><td colspan="7" class="text-center text-muted py-3">请搜索并选择商品</td></tr>
+</tbody>
+</table>
+</div>
+<!-- ★ 2026-10-20 用户要求：商品列表与查询窗口合并。
+     原来搜索框在下方独立一张卡片，和已选商品表格之间隔着边框+空白，
+     视线要来回扫。现在直接接在表格下方，同属一块。id/函数名一律不动。 -->
+<div class="input-group input-group-sm mt-2">
+<span class="input-group-text"><i class="fas fa-search"></i></span>
+<input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="searchProducts(this.value)">
+</div>
+<div id="searchResults" style="max-height:200px;overflow-y:auto;">
+<div class="text-center text-muted small py-2">输入关键词搜索商品</div>
+</div>
+</div>
+<!-- 商品搜索独立卡片：★ 2026-10-20 已与「已选商品」列表合并（原位置留空） -->
+<div class="col-md-3"><label class="form-label small">加工费 (¥)</label><input type="number" step="0.01" name="processingFee" class="form-control form-control-sm processing-fee" value="0" oninput="calcTotal()"></div>
+<div class="col-md-3"><label class="form-label small">整体折扣 (%)</label><input type="number" step="1" name="discount" class="form-control form-control-sm discount" value="100" min="0" max="100" oninput="calcTotal()"><small class="text-muted">默认100（不打折），只影响参与打折的商品</small></div>
+<div class="col-md-3"><label class="form-label small">新客户首单优惠</label>
+<div class="form-check form-switch mt-1">
+<input class="form-check-input" type="checkbox" name="applyFirstOrder" id="applyFirstOrder" value="1" checked>
+<label class="form-check-label small text-danger" for="applyFirstOrder">自动打折（可取消）</label>
+</div>
+<small class="text-muted">该手机号在本店无已支付订单时，按营销中心「首单优惠」自动打折；<b>取消勾选则不打折</b></small></div>
+<div class="col-md-3"><label class="form-label small">优惠券</label><select name="couponId" class="form-select form-select-sm" id="couponSelect" onchange="applyCoupon(this.value)"><option value="">不使用优惠券</option><option th:each="c : ${coupons}" th:value="${c.id}" th:text="${c.title} + ' - ' + (${c.couponType == 'DISCOUNT' ? c.discountRate + '%' : '¥' + c.discountAmount})">优惠券</option></select><small class="text-muted">选择优惠券自动计算折扣</small></div>
+<div class="col-md-3"><label class="form-label small">总金额 (¥)</label><div class="form-control form-control-sm bg-light fw-bold text-danger total-amount" style="height:auto;padding:0.375rem 0.75rem">¥0.00</div></div>
+<div class="col-md-3"><label class="form-label small">实收金额 (¥)</label><input type="number" step="0.01" name="actualAmountInput" class="form-control form-control-sm fw-bold text-success actual-amount-input" value="0" min="0" oninput="recalcDiscountsFromActualAmount()" placeholder="输入实收金额自动倒推折扣"></div>
+<div class="col-md-3"><label class="form-label small">备注</label><input type="text" name="remark" class="form-control form-control-sm" placeholder="请输入备注信息"></div>
+<!-- 隐藏字段：商品JSON -->
+<input type="hidden" name="itemsJson" id="itemsJson">
+
+<!-- 收费 -->
+<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-money-bill-wave me-1"></i>收费（选择支付方式即完成收费）</h6></div>
+<div class="col-md-4"><label class="form-label small">取镜方式</label>
+<select name="pickupMethod" class="form-select form-select-sm" onchange="toggleShippingAddress()">
+<option value="STORE_PICKUP">到店取货</option>
+<option value="AGENT_DELIVERY">代发货</option>
+</select></div>
+<div class="col-md-4" id="shippingAddressField" style="display:none;"><label class="form-label small">发货地址</label>
+<input type="text" name="shippingAddressPickup" class="form-control form-control-sm" placeholder="请输入发货地址"></div>
+<div class="col-md-4"><label class="form-label small">支付方式</label>
+<select name="paymentMethod" class="form-select form-select-sm">
+<option value="">（未收费，挂单）</option>
+<option value="WECHAT">微信支付</option>
+<option value="ALIPAY">支付宝</option>
+<option value="CASH">现金</option>
+<option value="CARD">银行卡</option>
+<option value="BALANCE">会员余额支付（赠送余额）</option>
+</select></div>
+<div class="col-12 d-flex justify-content-center align-items-end mt-3">
+<button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check me-1"></i> 确认开单并收费</button>
+<button type="reset" class="btn btn-outline-secondary btn-sm ms-2" onclick="resetForm()"><i class="fas fa-redo me-1"></i> 重置</button>
+<button type="button" class="btn btn-outline-info btn-sm ms-2" onclick="showMemberHistory()"><i class="fas fa-history me-1"></i> 历史数据</button>
+</div>
+</form></div></div>
+</div>
+<div class="ai-right" style="width:400px;flex-shrink:0;height:100%;">
+  <div class="card border-0 shadow-sm" style="border-radius:10px;">
+    <div class="card-header py-2" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:600;display:flex;justify-content:space-between;align-items:center;border-radius:10px 10px 0 0;">
+      <span><i class="fas fa-robot me-1"></i>AI 开单助手</span>
+      <span style="font-size:11px;opacity:.9;font-weight:400;">员工微信可同步下单</span>
+    </div>
+    <div id="aiAssistMsgs" style="height:calc(100vh - 220px);overflow-y:auto;padding:12px;background:#f8f9fb;border-left:1px solid #eef0f3;border-right:1px solid #eef0f3;"></div>
+    <div class="card-footer" style="display:flex;gap:8px;align-items:flex-end;padding:10px;background:#fff;">
+      <button type="button" class="btn btn-light btn-sm" onclick="document.getElementById('aiAssistFile').click()" title="上传验光单/眼镜照片"><i class="fas fa-image"></i></button>
+      <textarea id="aiAssistInput" class="form-control form-control-sm" rows="1" placeholder="输入客户信息/验光处置单/镜架/镜片/实收金额…" style="resize:none;" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();aiAssistSend();}"></textarea>
+      <button type="button" class="btn btn-primary btn-sm" onclick="aiAssistSend()"><i class="fas fa-paper-plane"></i></button>
+      <input type="file" id="aiAssistFile" accept="image/*" style="display:none;" onchange="aiAssistFileChosen(this)">
+    </div>
+  </div>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+var aiAssistDraftData = null;
+(function(){
+  var box = document.getElementById('aiAssistMsgs');
+  if(box && box.children.length === 0){
+    aiAssistMsg('bot','你好，我是 AI 开单助手 👓\n\n你可以：\n1. 输入客户姓名、手机号、验光度数\n2. 输入顾客选定的镜架款式、镜片、实收金额（用户直接告知，我不推荐不算价）\n3. 上传验光单照片，我帮你识别度数\n\n我会整理成预开单草稿，你确认后生成付款码给顾客扫码支付。');
+  }
+})();
+function aiAssistMsg(role, html){
+  var box = document.getElementById('aiAssistMsgs');
+  var div = document.createElement('div');
+  div.className = 'ai-msg ' + role;
+  div.innerHTML = '<div class="bubble">' + html + '</div>';
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+function aiAssistLoading(){
+  return aiAssistMsg('bot','<span class="ai-assist-loading"><span class="spinner"></span> AI 处理中…</span>');
+}
+function aiAssistFileChosen(input){
+  var f = input.files[0]; if(!f) return;
+  var fd = new FormData(); fd.append('file', f);
+  aiAssistMsg('user','<img class="img" src="' + URL.createObjectURL(f) + '">');
+  var loading = aiAssistLoading();
+  fetch('/merchant/api/ai/upload', {method:'POST', body:fd}).then(function(r){return r.json();}).then(function(d){
+    if(d.success){ aiAssistCall('', [d.data.url]); }
+    else{ loading.remove(); aiAssistMsg('bot','上传失败：' + d.message); }
+  }).catch(function(e){ loading.remove(); aiAssistMsg('bot','上传异常，请重试'); });
+  input.value = '';
+}
+function aiAssistSend(){
+  var input = document.getElementById('aiAssistInput');
+  var text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  aiAssistMsg('user', text.replace(/</g,'&lt;'));
+  aiAssistCall(text, []);
+}
+function aiAssistCall(text, imageUrls){
+  var loading = aiAssistLoading();
+  var body = {agentType:'ORDER_ASSIST', userInput:text, imageUrls:imageUrls||[]};
+  fetch('/merchant/api/ai/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(res){
+    loading.remove();
+    if(!res.success){ aiAssistMsg('bot','出错了：' + (res.message||res.errorMessage||'未知错误')); return; }
+    var html = (res.message||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    aiAssistMsg('bot', html);
+    if(res.draftType && res.draftData){
+      aiAssistDraftData = res.draftData;
+      var d = res.draftData;
+      var p = {};
+      try{ p = JSON.parse(d.prescription||'{}'); }catch(e){}
+      var rows = '';
+      rows += '<div class="ai-draft-row"><span>客户</span><b>' + (d.customerName||'-') + ' ' + (d.customerPhone||'') + '</b></div>';
+      if(p.leftSph!==undefined) rows += '<div class="ai-draft-row"><span>左眼</span><b>' + p.leftSph + ' / 散光' + (p.leftCyl||0) + '</b></div>';
+      if(p.rightSph!==undefined) rows += '<div class="ai-draft-row"><span>右眼</span><b>' + p.rightSph + ' / 散光' + (p.rightCyl||0) + '</b></div>';
+      rows += '<div class="ai-draft-row"><span>镜架</span><b>' + (d.frameName||'-') + '</b></div>';
+      rows += '<div class="ai-draft-row"><span>镜片</span><b>' + (d.lensName||'-') + '</b></div>';
+      rows += '<div class="ai-draft-row"><span>实收金额</span><b>¥' + (d.actualAmount||0) + '</b></div>';
+      if(d.missingInfo && d.missingInfo.length) rows += '<div style="color:#dc2626;margin-top:4px;">还缺：' + d.missingInfo.join('、') + '</div>';
+      aiAssistMsg('bot', '<div class="ai-draft-card"><h6><i class="fas fa-file-invoice me-1"></i>预开单草稿</h6>' + rows + '<button type="button" class="ai-fill-btn" onclick="aiAssistFill()"><i class="fas fa-magic me-1"></i>填入开单表单</button><button type="button" class="ai-pay-btn" onclick="aiAssistPay()"><i class="fas fa-qrcode me-1"></i>确认开单并生成付款码</button></div>');
+    }
+    if(res.suggestions && res.suggestions.length){
+      var s = res.suggestions.map(function(x){return '• ' + x;}).join('<br>');
+      aiAssistMsg('bot', s);
+    }
+  }).catch(function(e){ loading.remove(); aiAssistMsg('bot','网络异常，请重试'); });
+}
+function aiAssistFill(){
+  var d = aiAssistDraftData; if(!d){ alert('暂无草稿可填入'); return; }
+  function setVal(name, val){ var el = document.querySelector('[name="'+name+'"]'); if(el && val!==undefined && val!==null && val!=='') el.value = val; }
+  setVal('consumerName', d.customerName);
+  setVal('consumerPhone', d.customerPhone);
+  var p = {};
+  try{ p = JSON.parse(d.prescription||'{}'); }catch(e){}
+  if(p.leftSph!==undefined) setVal('leftDegree', p.leftSph);
+  if(p.leftCyl!==undefined && p.leftCyl) setVal('leftAstigmatism', p.leftCyl);
+  if(p.rightSph!==undefined) setVal('rightDegree', p.rightSph);
+  if(p.rightCyl!==undefined && p.rightCyl) setVal('rightAstigmatism', p.rightCyl);
+  setVal('lensSpecs', d.lensName);
+  if(d.actualAmount) setVal('actualAmountInput', d.actualAmount);
+  alert('已填入开单表单，请核对顾客资料、验光处置单和价格后提交。');
+}
+function aiAssistPay(){
+  var d = aiAssistDraftData; if(!d){ alert('暂无草稿可开单'); return; }
+  if(!d.actualAmount || Number(d.actualAmount) <= 0){ alert('请先确认实收金额'); return; }
+  var p = {};
+  try{ p = JSON.parse(d.prescription||'{}'); }catch(e){}
+  // storeId 不再硬编码 1：原来写死 means 谁开单都算到 1 号店头上。
+  // 改成优先读本页试戴横幅带来的门店，其次读一个后端注入的真实门店。
+  var body = {
+    storeId: (function(){
+      var pf = window.__TRYON_PREFILL__;
+      if(pf && pf.storeId) return pf.storeId;
+      if(window.__MERCHANT_STORE_ID__) return window.__MERCHANT_STORE_ID__;
+      return 1;
+    })(),
+    customerName: d.customerName,
+    customerPhone: d.customerPhone,
+    prescription: p,
+    frameName: d.frameName,
+    lensName: d.lensName,
+    actualAmount: Number(d.actualAmount),
+    notes: d.notes||'',
+    // 试戴转化归因（2026-10-18）：从试戴会话页进来时带上，后端据此落
+    // order.tryon_record_id 并回写试戴记录归属导购。不带就退化成普通 AI 开单。
+    tryonRecordId: (function(){
+      var el = document.getElementById('tryonRecordIdInput');
+      return (el && el.value) ? el.value : null;
+    })()
+  };
+  aiAssistMsg('bot','正在生成付款码…');
+  fetch('/merchant/api/pay/native', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(res){
+    if(!res.success){ aiAssistMsg('bot','开单失败：' + res.message); return; }
+    var qrHtml = '<div class="ai-qr-box"><div class="amt">请顾客扫码支付 ¥' + res.amount + '</div>';
+    qrHtml += '<div id="aiQrImg"></div>';
+    qrHtml += '<div class="ono">订单号：' + res.orderNo + '</div>';
+    qrHtml += '<div style="color:#6b7280;font-size:12px;">支付成功后自动确认收款</div></div>';
+    aiAssistMsg('bot', qrHtml);
+    renderQr(res.codeUrl);
+    aiAssistPollPay(res.orderId);
+  }).catch(function(e){ aiAssistMsg('bot','网络异常，请重试'); });
+}
+function renderQr(codeUrl){
+  var box = document.getElementById('aiQrImg');
+  if(!box) return;
+  if(typeof QRCode === 'function'){
+    new QRCode(box, {text: codeUrl, width: 180, height: 180});
+  }else{
+    box.innerHTML = '<div style="color:#6b7280;font-size:12px;padding:8px;word-break:break-all;">付款链接：<br>' + codeUrl + '</div>';
+  }
+}
+function aiAssistPollPay(orderId){
+  var t = setInterval(function(){
+    fetch('/merchant/api/pay/status?orderId=' + orderId).then(function(r){return r.json();}).then(function(res){
+      if(res.paid){
+        clearInterval(t);
+        aiAssistMsg('bot','<div style="color:#16a34a;font-weight:600;">✅ 已收款 ¥' + res.amount + '，开单完成！</div><div style="color:#6b7280;font-size:12px;">订单号：' + res.orderNo + '，可在订单管理查看。</div>');
+      }
+    }).catch(function(){});
+  }, 3000);
+}
+</script>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+  <div class="pv2-panel-bd">
+    <div class="row g-2">
+<div class="col-auto"><label class="form-label small">按导购筛选</label><select class="form-select form-select-sm" style="width:180px" onchange="location.href='?guideId='+this.value"><option value="">全部导购</option><option th:each="g : ${guides}" th:value="${g.id}" th:text="${g.id == null ? '-' : (guideNames[g.id] ?: ('导购#' + g.id))}" th:selected="${currentGuideId == g.id}">导购</option></select></div>
+</div>
+  </div>
+</div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>订单号</th><th>顾客</th><th>电话</th><th>导购</th><th>金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+<tbody><tr th:each="o : ${orders}">
+<td class="small" th:text="${o.orderNo}">-</td><td th:text="${o.consumerName}">-</td><td th:text="${o.consumerPhone}">-</td>
+<td th:text="${o.guideId == null ? '-' : (guideNames[o.guideId] ?: '-')}">-</td><td class="fw-bold" th:text="${o.totalAmount}">0</td>
+<td>
+<span th:if="${o.status == 'PENDING' or o.status == 'CREATED'}" class="badge bg-warning">待支付</span>
+<span th:if="${o.status == 'PAID'}" class="badge bg-success">已支付</span>
+<span th:if="${o.status == 'PENDING_PROCESS'}" class="badge bg-info">待加工</span>
+<span th:if="${o.status == 'PROCESSING'}" class="badge bg-primary">加工中</span>
+<span th:if="${o.status == 'PENDING_DELIVERY'}" class="badge bg-purple">待交付</span>
+<span th:if="${o.status == 'COMPLETED'}" class="badge bg-success">已完成</span>
+<span th:if="${o.status == 'REFUNDED'}" class="badge bg-danger">已退款</span>
+<span th:if="${o.status == 'CANCELLED'}" class="badge bg-secondary">已取消</span>
+<span th:if="${o.status == null or o.status == ''}" class="badge bg-light text-dark">-</span>
+</td>
+<td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">-</td>
+<td>
+<span class="row-actions">
+  <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+</span>
+<div class="btn-group btn-group-sm" role="group">
+<button type="button" class="btn btn-outline-success btn-sm" title="再次结算" th:onclick="'payOrder(' + ${o.id} + ')'"><i class="fas fa-credit-card"></i></button>
+<button type="button" class="btn btn-outline-info btn-sm" title="打印订单" th:onclick="'printOrder(' + ${o.id} + ')'"><i class="fas fa-print"></i></button>
+<button type="button" class="btn btn-outline-danger btn-sm" title="删除订单" th:onclick="'deleteOrder(' + ${o.id} + ', ' + ${o.status == 'PAID'} + ')'"><i class="fas fa-trash"></i></button>
+</div>
+</td>
+</tr><tr th:if="${#lists.isEmpty(orders)}"><td colspan="8" class="text-center text-muted py-4">暂无导购订单</td></tr></tbody>
+</table>
+<!-- ★ 2026-10-20 用户要求：订单数据按 10 条/页分页。服务端分页，翻页保留导购筛选条件 -->
+<div th:if="${totalPages > 1}" class="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+  <span class="small text-muted">共 <b th:text="${totalCount}">0</b> 单 · 第 <span th:text="${page + 1}">1</span>/<span th:text="${totalPages}">1</span> 页</span>
+  <div class="btn-group btn-group-sm">
+    <a th:if="${page > 0}" class="btn btn-outline-secondary" th:href="@{/merchant/guide-orders(page=${page - 1}, guideId=${currentGuideId})}"><i class="fas fa-chevron-left me-1"></i>上一页</a>
+    <a th:if="${page + 1 < totalPages}" class="btn btn-outline-secondary" th:href="@{/merchant/guide-orders(page=${page + 1}, guideId=${currentGuideId})}">下一页<i class="fas fa-chevron-right ms-1"></i></a>
+  </div>
+</div>
+</div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// 套餐数据（从隐藏元素读取）
+var packagesData = [];
+try {
+  var packagesDataEl = document.getElementById('packagesData');
+  if (packagesDataEl) {
+    packagesData = JSON.parse(packagesDataEl.value);
+  }
+} catch (e) {
+  console.error('解析套餐数据失败:', e);
+}
+
+// 页面加载时，如果有printOrderId，自动打开打印预览
+window.onload = function() {
+    applyTryonPrefill();
+    var printOrderIdEl = document.getElementById('printOrderId');
+    if (printOrderIdEl) {
+        var orderId = printOrderIdEl.getAttribute('data-order-id');
+        if (orderId) {
+            setTimeout(function() {
+                window.open('/merchant/erp/print/' + orderId + '?format=A4', '_blank');
+            }, 500);
+        }
+    }
+};
+
+/**
+ * 试戴记录预填（2026-10-18 增量，配合 list() 的 tryonRecordId 参数）
+ *
+ * 刻意只填「空字段」，不覆盖店员已经手填的内容：
+ * 店员可能先手填了顾客再点别的路径进来，覆盖掉等于把人家输入弄丢。
+ * 镜框则交给既有的 selectedItems 机制走，不另外造一条商品写入路径 ——
+ * 造第二条就会和 calcTotal()/折扣倒推那套算法对不上账。
+ */
+function applyTryonPrefill(){
+  var pf = window.__TRYON_PREFILL__;
+  if(!pf) return;
+  var filled = [];
+  function fillIfEmpty(id, val){
+    var el = document.getElementById(id);
+    if(el && !el.value && val !== null && val !== undefined && val !== ''){
+      el.value = val;
+      el.style.background = '#fffbeb';
+      filled.push(id);
+    }
+  }
+  fillIfEmpty('consumerName', pf.customerName);
+  fillIfEmpty('consumerPhone', pf.customerPhone);
+
+  // 镜架：按 frameId 从后端拉商品真实价格，再塞进既有 selectedItems
+  if(pf.frameId && typeof selectedItems !== 'undefined' && selectedItems.length === 0){
+    fetch('/merchant/products/' + pf.frameId + '/json').then(function(resp){
+      return resp.json();
+    }).then(function(d){
+      if(!d.success) return;
+      if(selectedItems.some(function(i){ return i.id == d.id; })) return;
+      // notDiscountable 必须一起带过来：这个商品若限制打折，缺了它 calcTotal()
+      // 就会给它算上整体折扣 —— 总金额直接算错，而且是那种不容易当场发现的错。
+      selectedItems.push({
+        id: d.id, name: d.name, price: d.price, qty: 1,
+        discount: 100, notDiscountable: d.notDiscountable === true, fromTryon: true
+      });
+      renderSelected();
+      calcTotal();
+    }).catch(function(){});
+  } else if(pf.frameName && !pf.frameId){
+    // 只有名字没有商品ID —— 提示店员按名字搜，不猜价格
+    console.info('[试戴预填] 记录里只有镜架名「'+pf.frameName+'」，没有商品ID，请手工搜索添加');
+  }
+
+  // 给新加的商品行做视觉标记，便于店员确认「这行是试戴带出来的」
+  setTimeout(function(){
+    filled.forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.title = '由试戴记录 #' + pf.id + ' 自动带出，可直接修改';
+    });
+  }, 100);
+}
+
+// 应用配镜套餐
+function applyPackage(packageId) {
+  if (!packageId) return;
+  var pkg = packagesData.find(function(p) { return p.id == packageId; });
+  if (!pkg) { alert('套餐不存在'); return; }
+  if (!pkg.productIds || pkg.productIds === '[]') { alert('该套餐没有配置商品'); return; }
+  try {
+    var productIds = JSON.parse(pkg.productIds);
+    if (!Array.isArray(productIds) || productIds.length === 0) { alert('该套餐没有配置商品'); return; }
+    // 逐个获取商品信息并添加到已选商品列表
+    var addedCount = 0;
+    productIds.forEach(function(pid) {
+      fetch('/merchant/products/' + pid + '/json')
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+          if (data.success) {
+            var exists = selectedItems.find(function(i) { return i.id == data.id; });
+            if (!exists) {
+              selectedItems.push({
+                id: data.id,
+                name: data.name,
+                price: data.price,
+                qty: 1,
+                discount: 100,
+                notDiscountable: false
+              });
+              renderSelected();
+              calcTotal();
+              addedCount++;
+            }
+          }
+        })
+        .catch(function(err) { console.error('获取商品信息失败:', err); });
+    });
+    alert('已添加套餐：' + pkg.name + '（' + productIds.length + '件商品）');
+  } catch (e) {
+    alert('解析套餐商品失败：' + e.message);
+  }
+  // 重置选择框
+  document.getElementById('packageSelect').value = '';
+}
+
+// 应用优惠券
+function applyCoupon(couponId) {
+  if (!couponId) {
+    // 不使用优惠券，恢复整体折扣为100
+    document.querySelector('.discount').value = 100;
+    calcTotal();
+    return;
+  }
+  // 获取优惠券信息（从select的option中获取）
+  var select = document.getElementById('couponSelect');
+  var selectedOption = select.options[select.selectedIndex];
+  if (!selectedOption) return;
+  
+  var couponText = selectedOption.text;
+  // 解析优惠券信息
+  if (couponText.indexOf('%') !== -1) {
+    // 折扣券
+    var discountRate = parseFloat(couponText.match(/([\d.]+)%/)[1]);
+    if (discountRate > 0 && discountRate <= 100) {
+      document.querySelector('.discount').value = discountRate;
+      calcTotal();
+      alert('已应用折扣券：' + discountRate + '%折扣');
+    }
+  } else if (couponText.indexOf('¥') !== -1) {
+    // 满减券
+    var discountAmount = parseFloat(couponText.match(/¥([\d.]+)/)[1]);
+    if (discountAmount > 0) {
+      // 计算当前总金额
+      var currentTotal = 0;
+      selectedItems.forEach(function(i) {
+        currentTotal += i.price * i.qty;
+      });
+      if (currentTotal <= 0) {
+        alert('请先选择商品再使用优惠券');
+        document.getElementById('couponSelect').value = '';
+        return;
+      }
+      // 计算折扣比例
+      var discountRate = Math.round((1 - discountAmount / currentTotal) * 10000) / 100;
+      if (discountRate < 0) discountRate = 0;
+      if (discountRate > 100) discountRate = 100;
+      document.querySelector('.discount').value = discountRate;
+      calcTotal();
+      alert('已应用满减券：减¥' + discountAmount + '（相当于' + discountRate + '%折扣）');
+    }
+  }
+}
+
+// 已选商品
+var selectedItems = [];
+var searchTimer = null;
+
+function calcTotal() {
+  var goodsTotal = 0;
+  var actualGoodsTotal = 0;
+  var globalDiscount = parseFloat(document.querySelector('.discount').value) || 100;
+  if (globalDiscount < 0) globalDiscount = 0;
+  if (globalDiscount > 100) globalDiscount = 100;
+  selectedItems.forEach(function(i) {
+    var itemTotal = i.price * i.qty;
+    goodsTotal += itemTotal;
+    var itemDiscount = i.discount != null ? i.discount : 100;
+    if (i.notDiscountable === true) {
+      // 限制打折的商品，不使用整体折扣，只使用商品自己的折扣（固定为100）
+      actualGoodsTotal += itemTotal * (itemDiscount / 100);
+    } else {
+      // 参与打折的商品，使用商品折扣 × 整体折扣
+      actualGoodsTotal += itemTotal * (itemDiscount / 100) * (globalDiscount / 100);
+    }
+  });
+  var fee = parseFloat(document.querySelector('.processing-fee').value) || 0;
+  var total = goodsTotal + fee;
+  var actualAmount = actualGoodsTotal + fee;
+  document.querySelector('.total-amount').textContent = '¥' + total.toFixed(2);
+  // 同步实收金额输入框（如果不是用户正在输入）
+  var actualInput = document.querySelector('.actual-amount-input');
+  if (document.activeElement !== actualInput) {
+    actualInput.value = actualAmount.toFixed(2);
+  }
+  // 更新隐藏字段
+  document.getElementById('itemsJson').value = JSON.stringify(selectedItems.map(function(i){ return {id:i.id, name:i.name, price:i.price, qty:i.qty, discount: i.discount != null ? i.discount : 100, notDiscountable: i.notDiscountable === true}; }));
+  return actualAmount;
+}
+
+/**
+ * 根据实收金额倒推每个商品的折扣
+ * 如果算不尽，更改最后一个商品的折扣来补全差额
+ */
+function recalcDiscountsFromActualAmount() {
+  var actualInput = document.querySelector('.actual-amount-input');
+  var targetActual = parseFloat(actualInput.value) || 0;
+  if (targetActual < 0) targetActual = 0;
+  
+  var fee = parseFloat(document.querySelector('.processing-fee').value) || 0;
+  var goodsTotal = 0;
+  var discountableItems = [];
+  
+  selectedItems.forEach(function(i, index) {
+    var itemTotal = i.price * i.qty;
+    goodsTotal += itemTotal;
+    if (i.notDiscountable !== true) {
+      discountableItems.push({index: index, total: itemTotal});
+    }
+  });
+  
+  if (goodsTotal === 0 || discountableItems.length === 0) {
+    calcTotal();
+    return;
+  }
+  
+  // 计算商品部分需要达到的金额（实收金额 - 加工费）
+  var targetGoodsAmount = targetActual - fee;
+  if (targetGoodsAmount < 0) targetGoodsAmount = 0;
+  
+  // 计算可打折商品的总金额
+  var discountableTotal = discountableItems.reduce(function(sum, item) {
+    return sum + item.total;
+  }, 0);
+  
+  if (discountableTotal === 0) {
+    calcTotal();
+    return;
+  }
+  
+  // 整体折扣比例
+  var globalRatio = targetGoodsAmount / goodsTotal;
+  if (globalRatio > 1) globalRatio = 1;
+  
+  // 先按比例分配每个可打折商品的折扣后金额
+  var allocatedTotal = 0;
+  for (var i = 0; i < discountableItems.length - 1; i++) {
+    var item = discountableItems[i];
+    var itemRatio = item.total / discountableTotal;
+    var itemDiscountedAmount = targetGoodsAmount * itemRatio;
+    // 倒推折扣（百分比）
+    var itemDiscount = (itemDiscountedAmount / item.total) * 100;
+    if (itemDiscount > 100) itemDiscount = 100;
+    if (itemDiscount < 0) itemDiscount = 0;
+    selectedItems[item.index].discount = Math.round(itemDiscount * 100) / 100;
+    allocatedTotal += item.total * (itemDiscount / 100);
+  }
+  
+  // 最后一个商品补全差额
+  if (discountableItems.length > 0) {
+    var lastItem = discountableItems[discountableItems.length - 1];
+    var remainingAmount = targetGoodsAmount - allocatedTotal;
+    if (remainingAmount < 0) remainingAmount = 0;
+    if (remainingAmount > lastItem.total) remainingAmount = lastItem.total;
+    var lastDiscount = (remainingAmount / lastItem.total) * 100;
+    if (lastDiscount > 100) lastDiscount = 100;
+    if (lastDiscount < 0) lastDiscount = 0;
+    selectedItems[lastItem.index].discount = Math.round(lastDiscount * 100) / 100;
+  }
+  
+  // 整体折扣设置为100（因为已经通过每个商品的单独折扣实现了）
+  document.querySelector('.discount').value = 100;
+  
+  // 重新渲染已选商品列表
+  renderSelected();
+  
+  // 重新计算总金额（但不覆盖实收金额输入框）
+  var goodsTotalCalc = 0;
+  var actualGoodsTotalCalc = 0;
+  selectedItems.forEach(function(i) {
+    var itemTotal = i.price * i.qty;
+    goodsTotalCalc += itemTotal;
+    var itemDiscount = i.discount != null ? i.discount : 100;
+    actualGoodsTotalCalc += itemTotal * (itemDiscount / 100);
+  });
+  var total = goodsTotalCalc + fee;
+  var actualAmount = actualGoodsTotalCalc + fee;
+  document.querySelector('.total-amount').textContent = '¥' + total.toFixed(2);
+  
+  // 更新隐藏字段
+  document.getElementById('itemsJson').value = JSON.stringify(selectedItems.map(function(i){ return {id:i.id, name:i.name, price:i.price, qty:i.qty, discount: i.discount != null ? i.discount : 100, notDiscountable: i.notDiscountable === true}; }));
+}
+function resetForm() {
+  setTimeout(function() { calcTotal(); }, 10);
+  selectedItems = [];
+  renderSelected();
+  hideMemberIdentify();
+}
+// 会员识别状态条：三态 —— 已识别老顾客 / 按新顾客开单 / 查询中
+function showMemberIdentify(text, cls, assetText) {
+  var bar = document.getElementById('memberIdentifyBar');
+  if (!bar) return;
+  bar.style.display = 'block';
+  bar.className = 'alert py-1 px-2 mb-0 small border ' + cls;
+  document.getElementById('memberIdentifyText').textContent = text;
+  document.getElementById('memberAssetText').textContent = assetText || '';
+}
+function hideMemberIdentify() {
+  var bar = document.getElementById('memberIdentifyBar');
+  if (bar) bar.style.display = 'none';
+}
+// 电话框回车（扫码枪扫完会自动回车）→ 立即查会员
+function onPhoneKeypress(e) {
+  if (e.key === 'Enter') { e.preventDefault(); searchMemberByPhone(); }
+}
+// 电话框失焦 → 自动查；查不到不动姓名（顾客可能正在手输姓名）
+function onPhoneChanged() {
+  var phone = document.getElementById('consumerPhone').value.trim();
+  if (!phone) { hideMemberIdentify(); return; }
+  if (phone === lastSearchedPhone) return;// 没改过别重复查
+  searchMemberByPhone();
+}
+var lastSearchedPhone = null;
+function searchMemberByPhone() {
+  var phone = document.getElementById('consumerPhone').value.trim();
+  if (!phone) { hideMemberIdentify(); return; }
+  if (phone === lastSearchedPhone && document.getElementById('memberIdentifyBar').style.display === 'block') return;
+  lastSearchedPhone = phone;
+  showMemberIdentify('正在查询会员 ' + phone + ' ...', 'alert-light', '');
+  fetch('/merchant/guide-orders/search-member?phone=' + encodeURIComponent(phone))
+    .then(function(response) { return response.json(); })
+    .then(function(data) {
+      if (data.success && data.member) {
+        var m = data.member;
+        document.getElementById('consumerName').value = m.name || '';
+        if (m.shippingAddress) {
+          document.querySelector('input[name="shippingAddress"]').value = m.shippingAddress;
+        }
+        var asset = '赠送余额 ¥' + (m.totalBalance != null ? m.totalBalance : 0)
+          + ' · 积分 ' + (m.points != null ? m.points : 0) + ' 分';
+        showMemberIdentify('已识别老会员：' + (m.name || '') + ' - ' + (m.phone || ''), 'alert-success', asset);
+        // ★ 2026-10-20 不再自动弹「历史数据」模态框 —— 它会盖住整个页面，
+        //   店员扫完码还想改个手机号/加商品时点不动，被迫先关弹窗。
+        //   改为把数据挂到 window.__memberOrders，状态条上给「看历史」按钮自己点。
+        window.__memberOrders = data.orders || [];
+        document.getElementById('memberHistoryBtn').style.display =
+          (data.orders && data.orders.length) ? '' : 'none';
+      } else {
+        showMemberIdentify('本店没有这个手机号，按新顾客开单（姓名需手动填写）', 'alert-warning', '');
+        window.__memberOrders = [];
+        document.getElementById('memberHistoryBtn').style.display = 'none';
+      }
+    })
+    .catch(function(error) {
+      showMemberIdentify('查询失败：' + error.message, 'alert-danger', '');
+      window.__memberOrders = [];
+      document.getElementById('memberHistoryBtn').style.display = 'none';
+      hideMemberHistory();
+    });
+}
+function searchMember() { searchMemberByPhone(); }
+function showMemberHistory(data) {
+  // 如果没有传入data，根据当前输入的手机号查询会员历史购买数据
+  if (!data) {
+    var phone = document.getElementById('consumerPhone').value;
+    if (!phone || phone.trim().length < 1) {
+      alert('请先输入顾客手机号');
+      return;
+    }
+    console.log('正在查询会员历史数据，手机号：', phone);
+    fetch('/merchant/guide-orders/search-member?phone=' + encodeURIComponent(phone))
+      .then(function(r) {
+        console.log('查询响应状态：', r.status);
+        return r.json();
+      })
+      .then(function(result) {
+        console.log('查询结果：', result);
+        if (result.success && result.member) {
+          showMemberHistory(result);
+        } else {
+          alert('未找到该会员的历史数据');
+        }
+      })
+      .catch(function(e) {
+        console.error('查询失败：', e);
+        alert('查询失败：' + e.message);
+      });
+    return;
+  }
+  
+  // 构建模态框HTML
+  var ordersHtml = '';
+  if (data.orders && data.orders.length > 0) {
+    data.orders.forEach(function(order) {
+      var statusText = order.status || '-';
+      var statusClass = 'bg-secondary';
+      if (statusText === 'PAID') { statusText = '已支付'; statusClass = 'bg-success'; }
+      else if (statusText === 'PENDING') { statusText = '待支付'; statusClass = 'bg-warning'; }
+      else if (statusText === 'PENDING_PROCESS') { statusText = '待加工'; statusClass = 'bg-info'; }
+      else if (statusText === 'PROCESSING') { statusText = '加工中'; statusClass = 'bg-primary'; }
+      else if (statusText === 'COMPLETED') { statusText = '已完成'; statusClass = 'bg-success'; }
+      else if (statusText === 'REFUNDED') { statusText = '已退款'; statusClass = 'bg-danger'; }
+      else if (statusText === 'CANCELLED') { statusText = '已取消'; statusClass = 'bg-secondary'; }
+      
+      ordersHtml += '<tr>' +
+        '<td class="small">' + (order.orderNo || '-') + '</td>' +
+        '<td class="small">' + (order.frameName || '-') + '</td>' +
+        '<td class="small">' + (order.lensName || '-') + '</td>' +
+        '<td class="small fw-bold">¥' + (order.totalAmount ? parseFloat(order.totalAmount).toFixed(2) : '0.00') + '</td>' +
+        '<td><span class="badge ' + statusClass + '">' + statusText + '</span></td>' +
+        '<td class="small text-muted">' + (order.createdAt ? order.createdAt.substring(0, 16).replace('T', ' ') : '-') + '</td>' +
+        '</tr>';
+    });
+  } else {
+    ordersHtml = '<tr><td colspan="6" class="text-center text-muted py-3">暂无历史订单</td></tr>';
+  }
+  
+  var modalHtml = '<div class="modal fade" id="memberHistoryModal" tabindex="-1" aria-hidden="true">' +
+    '<div class="modal-dialog modal-lg">' +
+    '<div class="modal-content">' +
+    '<div class="modal-header">' +
+    '<h5 class="modal-title"><i class="fas fa-history me-2 text-primary"></i>会员历史购买数据</h5>' +
+    '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>' +
+    '</div>' +
+    '<div class="modal-body">' +
+    '<div class="d-flex justify-content-between align-items-center mb-3">' +
+    '<div><strong>会员：</strong>' + (data.member ? (data.member.name || '-') + ' - ' + (data.member.phone || '-') : '-') + '</div>' +
+    '<div class="small text-muted">' +
+    '<span class="badge bg-primary me-2">' + (data.orderCount || 0) + '单</span>' +
+    '<span class="badge bg-success">累计¥' + (data.totalAmount ? parseFloat(data.totalAmount).toFixed(2) : '0.00') + '</span>' +
+    '</div>' +
+    '</div>' +
+    '<div class="table-responsive" style="max-height:400px;overflow-y:auto;">' +
+    '<table class="table table-sm table-hover">' +
+    '<thead class="table-light"><tr><th>订单号</th><th>镜框</th><th>镜片</th><th>金额</th><th>状态</th><th>时间</th></tr></thead>' +
+    '<tbody>' + ordersHtml + '</tbody>' +
+    '</table>' +
+    '</div>' +
+    '</div>' +
+    '<div class="modal-footer">' +
+    '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>' +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '</div>';
+  
+  // 移除已存在的模态框
+  var existingModal = document.getElementById('memberHistoryModal');
+  if (existingModal) {
+    existingModal.remove();
+  }
+  
+  // 添加模态框到页面
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+  
+  // 显示模态框
+  var modal = new bootstrap.Modal(document.getElementById('memberHistoryModal'));
+  modal.show();
+}
+
+function hideMemberHistory() {
+  var modal = document.getElementById('memberHistoryModal');
+  if (modal) {
+    var bsModal = bootstrap.Modal.getInstance(modal);
+    if (bsModal) {
+      bsModal.hide();
+    }
+  }
+}
+
+// ===== 订单操作 =====
+function toggleShippingAddress() {
+  var pickupMethod = document.querySelector('select[name="pickupMethod"]').value;
+  var shippingAddressField = document.getElementById('shippingAddressField');
+  if (pickupMethod === 'AGENT_DELIVERY') {
+    shippingAddressField.style.display = 'block';
+  } else {
+    shippingAddressField.style.display = 'none';
+  }
+}
+
+function payOrder(orderId) {
+  if (!confirm('确认要对此订单进行再次结算吗？')) return;
+  // 跳转到订单详情页面进行结算
+  window.location.href = '/merchant/orders/' + orderId;
+}
+
+function deleteOrder(orderId, isPaid) {
+  if (isPaid) {
+    alert('已收费的订单不能删除！');
+    return;
+  }
+  if (!confirm('确认要删除此订单吗？此操作不可逆！')) return;
+  // 创建表单提交删除请求
+  var form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '/merchant/orders/delete/' + orderId;
+  document.body.appendChild(form);
+  form.submit();
+}
+
+function printOrder(orderId) {
+  // 打开打印预览页面
+  window.open('/merchant/erp/print/' + orderId + '?format=A4', '_blank');
+}
+
+// ===== 商品搜索 =====
+function searchProducts(keyword) {
+  clearTimeout(searchTimer);
+  if (!keyword || keyword.trim().length < 1) {
+    document.getElementById('searchResults').innerHTML = '<div class="text-center text-muted small py-2">输入关键词搜索商品</div>';
+    return;
+  }
+  searchTimer = setTimeout(function() {
+    fetch('/merchant/products/search-json?keyword=' + encodeURIComponent(keyword))
+      .then(function(r) { return r.json(); })
+      .then(function(products) {
+        var el = document.getElementById('searchResults');
+        if (!products || products.length === 0) {
+          el.innerHTML = '<div class="text-center text-muted small py-2">未找到匹配商品</div>';
+          return;
+        }
+        var html = '';
+        products.forEach(function(p) {
+          var safeName = p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          var notDiscountable = p.notDiscountable === true;
+          var discountTag = notDiscountable ? '<span class="badge bg-warning text-dark ms-1" title="该商品不参与折扣">限制打折</span>' : '';
+          var stockNum = p.stock != null ? p.stock : 0;
+          var stockClass = stockNum <= 0 ? 'text-danger' : (stockNum <= 10 ? 'text-warning' : 'text-success');
+          var stockDisplay = '<span class="' + stockClass + ' ms-2">库存:' + stockNum + '</span>';
+          html += '<div class="d-flex align-items-center justify-content-between p-1 border-bottom">' +
+            '<div class="small"><img src="' + (p.mainImage||'') + '" style="width:28px;height:28px;border-radius:4px;object-fit:cover;"> ' +
+            '<span class="fw-bold">' + safeName + '</span>' + discountTag + stockDisplay + ' <span class="text-muted">¥' + p.price + '</span></div>' +
+            '<button type="button" class="btn btn-sm btn-outline-primary" data-pid="' + p.id + '" data-pname="' + safeName + '" data-price="' + p.price + '" data-not-discountable="' + notDiscountable + '" onclick="addProductFromBtn(this)"><i class="fas fa-plus"></i></button>' +
+            '</div>';
+        });
+        el.innerHTML = html;
+      })
+      .catch(function(e) { document.getElementById('searchResults').innerHTML = '<div class="text-danger small">搜索失败</div>'; });
+  }, 300);
+}
+
+// ===== 已选商品管理 =====
+function addProductFromBtn(btn) {
+  var productId = parseInt(btn.getAttribute('data-pid'));
+  var productName = btn.getAttribute('data-pname');
+  var price = parseFloat(btn.getAttribute('data-price'));
+  var notDiscountable = btn.getAttribute('data-not-discountable') === 'true';
+  var existing = selectedItems.find(function(i){ return i.id === productId; });
+  if (existing) {
+    existing.qty++;
+  } else {
+    selectedItems.push({ id: productId, name: productName, price: price, qty: 1, discount: 100, notDiscountable: notDiscountable });
+  }
+  renderSelected();
+  calcTotal();
+}
+
+function changeQtyFromBtn(btn) {
+  var pid = parseInt(btn.getAttribute('data-pid'));
+  var delta = parseInt(btn.getAttribute('data-delta'));
+  changeQty(pid, delta);
+}
+
+function removeProductFromBtn(btn) {
+  var pid = parseInt(btn.getAttribute('data-pid'));
+  removeProduct(pid);
+}
+
+function removeProduct(productId) {
+  selectedItems = selectedItems.filter(function(i){ return i.id !== productId; });
+  renderSelected();
+  calcTotal();
+}
+
+function changeQty(productId, delta) {
+  var item = selectedItems.find(function(i){ return i.id === productId; });
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty < 1) item.qty = 1;
+  renderSelected();
+  calcTotal();
+}
+
+function renderSelected() {
+  var items = selectedItems || [];
+  var tbody = document.getElementById('selItems');
+  var countEl = document.getElementById('selCount');
+  if (countEl) countEl.textContent = items.length;
+  if (items.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">请从下方搜索并选择商品</td></tr>';
+    return;
+  }
+  var html = '';
+  items.forEach(function(item, index) {
+    var subtotal = (item.price * item.qty).toFixed(2);
+    var safeName = item.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    var itemDiscount = item.discount != null ? item.discount : 100;
+    var notDiscountable = item.notDiscountable === true;
+    // 试戴带出的商品标一眼，店员一眼能看出这行不是自己搜的（2026-10-18 增量）
+    var fromTryonBadge = item.fromTryon === true
+      ? ' <span class="badge bg-info" title="该商品由试戴记录自动带出">试戴带出</span>'
+      : '';
+    var discountInput = notDiscountable
+      ? '<input type="number" class="form-control form-control-sm text-center" value="100" disabled style="width:70px;background:#f0f0f0;" title="该商品限制打折，不可修改折扣">'
+      : '<input type="number" class="form-control form-control-sm text-center item-discount" value="' + itemDiscount + '" min="0" max="100" step="1" data-index="' + index + '" onchange="changeItemDiscount(this)" style="width:70px;">';
+    html += '<tr><td class="text-center"><i class="fas fa-box text-muted"></i></td>' +
+      '<td class="small">' + safeName + fromTryonBadge + (notDiscountable ? ' <span class="badge bg-warning text-dark" title="该商品限制打折">限制打折</span>' : '') + '</td>' +
+      '<td>¥' + item.price.toFixed(2) + '</td>' +
+      '<td><div class="input-group input-group-sm" style="width:80px"><button class="btn btn-outline-secondary btn-sm" type="button" data-pid="' + item.id + '" data-delta="-1" onclick="changeQtyFromBtn(this)">-</button>' +
+      '<input type="text" class="form-control form-control-sm text-center" value="' + item.qty + '" readonly style="width:30px">' +
+      '<button class="btn btn-outline-secondary btn-sm" type="button" data-pid="' + item.id + '" data-delta="1" onclick="changeQtyFromBtn(this)">+</button></div></td>' +
+      '<td class="fw-bold">¥' + subtotal + '</td>' +
+      '<td class="text-center">' + discountInput + '</td>' +
+      '<td><button type="button" class="btn btn-sm btn-outline-danger" data-pid="' + item.id + '" onclick="removeProductFromBtn(this)"><i class="fas fa-times"></i></button></td></tr>';
+  });
+  tbody.innerHTML = html;
+}
+
+function changeItemDiscount(input) {
+  var index = parseInt(input.getAttribute('data-index'));
+  var value = parseInt(input.value);
+  if (isNaN(value) || value < 0) value = 0;
+  if (value > 100) value = 100;
+  input.value = value;
+  if (selectedItems[index]) {
+    selectedItems[index].discount = value;
+    calcTotal();
+  }
+}
+// 扫码说明：扫码枪是键盘输入设备，扫会员二维码里的手机号会打进「顾客电话」框并自带回车，
+// 框上已绑 onkeypress/onblur，所以这里只需聚焦焦点，不必再写一套扫码逻辑。
+function focusPhoneForScan() {
+  var el = document.getElementById('consumerPhone');
+  if (el) { el.focus(); el.select(); }
+}
+</script>
+
+
+
+
+
+</body></html>

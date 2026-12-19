@@ -1,0 +1,56 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>外协管理</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全厂外协工序全量 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="card border-0 shadow-sm mb-3"><div class="card-body">
+<form class="row g-2" method="post" th:action="@{/merchant/erp/outsource/set}">
+<div class="col-auto">
+<select name="processId" class="form-select form-select-sm" required>
+<option value="">选择工序</option>
+<option th:each="p : ${processableProcesses}" th:value="${p.id}" th:text="${p.workOrderNo + ' - ' + p.processName}">工单-工序</option>
+</select></div>
+<div class="col-auto"><input name="outsourcedTo" class="form-control form-control-sm" placeholder="外协厂" required></div>
+<div class="col-auto"><input name="cost" type="number" step="0.01" class="form-control form-control-sm" placeholder="外协费用"></div>
+<div class="col-auto"><button class="btn btn-sm btn-warning">设为外协</button></div>
+</form></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-truck me-2"></i>外协工序列表</h6></div>
+<div class="pv2-panel-bd is-flush">
+<div th:if="${processes.isEmpty()}" class="text-center py-5 text-muted">
+<i class="fas fa-truck fa-3x mb-3 d-block"></i><span>暂无外协工序</span></div>
+<table class="table table-hover mb-0" th:unless="${processes.isEmpty()}">
+<thead class="table-light"><tr><th>工单</th><th>工序</th><th>外协厂</th><th>费用</th><th>状态</th><th>完成数</th><th>操作</th></tr></thead>
+<tbody>
+<tr th:each="p : ${processes}">
+<td class="small" th:text="${p.workOrderId}">WO</td>
+<td th:text="${p.processName}">工序</td>
+<td th:text="${p.outsourcedTo}">外协厂</td>
+<td th:text="${p.outsourceCost}">0</td>
+<td><span th:if="${p.status == 'OUTSOURCED'}" class="badge bg-warning">外协中</span>
+<span th:if="${p.status == 'COMPLETED'}" class="badge bg-success">已回厂</span></td>
+<td th:text="${p.approvedQty}">0</td>
+<td>
+<form method="post" th:action="@{/merchant/erp/outsource/complete}" class="d-inline" th:if="${p.status == 'OUTSOURCED'}">
+<input type="hidden" name="processId" th:value="${p.id}">
+<input type="number" name="qty" style="width:50px;height:24px;font-size:12px;" value="1">
+<button class="row-act">回厂</button>
+</form>
+</td>
+</tr></tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

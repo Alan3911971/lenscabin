@@ -1,0 +1,139 @@
+# LensCabin 自用数据面 · 生产配置（第一台实例）· version 4
+#
+# 部署目标：121.229.160.2  /opt/agentp/config/platform.yaml
+# 与 config/platform.yaml（客户模板）的区别：
+#   - tenant 绑定 lenscabin（票里的 tenant 必须与此完全一致，否则整票拒收）
+#   - version: 2 —— 首次接入真实模型（火山方舟）并打开出网白名单
+#   - version: 3 —— 上线工具网关（规范 03：三层授权 + 人审 + 审计 + 链式防护）
+#   - version: 4 —— 计费口径按用户拍板定为「按上游真实 usage 全额计费」
+#     （此前 on_over_estimate 是个没人读的死配置，现已真的生效）
+#   - version: 5 —— 补齐用量上行的**前置**（control_url / 包签名私钥 / 超时），
+#     但 sync.mode 仍为 export：只备好钥匙与地址，不发动。
+#     ★ 切 online 是独立动作（sync_cutover.sh on），因为一旦发真包，
+#       控制面的 (tenant, packet_no) 序列就前进了，回退只能靠人工清库。
+#
+# ★ 铁律不变：
+#   1. 本文件是唯一真源，网关启动只读这份，禁止再合并环境变量或票内配置覆盖
+#   2. version 单调递增，新配置必须严格大于库中 version
+#   3. provider.base_url 默认只能是回环/私网；指向公网必须同时满足：
+#        egress.enabled=true 且 host:port 精确出现在 egress.allowlist 里
+
+version: 5
+tenant: lenscabin
+
+gateway:
+  listen: ":8080"
+  request_timeout_ms: 120000
+  max_est_tokens_per_request: 8192
+  reserved_sweep_after_s: 600
+
+quota:
+  on_expired: read_only
+  clock_skew_tolerance_s: 300
+  # ★ 计费口径：按上游真实 usage 全额计费（2026-10-28 用户拍板）。
+  #   实收 = 上游 usage 报的实际用量，只受"可用余额"封顶。
+  #   注意：豆包 seed-2-1-pro 是推理模型，usage 含**隐藏推理 token** ——
+  #   实测 max_tokens=32 的请求上游报 2130。这部分客户也要付（这就是"全额计费"）。
+  #   若将来要改成封顶（我方承担推理成本），把这里改成 truncate 并再升 version。
+  on_over_estimate: charge_actual
+
+egress:
+  # ★ 开白名单 = 这台实例拿到公网出口许可。每一条都要能说出为什么：
+  #   ark.cn-beijing.volces.com:443 —— 真实文本模型唯一上游
+  #   （凭据在宿主机 secrets/providers/ark.token，不进本文件、不进 git）
+  enabled: true
+  allowlist:
+    - ark.cn-beijing.volces.com:443
+
+providers:
+  # ---- 真实模型：火山方舟 ----
+  # base_url 指向公网，靠上面的 egress.allowlist 放行；缺一条就拒绝启动。
+  # cred_file 只挂文件路径，密钥不进配置、不进 docker inspect。
+  - name: ark
+    kind: openai_compatible
+    base_url: https://ark.cn-beijing.volces.com/api/v3
+    cred_file: /run/secrets/providers/ark.token
+    # 2026-10-28 实测：doubao-pro-32k 系列已不可调用（404 InvalidEndpointOrModel），
+    # 但凭据本身有效；改用 GET /api/v3/models 里仍开放的 seed-2-1 系列。
+    # 名单会变，改动前重新扫一遍，别凭印象填。
+    model_default: doubao-seed-2-1-pro-260628
+    concurrency: 4
+    queue_max: 32
+    queue_timeout_ms: 15000
+    timeout_ms: 90000
+    breaker:
+      error_rate: 0.3
+      window_s: 60
+      open_s: 30
+
+  # ---- 兜底：完全不发网络请求，用于排障时区分"网关坏了"还是"上游坏了" ----
+  - name: mock-local
+    kind: mock
+    model_default: mock-echo
+    concurrency: 4
+    queue_max: 64
+    queue_timeout_ms: 15000
+    timeout_ms: 90000
+    mock_delay_ms: 30
+
+model_policy:
+  # 上游失败降级到 mock 只是让链路不至于停摆；
+  # 降级会如实写在账本 provider 字段里，事后能追出"这一次不是真模型答的"
+  default:
+    primary: ark
+    fallback: [mock-local]
+  agents:
+    CONTENT_CREATE:
+      primary: ark
+      fallback: [mock-local]
+      max_tokens: 512
+    GEO_PROBE:
+      primary: ark
+      fallback: [mock-local]
+      max_tokens: 256
+
+tools:
+  # enabled 为空 = 当前没有工具被允许（第 1 层 caps 会因"本地 enabled 为空"恒为 false）。
+  # 这是有意的保守默认：工具网关的代码与策略已上线，但**不先开任何工具**，
+  # 等真正接了带真实适配器的工具再逐条加进来（加一条 = 改一次 version，留下审计痕迹）。
+  enabled: []
+  exec_enabled: false          # EXEC/EGRESS 一律人审；P0 阶段干脆不开
+  egress_enabled: false
+  result_max_bytes: 8192
+  forbid_chained_write: true
+  vault_dir: /run/secrets/tools
+  approval_ttl_s: 900          # 到期按"拒绝"处理
+  rbac: {}                     # 留空 = 不启用角色校验
+
+memory:
+  enabled: false
+  backend: pgvector
+
+observability:
+  missing_metric: null
+  audit_retention_days: 180
+  log_level: info
+  redact: [phone, id_card, secret]
+
+sync:
+  # ★ mode 仍是 export：本版只把"能不能上行"的条件备齐，不发动。
+  #   切换动作见 docs/agent-platform/05-sync上线切换手册.md（先预检、后翻这一行）。
+  mode: export
+
+  # 控制面收包入口。syncer 自己拼 /v1/usage/packets，所以这里到 /api 为止。
+  # 必须是 https：签了名的包走明文仍会泄露"哪个租户、发多少量、什么节奏"。
+  control_url: https://lenscabin.com/agentp/api
+
+  # ★ 包签名私钥（数据面签、控制面验），与「票公钥」是**方向相反的两把钥匙**：
+  #     票  = 控制面私钥签 → 本机用 config/pubkeys/<kid>.pem 验
+  #     包  = 本机私钥签   → 控制面用 /opt/lenscabin/agentp/pubkeys/<kid>.pem 验
+  #   绝不能复用票那把私钥：持有它就能自签配额票（自己印额度）。
+  #   kid 由文件名推导（pkt-2026a.key.pem → pkt-2026a），控制面按 kid 选公钥。
+  signing_key: /run/secrets/pkt-2026a.key.pem
+
+  # 单次投递超时。控制面在公网，10s 对慢链路偏紧；30s 内都属于正常范围。
+  request_timeout_s: 20
+
+  packet_max_rows: 500
+  packet_interval_s: 300
+  outbox_dir: /var/lib/agentp/outbox

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">商品库存详情</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为该商品的全量出入库明细，不受筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <!-- 返回按钮 -->
+    <div class="mb-3">
+      <a th:href="@{/merchant/inventory/overview}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回库存总览</a>
+    </div>
+
+    <!-- 商品基本信息 -->
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-box me-2 text-primary"></i>商品基本信息</h6></div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label small text-muted">商品编码</label>
+            <div class="fw-bold" th:text="${product.productCode} ?: '-'">-</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted">商品名称</label>
+            <div class="fw-bold" th:text="${product.productName} ?: '-'">-</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">总库存</label>
+            <div class="fw-bold text-primary" th:text="${product.totalStock} ?: '0'">0</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">可用库存</label>
+            <div class="fw-bold text-success" th:text="${product.availableStock} ?: '0'">0</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">锁定库存</label>
+            <div class="fw-bold text-warning" th:text="${product.lockedStock} ?: '0'">0</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">安全库存</label>
+            <div class="fw-bold" th:text="${product.safetyStock} ?: '0'">0</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">库存成本</label>
+            <div class="fw-bold" th:text="${product.costPrice} ?: '-'">-</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">零售价</label>
+            <div class="fw-bold" th:text="${product.salePrice} ?: '-'">-</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">最后入库时间</label>
+            <div class="small" th:text="${product.lastInboundAt != null ? #temporals.format(product.lastInboundAt, 'yyyy-MM-dd HH:mm') : '-'}">-</div>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted">最后出库时间</label>
+            <div class="small" th:text="${product.lastOutboundAt != null ? #temporals.format(product.lastOutboundAt, 'yyyy-MM-dd HH:mm') : '-'}">-</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <!-- 入库明细 -->
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0"><i class="fas fa-arrow-down me-2 text-success"></i>入库明细</h6>
+            <span class="badge bg-success" th:text="${#lists.size(inbounds)} + ' 条'">0 条</span>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive" style="max-height:400px;overflow-y:auto;">
+              <table class="table table-hover admin-table mb-0">
+                <thead class="sticky-top">
+                  <tr><th>入库单号</th><th>类型</th><th>数量</th><th>状态</th><th>时间</th><th style="width:96px">操作</th></tr>
+                </thead>
+                <tbody>
+                  <tr th:each="o : ${inbounds}">
+                    <td class="small font-monospace" th:text="${o.orderNo}">-</td>
+                    <td th:switch="${o.inboundType}">
+                      <span th:case="'PURCHASE'" class="badge bg-primary">采购</span>
+                      <span th:case="'TRANSFER'" class="badge bg-info">调拨</span>
+                      <span th:case="'RETURN'" class="badge bg-warning text-dark">退货</span>
+                      <span th:case="'STOCKTAKE_PROFIT'" class="badge bg-success">盘盈</span>
+                      <span th:case="*" class="badge bg-secondary">-</span>
+                    </td>
+                    <td th:text="${o.totalQty} ?: '0'">0</td>
+                    <td th:switch="${o.status}">
+                      <span th:case="'PENDING'" class="badge bg-warning text-dark">待审</span>
+                      <span th:case="'APPROVED'" class="badge bg-success">已入</span>
+                      <span th:case="*" class="badge bg-secondary">-</span>
+                    </td>
+                    <td class="small text-muted" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'MM-dd HH:mm') : '-'}">-</td>
+                    <td>
+                      <span class="row-actions">
+                        <span class="row-readonly" title="入库单为只读记录，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                      </span>
+                    </td>
+                  </tr>
+                  <tr th:if="${#lists.isEmpty(inbounds)}"><td colspan="6" class="text-center text-muted py-4">暂无入库记录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 出库明细 -->
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0"><i class="fas fa-arrow-up me-2 text-danger"></i>出库明细</h6>
+            <span class="badge bg-danger" th:text="${#lists.size(outbounds)} + ' 条'">0 条</span>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive" style="max-height:400px;overflow-y:auto;">
+              <table class="table table-hover admin-table mb-0">
+                <thead class="sticky-top">
+                  <tr><th>出库单号</th><th>类型</th><th>数量</th><th>状态</th><th>时间</th><th style="width:96px">操作</th></tr>
+                </thead>
+                <tbody>
+                  <tr th:each="o : ${outbounds}">
+                    <td class="small font-monospace" th:text="${o.orderNo}">-</td>
+                    <td th:switch="${o.outboundType}">
+                      <span th:case="'PROCESS_USE'" class="badge bg-primary">加工领用</span>
+                      <span th:case="'SALE'" class="badge bg-danger">销售</span>
+                      <span th:case="'TRANSFER'" class="badge bg-info">调拨</span>
+                      <span th:case="'STOCKTAKE_LOSS'" class="badge bg-warning text-dark">盘亏</span>
+                      <span th:case="'DAMAGE'" class="badge bg-secondary">损耗</span>
+                      <span th:case="*" class="badge bg-secondary">-</span>
+                    </td>
+                    <td th:text="${o.totalQty} ?: '0'">0</td>
+                    <td th:switch="${o.status}">
+                      <span th:case="'PENDING'" class="badge bg-warning text-dark">待审</span>
+                      <span th:case="'APPROVED'" class="badge bg-success">已出</span>
+                      <span th:case="*" class="badge bg-secondary">-</span>
+                    </td>
+                    <td class="small text-muted" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'MM-dd HH:mm') : '-'}">-</td>
+                    <td>
+                      <span class="row-actions">
+                        <span class="row-readonly" title="出库单为只读记录，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                      </span>
+                    </td>
+                  </tr>
+                  <tr th:if="${#lists.isEmpty(outbounds)}"><td colspan="6" class="text-center text-muted py-4">暂无出库记录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// 仓库过滤（预留功能）
+function filterByWarehouse(warehouseId) {
+  // 目前只有一个仓库，预留多仓库功能
+  console.log('筛选仓库:', warehouseId);
+}
+
+// 商品搜索过滤
+function filterProducts(keyword) {
+  var rows = document.querySelectorAll('#productsBody tr');
+  var kw = keyword ? keyword.trim().toLowerCase() : '';
+  rows.forEach(function(row) {
+    if (!kw) {
+      row.style.display = '';
+      return;
+    }
+    var text = row.textContent.toLowerCase();
+    row.style.display = text.indexOf(kw) !== -1 ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>

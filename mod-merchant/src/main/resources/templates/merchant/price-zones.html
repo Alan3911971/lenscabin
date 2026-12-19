@@ -1,0 +1,38 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量价格专区，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>价格专区</h4><div class="page-desc">门店价格专区配置</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建专区</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/price-zones/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">专区名称</label><input type="text" name="zoneName" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">排序</label><input type="number" name="sortOrder" value="0" class="form-control form-control-sm"></div>
+<div class="col-md-5"><label class="form-label small">说明</label><input type="text" name="description" class="form-control form-control-sm"></div>
+<div class="col-md-2"><button class="btn btn-primary btn-sm w-100"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
+<thead><tr><th>专区名称</th><th>排序</th><th>说明</th><th>状态</th><th style="width:150px">操作</th></tr></thead>
+<tbody><tr th:each="z : ${zones}">
+<td th:text="${z.zoneName}">-</td><td th:text="${z.sortOrder}">0</td><td th:text="${z.description ?: '-'}">-</td>
+<td><span class="badge" th:classappend="${z.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${z.status}">ACTIVE</span></td>
+<td><span class="row-actions">
+  <span class="row-readonly" title="价格专区无独立详情页，状态请用右侧「切换」"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<form method="post" th:action="@{/merchant/price-zones/toggle/{id}(id=${z.id})}"><button class="btn btn-sm btn-outline-secondary">切换</button></form></td>
+</tr><tr th:if="${#lists.isEmpty(zones)}"><td colspan="5" class="text-center text-muted py-4">暂无价格专区</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

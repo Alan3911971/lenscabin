@@ -1,0 +1,166 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家管理后台|">新建出库单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 pv2-form">
+        <div class="pv2-head">
+          <div class="pv2-head-titles">
+            <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+          </div>
+        </div>
+
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <div class="sx"><span class="sx-n">1</span><span class="sx-t">出库单信息</span><span class="sx-d">先确定单据头</span><span class="sx-line"></span></div>
+                <h6 class="mb-0 fw-bold"><i class="fas fa-truck-loading me-2 text-primary"></i>新建总仓出库单</h6>
+            </div>
+            <div class="card-body">
+                <form id="transferForm" th:action="@{/merchant/warehouse/outbound/save}" method="post">
+                    <input type="hidden" name="itemsJson" id="itemsJson">
+
+                    <!-- 基本信息 -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label">出库门店（仓库） <span class="text-danger">*</span></label>
+                            <select name="fromStoreId" class="form-select" required>
+                                <option value="">请选择出库门店</option>
+                                <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"
+                                    th:selected="${fromStoreId == s.id}"></option>
+                            </select>
+                            <small class="text-muted">每个门店都是一个独立仓库，从所选门店库存出库</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">目标门店（仓库） <span class="text-danger">*</span></label>
+                            <select name="toStoreId" class="form-select" required>
+                                <option value="">请选择目标门店</option>
+                                <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"></option>
+                            </select>
+                            <small class="text-muted">目标门店确认后自动入库</small>
+                        </div>
+                    </div>
+
+                    <!-- 商品选择 -->
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label mb-0">出库商品</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addItem()">
+                                <i class="fas fa-plus me-1"></i>添加商品
+                            </button>
+                        </div>
+                        <div id="itemsContainer">
+                            <!-- 商品行动态添加 -->
+                        </div>
+                        <small class="text-muted">从出库门店库存中选择商品，输入出库数量</small>
+                    </div>
+
+                    <!-- 备注 -->
+                    <div class="mb-4">
+                        <label class="form-label">备注</label>
+                        <textarea name="remark" class="form-control" rows="2" placeholder="可选：出库原因、物流信息等"></textarea>
+                    </div>
+
+                    <!-- 汇总 -->
+                    <div class="alert alert-info">
+                        <div class="d-flex justify-content-between">
+                            <span>出库总数量：<strong id="totalQty">0</strong> 件</span>
+                            <span>出库成本金额：<strong id="totalAmount">¥0.00</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- 提交按钮 -->
+                    <div class="d-flex gap-2 pv2-formfoot">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-paper-plane me-1"></i>确认总仓出库
+                        </button>
+                        <a th:href="@{/merchant/warehouse/outbound}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-1"></i>返回
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script th:inline="javascript">
+var itemIndex = 0;
+
+function addItem() {
+    itemIndex++;
+    var html = `
+        <div class="row g-2 mb-2 item-row" data-idx="${itemIndex}">
+            <div class="col-md-4">
+                <input type="text" class="form-control form-control-sm product-name" placeholder="商品名称" oninput="updateTotals()">
+            </div>
+            <div class="col-md-2">
+                <input type="number" class="form-control form-control-sm product-id" placeholder="商品ID" min="1" oninput="updateTotals()">
+            </div>
+            <div class="col-md-2">
+                <input type="number" class="form-control form-control-sm quantity" placeholder="数量" min="1" value="1" oninput="updateTotals()">
+            </div>
+            <div class="col-md-2">
+                <input type="number" class="form-control form-control-sm cost-price" placeholder="成本价" min="0" step="0.01" value="0" oninput="updateTotals()">
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-sm btn-outline-danger w-100" onclick="removeItem(this)">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+        </div>
+    `;
+    document.getElementById('itemsContainer').insertAdjacentHTML('beforeend', html);
+    updateTotals();
+}
+
+function removeItem(btn) {
+    btn.closest('.item-row').remove();
+    updateTotals();
+}
+
+function updateTotals() {
+    var rows = document.querySelectorAll('.item-row');
+    var totalQty = 0;
+    var totalAmount = 0;
+    rows.forEach(function(row) {
+        var qty = parseInt(row.querySelector('.quantity').value) || 0;
+        var price = parseFloat(row.querySelector('.cost-price').value) || 0;
+        totalQty += qty;
+        totalAmount += qty * price;
+    });
+    document.getElementById('totalQty').textContent = totalQty;
+    document.getElementById('totalAmount').textContent = '¥' + totalAmount.toFixed(2);
+}
+
+// 表单提交前组装itemsJson
+document.getElementById('transferForm').addEventListener('submit', function(e) {
+    var rows = document.querySelectorAll('.item-row');
+    if (rows.length === 0) {
+        e.preventDefault();
+        alert('请至少添加一个出库商品');
+        return;
+    }
+    var items = [];
+    rows.forEach(function(row) {
+        items.push({
+            productId: parseInt(row.querySelector('.product-id').value) || 0,
+            productName: row.querySelector('.product-name').value,
+            quantity: parseInt(row.querySelector('.quantity').value) || 1,
+            costPrice: parseFloat(row.querySelector('.cost-price').value) || 0
+        });
+    });
+    document.getElementById('itemsJson').value = JSON.stringify(items);
+});
+
+// 默认添加一行
+addItem();
+</script>
+</body>
+</html>

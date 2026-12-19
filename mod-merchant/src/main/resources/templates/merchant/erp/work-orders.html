@@ -1,0 +1,54 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>工单管理</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为本厂全量工单，不受下方状态筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<form class="row g-2" method="get"><div class="col-auto">
+<select name="status" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="PENDING" th:selected="${status == 'PENDING'}">待排产</option>
+<option value="IN_PROCESS" th:selected="${status == 'IN_PROCESS'}">生产中</option>
+<option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+</select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+<div class="col-auto"><a href="/merchant/erp/work-orders/create" class="btn btn-sm btn-success">+ 新建工单</a></div>
+</form></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>生产工单</h6></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table table-hover mb-0">
+<thead class="table-light"><tr><th>工单号</th><th>产品</th><th>数量</th><th>完成</th><th>不良</th><th>状态</th><th>优先级</th><th>计划日期</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="o : ${orders}">
+<td class="small font-monospace" th:text="${o.workOrderNo}">WO202607...</td>
+<td th:text="${o.productName}">产品</td>
+<td th:text="${o.totalQty}">1</td>
+<td th:text="${o.completedQty}">0</td>
+<td class="text-danger" th:text="${o.defectiveQty}">0</td>
+<td><span th:if="${o.status == 'PENDING'}" class="badge bg-warning">待排产</span>
+<span th:if="${o.status == 'IN_PROCESS'}" class="badge bg-info">生产中</span>
+<span th:if="${o.status == 'COMPLETED'}" class="badge bg-success">已完成</span></td>
+<td><span th:if="${o.priority == 'URGENT'}" class="badge bg-danger">紧急</span><span th:unless="${o.priority == 'URGENT'}" class="text-muted small" th:text="${o.priority}">NORMAL</span></td>
+<td th:text="${o.scheduledDate}">-</td>
+<td><span class="row-actions"><a th:href="@{/merchant/erp/work-orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a></span></td>
+</tr>
+<tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无工单</td></tr>
+</tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

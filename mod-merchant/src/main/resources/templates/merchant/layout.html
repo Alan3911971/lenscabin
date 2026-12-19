@@ -1,0 +1,587 @@
+
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<!-- 2026-12-17：head 片段增加 extraStyle 参数。
+     用法：<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+     页面把自己的 <style> 用 th:fragment="pageStyle" 标在 head 里，片段会把它插到
+     公共 CSS 之后、head 闭合之前 —— 既能被渲染（不会被 th:replace 吞掉），
+     又保持「页面私有样式在公共样式之后」的加载顺序。
+     不传第二参时行为与原来完全一致。 -->
+<!-- 2026-12-17：head 片段拆成两个签名（Thymeleaf 要求实参数量精确匹配，不能省略参数）。
+     ① head(title)                 —— 普通页面：<head th:replace="~{layout :: head(~{::title})}">
+     ② styledHead(title, style) —— 带页面私有样式的页面：
+          <head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+     页面把 <style th:fragment="pageStyle"> 放 head 内，片段会把它插到公共 CSS 之后、
+     head 闭合之前 —— 既不会被 th:replace 吞掉，又保持「私有样式在公共样式之后」的加载顺序。 -->
+<!-- 2026-12-18 线上事故复盘：片段名不能共享前缀（head / headWithStyle 时，
+     选 head(...) 会命中 headWithStyle 片段 → extraStyle 为 null 直接 500），
+     故改为 head(title) / styledHead(title, extraStyle) / baseHead(title)，互不为前缀。
+     另外 th:replace 优先级(100) 高于 th:if(300)，两者写在同一元素上会先执行 replace，
+     必须把 th:replace 套在 th:if 的子元素里。 -->
+<head th:fragment="head(title)">
+    <th:block th:replace="~{layout :: baseHead(${title})}"></th:block>
+</head>
+
+<head th:fragment="styledHead(title, extraStyle)">
+    <th:block th:replace="~{layout :: baseHead(${title})}"></th:block>
+    <th:block th:if="${extraStyle != null}">
+        <th:block th:replace="${extraStyle}"></th:block>
+    </th:block>
+</head>
+
+<th:block th:fragment="baseHead(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:replace="${title}">LensCabin Merchant</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <!-- 双主题视觉层（2026-10-23）：白天白 / 夜间深色，按时间自动切换。删掉这两行即整站回滚到原皮肤 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+    <!-- 分组色相层（2026-12-14 像素君）：10 个折叠组各配一个色相，与平台后台同一套语言。
+         必须排在 sidebar-v2-fix.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 门店与员工层级分组层（2026-12-16 像素君）：门店页的分组卡片 / 二级店缩进。
+         必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/store-hierarchy.css(v='20261216a')}">
+    <!-- 表单信息层级层（2026-12-14 像素君）：sx 分区序号 / 必填选填分组 / 吸底操作条。
+         必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/form-v2-hierarchy.css(v='20261214a')}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <!-- 列表页视觉一致性层（2026-12-14 像素君）：补齐 stat-card（此前零定义）、对齐 filter-bar。
+         必须排在最后（要覆盖既有 card/filter 样式）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-consistency.css(v='20261214b')}">
+    <!-- 列表页标准块层（2026-12-17 像素君）：.row-actions / .row-act / .row-more-menu 操作列样式。
+         此前这套规则只内联在 orders.html 里，其它页面用不了 —— 提到公共层统一提供。
+         必须排在 list-consistency.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/溢出翻转/外部关闭/ESC关闭。
+         此前 openRowMoreMenu 只定义在 orders.html，其余页面点了⋯没反应。 -->
+    <script th:src="@{/static/merchant/list-standard.js(v='20261218a')}"></script>
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+
+    <!-- ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治） ★★
+         历史问题：`.modal` 的尺寸规则曾在 pipeline / launch / distribute /
+         automation / config 五个模板里各存一份拷贝，互相用 !important 抢优先级，
+         导致「改了却完全不生效」（坑 #113）。现将尺寸定义上提到本公共 head。
+         子模板如需外观差异，只允许写 padding / border-radius / background 等
+         非尺寸属性，禁止再写 `.modal { width: ... }`。 -->
+    <style>
+    /* ==========================================================================
+       ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治）
+       --------------------------------------------------------------------------
+       三个尺寸变体共用前缀 `body .modal-mask .modal`、共用特异性层级，
+       靠书写顺序取胜，不会互相反杀：
+         · 默认        → 520px（绝大多数弹窗）
+         · modal-wide  → 1424px（宽屏工作台，如微信营销 Agent，内容按 1383px 设计）
+         · modal-full  → 近全屏（大表 / 大图预览）
+
+       ★ 关键认知（纠正本轮发现的历史错误表述）：
+         CSS 层叠是**逐属性**的，不是整条规则整体替换。
+         低特异性规则里独有的属性（如 padding / box-shadow）依然会生效，
+         只有被高特异性规则**声明并覆盖**的属性才会失效。
+         因此排查「某属性没生效」时，应查「谁在同一属性上特异性更高」，
+         而不是笼统地说「整条规则被压制」。
+
+       用法：给 .modal 加 `modal-wide` / `modal-full` 类（由 wxSetWideModal() 等开关，
+             关闭时务必移除，避免污染其它弹窗）。
+       新增尺寸：只在下面加一条 `body .modal-mask .modal.<name> { ... }`。
+       验收：必须回浏览器读 `getComputedStyle(modal).width` 实测值。
+       ========================================================================== */
+    body .modal-mask .modal {
+      display: block !important;
+      position: relative !important;
+      top: auto !important;
+      left: auto !important;
+      width: 520px !important;              /* 默认宽度 */
+      height: auto !important;
+      min-height: 200px !important;
+      max-height: 88vh !important;
+      overflow-y: auto !important;
+      background: var(--surface) !important;
+      border-radius: 14px !important;
+      flex-shrink: 0 !important;
+      z-index: 1 !important;
+      outline: 0 !important;
+    }
+    body .modal-mask .modal.modal-wide {    /* 宽屏工作台：微信营销 Agent（内容按 1383px 设计） */
+      width: 1424px !important;
+      max-width: 96vw !important;
+      max-height: 90vh !important;
+      padding: 18px 20px !important;
+    }
+    body .modal-mask .modal.modal-full {    /* 近全屏：大表 / 大图预览 */
+      width: calc(100vw - 48px) !important;
+      max-width: 1600px !important;
+      max-height: 92vh !important;
+      padding: 18px 20px !important;
+    }
+    </style>
+    
+</th:block>
+
+<body>
+<!-- ===== 侧边栏 fragment ===== -->
+<div th:fragment="sidebar">
+    <div class="admin-sidebar" id="adminSidebar">
+        <div class="brand">
+            <i class="fas fa-industry"></i>
+            <span>LensCabin</span>
+            <small>MERCHANT</small>
+            <button class="menu-toggle btn-icon" id="sidebarToggle" type="button" title="折叠/展开">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+        </div>
+        <nav>
+            <!-- ===== V2 侧边栏重划分（2026-12-11） =====
+                 固定快捷 / 业务域 / 系统域三层。只改归位与命名，
+                 所有 th:if 角色条件、href、文案与折叠脚本保持原样。 -->
+            <div class="sb-v2-section" data-section="quick">
+                <div class="sb-v2-label">固定快捷</div>
+                <div th:if="${session.merchantRole == 'OWNER' or session.merchantRole == 'MANAGER' or session.merchantRole == 'STORE_ADMIN'}">
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/stores/{id}/fullscreen(id=${session.storeId})}" title="全渠道运营控制大屏">
+                            <i class="fas fa-expand me-2"></i><span>运营大屏</span>
+                        </a>
+                    </div>
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/analytics}" title="经营分析">
+                            <i class="fas fa-chart-pie me-2"></i><span>经营分析</span>
+                        </a>
+                    </div>
+                    <div class="menu-group" th:if="${session.isMasterStore == true}">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/store-ranking}" title="门店业绩排行">
+                            <i class="fas fa-ranking-star me-2"></i><span>门店业绩排行</span>
+                        </a>
+                    </div>
+                </div>
+                <div th:if="${session.merchantRole == 'FACTORY_ADMIN' or session.merchantRole == null}">
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/board/fullscreen}" title="商家数据大屏">
+                            <i class="fas fa-desktop me-2"></i><span>商家数据大屏</span>
+                        </a>
+                    </div>
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/store-ranking}" title="门店业绩排行">
+                            <i class="fas fa-ranking-star me-2"></i><span>门店业绩排行</span>
+                        </a>
+                    </div>
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" th:href="@{/merchant/store-share}" title="二级店分成">
+                            <i class="fas fa-hand-holding-usd me-2"></i><span>二级店分成</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sb-v2-section" data-section="biz">
+                <div class="sb-v2-label">业务域</div>
+                <div th:if="${session.merchantRole == 'OWNER' or session.merchantRole == 'MANAGER' or session.merchantRole == 'STORE_ADMIN'}">
+                    <div class="menu-group" data-group="mch-trade">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-truck me-2"></i>交易履约</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/orders}"><i class="fas fa-box me-2"></i><span>订单管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/processing}"><i class="fas fa-cogs me-2"></i><span>加工管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/refunds}"><i class="fas fa-undo me-2"></i><span>退款管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/comments}"><i class="fas fa-comments me-2"></i><span>评论管理</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-growth">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-users me-2"></i>客户增长</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/stores/{id}/customers(id=${session.storeId})}"><i class="fas fa-user-friends me-2"></i><span>会员数据</span></a>
+                            <a class="nav-link" th:href="@{/merchant/fission/members}"><i class="fas fa-sitemap me-2"></i><span>入会会员</span></a>
+                            <div class="menu-sub-header">营销活动</div>
+                            <a class="nav-link" th:href="@{/merchant/marketing}"><i class="fas fa-chart-pie me-2"></i><span>营销概览</span></a>
+                            <a class="nav-link" th:href="@{/merchant/marketing/coupons}"><i class="fas fa-ticket-alt me-2"></i><span>优惠券</span></a>
+                            <a class="nav-link" th:href="@{/merchant/marketing/coupon-records}"><i class="fas fa-receipt me-2"></i><span>优惠券记录</span></a>
+                            <a class="nav-link" th:href="@{/merchant/marketing/flash-sales}"><i class="fas fa-bolt me-2"></i><span>秒杀活动</span></a>
+                            <a class="nav-link" th:href="@{/merchant/marketing/group-buys}"><i class="fas fa-layer-group me-2"></i><span>拼团活动</span></a>
+                            <a class="nav-link" th:href="@{/merchant/marketing/group-instances}"><i class="fas fa-cog me-2"></i><span>拼团管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/fission-orders}"><i class="fas fa-share-alt me-2"></i><span>裂变</span></a>
+                            <a class="nav-link" th:href="@{/merchant/multi-discounts}"><i class="fas fa-percent me-2"></i><span>多副折扣</span></a>
+                            <a class="nav-link" th:href="@{/merchant/price-zones}"><i class="fas fa-money-bill-wave me-2"></i><span>价格专区</span></a>
+                            <div class="menu-sub-header">试戴体验</div>
+                            <a class="nav-link" th:href="@{/merchant/tryon-sessions}"><i class="fas fa-history me-2"></i><span>试戴会话管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/tryon-stats}"><i class="fas fa-chart-bar me-2"></i><span>试戴记录统计</span></a>
+                            <a class="nav-link" th:href="@{/merchant/tryon-media}"><i class="fas fa-photo-video me-2"></i><span>试戴屏保媒体</span></a>
+                            <a class="nav-link" th:href="@{/merchant/face-recommends}"><i class="fas fa-smile me-2"></i><span>脸型推荐</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-goods">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-box-open me-2"></i>商品供应链</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/products}"><i class="fas fa-list me-2"></i><span>商品列表</span></a>
+                            <a class="nav-link" th:href="@{/merchant/platform-shop}"><i class="fas fa-store me-2"></i><span>多平台开店</span></a>
+                            <a class="nav-link" th:href="@{/merchant/optical-packages}"><i class="fas fa-glasses me-2"></i><span>配镜套餐</span></a>
+                            <a class="nav-link" th:href="@{/merchant/brands}"><i class="fas fa-copyright me-2"></i><span>品牌管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/categories}"><i class="fas fa-tags me-2"></i><span>分类管理</span></a>
+                            <div class="menu-sub-header">进销存管理</div>
+                            <a class="nav-link" th:href="@{/merchant/inventory/inbounds}"><i class="fas fa-truck me-2"></i><span>入库管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/inventory/outbounds}"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/inventory/stocktakes}"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/inventory/overview}"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
+                            <a class="nav-link" th:href="@{/merchant/inventory/transfers(direction='inbound')}"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-finance">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>财务结算</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/finance}"><i class="fas fa-chart-pie me-2"></i><span>财务概览</span></a>
+                            <a class="nav-link" th:href="@{/merchant/payments}"><i class="fas fa-cash-register me-2"></i><span>知遇会员收款</span></a>
+                            <a class="nav-link" th:href="@{/merchant/reconciliation}"><i class="fas fa-balance-scale me-2"></i><span>财务对账</span></a>
+                            <a class="nav-link" th:href="@{/merchant/settlements}"><i class="fas fa-file-invoice me-2"></i><span>对账单</span></a>
+                            <a class="nav-link" th:href="@{/merchant/withdrawals}"><i class="fas fa-hand-holding-usd me-2"></i><span>提现管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/profit-settlements}"><i class="fas fa-gift me-2"></i><span>297分红结算</span></a>
+                            <a class="nav-link" th:if="${session.isMasterStore == true or session.merchantRole == 'OWNER'}" th:href="@{/merchant/store-share}"><i class="fas fa-hand-holding-usd me-2"></i><span th:text="${session.isMasterStore == true ? '二级店分成' : '我的分成'}">分成管理</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STORE_ADMIN'}" data-group="mch-store">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-store me-2"></i>门店组织</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/stores}"><i class="fas fa-store me-2"></i><span>门店与员工</span></a>
+                            <a class="nav-link" th:href="@{/merchant/wx-binding}"><i class="fab fa-weixin me-2"></i><span>员工微信绑定</span></a>
+                            <a class="nav-link" th:href="@{/merchant/roles}"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/devices}"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/proc-factories}"><i class="fas fa-industry me-2"></i><span>加工厂绑定</span></a>
+                            <!--/* 2026-12-02 业务口径：不再走导购开单，顾客直接在小程序下单购买。
+                                 整组「导购管理」隐藏；后端路由（/guide-orders、/guide-report、/guide-settlements）
+                                 与佣金结算数据保留，需要恢复时取消这段 Thymeleaf 注释即可。 */-->
+                            <!--/*
+                            <div class="menu-sub-header">导购管理（历史保留）</div>
+                            <a class="nav-link" th:href="@{/merchant/guide-orders}"><i class="fas fa-file-invoice me-2"></i><span>导购开单</span></a>
+                            <a class="nav-link" th:href="@{/merchant/guide-report}"><i class="fas fa-chart-line me-2"></i><span>导购业绩报表</span></a>
+                            <a class="nav-link" th:href="@{/merchant/guide-settlements}"><i class="fas fa-coins me-2"></i><span>导购佣金结算</span></a>
+                            */-->
+                        </div>
+                    </div>
+                    <!-- 2026-12-13：分组标题本身即主页入口（数字员工中心），右侧箭头单独管展开。
+                         原先整行是 button，点它只展开子菜单，用户找不到主页；主页仅挂在顶部小链接。 -->
+                    <div class="menu-group" data-group="mch-ai">
+                        <div class="menu-toggle">
+                            <a class="menu-home" th:href="@{/merchant/ai/workbench}" title="进入 AI 工作台" onclick="event.stopPropagation()"><span><i class="fas fa-robot me-2"></i>AI 内容自动化</span></a>
+                            <button type="button" class="menu-caret" aria-label="展开或收起子菜单" title="展开或收起子菜单"><i class="fas fa-chevron-down"></i></button>
+                        </div>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/ai/workbench}"><i class="fas fa-gauge-high me-2"></i><span>AI 工作台</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/pipeline}"><i class="fas fa-magic me-2"></i><span>内容创作流水线</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/monitor}"><i class="fas fa-chart-line me-2"></i><span>内容监测</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/automation}"><i class="fas fa-clock me-2"></i><span>自动化任务</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/distribute}"><i class="fas fa-paper-plane me-2"></i><span>内容分发</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/member}"><i class="fas fa-users me-2"></i><span>成员管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/geo}"><i class="fas fa-globe me-2"></i><span>GEO 巡检</span></a>
+                            <a class="nav-link" th:href="@{/merchant/ai/pipeline(tab='marketing')}"><i class="fas fa-bullhorn me-2"></i><span>Agent 营销管理</span></a>
+                        </div>
+                    </div>
+                </div>
+
+                <div th:if="${session.merchantRole == 'FACTORY_ADMIN' or session.merchantRole == null}">
+                    <div class="menu-group" data-group="mch-purchase">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-truck me-2"></i>采购与额度</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/warehouse/outbound}"><i class="fas fa-truck-loading me-2"></i><span>总仓出库</span></a>
+                            <a class="nav-link" th:href="@{/merchant/purchases}"><i class="fas fa-shopping-cart me-2"></i><span>采购记录</span></a>
+                            <a class="nav-link" th:href="@{/merchant/quota/store-pricing}"><i class="fas fa-tags me-2"></i><span>门店定价</span></a>
+                            <a class="nav-link" th:href="@{/merchant/quota/store-purchases}"><i class="fas fa-file-invoice me-2"></i><span>门店购买</span></a>
+                            <div class="menu-sub-header">门店采购</div>
+                            <a class="nav-link" th:href="@{/merchant/store-purchases-new}"><i class="fas fa-truck me-2"></i><span>采购看板</span></a>
+                            <a class="nav-link" th:href="@{/merchant/store-purchase-payments-new}"><i class="fas fa-money-check-alt me-2"></i><span>付款管理</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-erp">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-cogs me-2"></i>生产 ERP</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" th:href="@{/merchant/production}"><i class="fas fa-cogs me-2"></i><span>生产管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-2"></i><span>工单管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/materials}"><i class="fas fa-cubes me-2"></i><span>物料库存</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/bom}"><i class="fas fa-project-diagram me-2"></i><span>BOM配方</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/kanban}"><i class="fas fa-columns me-2"></i><span>看板</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/qc}"><i class="fas fa-check-double me-2"></i><span>质检</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/customers}"><i class="fas fa-users me-2"></i><span>客户管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/wages}"><i class="fas fa-money-bill me-2"></i><span>计件工资</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/analytics}"><i class="fas fa-chart-bar me-2"></i><span>数据分析</span></a>
+                            <a class="nav-link" th:href="@{/merchant/erp/agent}"><i class="fas fa-robot me-2"></i><span>AI助手</span></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sb-v2-section" data-section="sys">
+                <div class="sb-v2-label">系统域</div>
+                <div class="menu-group" th:if="${session.merchantRole == 'OWNER' or session.merchantRole == 'MANAGER' or session.merchantRole == 'STORE_ADMIN'}" data-group="mch-decor">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-paint-roller me-2"></i>工厂店装修</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/shop-templates}"><i class="fas fa-th-large me-2"></i><span>工厂店模板</span></a>
+                        <a class="nav-link" th:href="@{/merchant/decorations}"><i class="fas fa-paint-roller me-2"></i><span>页面装修</span></a>
+                        <a class="nav-link" th:href="@{/merchant/media}"><i class="fas fa-images me-2"></i><span>图片空间</span></a>
+                        <a class="nav-link" th:href="@{/merchant/store-config}"><i class="fas fa-sliders-h me-2"></i><span>工厂店配置</span></a>
+                    </div>
+                </div>
+                <div class="menu-group" th:if="${session.merchantRole == 'OWNER' or session.merchantRole == 'MANAGER' or session.merchantRole == 'STORE_ADMIN' or session.merchantRole == 'FACTORY_ADMIN'}" data-group="mch-system">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-sliders-h me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/recharge}"><i class="fas fa-coins me-2"></i><span>模型充值</span></a>
+                        <a class="nav-link" th:href="@{/merchant/dict-config}"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" th:href="@{/merchant/sys-logs}"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" th:href="@{/merchant/monitor}"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
+                        <div th:if="${session.merchantRole == 'FACTORY_ADMIN'}">
+                            <div class="menu-sub-header">工厂端配置</div>
+                            <a class="nav-link" th:href="@{/merchant/proc-factories}"><i class="fas fa-industry me-2"></i><span>加工厂绑定</span></a>
+                            <a class="nav-link" th:href="@{/merchant/roles}"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                            <a class="nav-link" th:href="@{/merchant/devices}"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-secondary mx-3" style="border-color:rgba(200,169,106,.15) !important;">
+            <a class="nav-link text-danger" th:href="@{/merchant/logout}"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
+        </nav>
+    </div>
+    <!-- ===== 侧栏脚本：折叠 / 分组展开 / 当前项高亮 =====
+         原先只写在 layout :: scripts 里，但全站有 78 个模板漏引 scripts（商家 17 个，
+         含登录后落地页 merchant-board-fullscreen.html），这些页面侧栏点了没反应。
+         挪到 sidebar 片段本身，跟侧栏一起走，一处改完全部页面生效。
+         window.__lcSidebarInit 保证幂等：既引 sidebar 又引 scripts 的老页面不会重复绑定
+         （重复绑定会让折叠按钮连点两次互相抵消）。 -->
+    <script th:inline="none">
+    (function () {
+        function initSidebar() {
+            if (window.__lcSidebarInit) { return; }
+            var sb = document.getElementById("adminSidebar");
+            if (!sb) { return; }
+            window.__lcSidebarInit = true;
+
+            var sbToggle = document.getElementById("sidebarToggle");
+
+            // 分组展开 / 收起
+            document.querySelectorAll(".menu-group .menu-toggle").forEach(function (btn) {
+                if (btn.id === "sidebarToggle") { return; }
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    // 折叠轨上点分组图标：先展开侧栏再打开该分组，否则点了没有任何反应
+                    if (sb.classList.contains("collapsed")) {
+                        sb.classList.remove("collapsed");
+                        localStorage.setItem("sidebarCollapsed", "0");
+                        if (sbToggle) {
+                            var ci = sbToggle.querySelector("i");
+                            if (ci) { ci.className = "fas fa-chevron-left"; }
+                        }
+                        this.parentElement.classList.add("open");
+                        return;
+                    }
+                    this.parentElement.classList.toggle("open");
+                });
+            });
+
+            // 侧边栏整体折叠
+            if (sbToggle) {
+                sbToggle.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    sb.classList.toggle("collapsed");
+                    var collapsed = sb.classList.contains("collapsed");
+                    localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
+                    var ti = this.querySelector("i");
+                    if (ti) { ti.className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left"; }
+                });
+            }
+
+            // 恢复上次折叠状态
+            if (localStorage.getItem("sidebarCollapsed") === "1") {
+                sb.classList.add("collapsed");
+                if (sbToggle) {
+                    var ri = sbToggle.querySelector("i");
+                    if (ri) { ri.className = "fas fa-chevron-right"; }
+                }
+            }
+
+            // 自动展开当前页面所在分组并高亮当前链接
+            // 用「最长前缀」判定：详情页（/merchant/orders/123）也要高亮「订单管理」；
+            // 只用 p===path 时详情页一个都不亮，只用 indexOf(p)===0 时 /goods 会误吃 /goods2
+            // 先剥掉 ;jsessionid=xxx：首次访问无 cookie 时 Tomcat 会做 URL 重写把 sessionId
+            // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
+            function stripSid(u) { return (u || "").replace(/;jsessionid=[^\/?#]*/gi, ""); }
+            var path = stripSid(location.pathname);
+            document.querySelectorAll(".menu-group").forEach(function (group) {
+                var matched = false, active = null, best = -1;
+                group.querySelectorAll("a.nav-link").forEach(function (a) {
+                    var href = a.getAttribute("href");
+                    if (!href || href === "#" || href.indexOf("#") === 0) { return; }
+                    try {
+                        var p = stripSid(new URL(href, location.origin).pathname);
+                        if (!p) { return; }
+                        if (path === p || path.indexOf(p.replace(/\/$/, "") + "/") === 0) {
+                            matched = true;
+                            if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
+                        }
+                    } catch (err) {}
+                });
+                if (matched) { group.classList.add("open"); }
+                if (active) { active.classList.add("active"); }
+            });
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initSidebar);
+        } else {
+            initSidebar();
+        }
+    })();
+    </script>
+</div>
+<!-- ===== Header fragment (强化版) ===== -->
+<div th:fragment="header(pageTitle)">
+    <div class="admin-header">
+        <span class="page-title" th:text="${pageTitle}">页面标题</span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="store-switch" th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE'}"
+                 th:title="${storeName != null} ? ('当前查看：' + ${storeName}) : '当前账号只能查看本门店数据'">
+                <i class="fas fa-store"></i>
+                <!--/* 2026-12-02：母店进二级店视图时，页面会传 storeName=目标门店，顶上就显示正在看哪家店 */-->
+                <span th:text="${storeName != null ? storeName : (session.storeName != null ? session.storeName : (session.storeId != null ? '门店 ' + session.storeId : '当前门店'))}">当前门店</span>
+            </div>
+            <div class="store-switch" th:if="${session.merchantRole == 'FACTORY_ADMIN'}">
+                <i class="fas fa-store"></i>
+                <span>全部门店</span>
+                <i class="fas fa-chevron-down" style="font-size:10px; opacity:.5;"></i>
+            </div>
+            <div class="global-search">
+                <i class="fas fa-search"></i>
+                <input type="text" placeholder="搜索订单号 / 客户 / 商品 SKU..." id="globalSearchInput">
+                <span class="badge bg-secondary small" style="opacity:.6">/</span>
+            </div>
+            <button class="icon-btn" type="button" title="全屏" onclick="toggleFullScreen()"><i class="fas fa-expand"></i></button>
+            <button class="icon-btn" type="button" title="通知">
+                <i class="fas fa-bell"></i>
+                <span class="badge-counter">3</span>
+            </button>
+            <div class="user-menu" id="userMenu">
+                <div class="user-avatar" th:text="${#strings.substring(session.merchantUser ?: 'M', 0, 1).toUpperCase()}">M</div>
+                <div class="user-info">
+                    <div class="user-name" th:text="${session.merchantUser}">用户名</div>
+                    <div class="user-role" th:text="${session.merchantRole == 'FACTORY_ADMIN' ? '商家管理员' : (session.merchantRole == 'MANAGER' ? '店长' : (session.merchantRole == 'STAFF' ? '店员' : (session.merchantRole == 'OPTICIAN' ? '验光师' : (session.merchantRole == 'GUIDE' ? '导购' : '未登录'))))}">角色</div>
+                </div>
+                <i class="fas fa-chevron-down" style="font-size:10px; color:var(--muted);"></i>
+                <div class="user-menu-dropdown">
+                    <a class="user-menu-item" th:href="@{/merchant/logout}"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- ===== Scripts fragment ===== -->
+<div th:fragment="scripts">
+    <script th:inline="none">
+    document.addEventListener("DOMContentLoaded", function() {
+        // Modal 开关
+        document.querySelectorAll("[data-bs-toggle=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function(e) {
+                e.preventDefault();
+                var target = document.querySelector(this.getAttribute("data-bs-target"));
+                if (target) { target.style.display = "flex"; target.classList.add("show"); }
+            });
+        });
+        document.querySelectorAll("[data-bs-dismiss=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function() {
+                var modal = this.closest(".modal, .modal-overlay");
+                if (modal) { modal.classList.remove("show"); modal.style.display = "none"; }
+            });
+        });
+        // 侧边栏折叠 / 分组展开 / 当前项高亮已挪进 layout :: sidebar 片段本身
+        // （原先只在这里，而 78 个模板漏引 scripts，导致这些页侧栏交互全废）。
+        // 全局快捷键: / 聚焦搜索, Esc 关闭 modal/drawer
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+                e.preventDefault();
+                var inp = document.getElementById("globalSearchInput");
+                if (inp) inp.focus();
+            }
+            if (e.key === "Escape") {
+                document.querySelectorAll(".modal.show, .drawer-overlay.show").forEach(function(el) { el.classList.remove("show"); });
+            }
+        });
+        // 用户菜单点击：展开/收起下拉
+        var um = document.getElementById("userMenu");
+        if (um) {
+            um.addEventListener("click", function(e) {
+                e.stopPropagation();
+                um.classList.toggle("open");
+            });
+            document.addEventListener("click", function(e) {
+                if (!um.contains(e.target)) { um.classList.remove("open"); }
+            });
+        }
+        // 全屏切换
+        window.toggleFullScreen = function() {
+            if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); }
+            else { document.exitFullscreen(); }
+        };
+        // 全局搜索功能：搜索当前页面表格数据
+        var searchInput = document.getElementById("globalSearchInput");
+        if (searchInput) {
+            searchInput.addEventListener("input", function() {
+                var keyword = this.value.trim().toLowerCase();
+                var tables = document.querySelectorAll(".table-responsive table tbody");
+                tables.forEach(function(tbody) {
+                    var rows = tbody.querySelectorAll("tr");
+                    var visibleCount = 0;
+                    rows.forEach(function(row) {
+                        if (row.querySelector("td[colspan]")) {
+                            // 空数据行，始终显示
+                            row.style.display = "";
+                            return;
+                        }
+                        var text = row.textContent.toLowerCase();
+                        if (keyword === "" || text.indexOf(keyword) !== -1) {
+                            row.style.display = "";
+                            visibleCount++;
+                        } else {
+                            row.style.display = "none";
+                        }
+                    });
+                    // 显示/隐藏空数据提示
+                    var emptyRow = tbody.querySelector("tr td[colspan]");
+                    if (emptyRow) {
+                        if (keyword !== "" && visibleCount === 0) {
+                            emptyRow.parentElement.style.display = "";
+                            emptyRow.textContent = "未找到匹配的数据";
+                        } else {
+                            emptyRow.parentElement.style.display = "none";
+                        }
+                    }
+                });
+            });
+            // 按Enter键清除搜索
+            searchInput.addEventListener("keydown", function(e) {
+                if (e.key === "Escape") {
+                    this.value = "";
+                    this.dispatchEvent(new Event("input"));
+                }
+            });
+        }
+        // 开发中占位提示
+        document.querySelectorAll("a[data-dev]").forEach(function(a) {
+            a.addEventListener("click", function(e) {
+                e.preventDefault();
+                alert("该功能开发中，敬请期待");
+            });
+        });
+    });
+    </script>
+    <script th:src="@{/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
+</div>
+</body>
+</html>
+
+

@@ -1,0 +1,201 @@
+# 数据面交付包 · docker-compose（P0）
+#
+# 设计目标（必须守住）：
+#   1. 容器数 ≤ 5，客户现场一条命令起
+#   2. 零公网依赖：镜像全部来自离线 tar，pull_policy: never
+#   3. 只有 Gateway 能出网（且默认关闭），运行时容器物理上无法直连外部
+#
+# 起法：  docker compose up -d
+# 带云模型出网：  docker compose -f docker-compose.yml -f docker-compose.egress.yml up -d
+
+name: agent-platform-dp
+
+services:
+  pg:
+    image: pgvector/pgvector:pg16
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agentp
+      POSTGRES_USER: agentp
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_pass
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentp -d agentp"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    # 不用 host 端口，避免与客户既有 5432 冲突
+    expose: ["5432"]
+
+  gw:
+    image: agentp/gateway:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      pg: { condition: service_healthy }
+    environment:
+      AP_CONFIG: /etc/agentp/platform.yaml
+      AP_TICKET_DIR: /etc/agentp/tickets
+      AP_PUBKEY_DIR: /etc/agentp/pubkeys
+      # 口令走文件而不是环境变量：环境变量会出现在 docker inspect 与
+      # /proc/1/environ 里，等于明文泄露
+      AP_PG_PASSWORD_FILE: /run/secrets/pg_pass
+      AP_PG_HOST: pg
+      AP_PG_PORT: "5432"
+      AP_PG_USER: agentp
+      AP_PG_DB: agentp
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/etc/agentp:ro
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+      # 上游模型凭据：只认文件、只挂只读。container 里 cred_file 填 /run/secrets/providers/xxx.token
+      # 注意：目录不存在时 compose 会建一个 root:root 755 的空目录，容器（UID 10001）
+      # 读不到其中的文件。deploy.sh 里有权限修正，不要手工 mkdir 了事。
+      - ./secrets/providers:/run/secrets/providers:ro
+    # 容器内的 127.0.0.1 是容器自己，访问宿主机上的模型中继必须走这个别名。
+    # 只在本机有中继时才有用；没有时解析到宿主网关，连不上就是 PROVIDER_ERROR。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [data, edge, front]   # data=PG，edge=内部调用，front=仅用于发布端口
+    ports: ["127.0.0.1:18080:8080"] # 只绑本地，客户内网经他们自己的网关暴露
+    healthcheck:
+      # 语义：配置错/DB 不可达/无配额桶 -> 非 0（不切流量）；
+      #       票过期 -> 0 + 告警（只读降级是设计行为，不能因此重启循环）
+      test: ["CMD", "python", "-m", "agentp", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  rt:
+    image: agentp/runtime:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      gw: { condition: service_healthy }
+    environment:
+      AP_CONFIG: /etc/agentp/platform.yaml
+      AP_GATEWAY: http://gw:8080
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/etc/agentp:ro
+    networks: [edge]
+    # ★ 关键：rt 没有 data 网、没有 egress 网。它只能通过 gw 出去，
+    #   从网络拓扑上杜绝"运行时直连外部"（对应 gen-copy 直连事故的同类风险）
+
+  console:
+    image: agentp/console:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      gw: { condition: service_started }
+    environment:
+      AP_GATEWAY: http://gw:8080
+      # 操作人标识：人审记录里的 decided_by 就是它 —— 追责依据。
+      # 生产上应改成每个操作人各自的账号标识，不要用默认值。
+      AP_OPERATOR: ${AP_OPERATOR:-console}
+      # ★ 人审令牌（文件）。rt 与 console 同在 edge 网，rt 能直接调 console 的
+      #   批准接口 —— 没有令牌的话，运行时可以自己批自己的 EXEC 工单。
+      #   rt **不挂**这个文件，所以它批不了。令牌没配 = console 拒绝一切写操作
+      #   （fail closed），不会"先开着再说"。
+      AP_APPROVAL_TOKEN_FILE: /run/secrets/console/token
+      TZ: Asia/Shanghai
+    # ★ 必须挂 front（非 internal）网络，端口发布才生效：
+    #   只挂 internal 网的容器，docker 不编程端口转发 ——
+    #   表现为 HostConfig.PortBindings 有值、NetworkSettings.Ports 为 null、
+    #   宿主 curl 直接 Connection refused，而容器内进程明明在正常监听。
+    #   （本项目已在 gw 上踩过一次，这次 console 又踩了一次）
+    # 代价要说清楚：front 是普通 bridge，console 因此具备出网能力。
+    #   缓解：① 宿主端口只绑 127.0.0.1，对外不暴露；② console 代码没有任何
+    #   指向外部的调用路径，只与 gw 通信；③ 它不是 rt —— rt 绝不能有 front。
+    volumes:
+      - ./secrets/console/token:/run/secrets/console/token:ro
+    networks: [edge, front]
+    # ★ 端口只绑回环：控制台是人审入口，等于"能批准执行高危动作"，
+    #   绝不能直接摊在内网。暴露与否由客户自己的反向代理决定。
+    ports: ["127.0.0.1:18081:80"]
+    healthcheck:
+      # ★ 必须有：没有 healthcheck 时，"Up" 只说明进程没退出，
+      #   进程活着但端口没发布/页面 500 都不会被发现（这次就差点漏掉）。
+      test: ["CMD", "python", "-c",
+             "import urllib.request;urllib.request.urlopen('http://127.0.0.1:80/healthz',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  sync:
+    # 用量包上行（数据面 → 控制面）。代码与 gw 同一份镜像，靠 command 区分子命令。
+    #
+    # ★ 三个曾经骗过人的点（都真实踩过，别按直觉改回去）：
+    #   1. **不能用 AP_MODE / AP_CONTROL_URL 环境变量控制行为**：config.py 刻意只读
+    #      platform.yaml（单一真源铁律），env 设了也不生效 —— 属于"配了没人读"的
+    #      死配置，比没有更危险（同 on_over_estimate 的教训）。模式只改 config。
+    #   2. **必须挂 ./config 且给 AP_CONFIG**：否则容器里没有 /etc/agentp/platform.yaml，
+    #      bootstrap 直接抛错退出。配置没有默认值可猜，这不是"可选挂载"。
+    #   3. **包签名私钥与票公钥方向相反**（两把钥匙，绝不能共用）：
+    #        票  = 控制面私钥签 → 数据面用 config/pubkeys/*.pem 验
+    #        包  = 数据面私钥签 → 控制面用 /opt/lenscabin/agentp/pubkeys/*.pem 验
+    #      若让 sync 拿票那把私钥来签包，持有者就能自签配额票 —— 等于自己印钱。
+    image: agentp/gateway:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      pg: { condition: service_healthy }
+    # 常驻轮询：import 先 export 出包（可由宿主 cron 或 gw 定时触发），再按序投递。
+    command: ["sync", "--forever", "--interval", "60"]
+    environment:
+      AP_CONFIG: /etc/agentp/platform.yaml
+      AP_PG_PASSWORD_FILE: /run/secrets/pg_pass
+      AP_PG_HOST: pg
+      AP_PG_PORT: "5432"
+      AP_PG_USER: agentp
+      AP_PG_DB: agentp
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/etc/agentp:ro
+      - ./outbox:/var/lib/agentp/outbox
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+      # 包签名私钥：只读、只挂到 sync（gw/rt/console 都拿不到）。
+      # sync.mode=export 时用不到它；配了 signing_key 但文件缺失 → 直接启动失败，
+      # 比"以为签了其实没签"安全。
+      - ./secrets/pkt-2026a.key.pem:/run/secrets/pkt-2026a.key.pem:ro
+    networks: [data]
+    # ★ 默认只挂 data（internal，无外网）。真正上行必须叠加
+    #   docker-compose.egress.yml —— 那是"客户明确同意出网"的物理开关，
+    #   不写进默认编排，避免"只是重启一下"就把数据面接到了公网。
+    healthcheck:
+      # 只验证"进程活着且能读到 PG"；投递卡住要看 outbox 积压，不是健康检查能表达的
+      test: ["CMD", "python", "-m", "agentp", "outbox"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+networks:
+  data:
+    internal: true      # ★ 无外网出口
+  edge:
+    internal: true
+  front:
+    # ★ 必须是非 internal 网络，否则端口发布不生效：
+    #   docker 对"只挂在 internal 网络上的容器"不会编程端口转发 —— 表现为
+    #   HostConfig.PortBindings 有值、NetworkSettings.Ports 为 null、宿主上没人监听、
+    #   宿主机 curl 直接 Connection refused。本机对照实验（普通 bridge 同配置 200）已证实。
+    #   这就是"零公网依赖"与"对外提供端口"的物理冲突点：
+    #   gw 要能被访问就必须有一条可路由的网，因此 gw 自身具备出网能力。
+    #   模型出口仍由 config 层锁死（provider.base_url 必须是回环/私网，发现公网拒绝启动），
+    #   真要出网只能显式启用 docker-compose.egress.yml，属于客户明确授权的动作。
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.240.0/24
+
+volumes:
+  pgdata: {}

@@ -1,0 +1,212 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.Store;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 商家后台 — 订单管理
+ */
+@Controller
+@RequestMapping("/merchant")
+public class MerchantOrderController {
+
+    private final SpectacleOrderRepository orderRepo;
+    private final StoreRepository storeRepo;
+
+    public MerchantOrderController(SpectacleOrderRepository orderRepo,
+                                  StoreRepository storeRepo) {
+        this.orderRepo = orderRepo;
+        this.storeRepo = storeRepo;
+    }
+
+    @GetMapping("/orders")
+    public String orders(@RequestParam(required = false) String status, Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        // 获取当前商家旗下的所有门店ID
+        Set<Long> storeIds = factoryId != null
+                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
+
+        List<SpectacleOrder> list = orderRepo.findAll().stream()
+                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
+                .collect(Collectors.toList());
+        if (status != null && !status.isEmpty()) {
+            list = list.stream()
+                    .filter(o -> status.equals(o.getStatus()))
+                    .collect(Collectors.toList());
+        }
+        model.addAttribute("orders", list);
+        model.addAttribute("pageTitle", "订单管理");
+        return "orders";
+    }
+
+    @GetMapping("/orders/{id}")
+    public String orderDetail(@PathVariable Long id, Model model) {
+        SpectacleOrder order = orderRepo.findById(id).orElse(null);
+        if (order != null && order.getStoreId() != null) {
+            storeRepo.findById(order.getStoreId()).ifPresent(store ->
+                    model.addAttribute("storeName", store.getStoreName()));
+        }
+        model.addAttribute("order", order);
+        model.addAttribute("pageTitle", "订单详情");
+        return "order-detail";
+    }
+
+    @PostMapping("/orders/status/{id}")
+    public String updateOrderStatus(@PathVariable Long id,
+                                    @RequestParam String status,
+                                    RedirectAttributes ra) {
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o != null) {
+            o.setStatus(status);
+            // 自动设置对应状态的时间戳
+            if ("PRODUCING".equals(status) && o.getSubmittedAt() == null) {
+                o.setSubmittedAt(LocalDateTime.now());
+            } else if ("ARRIVED".equals(status)) {
+                o.setArrivedAt(LocalDateTime.now());
+            } else if ("PICKED_UP".equals(status)) {
+                o.setPickedUpAt(LocalDateTime.now());
+            } else if ("SHIPPED".equals(status) && o.getSubmittedAt() == null) {
+                o.setSubmittedAt(LocalDateTime.now());
+            }
+            orderRepo.save(o);
+        }
+        ra.addFlashAttribute("success", "订单状态已更新");
+        return "redirect:/merchant/orders";
+    }
+
+    // ====== 生产管理 ======
+
+    /**
+     * 生产看板 — 按门店/按状态汇总、按产品聚合生产量
+     */
+    @GetMapping("/production")
+    public String production(Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        Set<Long> storeIds = getStoreIds(factoryId);
+        List<SpectacleOrder> allOrders = getFactoryOrders(factoryId);
+
+        // 1. 按状态统计
+        Map<String, Long> statusStats = new LinkedHashMap<>();
+        for (String s : List.of("PENDING", "PRODUCING", "SHIPPED", "ARRIVED", "PICKED_UP", "CANCELLED")) {
+            long count = allOrders.stream().filter(o -> s.equals(o.getStatus())).count();
+            if (count > 0) statusStats.put(s, count);
+        }
+        long totalPending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+
+        // 2. 按门店汇总
+        List<Map<String, Object>> storeStats = new ArrayList<>();
+        Map<Long, String> storeNames = storeRepo.findAllById(storeIds).stream()
+                .collect(Collectors.toMap(Store::getId, Store::getStoreName));
+        for (Long sid : storeIds) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("storeName", storeNames.getOrDefault(sid, "门店#" + sid));
+            s.put("total", allOrders.stream().filter(o -> sid.equals(o.getStoreId())).count());
+            s.put("pending", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PENDING".equals(o.getStatus())).count());
+            s.put("producing", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PRODUCING".equals(o.getStatus())).count());
+            s.put("shipped", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "SHIPPED".equals(o.getStatus())).count());
+            s.put("arrived", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "ARRIVED".equals(o.getStatus())).count());
+            s.put("pickedUp", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PICKED_UP".equals(o.getStatus())).count());
+            storeStats.add(s);
+        }
+
+        // 3. 按镜架汇总待生产订单
+        Map<String, Long> frameSummary = allOrders.stream()
+                .filter(o -> "PENDING".equals(o.getStatus()) || "PRODUCING".equals(o.getStatus()))
+                .filter(o -> o.getFrameName() != null)
+                .collect(Collectors.groupingBy(SpectacleOrder::getFrameName, Collectors.counting()));
+
+        // 4. 按镜片汇总待生产订单
+        Map<String, Long> lensSummary = allOrders.stream()
+                .filter(o -> "PENDING".equals(o.getStatus()) || "PRODUCING".equals(o.getStatus()))
+                .filter(o -> o.getLensName() != null)
+                .collect(Collectors.groupingBy(SpectacleOrder::getLensName, Collectors.counting()));
+
+        // 5. 待处理订单列表（PENDING状态）
+        List<SpectacleOrder> pendingOrders = allOrders.stream()
+                .filter(o -> "PENDING".equals(o.getStatus()))
+                .sorted(Comparator.comparing(SpectacleOrder::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .collect(Collectors.toList());
+
+        model.addAttribute("totalOrders", allOrders.size());
+        model.addAttribute("totalPending", totalPending);
+        model.addAttribute("statusStats", statusStats);
+        model.addAttribute("storeStats", storeStats);
+        model.addAttribute("frameSummary", frameSummary);
+        model.addAttribute("lensSummary", lensSummary);
+        model.addAttribute("pendingOrders", pendingOrders);
+        model.addAttribute("pageTitle", "生产管理");
+        return "production";
+    }
+
+    /**
+     * 批量更新订单状态 — 选中多个订单统一推进
+     */
+    @PostMapping("/production/batch-status")
+    public String batchUpdateStatus(@RequestParam List<Long> orderIds,
+                                    @RequestParam String status,
+                                    RedirectAttributes ra) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            ra.addFlashAttribute("error", "请选择订单");
+            return "redirect:/merchant/production";
+        }
+        int count = 0;
+        for (Long id : orderIds) {
+            SpectacleOrder o = orderRepo.findById(id).orElse(null);
+            if (o != null) {
+                o.setStatus(status);
+                if ("PRODUCING".equals(status) && o.getSubmittedAt() == null)
+                    o.setSubmittedAt(LocalDateTime.now());
+                else if ("SHIPPED".equals(status) && o.getSubmittedAt() == null)
+                    o.setSubmittedAt(LocalDateTime.now());
+                else if ("ARRIVED".equals(status))
+                    o.setArrivedAt(LocalDateTime.now());
+                else if ("PICKED_UP".equals(status))
+                    o.setPickedUpAt(LocalDateTime.now());
+                orderRepo.save(o);
+                count++;
+            }
+        }
+        ra.addFlashAttribute("success", "已更新 " + count + " 个订单状态为 " + getStatusText(status));
+        return "redirect:/merchant/production";
+    }
+
+    // ====== 辅助方法 ======
+
+    private Set<Long> getStoreIds(Long factoryId) {
+        if (factoryId == null) return Collections.emptySet();
+        return storeRepo.findByFactoryId(factoryId).stream()
+                .map(Store::getId).collect(Collectors.toSet());
+    }
+
+    private List<SpectacleOrder> getFactoryOrders(Long factoryId) {
+        Set<Long> storeIds = getStoreIds(factoryId);
+        if (storeIds.isEmpty()) return List.of();
+        return orderRepo.findAll().stream()
+                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
+                .collect(Collectors.toList());
+    }
+
+    private String getStatusText(String status) {
+        return switch (status) {
+            case "PENDING" -> "待处理";
+            case "PRODUCING" -> "生产中";
+            case "SHIPPED" -> "已发货";
+            case "ARRIVED" -> "已到店";
+            case "PICKED_UP" -> "已取镜";
+            case "CANCELLED" -> "已取消";
+            default -> status;
+        };
+    }
+}

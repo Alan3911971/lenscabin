@@ -1,0 +1,118 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店业绩排行</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+  <div>
+    <h4>门店业绩排行</h4>
+    <div class="page-desc">
+      母店与二级分店放在一起按成交额排名，店主编号即门店编号；二级店只能看自己，进不来这一页。
+    </div>
+  </div>
+  <div class="btn-group btn-group-sm" role="group">
+    <a th:href="@{/merchant/store-ranking(range='today')}" class="btn" th:classappend="${range=='today'} ? 'btn-primary' : 'btn-outline-secondary'">今日</a>
+    <a th:href="@{/merchant/store-ranking(range='7')}" class="btn" th:classappend="${range=='7'} ? 'btn-primary' : 'btn-outline-secondary'">近 7 天</a>
+    <a th:href="@{/merchant/store-ranking(range='30')}" class="btn" th:classappend="${range=='30'} ? 'btn-primary' : 'btn-outline-secondary'">近 30 天</a>
+    <a th:href="@{/merchant/store-ranking(range='month')}" class="btn" th:classappend="${range=='month'} ? 'btn-primary' : 'btn-outline-secondary'">本月</a>
+    <a th:href="@{/merchant/store-ranking(range='all')}" class="btn" th:classappend="${range=='all'} ? 'btn-primary' : 'btn-outline-secondary'">全部</a>
+  </div>
+</div>
+
+<!-- 指标卡：口径为所选时段的商家全量门店（服务端聚合），不受表格排序/空态影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-trophy me-1"></i>门店业绩排行</span></div>
+  <div class="pv2-panel-bd is-flush">
+    <div class="table-responsive">
+    <table class="table admin-table mb-0 align-middle">
+      <thead>
+      <tr>
+        <th style="width:56px">排名</th>
+        <th style="width:90px">店主编号</th>
+        <th>门店</th>
+        <th style="width:86px">类型</th>
+        <th class="text-end" style="width:90px">成交单</th>
+        <th class="text-end" style="width:120px">成交额</th>
+        <th class="text-end" style="width:110px">客单价</th>
+        <th class="text-end" style="width:110px">退款</th>
+        <th class="text-end" style="width:90px">取消</th>
+        <th style="width:150px">占商家</th>
+        <th style="width:96px">操作</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="r : ${rows}">
+        <td>
+          <span th:if="${r.rank == 1}" class="badge bg-warning text-dark">1</span>
+          <span th:unless="${r.rank == 1}" class="text-muted" th:text="${r.rank}">2</span>
+        </td>
+        <td>
+          <span class="badge" style="background:#0E7A6B"
+                th:text="${r.code}"
+                th:classappend="${r.code == '—'} ? ' bg-secondary'">865</span>
+        </td>
+        <td>
+          <div class="fw-semibold" th:text="${r.name}">门店</div>
+          <div class="text-muted small" th:if="${r.isMaster}">母店</div>
+        </td>
+        <td><span class="badge bg-light text-dark border" th:text="${r.typeLabel}">自营</span></td>
+        <td class="text-end" th:text="${r.dealCnt}">0</td>
+        <td class="text-end fw-bold" th:text="${r.amtText}">¥0.00</td>
+        <td class="text-end" th:text="${r.avgText}">—</td>
+        <td class="text-end" th:text="${r.refundCnt == 0 ? '0' : (r.refundCnt + ' 单 / ' + r.refundText)}">0</td>
+        <td class="text-end text-muted" th:text="${r.cancelCnt}">0</td>
+        <td>
+          <div class="d-flex align-items-center gap-2">
+            <div class="progress flex-grow-1" style="height:6px">
+              <div class="progress-bar" role="progressbar" style="background:#0E7A6B"
+                   th:style="|width:${r.share}%|"></div>
+            </div>
+            <span class="small text-muted" th:text="${r.share} + '%'">0%</span>
+          </div>
+        </td>
+        <td>
+          <span class="row-actions">
+            <a th:href="@{/merchant/stores/{id}(id=${r.storeId})}" class="row-act is-primary" title="进入门店详情/门店管理">
+              <i class="fas fa-eye"></i><span>详情</span>
+            </a>
+          </span>
+        </td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(rows)}">
+        <td colspan="11" class="text-center text-muted py-4">暂无门店</td>
+      </tr>
+      </tbody>
+      <tfoot th:if="${not #lists.isEmpty(rows)}">
+      <tr class="fw-semibold bg-light">
+        <td colspan="4">合计</td>
+        <td class="text-end" th:text="${summary.totalDeal}">0</td>
+        <td class="text-end" th:text="${summary.totalAmt}">¥0.00</td>
+        <td class="text-end" th:text="${summary.avg}">—</td>
+        <td class="text-end" th:text="${summary.refundCnt} + ' 单 / ' + ${summary.refundAmt}">0</td>
+        <td class="text-end" th:text="${summary.cancelCnt}">0</td>
+        <td>100%</td>
+        <td></td>
+      </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+
+<div class="text-muted small mt-3">
+  口径：成交 = 已支付 / 待加工 / 加工中 / 已发货 / 已完成，按<b>下单时间</b>归入所选时段；已取消、已退款不计入成交额，退款与取消单列。
+  店主编号为门店编号（如 865、866），没分配到编号的门店显示「—」。
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）本轮跳过：本页是「工单详情」页（单条工单信息 + 工序进度 + 质检记录），
+  不是列表页，没有「全量列表 → 指标卡 → 筛选区 → 操作列」的语义；
+  工序/质检两张表是某一张工单的从属明细，不适合加全量口径的指标卡与筛选外壳，故加注释说明后跳过。
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>工单详情</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<a href="/merchant/erp/work-orders" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回工单列表</a>
+<div th:if="${order == null}" class="alert alert-danger">工单不存在</div>
+<div th:if="${order != null}">
+<div class="row g-4">
+<div class="col-md-4">
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-clipboard me-2"></i>工单信息</h6></div>
+<div class="card-body">
+<p><strong>工单号:</strong> <span th:text="${order.workOrderNo}">WO</span></p>
+<p><strong>产品:</strong> <span th:text="${order.productName}">产品</span></p>
+<p><strong>数量:</strong> <span th:text="${order.totalQty}">1</span></p>
+<p><strong>完成:</strong> <span th:text="${order.completedQty}">0</span> | <strong>不良:</strong> <span class="text-danger" th:text="${order.defectiveQty}">0</span></p>
+<p><strong>状态:</strong> <span class="badge" th:classappend="${order.status == 'PENDING' ? 'bg-warning' : order.status == 'IN_PROCESS' ? 'bg-info' : 'bg-success'}" th:text="${order.status}">PENDING</span></p>
+<p><strong>优先级:</strong> <span th:classappend="${order.priority == 'URGENT' ? 'text-danger' : ''}" th:text="${order.priority}">NORMAL</span></p>
+<p><strong>客户:</strong> <span th:text="${order.customerName ?: '-'}">-</span></p>
+<p><strong>来源:</strong> <span th:text="${order.sourceType ?: '-'}">-</span></p>
+<p><strong>创建时间:</strong> <span th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</span></p>
+<p><strong>备注:</strong> <span th:text="${order.notes ?: '-'}">-</span></p>
+</div></div></div>
+<div class="col-md-8">
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-tasks me-2"></i>工序进度</h6></div>
+<div class="card-body p-0">
+<table class="table table-sm mb-0">
+<thead class="table-light"><tr><th>#</th><th>工序</th><th>状态</th><th>报工数</th><th>合格数</th><th>工人</th><th>计件单价</th><th>完成时间</th></tr></thead>
+<tbody>
+<tr th:each="p : ${processes}">
+<td th:text="${p.processSeq}">1</td>
+<td th:text="${p.processName}">冲压</td>
+<td><span class="badge" th:classappend="${p.status == 'COMPLETED' ? 'bg-success' : p.status == 'OUTSOURCED' ? 'bg-warning' : 'bg-secondary'}" th:text="${p.status}">PENDING</span></td>
+<td th:text="${p.reportedQty}">0</td>
+<td th:text="${p.approvedQty}">0</td>
+<td th:text="${p.assignedWorker ?: '-'}">-</td>
+<td th:text="${p.unitPrice}">0</td>
+<td th:text="${#temporals.format(p.completedAt, 'MM-dd HH:mm')}">-</td>
+</tr>
+</tbody></table></div></div>
+<div class="card border-0 shadow-sm mt-3"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-search me-2"></i>质检记录</h6></div>
+<div class="card-body p-0">
+<div th:if="${#lists.isEmpty(inspections)}" class="text-center py-3 text-muted small">暂无质检记录</div>
+<table class="table table-sm mb-0" th:unless="${#lists.isEmpty(inspections)}">
+<thead class="table-light"><tr><th>质检单号</th><th>类型</th><th>检验数</th><th>不良数</th><th>不良率</th><th>分类</th><th>结果</th></tr></thead>
+<tbody>
+<tr th:each="qc : ${inspections}">
+<td class="small" th:text="${qc.inspectionNo}">QC</td>
+<td th:text="${qc.inspectionType}">FINAL</td>
+<td th:text="${qc.totalQty}">0</td>
+<td th:text="${qc.defectiveQty}">0</td>
+<td th:text="${qc.defectiveRate}">0%</td>
+<td th:text="${qc.defectCategory ?: '-'}">-</td>
+<td><span class="badge" th:classappend="${qc.result == 'PASS' ? 'bg-success' : 'bg-danger'}" th:text="${qc.result}">PASS</span></td>
+</tr></tbody></table></div></div></div></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

@@ -1,0 +1,107 @@
+<!--
+  ============================================================================
+  列表页「标准块」共享片段（2026-12-17 像素君）
+  ============================================================================
+  用途：把订单页确立的视觉标准（Hero 页头 → 指标卡 → 规范筛选区 → 宽松表格 →
+        「详情 + ⋯更多」操作列）沉淀成可复用片段，让全站列表页按同一标准改造，
+        不必逐页手抄 HTML。
+
+  设计约定
+  --------
+  ① stats（指标卡区）
+     入参 stats：List<Map<String,Object>>，每项至少含
+       - label  指标名（String）
+       - value  数值（String/Number，可带单位）
+       - tone   可选：""（默认）| "accent" | "ok" | "warn" | "danger"
+     数据必须来自后端真实统计（Controller 注入），不允许前端拿当前页数据凑数。
+
+  ② filters（筛选面板）
+     入参 filters：fragment 内容，由页面自行 th:replace 注入。
+     本片段只负责外壳（pv2-panel pv2-filters + 标题 + 操作区 + 内容槽）。
+
+  ③ rowActions（操作列）
+     入参 detailUrl 详情链接；moreId 更多菜单的数据主键（可选）。
+     更多菜单项由页面提供的 window.lcRowMoreItems(rowId, btn) 函数返回 HTML，
+     片段通过公共层 LCMore.open 渲染。未提供该函数的页面不渲染 ⋯ 按钮。
+
+  用法
+  ----
+  <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+  <div th:replace="~{fragments/list-standard :: filters(~{::filterBody})}">
+    <div th:fragment="filterBody"> ...筛选控件... </div>
+  </div>
+  <div th:replace="~{fragments/list-standard :: rowActions(${detailUrl}, ${row.id})}"></div>
+
+  兼容性
+  ------
+  - admin 后台的 CSS 已定义 pv2-stats / pv2-stat / pv2-panel / pv2-filters 规范类，
+    本片段零新增 CSS。
+  - 片段里不引用任何 module 私有类名。
+-->
+<div xmlns:th="http://www.thymeleaf.org">
+
+  <!-- ① 指标卡区 -------------------------------------------------------- -->
+  <div class="pv2-stats" th:fragment="stats(stats)"
+       th:if="${stats != null and !stats.isEmpty()}">
+    <div class="pv2-stat" th:each="s : ${stats}">
+      <span class="pv2-stat-lbl" th:text="${s.label}">指标</span>
+      <span class="pv2-stat-val"
+            th:classappend="${s.containsKey('tone') and s.tone != null and s.tone != ''} ? 'is-' + ${s.tone} : ''"
+            th:text="${s.value}">0</span>
+      <!-- 注意：SpringEL 对 Map 取不存在的 key 会抛 EL1008E（不像 OGNL 返回 null），
+           所以这里必须先用 #lists/containsKey 之类安全取值，不能直接 s.delta。
+           2026-12-17 由 MerchantListStandardFragmentTest 抓出。 -->
+      <span class="pv2-stat-delta"
+            th:if="${s.containsKey('delta') and s.delta != null and s.delta != ''}"
+            th:classappend="${s.containsKey('deltaTone') and s.deltaTone != null and s.deltaTone != ''} ? ${s.deltaTone} : ''"
+            th:text="${s.delta}"></span>
+    </div>
+  </div>
+
+  <!-- ①b 指标卡区（store 侧 so-* 风格）----------------------------------
+       门店后台（admin/store/*）的既有设计语言是 so-*/sp-*，指标卡用 so-metrics。
+       本片段与 ① stats 入参完全一致，只是输出 so-* 类名，让 store 页面与订单页
+       保持同一套外观。CSS 已提到 admin/list-standard.css。                 -->
+  <div class="so-metrics" th:fragment="statsSo(stats)"
+       th:if="${stats != null and !stats.isEmpty()}">
+    <div class="so-metric" th:each="s : ${stats}"
+         th:with="tone=${s.containsKey('tone') ? s.tone : ''}"
+         th:classappend="${tone == 'accent'} ? 'is-brand' : (${tone == 'ok'} ? 'is-mint' : (${tone == 'warn'} ? 'is-amber' : (${tone == 'danger'} ? 'is-danger' : '')))">
+      <div class="so-metric-lbl" th:text="${s.label}">指标</div>
+      <div class="so-metric-val" th:text="${s.value}">0</div>
+      <div class="so-metric-foot"
+           th:if="${s.containsKey('delta') and s.delta != null and s.delta != ''}"
+           th:text="${s.delta}"></div>
+    </div>
+  </div>
+
+  <!-- ② 筛选面板外壳 ---------------------------------------------------- -->
+  <div class="pv2-panel pv2-filters" th:fragment="filters(body)"
+       th:if="${body != null}">
+    <div class="pv2-panel-hd">
+      <span class="pv2-panel-title"><i class="fas fa-filter"></i><span th:text="${filterTitle}">筛选条件</span></span>
+      <div class="pv2-panel-actions" th:if="${filterActions != null}" th:utext="${filterActions}"></div>
+    </div>
+    <div class="pv2-panel-bd">
+      <div th:replace="${body}"></div>
+    </div>
+  </div>
+
+  <!-- ③ 操作列：详情 + ⋯更多 ------------------------------------------- -->
+  <span th:fragment="rowActions(detailUrl, rowId)" class="so-actions">
+    <a th:if="${detailUrl != null and detailUrl != ''}"
+       th:href="${detailUrl}" class="so-act is-primary" title="查看详情">
+      <i class="fas fa-eye"></i><span>详情</span>
+    </a>
+    <!-- 2026-12-18：⋯按钮改走公共层 LCMore（static/admin/list-standard.js）。
+         此前这里写死 onclick='openSoMoreMenu(this)'，但该函数在全仓没有定义，
+         任何使用本片段的页面点⋯都会报 openSoMoreMenu is not defined。
+         菜单项由页面通过 window.lcRowMoreItems(rowId, btn) 提供；未提供时⋯不渲染。 -->
+    <button type="button" th:if="${rowId != null and lcRowMoreItems != null}"
+            class="so-act is-more" title="更多操作"
+            th:attr="data-row-id=${rowId}, onclick='LCMore.open(this, lcRowMoreItems(this.getAttribute(&quot;data-row-id&quot;), this))'">
+      <i class="fas fa-ellipsis-h"></i>
+    </button>
+  </span>
+
+</div>

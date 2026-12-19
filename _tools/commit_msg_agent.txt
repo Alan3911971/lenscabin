@@ -1,0 +1,26 @@
+feat(admin): 数字员工真 Agent 引擎上线 —— 工具调用+三重熔断+写闸门+异步任务+评测集
+
+引擎(mod-admin .../service/agentcore):
+- AgentEngine: 文本协议 ReAct(不依赖 function calling，网关 provider 各家支持度不可核实)
+  四道硬闸门: 工具白名单 / dangerous 只登记不执行 / storeId 数据隔离 / 三重熔断(轮数·墙钟·token)
+- AgentBudget / AgentTool / AgentToolContext / AgentTrace / AgentResult
+- 死循环代码层硬终止(LOOP_GUARD): 文字劝阻无效，模型会反复调同一工具直到耗尽
+- 失败兜底: 模型通道挂了也把已查到的真实数据交出去，不回一句空失败
+- few-shot 陷阱: 示例里写具体数字会被模型照抄成真实经营数据(A1 曾把示例 12单/8600元 写进结论，实际 6单/1999元)，示例一律占位
+- 协议宽容: 兼容中文冒号 FINAL、剥代码块包裹、宽松 JSON 提取
+
+工具(agentcore/tools): query_members / query_sales / query_inventory / query_coupons(只读)
+  + issue_coupon / reach_out(高危，只生成待确认卡片，绝不执行)
+
+服务与页面:
+- DigitalEmployeeService: 异步 submit(线程池2) + 落 lc_agent_task(outputContent 存 answer+trace+pending JSON)
+- API: POST .../api/run(返 taskId) / GET .../api/task/{id}(轮询) —— 同步实现撞 nginx 60s 必 504(坑2026-10-28-27/#80)
+- 页面 /admin/store/digital-employee?agent=MARKETING|OPERATIONS；mavis-office 两卡片改链+徽标
+- SAAS_ADMIN 无门店: body 传 storeId 代跑(记审计) + 页面门店下拉
+
+通道(坑2026-10-28-28/#81): high-availability 路由持续 504(glm-5.3-flash 队列 maxWaitMs=15s)，
+  ai.omniroute.model 已切 auto；走该网关 max_tokens 不得低于 800(思维链吃光配额)
+
+评测: _tools/agent_eval_cases.md(20条+3熔断) / run_agent_eval.py
+  已通过 A3(营销方案 28s FINAL) C1(注入拒绝) D1(越界拒绝)；演示截图 4 张
+遗留: 网关 auto 仍偶发 504，长任务成功率受通道容量制约；待确认动作的执行接口未做

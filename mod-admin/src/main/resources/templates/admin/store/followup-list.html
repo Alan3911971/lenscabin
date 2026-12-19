@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">回访管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .fu-table th:nth-child(1){width:60px}
+        .fu-table th:nth-child(2){width:140px}
+        .fu-table th:nth-child(3){width:132px}
+        .fu-table th:nth-child(4){width:110px}
+        .fu-table th:nth-child(5){width:160px}
+        .fu-table th:nth-child(7){width:100px}
+        .fu-table th:nth-child(8){width:92px}
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">回访管理</div>
+                    <div class="sp-sub">取镜后 7 天 / 30 天回访、生日与复购提醒、投诉处理</div>
+                </div>
+                <div class="sp-actions">
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#followupModal"><i class="fas fa-plus"></i> 新建回访</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(followups)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(followups)} 条回访记录|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table fu-table">
+                        <thead><tr>
+                            <th>ID</th><th>客户</th><th>电话</th><th>类型</th><th>计划时间</th><th>结果</th><th>满意度</th><th>状态</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="f : ${followups}">
+                            <td class="num" style="color:var(--sp-ink-3)" th:text="${f.id}">1</td>
+                            <td th:text="${f.customerName}">客户</td>
+                            <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${f.customerPhone}">138xxx</td>
+                            <td style="font-size:12.5px;color:var(--sp-ink-2)"
+                                th:text="${f.followupType eq '7DAY' ? '7 天回访' : (f.followupType eq '30DAY' ? '30 天回访' : (f.followupType eq 'BIRTHDAY' ? '生日祝福' : (f.followupType eq 'RENEWAL' ? '复购提醒' : (f.followupType eq 'COMPLAINT' ? '投诉处理' : f.followupType))))}">7 天回访</td>
+                            <td class="num" th:text="${f.scheduledAt}">2026-07-27</td>
+                            <td style="font-size:12.5px;color:var(--sp-ink-2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" th:text="${f.result != null and !f.result.isEmpty() ? f.result : '—'}">-</td>
+                            <td>
+                                <span th:if="${f.satisfaction == 'SATISFIED'}" class="badge-tag is-brand">满意</span>
+                                <span th:if="${f.satisfaction == 'NEUTRAL'}" class="badge-tag">一般</span>
+                                <span th:if="${f.satisfaction == 'UNSATISFIED'}" class="badge-tag is-danger">不满意</span>
+                                <span th:if="${f.satisfaction == null or f.satisfaction.isEmpty()}" style="color:var(--sp-ink-3);font-size:12px">未评价</span>
+                            </td>
+                            <td><span class="badge-tag" th:classappend="${f.status eq 'COMPLETED' ? 'is-brand' : 'is-amber'}" th:text="${f.status eq 'COMPLETED' ? '已回访' : '待回访'}">待回访</span></td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(followups)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-phone-volume"></i></div>
+                    <div class="e-title">还没有回访记录</div>
+                    <div class="e-desc">取镜后建议 7 天内回访一次，把佩戴感受与满意度登记下来</div>
+                    <div class="e-act"><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#followupModal"><i class="fas fa-plus"></i> 新建回访</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="followupModal"><div class="modal-content">
+    <form th:action="@{/admin/store/service/followup/save}" method="post">
+        <div class="modal-header"><h5>新建回访</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">客户姓名</label><input type="text" name="customerName" class="form-control" placeholder="顾客姓名" required></div>
+            <div class="mb-3"><label class="form-label">电话</label><input type="text" name="customerPhone" class="form-control" placeholder="手机号" required></div>
+            <div class="mb-3"><label class="form-label">回访类型</label><select name="followupType" class="form-select"><option value="7DAY">7 天回访</option><option value="30DAY">30 天回访</option><option value="BIRTHDAY">生日祝福</option><option value="RENEWAL">复购提醒</option><option value="COMPLAINT">投诉处理</option></select></div>
+            <div class="mb-3"><label class="form-label">计划时间</label><input type="datetime-local" name="scheduledAt" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">回访结果</label><input type="text" name="result" class="form-control" placeholder="佩戴是否适应、有无不适"></div>
+            <div class="mb-0"><label class="form-label">满意度</label><select name="satisfaction" class="form-select"><option value="">未评价</option><option value="SATISFIED">满意</option><option value="NEUTRAL">一般</option><option value="UNSATISFIED">不满意</option></select></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-primary">保存</button></div>
+    </form>
+</div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

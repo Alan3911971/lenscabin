@@ -1,0 +1,73 @@
+<view class="wrap">
+  <view class="hero">
+    <view class="hero-t">发布用的是你自己的号</view>
+    <view class="hero-s">在这里绑一次，之后生成的内容就能直接发到你自己的账号。登录状态存在本店名下，别的门店看不到也用不了。</view>
+  </view>
+
+  <view class="loading" tt:if="{{loading}}">读取中…</view>
+
+  <view class="plist">
+    <view class="pcard" tt:for="{{platforms}}" tt:key="platform">
+      <view class="prow">
+        <view class="pname">{{item.platformName}}</view>
+        <view class="pstate {{item.hasValid ? 'ok' : (item.bound ? 'warn' : '')}}">{{item.hasValid ? '可发布' : (item.bound ? '登录已过期' : '未绑定')}}</view>
+      </view>
+
+      <view class="acc" tt:for="{{item.accounts}}" tt:for-item="a" tt:key="accountKey">
+        <view class="acc-l">
+          <view class="acc-n">{{a.accountName}}</view>
+          <view class="acc-t">{{a.loginState === 'VALID' ? '最近使用 ' : '需重新扫码 · 上次 '}}{{a.lastActiveAt || '—'}}</view>
+        </view>
+        <view class="acc-x" data-p="{{item.platform}}" data-k="{{a.accountKey}}" bindtap="onUnbind">解绑</view>
+      </view>
+
+      <view class="pbtn" tt:if="{{item.scannable}}" data-p="{{item.platform}}" data-n="{{item.platformName}}" bindtap="onBind">{{item.bound ? '再绑一个账号' : '绑定账号'}}</view>
+      <view class="pbtn dis" tt:else>该平台暂不支持扫码</view>
+      <view class="pguide" tt:if="{{item.scannable}}" data-p="{{item.platform}}" data-n="{{item.platformName}}" bindtap="onGuide">还没有{{item.platformName}}账号？教你怎么注册 ›</view>
+    </view>
+  </view>
+
+  <view class="foot">每家店只能发自己绑的号，用别人的号平台会判违规。绑好之后回到「内容」页，生成完直接点发布。</view>
+</view>
+
+<!-- 注册引导 -->
+<view class="mask" tt:if="{{guideShow}}" bindtap="closeGuide">
+  <view class="qrbox gbox" catch:tap="noop">
+    <view class="qr-t">注册{{guideName}}账号</view>
+    <view class="gsteps">
+      <view class="gstep" tt:for="{{guide}}" tt:key="*this"><text class="gn">{{index + 1}}</text><text class="gt">{{item}}</text></view>
+    </view>
+    <view class="gurl" bindtap="copyGuideUrl">
+      <text class="gurl-t">{{guideUrl}}</text>
+      <text class="gurl-c">复制</text>
+    </view>
+    <view class="gtip">注册完成、能正常登录后，再回到这里点「绑定账号」扫码。手机号、实名都要用店主本人的。</view>
+    <view class="qr-actions">
+      <view class="qa ghost" bindtap="closeGuide">知道了</view>
+      <view class="qa" bindtap="copyGuideUrl">复制链接</view>
+    </view>
+  </view>
+</view>
+
+<view class="mask" tt:if="{{showQr}}" bindtap="closeQr">
+  <view class="qrbox" catch:tap="noop">
+    <view class="qr-t">用微信扫这个码登录{{curName}}</view>
+    <view class="qr-wrap">
+      <image class="qrimg" tt:if="{{qrReady}}" src="{{qrUrl}}" mode="aspectFit"></image>
+      <view class="qr-loading" tt:else>{{qrMsg}}</view>
+    </view>
+    <view class="qr-tip">{{tip}}</view>
+    <view class="qr-reg" data-p="{{curPlatform}}" data-n="{{curName}}" bindtap="onGuide">扫了还是进不去？可能是这个号还没开通，看注册指引 ›</view>
+
+    <view class="sms" tt:if="{{smsRequired}}">
+      <input class="sms-in" type="number" maxlength="8" placeholder="输入短信验证码" value="{{smsCode}}" bindinput="onSms" />
+      <view class="sms-btn" bindtap="onSmsSubmit">提交</view>
+    </view>
+    <view class="sms-hint" tt:if="{{smsRequired && smsPhone}}">{{smsPhone}}</view>
+
+    <view class="qr-actions">
+      <view class="qa ghost" bindtap="closeQr">取消</view>
+      <view class="qa" bindtap="onRebind">换一张码</view>
+    </view>
+  </view>
+</view>

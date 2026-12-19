@@ -1,0 +1,253 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>草稿审核 - AI 工作台</title>
+    
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+        /* Shadcn UI 风格 */
+        .workbench-container { 
+            padding: 24px 32px; 
+            background: var(--surface); 
+            min-height: calc(100vh - 60px);
+            width: 100%;
+        }
+        
+        
+
+        .card { 
+            background: var(--surface); 
+            border: 1px solid #e2e8f0; 
+            border-radius: 12px; 
+            padding: 24px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
+            margin-bottom: 20px; 
+        }
+        .card h2 { 
+            font-size: 18px; 
+            margin-bottom: 16px; 
+            color: #0f172a; 
+            display: flex; 
+            align-items: center; 
+            gap: 10px; 
+            font-weight: 600;
+        }
+        .info-row { display: flex; padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
+        .info-row:last-child { border-bottom: none; }
+        .info-row .label { width: 140px; color: #64748b; font-size: 14px; flex-shrink: 0; }
+        .info-row .value { flex: 1; color: #0f172a; font-size: 14px; word-break: break-all; }
+        .actions { margin-top: 24px; display: flex; gap: 12px; justify-content: flex-end; }
+        .btn { 
+            padding: 10px 24px; 
+            border-radius: 8px; 
+            font-size: 14px; 
+            cursor: pointer; 
+            border: none; 
+            transition: all 0.2s; 
+            font-weight: 500;
+        }
+        .btn:hover { opacity: 0.9; }
+        .btn-primary { background: #3b82f6; color: #fff; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-outline { background: var(--surface); color: #0f172a; border: 1px solid #e2e8f0; }
+        .badge { 
+            display: inline-block; 
+            padding: 4px 12px; 
+            border-radius: 12px; 
+            font-size: 12px; 
+            font-weight: 500; 
+        }
+        .badge.pending { background: rgba(234, 179, 8, 0.1); color: #eab308 !important; }
+        .badge.approved { background: rgba(34, 197, 94, 0.1); color: #22c55e !important; }
+        .badge.rejected { background: rgba(239, 68, 68, 0.1); color: #ef4444 !important; }
+        .badge.processing { background: rgba(59, 130, 246, 0.1); color: #3b82f6 !important; }
+        .item-list { margin-top: 12px; }
+        .item-row { 
+            display: flex; 
+            padding: 10px; 
+            background: var(--surface); 
+            border: 1px solid #e2e8f0;
+            border-radius: 8px; 
+            margin-bottom: 8px; 
+            font-size: 13px; 
+        }
+        .item-row .item-name { flex: 1; font-weight: 500; color: #0f172a; }
+        .item-row .item-spec { width: 150px; color: #64748b; }
+        .item-row .item-qty { width: 80px; text-align: right; color: #64748b; }
+        .item-row .item-price { width: 100px; text-align: right; color: #0f172a; font-weight: 500; }
+        .remark-input { 
+            width: 100%; 
+            padding: 10px; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 8px; 
+            font-size: 14px; 
+            resize: vertical; 
+            min-height: 60px; 
+            font-family: inherit; 
+            background: var(--surface);
+        }
+        .remark-input:focus { border-color: #3b82f6; outline: none; }
+        .toast { position: fixed; top: 20px; right: 20px; padding: 12px 24px; border-radius: 8px; color: #fff; font-size: 14px; z-index: 9999; display: none; }
+        .toast.success { background: #22c55e; }
+        .toast.error { background: #ef4444; }
+    
+</style>
+</head>
+<body style="background:var(--bg) !important;">
+
+
+<div class="admin-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="admin-main" style="background:var(--bg) !important; min-height: 100vh;">
+    <div th:replace="~{layout :: header(~{'草稿审核'})}"></div>
+    <div class="workbench-container" style="padding: 24px 32px; background:var(--bg);; max-width: 1200px; margin: 0 auto; box-sizing: border-box">
+        <!-- 基本信息 -->
+        <div class="card">
+            <h2>
+                基本信息
+                <span class="badge pending" th:if="${draft != null and draft.draftStatus == 'PENDING'}">待审核</span>
+                <span class="badge approved" th:if="${draft != null and draft.draftStatus == 'APPROVED'}">已通过</span>
+                <span class="badge rejected" th:if="${draft != null and draft.draftStatus == 'REJECTED'}">已驳回</span>
+                <span class="badge processing" th:if="${draft != null and draft.fixStatus != null and draft.fixStatus == 'PROCESSING'}">处理中</span>
+            </h2>
+            <div class="info-row"><span class="label">草稿类型</span><span class="value" th:text="${draftType}">--</span></div>
+            <div class="info-row"><span class="label">草稿ID</span><span class="value" th:text="${draftId}">--</span></div>
+            <div class="info-row" th:if="${draft != null and draft.createdAt != null}">
+                <span class="label">创建时间</span>
+                <span class="value" th:text="${#temporals.format(draft.createdAt, 'yyyy-MM-dd HH:mm:ss')}">--</span>
+            </div>
+        </div>
+
+        <!-- 商品上架草稿详情 -->
+        <div class="card" th:if="${draftType == 'PRODUCT_IMPORT' and draft != null}">
+            <h2><i class="fas fa-box me-2" style="color:#3b82f6;"></i>商品上架信息</h2>
+            <div class="info-row"><span class="label">批次号</span><span class="value" th:text="${draft.batchNo}">--</span></div>
+            <div class="info-row"><span class="label">商品总数</span><span class="value" th:text="${draft.totalCount}">0</span></div>
+            <div class="info-row"><span class="label">来源类型</span><span class="value" th:text="${draft.sourceType}">--</span></div>
+            <div class="item-list" th:if="${items != null and !items.isEmpty()}">
+                <div class="item-row" th:each="item : ${items}">
+                    <span class="item-name" th:text="${item.productName}">商品名称</span>
+                    <span class="item-spec" th:text="${item.spec}">规格</span>
+                    <span class="item-qty" th:text="${item.quantity} + '件'">0件</span>
+                    <span class="item-price" th:text="'¥' + ${item.suggestedPrice}">¥0.00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 仓库业务草稿详情 -->
+        <div class="card" th:if="${draftType == 'WAREHOUSE' and draft != null}">
+            <h2><i class="fas fa-warehouse me-2" style="color:#10b981;"></i>仓库业务信息</h2>
+            <div class="info-row"><span class="label">业务类型</span><span class="value" th:text="${draft.bizType}">--</span></div>
+            <div class="info-row"><span class="label">业务单号</span><span class="value" th:text="${draft.bizNo}">--</span></div>
+            <div class="info-row"><span class="label">仓库名称</span><span class="value" th:text="${draft.warehouseName}">--</span></div>
+            <div class="info-row"><span class="label">总数量</span><span class="value" th:text="${draft.totalQuantity}">0</span></div>
+            <div class="info-row"><span class="label">总金额</span><span class="value" th:text="'¥' + ${draft.totalAmount}">¥0.00</span></div>
+            <div class="info-row" th:if="${draft.remark != null}"><span class="label">备注</span><span class="value" th:text="${draft.remark}">--</span></div>
+        </div>
+
+        <!-- 退款赔付草稿详情 -->
+        <div class="card" th:if="${draftType == 'REFUND_COMPENSATE' and draft != null}">
+            <h2><i class="fas fa-money-bill-wave me-2" style="color:#f59e0b;"></i>退款赔付信息</h2>
+            <div class="info-row"><span class="label">关联订单号</span><span class="value" th:text="${draft.orderNo}">--</span></div>
+            <div class="info-row"><span class="label">客户姓名</span><span class="value" th:text="${draft.customerName}">--</span></div>
+            <div class="info-row"><span class="label">客户手机</span><span class="value" th:text="${draft.customerPhone}">--</span></div>
+            <div class="info-row"><span class="label">退款类型</span><span class="value" th:text="${draft.refundType}">--</span></div>
+            <div class="info-row"><span class="label">金额</span><span class="value" style="color:#ef4444;font-weight:600;" th:text="'¥' + ${draft.amount}">¥0.00</span></div>
+            <div class="info-row"><span class="label">补偿方式</span><span class="value" th:text="${draft.compensationType}">--</span></div>
+            <div class="info-row"><span class="label">问题类型</span><span class="value" th:text="${draft.problemType}">--</span></div>
+            <div class="info-row" th:if="${draft.reason != null}"><span class="label">问题原因</span><span class="value" th:text="${draft.reason}">--</span></div>
+            <div class="info-row" th:if="${draft.solution != null}"><span class="label">处理方案</span><span class="value" th:text="${draft.solution}">--</span></div>
+        </div>
+
+        <!-- Bug工单详情 -->
+        <div class="card" th:if="${draftType == 'BUG_TASK' and draft != null}">
+            <h2><i class="fas fa-bug me-2" style="color:#ef4444;"></i>Bug工单信息</h2>
+            <div class="info-row"><span class="label">Bug标题</span><span class="value" th:text="${draft.title}">--</span></div>
+            <div class="info-row"><span class="label">Bug类型</span><span class="value" th:text="${draft.bugType}">--</span></div>
+            <div class="info-row"><span class="label">页面URL</span><span class="value" th:text="${draft.pageUrl}">--</span></div>
+            <div class="info-row"><span class="label">优先级</span><span class="value" th:text="${draft.priority}">--</span></div>
+            <div class="info-row" th:if="${draft.description != null}"><span class="label">问题描述</span><span class="value" th:text="${draft.description}">--</span></div>
+            <div class="info-row" th:if="${draft.fixSuggestion != null}"><span class="label">修复建议</span><span class="value" th:text="${draft.fixSuggestion}">--</span></div>
+        </div>
+
+        <!-- 审核操作 -->
+        <div class="card" th:if="${draft != null and (draft.draftStatus == 'PENDING' or draft.fixStatus == 'PENDING')}">
+            <h2><i class="fas fa-gavel me-2" style="color:#667eea;"></i>审核操作</h2>
+            <div style="margin-bottom: 16px;">
+                <textarea class="remark-input" id="auditRemark" placeholder="审核备注（可选）..."></textarea>
+            </div>
+            <div class="actions">
+                <button class="btn btn-outline" onclick="history.back()">返回</button>
+                <button class="btn btn-danger" onclick="auditDraft('REJECT')">
+                    <i class="fas fa-times me-1"></i>驳回
+                </button>
+                <button class="btn btn-primary" onclick="auditDraft('APPROVE')">
+                    <i class="fas fa-check me-1"></i>审核通过
+                </button>
+            </div>
+        </div>
+
+        <!-- 已审核状态 -->
+        <div class="card" th:if="${draft != null and draft.draftStatus != null and draft.draftStatus != 'PENDING'}">
+            <h2><i class="fas fa-info-circle me-2" style="color:#10b981;"></i>审核信息</h2>
+            <div class="info-row"><span class="label">审核状态</span><span class="value" th:text="${draft.draftStatus}">--</span></div>
+            <div class="info-row" th:if="${draft.auditRemark != null}"><span class="label">审核备注</span><span class="value" th:text="${draft.auditRemark}">--</span></div>
+            <div class="info-row" th:if="${draft.auditTime != null}">
+                <span class="label">审核时间</span>
+                <span class="value" th:text="${#temporals.format(draft.auditTime, 'yyyy-MM-dd HH:mm:ss')}">--</span>
+            </div>
+            <div class="actions">
+                <button class="btn btn-outline" onclick="history.back()">返回列表</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示 -->
+    <div class="toast" id="toast"></div>
+
+    <script th:inline="javascript">
+        const DRAFT_TYPE = /*[[${draftType}]]*/ '';
+        const DRAFT_ID = /*[[${draftId}]]*/ null;
+
+        function auditDraft(action) {
+            const remark = document.getElementById('auditRemark').value;
+            const confirmMsg = action === 'APPROVE' ? '确认审核通过此草稿？' : '确认驳回此草稿？';
+
+            if (!confirm(confirmMsg)) return;
+
+            fetch('/merchant/api/ai/drafts/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    draftType: DRAFT_TYPE,
+                    draftId: DRAFT_ID,
+                    action: action,
+                    remark: remark
+                })
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    showToast(result.message, 'success');
+                    setTimeout(() => window.location.href = '/merchant/ai/drafts', 1500);
+                } else {
+                    showToast(result.message || '审核失败', 'error');
+                }
+            })
+            .catch(error => {
+                showToast('网络异常：' + error.message, 'error');
+            });
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast ' + type;
+            toast.style.display = 'block';
+            setTimeout(() => toast.style.display = 'none', 3000);
+        }
+    </script>
+    </div>
+</div>
+</body>
+</html>

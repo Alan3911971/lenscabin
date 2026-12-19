@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>会员管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <style>
+        .member-avatar { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--sp-brand-soft); color: var(--sp-brand-deep); font-weight: 700; font-size: 13px; flex-shrink: 0; }
+    </style>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('会员管理')}"></div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">会员档案</div>
+                    <div class="sp-sub">共 <b th:text="${totalCount}">0</b> 位会员，按累计消费自动升级，配镜记录与验光数据都在这里</div>
+                </div>
+                <div class="sp-actions">
+                    <a th:href="@{/admin/store/members/create}" class="btn btn-primary"><i class="fas fa-plus"></i>新建会员</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${success}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="card" style="margin-bottom:12px">
+                <div class="card-body">
+                    <form class="sp-filter" method="get" th:action="@{/admin/store/members}">
+                        <div class="sp-filter-row">
+                            <div class="fld grow">
+                                <label>搜索</label>
+                                <input class="form-control" name="keyword" th:value="${keyword}" placeholder="姓名 / 手机号">
+                            </div>
+                            <div class="fld">
+                                <label>会员等级</label>
+                                <select class="form-select" name="level">
+                                    <option value="">全部等级</option>
+                                    <option value="NORMAL" th:selected="${level == 'NORMAL'}">普通会员</option>
+                                    <option value="SILVER" th:selected="${level == 'SILVER'}">白银会员</option>
+                                    <option value="GOLD" th:selected="${level == 'GOLD'}">黄金会员</option>
+                                    <option value="PLATINUM" th:selected="${level == 'PLATINUM'}">白金会员</option>
+                                </select>
+                            </div>
+                            <div class="acts">
+                                <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass"></i>查询</button>
+                                <a th:href="@{/admin/store/members}" class="btn btn-outline-primary"><i class="fas fa-rotate-left"></i>重置</a>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(rows)}">
+                <div class="card-body p-0" style="overflow-x:auto">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>会员</th>
+                            <th style="width:140px">手机号</th>
+                            <th style="width:100px">等级</th>
+                            <th style="width:130px;text-align:right">累计消费</th>
+                            <th style="width:100px;text-align:center">配镜单数</th>
+                            <th style="width:120px">最后配镜</th>
+                            <th style="width:160px;text-align:right">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="row : ${rows}">
+                            <td>
+                                <div style="display:flex;align-items:center;gap:10px">
+                                    <span class="member-avatar" th:text="${row.member.name != null and row.member.name.length() > 0 ? row.member.name.substring(0,1) : (row.displayName != null and row.displayName.length() > 0 ? row.displayName.substring(0,1) : '?')}">王</span>
+                                    <div style="min-width:0">
+                                        <div style="font-weight:650" th:text="${row.displayName}">张三</div>
+                                        <div style="font-size:11.5px;color:var(--sp-ink-3)" th:if="${row.nameSource == 'WECHAT'}">微信昵称</div>
+                                        <div style="font-size:11.5px;color:var(--sp-ink-3)" th:if="${row.nameSource == 'PHONE'}">手机尾号</div>
+                                        <div style="font-size:11.5px;color:var(--sp-ink-3)" th:if="${row.member.tags != null and !row.member.tags.isEmpty()}"><i class="fas fa-tag"></i> <span th:text="${row.member.tags}"></span></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="num" th:text="${row.member.phone}">13800001111</td>
+                            <td>
+                                <span class="badge-tag"
+                                      th:classappend="${row.member.memberLevel == 'GOLD' ? 'is-amber' : (row.member.memberLevel == 'PLATINUM' or row.member.memberLevel == 'DIAMOND' ? 'is-blue' : (row.member.memberLevel == 'SILVER' ? '' : 'is-brand'))}"
+                                      th:text="${row.member.memberLevel == 'SILVER' ? '白银' : (row.member.memberLevel == 'GOLD' ? '黄金' : (row.member.memberLevel == 'PLATINUM' or row.member.memberLevel == 'DIAMOND' ? '白金' : '普通'))}">普通</span>
+                            </td>
+                            <td class="num" style="text-align:right;font-weight:700;color:var(--sp-brand-deep)" th:text="${'¥' + #numbers.formatDecimal(row.totalSpend, 1, 2)}">¥0.00</td>
+                            <td class="num" style="text-align:center" th:text="${row.orderCount}">0</td>
+                            <td>
+                                <span th:if="${row.lastOrder != null}" style="font-size:12px" th:text="${#temporals.format(row.lastOrder.createdAt, 'yyyy-MM-dd')}">2026-01-01</span>
+                                <span th:if="${row.lastOrder == null}" style="font-size:12px;color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap">
+                                <span class="so-actions">
+                                    <a th:href="@{/admin/store/members/{id}(id=${row.member.id})}" class="so-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a th:href="@{/admin/store/members/edit/{id}(id=${row.member.id})}" class="btn btn-sm btn-outline-secondary">编辑</a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(rows)}">
+                <div class="sp-empty" style="padding:56px 24px">
+                    <div class="e-ico"><i class="fas fa-users"></i></div>
+                    <div class="e-title">没有匹配的会员</div>
+                    <div class="e-desc">换个关键词或清空筛选再试，也可以直接为到店顾客新建会员档案</div>
+                    <div class="e-act"><a th:href="@{/admin/store/members/create}" class="btn btn-primary"><i class="fas fa-plus"></i>新建会员</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

@@ -1,0 +1,48 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的试戴记录 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-glasses"></i> 我的试戴记录</h2>
+    <p class="order-subtitle">线上试戴与AI试戴机试戴记录</p>
+
+    <div th:if="${#lists.isEmpty(tryonRecords)}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-glasses"></i></div>
+        <div>暂无试戴记录</div>
+        <a class="empty-cta" th:href="@{/tryon}">去试戴</a>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(tryonRecords)}" class="order-list">
+        <div th:each="r : ${tryonRecords}" class="order-card" style="background:#fff;border:1px solid var(--border,#eee);border-radius:12px;padding:16px;margin-bottom:12px;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <span th:if="${r.source == 'ONLINE'}" class="badge bg-info">线上试戴</span>
+                    <span th:if="${r.source == 'DEVICE'}" class="badge" style="background:#e74c3c;color:#fff">AI试戴机试戴</span>
+                    <span th:if="${r.source == null}" class="badge bg-secondary">试戴</span>
+                    <span class="ms-2 fw-bold" th:text="${r.frameName ?: '未知镜框'}">镜框</span>
+                </div>
+                <span class="text-muted small" th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}">时间</span>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div th:if="${r.snapshotUrl != null}" style="flex-shrink:0">
+                    <img th:src="${r.snapshotUrl}" style="width:80px;height:80px;object-fit:cover;border-radius:8px;">
+                </div>
+                <div th:if="${r.resultImage != null and r.snapshotUrl == null}" style="flex-shrink:0">
+                    <img th:src="${r.resultImage}" style="width:80px;height:80px;object-fit:cover;border-radius:8px;">
+                </div>
+                <div class="flex-grow-1">
+                    <div class="small text-muted" th:if="${r.durationSec > 0}" th:text="'试戴时长: ' + ${r.durationSec} + ' 秒'">时长</div>
+                    <div class="small text-muted" th:if="${r.source == 'DEVICE'}">设备试戴实拍</div>
+                    <div class="small text-muted" th:if="${r.source == 'ONLINE'}">线上虚拟试戴效果图</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div th:if="${site != null}" class="small text-muted" style="margin-top:24px;text-align:center">
+        <a th:href="@{/}" class="text-decoration-none">返回首页</a>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+</body>
+</html>

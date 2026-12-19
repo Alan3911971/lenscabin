@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>秒杀活动 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .fs-table th:nth-child(1){width:200px}
+        .fs-table th:nth-child(2){width:130px}
+        .fs-table th:nth-child(3){width:130px}
+        .fs-table th:nth-child(4){width:170px}
+        .fs-table th:nth-child(5){width:96px}
+        .fs-table th:nth-child(7){width:88px}
+        .fs-old { text-decoration: line-through; color: var(--sp-ink-3); font-size: 12px; }
+        .fs-bar { height: 4px; border-radius: 999px; background: var(--sp-line); margin-top: 5px; overflow: hidden; }
+        .fs-bar > i { display: block; height: 100%; background: var(--sp-brand); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('秒杀活动')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">秒杀活动</div>
+                    <div class="sp-sub">限时限量抢购，库存扣减实时同步到商品库</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/flash-sale/add}"><i class="fas fa-plus"></i> 新建秒杀</a>
+                </div>
+            </div>
+
+            <div th:if="${msg}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${msg}"></span></div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(sales)}" style="margin-top:14px">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(sales)} 个秒杀活动|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table fs-table">
+                        <thead><tr><th>商品</th><th class="text-end">秒杀价</th><th class="text-end">原价</th><th>库存进度</th><th class="text-end">已售 / 总量</th><th>状态</th><th style="width:150px">操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="item : ${sales}">
+                                <td th:text="${item.productName != null ? item.productName : '未命名商品'}">-</td>
+                                <td class="sp-money text-end" style="color:var(--sp-danger)" th:text="|¥${item.seckillPrice}|">-</td>
+                                <td class="text-end"><span class="fs-old" th:text="|¥${item.originalPrice}|">-</span></td>
+                                <td>
+                                    <div class="fs-bar"><i th:style="|width:${item.totalStock > 0 ? (item.soldStock * 100 / item.totalStock) : 0}%|"></i></div>
+                                </td>
+                                <td class="num text-end" th:text="|${item.soldStock} / ${item.totalStock}|">0 / 0</td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${item.status == 'ACTIVE' ? 'is-brand' : (item.status == 'ENDED' ? '' : (item.status == 'CANCELLED' ? 'is-danger' : 'is-amber'))}"
+                                          th:text="${item.status == 'ACTIVE' ? '进行中' : (item.status == 'ENDED' ? '已结束' : (item.status == 'CANCELLED' ? '已取消' : '草稿'))}">草稿</span>
+                                </td>
+                                <td>
+                                    <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/flash-sale/edit/{id}(id=${item.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/flash-sale/edit/{id}(id=${item.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(sales)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-bolt"></i></div>
+                    <div class="e-title">还没有秒杀活动</div>
+                    <div class="e-desc">秒杀适合清库存或引流，建议限购 1 件并使用独立库存</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/flash-sale/add}"><i class="fas fa-plus"></i> 新建秒杀</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

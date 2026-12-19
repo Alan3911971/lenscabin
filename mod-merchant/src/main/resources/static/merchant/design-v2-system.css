@@ -1,0 +1,275 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 青绿 V2 设计系统层（全站统一浅色作战台）
+ * 设计：UI Designer / 像素君 · 2026-12-11（用户已确认 workbench-light-v2 为标准）
+ * 落地：2026-12-11，增量落地到 static/merchant/，由 layout :: head 最后一层引入
+ *
+ * 派生自 _preview/_design/design-v2-system.css（78 页逐页设计稿层），差异：
+ *   1. 去掉预览层 @import（workbench-light-v3.css / sidebar-v2-system.css 各自独立落地）
+ *   2. 去掉「抹平旧外壳」规则（display:none 隐藏侧栏 / 覆盖主区宽度）——生产必须保留
+ *   3. .v2-content 前缀规则扩为 .merchant-content / .admin-main 双作用域，使生产页面命中
+ *   4. 去掉 .card / .panel 的 overflow:hidden，避免裁掉下拉与浮层
+ * 原则：纯增量，不改 DOM / 文本 / 图片 / 数据 / JS / 路由；只用现有类名命中。
+ * 回滚：python _tools/land_v2_system_1211.py rollback
+ * ========================================================================== */
+
+   LensCabin 商家后台 · 青绿浅色 V2 设计系统（全站逐页设计稿层）
+   依据：workbench-light-v2.html（用户 2026-12-11 已确认）
+   性质：纯预览层。只用于 _preview/_perpage_v2 下的设计稿，不改生产源码。
+   目标：把 78 个未真正页面级设计的页面，统一到「浅色作战台」语言：
+        卡片密度、KPI 首屏、表格层级、表单可达性、状态语义、零旧色。
+   ========================================================================== */
+
+/* workbench 自带 Matrix 终端局部 token，必须先由已确认的浅色映射接管 */
+
+/* ── 1. V2 令牌：接管旧主题变量，所有 var(--surface) 自动跟随 ── */
+:root,
+html[data-theme],
+html[data-theme="light"],
+html[data-theme="dark"] {
+  color-scheme: light;
+  --bg: #EFF3F2;
+  --surface: #FFFFFF;
+  --surface-2: #EAF4F1;
+  --surface-3: #F4F9F7;
+  --canvas: #EFF3F2;
+  --text: #0F1728;
+  --text-2: #527168;
+  --text-3: #5E756E;
+  --ink: #0F1728;
+  --ink-2: #475467;
+  --ink-3: #707784;
+  --border: #CBD9D5;
+  --line: #E2ECE9;
+  --primary: #0E7A6B;
+  --brand: #0E7A6B;
+  --brand-deep: #0A5F54;
+  --accent: #0E7A6B;
+  --mint: #34B39B;
+  --success: #0E7A6B;
+  --info: #0E7490;
+  --warning: #966000;
+  --danger: #C62828;
+  --purple: #6B4E9B;
+  --primary-soft: #EAF4F1;
+  --amber-soft: #FFF6E6;
+  --danger-soft: #FFF1F0;
+  --shadow: 0 2px 12px rgba(14, 122, 107, .06);
+  --shadow-lg: 0 10px 28px -12px rgba(14, 122, 107, .30);
+}
+
+html, body { background: var(--bg) !important; color: var(--text) !important; }
+body { font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
+a { color: var(--brand); }
+
+/* ── 2. V2 外壳：侧栏 + 顶栏 + 内容区 ── */
+.v2-app { display: flex; width: 100%; min-height: 100vh; background: var(--bg); }
+.v2-side {
+  width: 232px; flex: none; background: #fff; border-right: 1px solid var(--border);
+  position: sticky; top: 0; height: 100vh; overflow: auto;
+}
+.v2-side .v2-logo {
+  height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.v2-side .v2-mark {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+  background: linear-gradient(135deg, #0E7A6B, #34B39B); color: #fff;
+  font: 700 12px ui-monospace, Consolas, monospace; letter-spacing: -1px;
+}
+.v2-side .v2-logo strong { display: block; font-size: 14px; line-height: 1.2; }
+.v2-side .v2-logo span { display: block; font: 10px ui-monospace, Consolas, monospace; color: var(--text-3); letter-spacing: 1.5px; }
+.v2-nav { padding: 14px 10px 24px; }
+.v2-nav .v2-group { margin-bottom: 14px; }
+.v2-nav .v2-title { font: 700 10px ui-monospace, Consolas, monospace; color: #93A7A0; letter-spacing: 1.2px; padding: 6px 10px; }
+.v2-nav a {
+  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; margin: 2px 0;
+  border-radius: 8px; color: #40564F; text-decoration: none; font-size: 13px; position: relative;
+}
+.v2-nav a:hover { background: var(--surface-3); color: var(--brand-deep); }
+.v2-nav a.on { background: var(--primary-soft); color: var(--brand-deep); font-weight: 700; }
+.v2-nav a.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand); }
+
+.v2-main { flex: 1; min-width: 0; width: calc(100% - 232px); }
+.v2-top {
+  height: 64px; background: #fff; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 14px; padding: 0 24px; position: sticky; top: 0; z-index: 20;
+}
+.v2-crumb { font-size: 13px; color: var(--text-3); }
+.v2-crumb b { color: var(--text); }
+.v2-search {
+  margin-left: auto; width: 320px; height: 34px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-3); display: flex; align-items: center; gap: 8px;
+  padding: 0 11px; color: #8AA099;
+}
+.v2-search input { border: 0; outline: 0; background: transparent; flex: 1; font-size: 12px; color: var(--text); }
+.v2-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+.v2-user { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
+.v2-user b { display: block; color: var(--text); }
+.v2-content, .merchant-content , .admin-main  { width: 100%; max-width: none; margin: 0; padding: 22px 24px 34px; }
+.v2-content .graph-bg, .merchant-content .graph-bg, .admin-main .graph-bg { display: none !important; }
+
+/* ── 3. 页面通用：标题、卡片、KPI ── */
+.v2-content h1, .merchant-content h1, .admin-main h1 { font-size: 22px !important; color: var(--text) !important; line-height: 1.3 !important; letter-spacing: -.3px; }
+.v2-content h2, .v2-content h3, .v2-content h4, .merchant-content h2, .v2-content h3, .v2-content h4, .admin-main h2, .v2-content h3, .v2-content h4 { color: var(--brand-deep) !important; }
+.v2-content p, .merchant-content p, .admin-main p { color: var(--text-3) !important; }
+
+.card, .panel {
+  background: #fff !important; border: 1px solid var(--border) !important;
+  border-radius: 12px !important; box-shadow: var(--shadow) !important;
+  margin-bottom: 14px !important;
+}
+.card-head, .panel-head, .card-header {
+  height: 48px; padding: 0 16px !important; border-bottom: 1px solid var(--line) !important;
+  background: linear-gradient(180deg,#fff,var(--surface-3)) !important;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.card-head .title, .panel-title { font-size: 14px !important; font-weight: 700 !important; color: var(--brand-deep) !important; }
+.card-body, .panel-body { padding: 14px 16px !important; }
+
+.kpi-card, .mini-metric {
+  background: #fff !important; border: 1px solid var(--border) !important;
+  border-radius: 14px !important; box-shadow: var(--shadow) !important;
+  padding: 14px 16px !important; position: relative; overflow: hidden;
+}
+.kpi-card::after, .mini-metric::after {
+  content: ""; position: absolute; right: -18px; top: -18px; width: 74px; height: 74px;
+  border-radius: 50%; background: var(--primary-soft); opacity: .75;
+}
+.kpi-label, .mini-label {
+  display: block; font: 700 10px ui-monospace, Consolas, monospace !important;
+  letter-spacing: 1px; color: var(--text-3) !important;
+}
+.kpi-value, .mini-value {
+  display: block; font: 700 27px ui-monospace, Consolas, monospace !important;
+  color: var(--brand-deep) !important; line-height: 1.1 !important; margin-top: 6px;
+}
+.kpi-sub { display: block; font-size: 11px; color: var(--text-3) !important; margin-top: 6px; }
+
+/* ── 4. AI 子导航：从窄竖栏改为横向标签条 ── */
+div[style*="grid-template-columns:80px"],
+div[style*="grid-template-columns: 80px"] { grid-template-columns: 1fr !important; }
+.merchant-content .sidebar {
+  flex-direction: row !important; align-items: center !important; width: auto !important;
+  background: #fff !important; border: 1px solid var(--border) !important; border-radius: 10px !important;
+  padding: 6px !important; gap: 5px !important; overflow-x: auto; margin-bottom: 14px !important;
+}
+.merchant-content .sidebar .item {
+  flex-direction: row !important; width: auto !important; flex: none !important;
+  gap: 7px !important; padding: 7px 10px !important; border-radius: 8px !important;
+  border-bottom: 0 !important; margin: 0 !important; font-size: 12px;
+}
+.merchant-content .sidebar .item .icon { width: 24px !important; height: 24px !important; border-radius: 7px !important; font-size: 14px !important; background: transparent !important; }
+.merchant-content .sidebar .item .label { font-size: 12px !important; white-space: nowrap; }
+.merchant-content .sidebar .item.active { background: var(--primary-soft) !important; color: var(--brand-deep) !important; font-weight: 700; }
+.merchant-content .sidebar .item.active .icon { width: 24px !important; height: 24px !important; background: var(--brand) !important; color: #fff !important; font-size: 14px !important; }
+.merchant-content .sidebar .item:hover .icon { background: var(--surface-2) !important; }
+
+/* ── 5. 表格：作战台密度 ── */
+table { width: 100%; border-collapse: collapse; font-size: 13px !important; }
+thead th, .table thead th {
+  background: var(--surface-2) !important; color: var(--brand-deep) !important;
+  font-weight: 700 !important; font-size: 11px !important; letter-spacing: .5px;
+  padding: 10px 12px !important; border-bottom: 1px solid var(--border) !important; white-space: nowrap;
+}
+tbody td, .table tbody td {
+  padding: 11px 12px !important; border-bottom: 1px solid var(--line) !important;
+  color: var(--text) !important; vertical-align: middle;
+}
+tbody tr:hover td { background: var(--surface-3) !important; }
+tbody tr:last-child td { border-bottom: 0 !important; }
+
+/* ── 6. 按钮 / 表单 / 标签 ── */
+.btn, .btn-sm {
+  border-radius: 8px !important; border: 1px solid var(--border) !important;
+  background: #fff !important; color: var(--brand-deep) !important; font-weight: 700 !important;
+  padding: 7px 13px !important; font-size: 12px !important;
+}
+.btn:hover { background: var(--surface-2) !important; border-color: var(--brand) !important; }
+.btn-primary, .btn.btn-primary, button.btn-primary {
+  background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important;
+}
+.btn-primary:hover { background: var(--brand-deep) !important; }
+.btn-outline-secondary { background: #fff !important; color: var(--text-2) !important; border-color: var(--border) !important; }
+.btn-danger, .btn.btn-danger { background: var(--danger) !important; border-color: var(--danger) !important; color: #fff !important; }
+
+.form-control, .form-select, .form-group input, .form-group select,
+input[type="text"], input[type="number"], input[type="time"], select {
+  border: 1px solid var(--border) !important; border-radius: 8px !important;
+  background: #F8FBFA !important; color: var(--text) !important;
+  padding: 8px 11px !important; font-size: 13px !important; outline: 0;
+}
+.form-control:focus, .form-select:focus, input:focus, select:focus {
+  border-color: var(--brand) !important; box-shadow: 0 0 0 3px rgba(14,122,107,.14) !important;
+}
+.form-label, .form-group label { color: var(--text-2) !important; font-weight: 600 !important; font-size: 12.5px !important; }
+
+.tag, .badge {
+  border-radius: 999px !important; font-size: 11px !important; font-weight: 700 !important;
+  padding: 3px 9px !important; line-height: 1.5 !important;
+}
+.tag-green, .badge.bg-success { background: var(--primary-soft) !important; color: var(--brand-deep) !important; }
+.tag-red, .badge.bg-danger { background: var(--danger-soft) !important; color: var(--danger) !important; }
+.tag-gray, .badge.bg-secondary { background: #EEF2F1 !important; color: var(--text-3) !important; }
+.tag-blue, .badge.bg-primary, .badge.bg-info { background: #E6F4F7 !important; color: var(--info) !important; }
+.tag-purple { background: #F0EAF8 !important; color: var(--purple) !important; }
+.tag-warn, .badge.bg-warning { background: var(--amber-soft) !important; color: var(--warning) !important; }
+
+.text-muted { color: var(--text-3) !important; }
+.text-danger { color: var(--danger) !important; }
+.link { color: var(--brand) !important; cursor: pointer; }
+.link.danger { color: var(--danger) !important; }
+.font-monospace { font-family: ui-monospace, Consolas, monospace !important; }
+.icon-btn { border-radius: 8px !important; border-color: var(--border) !important; color: var(--text-3) !important; }
+
+/* ── 7. 弹窗：浅色卡片化 ── */
+.modal-mask { background: rgba(15,23,40,.38) !important; }
+.modal {
+  background: #fff !important; border-radius: 14px !important;
+  box-shadow: var(--shadow-lg) !important; border: 1px solid var(--border) !important;
+}
+.modal-head { padding: 14px 18px !important; border-bottom: 1px solid var(--line) !important; }
+.modal-head h3 { color: var(--brand-deep) !important; font-size: 16px !important; }
+.modal-body { padding: 18px !important; }
+.modal-foot { padding: 12px 18px !important; border-top: 1px solid var(--line) !important; }
+
+/* ── 8. 旧硬编码色兜底：只改背景/文字，不动尺寸与交互 ── */
+[style*="#7c3aed"], [style*="#4f46e5"] { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; }
+[style*="#fce7f3"] { background: var(--primary-soft) !important; color: var(--brand-deep) !important; }
+[style*="#dc2626"] { color: var(--danger) !important; }
+[style*="#2563eb"] { color: var(--info) !important; }
+[style*="#16a34a"] { color: var(--brand) !important; }
+[style*="#b3322a"], [style*="#b33a3a"] { color: var(--danger) !important; }
+[style*="#c8a96a"], [style*="#d4a853"], [style*="#a07d3a"] { color: var(--warning) !important; }
+[style*="#f5f3ef"] { background: var(--bg) !important; }
+[style*="#0a0e1a"], [style*="#070e1a"], [style*="#05070a"] { background: var(--bg) !important; color: var(--text) !important; }
+
+/* ── 8b. 深色看板 / 终端风格内联兜底（2026-12-11 落地后黑页复验补修） ──
+   生产 erp/kanban.html 等页把深 navy 直接写在 style 属性上，外部令牌层盖不住；
+   这里按属性选择器把「深色底 + 白字」翻成 V2 浅底深字，只改颜色不动尺寸与交互。 */
+[style*="background:#0f172a"], [style*="background:#1e293b"],
+[style*="background:#0a0e14"], [style*="background:#05070a"],
+[style*="background:#0a0e1a"], [style*="background:#070e1a"],
+[style*="background:#000"], [style*="background:#000;"] {
+  background: var(--surface) !important; color: var(--text) !important;
+}
+[style*="background:#451a1a"] {
+  background: var(--danger-soft) !important; border-color: var(--danger) !important; color: var(--danger) !important;
+}
+[style*="color:#94a3b8"], [style*="color:#475569"], [style*="color:#cbd5e1"],
+[style*="color:#fff"], [style*="color:#fff;"] { color: var(--text-2) !important; }
+[style*="border-color:#334155"], [style*="border-bottom:2px solid #334155"] {
+  border-color: var(--border) !important;
+}
+
+/* ── 9. 响应式 ── */
+@media (max-width: 1100px) {
+  .v2-side { width: 196px; }
+  .v2-search { width: 220px; }
+}
+@media (max-width: 820px) {
+  .v2-side { display: none; }
+  .v2-top { padding: 0 14px; }
+  .v2-content { padding: 16px 14px 26px; }
+  .v2-search { width: 180px; }
+  .sidebar { flex-wrap: wrap; }
+}

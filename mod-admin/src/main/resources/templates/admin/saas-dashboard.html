@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title th:text="|${pageTitle} - LensCabin|">SaaS平台</title>
+    <style>
+        .stat-card-modern {
+            border: none;
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: all 0.25s ease;
+            background: var(--surface);
+        }
+        .stat-card-modern:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+        .stat-icon-box {
+            width: 52px;
+            height: 52px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+        .stat-info { flex: 1; }
+        .stat-info .label { font-size: 13px; color: var(--text-muted); margin-bottom: 2px; }
+        .stat-info .value { font-size: 26px; font-weight: 700; line-height: 1.2; }
+        .stat-info .trend { font-size: 12px; margin-top: 2px; }
+    </style></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header(${pageTitle})}"></div><div class="admin-content pv2">
+
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">SaaS平台</h1>
+              </div>
+            </div>
+    <!-- 指标卡：口径为全量数据（替换原 2 行紫色 KPI 卡，统一标准块，避免同屏两套口径） -->
+    <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+    <!-- 额度总览 -->
+    <div class="pv2-panel card border-0 shadow-sm core-v2" style="border-radius:12px;overflow:hidden">
+        <div class="pv2-panel-hd card-header core-v2" style="background:#fff;border-bottom:1px solid #e2e8f0;padding:18px 24px">
+            <div class="d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-coins me-2" style="color:#4f46e5"></i>商家额度总览</h6>
+                <span class="small text-muted">实时数据</span>
+            </div>
+        </div>
+        <div class="pv2-panel-bd card-body core-v2 p-0">
+            <table class="table admin-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="padding-left:24px">商家</th>
+                        <th>AI试戴额度（总 / 已用 / 剩余）</th>
+                        <th>模型Token（总 / 已用 / 剩余）</th>
+                        <th style="padding-right:24px">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="f : ${factories}">
+                        <td style="padding-left:24px;font-weight:600" th:text="${f.factoryName}">商家</td>
+                        <td>
+                            <span th:if="${tryonQuotaMap[f.id] != null}" th:with="q=${tryonQuotaMap[f.id]}">
+                                <span th:text="${q.totalPurchased}">0</span>
+                                <span class="text-muted mx-1">/</span>
+                                <span th:text="${q.totalDistributed}">0</span>
+                                <span class="text-muted mx-1">/</span>
+                                <span class="fw-bold text-success" th:text="${q.balance}">0</span>
+                                <span class="small text-muted">次</span>
+                            </span>
+                            <span th:unless="${tryonQuotaMap[f.id] != null}" class="text-muted small">-</span>
+                        </td>
+                        <td>
+                            <span th:if="${modelQuotaMap[f.id] != null}" th:with="q=${modelQuotaMap[f.id]}">
+                                <span th:text="${q.totalPurchased}">0</span>
+                                <span class="text-muted mx-1">/</span>
+                                <span th:text="${q.totalDistributed}">0</span>
+                                <span class="text-muted mx-1">/</span>
+                                <span class="fw-bold" style="color:#4f46e5" th:text="${q.balance}">0</span>
+                                <span class="small text-muted">token</span>
+                            </span>
+                            <span th:unless="${modelQuotaMap[f.id] != null}" class="text-muted small">-</span>
+                        </td>
+                        <td style="padding-right:24px">
+                            <a class="so-act" th:href="@{/admin/saas/factories}">查看</a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div></body></html>

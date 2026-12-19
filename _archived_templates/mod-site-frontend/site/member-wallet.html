@@ -1,0 +1,182 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的钱包 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-wallet"></i> 我的钱包</h2>
+    <p class="order-subtitle">各商家余额独立展示，消费后自动刷新</p>
+
+    <div th:if="${memberId == null}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+        <div>未找到门店会员档案，请到店建档后再查看钱包</div>
+        <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+    </div>
+
+    <div th:unless="${memberId == null}">
+        <div id="wtSummary" class="checkout-section" style="text-align:center;display:none">
+            <div style="font-size:14px;color:var(--text-tertiary)">当前已绑定商家数</div>
+            <div id="wtCount" style="font-size:48px;font-weight:700;font-family:var(--font-display);margin:8px 0;color:var(--accent)">0</div>
+            <div style="font-size:13px;color:var(--text-tertiary)">各商家余额独立，按商家分组扣减</div>
+        </div>
+
+        <div id="wtList" class="order-list"></div>
+
+        <div id="wtEmpty" class="empty-state d-none">
+            <div class="empty-icon"><i class="fas fa-wallet"></i></div>
+            <div>暂无商家钱包，请到店开通</div>
+        </div>
+
+        <div id="wtErr" class="empty-state d-none" style="color:#c0392b">
+            <div class="empty-icon"><i class="fas fa-exclamation-triangle"></i></div>
+            <div id="wtErrMsg">加载失败</div>
+            <button class="empty-cta" onclick="loadAll()">重试</button>
+        </div>
+
+        <div th:if="${site != null and site.id != null}" id="wtDebug" class="small text-muted" style="margin-top:24px;text-align:center">
+            当前站点: <span th:text="${site.name}">-</span>
+            （siteId=<span th:text="${site.id}">-</span>, memberId=<span th:text="${memberId}">-</span>）
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+var WT_MEMBER_ID = /*[[${memberId}]]*/ null;
+var WT_CACHE = {}; // storeId -> balance info
+
+function wtFmtMoney(n) {
+    if (n == null || isNaN(n)) return "0.00";
+    return Number(n).toFixed(2);
+}
+
+function wtShowErr(msg) {
+    var box = document.getElementById("wtErr");
+    document.getElementById("wtErrMsg").textContent = msg || "加载失败，请稍后重试";
+    box.classList.remove("d-none");
+    document.getElementById("wtList").innerHTML = "";
+    document.getElementById("wtSummary").style.display = "none";
+}
+
+function wtRenderList(wallets) {
+    var box = document.getElementById("wtList");
+    var empty = document.getElementById("wtEmpty");
+    document.getElementById("wtErr").classList.add("d-none");
+    if (!wallets || !wallets.length) {
+        empty.classList.remove("d-none");
+        box.innerHTML = "";
+        document.getElementById("wtSummary").style.display = "none";
+        return;
+    }
+    empty.classList.add("d-none");
+    box.innerHTML = wallets.map(function (w) {
+        var sid = w.storeId != null ? w.storeId : "";
+        var sname = w.storeName || ("商家#" + sid);
+        var cash = wtFmtMoney(w.cashBalance != null ? w.cashBalance : 0);
+        var bonus = wtFmtMoney(w.bonusBalance != null ? w.bonusBalance : 0);
+        var total = wtFmtMoney((w.cashBalance || 0) + (w.bonusBalance || 0));
+        return ''
+            + '<div class="order-card wallet-store" data-store-id="' + sid + '" style="cursor:default;flex-wrap:wrap">'
+            + '  <div style="flex:1;min-width:200px">'
+            + '    <div class="order-meta"><b>' + sname + '</b>'
+            + '      <span class="order-status s-PAID">独立余额</span></div>'
+            + '    <div style="font-size:13px;color:var(--text-tertiary);margin-top:4px">现金 ¥ ' + cash + ' &nbsp;|&nbsp; 赠送 ¥ ' + bonus + '</div>'
+            + '    <div style="font-size:22px;font-weight:700;color:var(--accent);margin-top:6px">合计 ¥ ' + total + '</div>'
+            + '  </div>'
+            + '  <div style="display:flex;flex-direction:column;gap:6px;min-width:140px;align-items:stretch">'
+            + '    <button class="btn-outline" onclick="wtViewTx(' + sid + ')">查看流水</button>'
+            + '    <button class="btn-outline" onclick="wtRefresh(' + sid + ')">刷新余额</button>'
+            + '  </div>'
+            + '</div>'
+            + '<div id="wtTx-' + sid + '" class="wallet-tx-panel" style="display:none"></div>';
+    }).join("");
+    document.getElementById("wtCount").textContent = String(wallets.length);
+    document.getElementById("wtSummary").style.display = "block";
+}
+
+function wtLoadList() {
+    return fetch("/api/v1/saas/wallet/list?memberId=" + WT_MEMBER_ID)
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d || !d.success) {
+                wtShowErr((d && d.message) ? d.message : "钱包列表加载失败");
+                return null;
+            }
+            WT_CACHE = {};
+            (d.list || []).forEach(function (w) {
+                if (w.storeId != null) WT_CACHE[w.storeId] = w;
+            });
+            wtRenderList(d.list || []);
+            return d.list || [];
+        })
+        .catch(function (e) { wtShowErr("网络异常：" + (e.message || e)); return null; });
+}
+
+function wtRefresh(storeId) {
+    var card = document.querySelector('.wallet-store[data-store-id="' + storeId + '"]');
+    if (!card) return;
+    card.style.opacity = "0.5";
+    fetch("/api/v1/saas/wallet/balance?memberId=" + WT_MEMBER_ID + "&storeId=" + storeId)
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            card.style.opacity = "1";
+            if (!d || !d.success) {
+                if (typeof window.MemberToast === "function") window.MemberToast((d && d.message) || "刷新失败");
+                return;
+            }
+            WT_CACHE[storeId] = d.cashBalance != null ? d : null;
+            wtRenderList(Object.keys(WT_CACHE).map(function(k){ return WT_CACHE[k]); });
+        })
+        .catch(function (e) {
+            card.style.opacity = "1";
+            if (typeof window.MemberToast === "function") window.MemberToast("网络异常");
+        });
+}
+
+function wtViewTx(storeId) {
+    var panel = document.getElementById("wtTx-" + storeId);
+    if (!panel) return;
+    if (panel.style.display !== "none") {
+        panel.style.display = "none";
+        return;
+    }
+    panel.style.display = "block";
+    panel.innerHTML = '<div class="small text-muted" style="padding:8px">加载中...</div>';
+    fetch("/api/v1/saas/wallet/transactions?memberId=" + WT_MEMBER_ID + "&storeId=" + storeId)
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d || !d.success) {
+                panel.innerHTML = '<div class="small" style="padding:8px;color:#c0392b">' + ((d && d.message) || "流水加载失败") + '</div>';
+                return;
+            }
+            var rows = d.list || [];
+            if (!rows.length) {
+                panel.innerHTML = '<div class="small text-muted" style="padding:8px">暂无流水</div>';
+                return;
+            }
+            panel.innerHTML = '<div class="order-list" style="margin-top:6px">' + rows.map(function (r) {
+                var amt = Number(r.amount || r.changeAmount || 0);
+                var sign = amt >= 0 ? "+" : "";
+                var cls = amt >= 0 ? "s-PAID" : "s-CANCELLED";
+                return '<div class="order-card" style="cursor:default;font-size:13px">'
+                    + '<div><div class="order-meta"><span class="order-status ' + cls + '">' + (r.type || r.changeType || "流水") + '</span><b>' + sign + amt.toFixed(2) + '</b></div>'
+                    + '<div class="small text-muted">' + (r.remark || "") + '</div>'
+                    + '<div class="small text-muted">' + (r.createdAt || "") + '</div></div></div>';
+            }).join("") + '</div>';
+        })
+        .catch(function (e) {
+            panel.innerHTML = '<div class="small" style="padding:8px;color:#c0392b">网络异常</div>';
+        });
+}
+
+function loadAll() {
+    if (WT_MEMBER_ID == null) return;
+    wtLoadList();
+}
+
+(function () {
+    if (WT_MEMBER_ID == null) return;
+    loadAll();
+})();
+</script>
+</body>
+</html>

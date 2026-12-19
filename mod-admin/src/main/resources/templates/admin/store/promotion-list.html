@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">营销活动</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .pm-table th:nth-child(1){width:auto}
+        .pm-table th:nth-child(2){width:96px}
+        .pm-table th:nth-child(3){width:170px}
+        .pm-table th:nth-child(4){width:180px}
+        .pm-table th:nth-child(5){width:210px}
+        .pm-table th:nth-child(6){width:92px}
+        .pm-table th:nth-child(7){width:112px}
+        .pm-bar { height: 4px; border-radius: 999px; background: var(--sp-line); margin-top: 6px; overflow: hidden; }
+        .pm-bar > i { display: block; height: 100%; background: var(--sp-brand); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">营销活动</div>
+                    <div class="sp-sub">优惠券、满减、秒杀、拼团统一在本页配置与停启</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/promotion/create}"><i class="fas fa-plus"></i> 新建活动</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="sp-filter">
+                <div class="sp-filter-row">
+                    <div class="btn-group">
+                        <a class="btn btn-sm" th:classappend="${type == null ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/store/promotion}">全部</a>
+                        <a class="btn btn-sm" th:classappend="${type == 'COUPON' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/store/promotion(type='COUPON')}">优惠券</a>
+                        <a class="btn btn-sm" th:classappend="${type == 'FULL_REDUCTION' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/store/promotion(type='FULL_REDUCTION')}">满减</a>
+                        <a class="btn btn-sm" th:classappend="${type == 'SECKILL' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/store/promotion(type='SECKILL')}">秒杀</a>
+                        <a class="btn btn-sm" th:classappend="${type == 'GROUP_BUY' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/store/promotion(type='GROUP_BUY')}">拼团</a>
+                    </div>
+                    <div class="ms-auto sp-count" th:text="|共 ${#lists.size(promotions)} 个活动|"></div>
+                </div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(promotions)}">
+                <div class="table-wrap">
+                    <table class="sp-table pm-table">
+                        <thead><tr>
+                            <th>活动</th><th>类型</th><th class="text-end">优惠</th><th>发行进度</th><th>时段</th><th>状态</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${promotions}">
+                            <td>
+                                <div style="font-weight:650" th:text="${p.title}">标题</div>
+                                <div th:if="${p.description != null and !#strings.isEmpty(p.description)}" th:text="${p.description}" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px"></div>
+                            </td>
+                            <td>
+                                <span th:if="${p.promoType == 'COUPON'}" class="badge-tag is-blue">优惠券</span>
+                                <span th:if="${p.promoType == 'FULL_REDUCTION'}" class="badge-tag is-amber">满减</span>
+                                <span th:if="${p.promoType == 'SECKILL'}" class="badge-tag is-danger">秒杀</span>
+                                <span th:if="${p.promoType == 'GROUP_BUY'}" class="badge-tag is-brand">拼团</span>
+                            </td>
+                            <td class="text-end">
+                                <span th:if="${p.promoType == 'SECKILL'}" class="sp-money" style="color:var(--sp-danger)" th:text="|¥${p.seckillPrice}|">-</span>
+                                <span th:if="${p.promoType != 'SECKILL'}" class="sp-money" style="color:var(--sp-brand-deep)">
+                                    <span th:if="${p.thresholdAmount != null and p.thresholdAmount > 0}" th:text="|满${p.thresholdAmount} 减|"></span>
+                                    <span th:text="|${p.discountAmount}|">0</span>
+                                    <span th:if="${p.thresholdAmount == null or p.thresholdAmount <= 0}">元</span>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="num" style="font-size:12px" th:text="|${p.usedQuantity} / ${p.totalQuantity}|">0 / 100</div>
+                                <div class="pm-bar"><i th:style="|width:${p.totalQuantity > 0 ? (p.usedQuantity * 100 / p.totalQuantity) : 0}%|"></i></div>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" class="num">
+                                <div th:text="${p.startTime != null ? #temporals.format(p.startTime, 'yyyy-MM-dd HH:mm') : '—'}">-</div>
+                                <div th:text="${p.endTime != null ? #temporals.format(p.endTime, 'yyyy-MM-dd HH:mm') : '—'}" style="color:var(--sp-ink-3)">-</div>
+                            </td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${p.status == 'ACTIVE' ? 'is-brand' : (p.status == 'ENDED' ? '' : (p.status == 'CANCELLED' ? 'is-danger' : 'is-amber'))}"
+                                      th:text="${p.status == 'ACTIVE' ? '进行中' : (p.status == 'ENDED' ? '已结束' : (p.status == 'CANCELLED' ? '已取消' : '草稿'))}">草稿</span>
+                            </td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/promotion/edit/{id}(id=${p.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm" th:href="@{/admin/store/promotion/edit/{id}(id=${p.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                    <form method="post" th:action="@{/admin/store/promotion/delete/{id}(id=${p.id})}" class="d-inline" style="margin:0">
+                                        <button class="btn btn-sm btn-danger" onclick="return confirm('删除后不可恢复，确定删除该活动？')"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(promotions)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-tags"></i></div>
+                    <div class="e-title" th:text="${type == null ? '还没有营销活动' : '该类型下暂无活动'}">还没有营销活动</div>
+                    <div class="e-desc">新建一个满减或券，先在门店散客里试跑一轮再放大投放</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/promotion/create}"><i class="fas fa-plus"></i> 新建活动</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

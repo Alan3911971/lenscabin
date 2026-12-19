@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>物料流水</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<!-- 指标卡：口径为当前物料/全厂物料流水全量 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<a href="/merchant/erp/materials" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回物料</a>
+<div class="card border-0 shadow-sm">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-history me-2"></i>物料流水</h6></div>
+<div class="card-body p-0">
+<div th:if="${#lists.isEmpty(txs)}" class="text-center py-5 text-muted"><i class="fas fa-inbox fa-3x mb-3 d-block"></i><span>暂无流水</span></div>
+<table class="table table-hover mb-0" th:unless="${#lists.isEmpty(txs)}">
+<thead class="table-light"><tr><th>物料</th><th>类型</th><th>数量</th><th>前库存</th><th>后库存</th><th>单号</th><th>操作人</th><th>备注</th><th>时间</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="tx : ${txs}">
+<td th:text="${tx.materialName}">物料</td>
+<td><span class="badge" th:classappend="${tx.type == 'INBOUND' ? 'bg-success' : tx.type == 'OUTBOUND' ? 'bg-warning' : 'bg-info'}" th:text="${tx.type}">INBOUND</span></td>
+<td class="fw-bold" th:classappend="${tx.quantity > 0 ? 'text-success' : 'text-danger'}" th:text="${tx.quantity}">0</td>
+<td th:text="${tx.beforeQuantity}">0</td><td th:text="${tx.afterQuantity}">0</td>
+<td class="small" th:text="${tx.referenceNo ?: '-'}">-</td>
+<td th:text="${tx.operator ?: '-'}">-</td>
+<td class="small text-muted" th:text="${tx.remark ?: '-'}">-</td>
+<td class="small text-muted" th:text="${#temporals.format(tx.createdAt, 'MM-dd HH:mm')}">时间</td>
+<td>
+  <span class="row-actions">
+    <span class="row-readonly" title="流水记录为只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+  </span>
+</td>
+</tr></tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

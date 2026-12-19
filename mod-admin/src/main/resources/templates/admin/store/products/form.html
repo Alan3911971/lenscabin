@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>发布商品 - LensCabin</title>
+    <style>
+        .guide-card { border:1px solid rgba(200,169,106,.35); border-radius:12px; background:linear-gradient(180deg,#fffdf7 0%,#fff 100%); box-shadow:0 1px 3px rgba(0,0,0,.05); margin-bottom:16px; overflow:hidden; }
+        .guide-head { display:flex; align-items:center; gap:8px; padding:12px 18px; font-weight:700; font-size:14px; color:#3f3a32; cursor:pointer; user-select:none; border-bottom:1px solid rgba(200,169,106,.22); }
+        .guide-head i.lead { color:#c8a96a; }
+        .guide-head .chev { margin-left:auto; color:#a8997a; transition:transform .2s; }
+        .guide-card.collapsed .chev { transform:rotate(180deg); }
+        .guide-card.collapsed .guide-body { display:none; }
+        .guide-body { padding:16px 18px 18px; display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+        .guide-block { background:#faf7f0; border-radius:10px; padding:14px 16px; }
+        .guide-block .gt { font-size:13px; font-weight:700; color:#8a6d35; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+        .guide-block ul, .guide-block ol { margin:0; padding-left:18px; }
+        .guide-block li { font-size:12.5px; line-height:1.85; color:#4b5563; }
+        .guide-block li b { color:#3f3a32; }
+        .guide-block .gl { margin-top:10px; font-size:12px; }
+        .guide-block .gl a { color:#8a6d35; text-decoration:none; border-bottom:1px dashed rgba(138,109,53,.5); }
+        @media (max-width: 900px) { .guide-body { grid-template-columns:1fr; } }
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('发布商品')}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'发布商品'">页面</h1>
+              </div>
+            </div>
+
+            <div class="guide-card" id="guideCard">
+                <div class="guide-head" onclick="toggleGuide()">
+                    <i class="fas fa-circle-info lead"></i><span>填写规则</span>
+                    <i class="fas fa-chevron-up chev"></i>
+                </div>
+                <div class="guide-body">
+                    <div class="guide-block">
+                        <div class="gt"><i class="fas fa-bullseye"></i>商品信息攻略</div>
+                        <ul>
+                            <li>商品名称统一写<b>「型号+编号」</b>，如 <b>1807 C7-1</b>，不加品牌、材质、描述词。</li>
+                            <li>品牌、材质、规格须<b>与实物一致</b>；图片与文字不符，平台会按违规处理。</li>
+                            <li>价格只填两层：<b>售价</b>为门店卖价，<b>原价</b>为吊牌价，售价不得高于原价。</li>
+                            <li>0 库存不要上架；下架后前台立即不可售。</li>
+                        </ul>
+                    </div>
+                    <div class="guide-block">
+                        <div class="gt"><i class="fas fa-image"></i>主图填写指南</div>
+                        <ol>
+                            <li>主图 <b>1:1 正方形</b>，建议 900×900 以上（平台最低 480×480），白底或浅灰底。</li>
+                            <li>主体占比 ≥40%，<b>完整清晰不裁切</b>，建议正面平铺或真人佩戴。</li>
+                            <li>不加店铺水印、二维码、联系方式；营销文字不超过图片面积的 <b>35%</b>。</li>
+                            <li>必须使用 HTTPS 图片链接，禁止盗用他人店铺图片，禁止图物不符。</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pv2-panel card border-0 shadow-sm core-v2">
+                <div class="pv2-panel-hd card-header core-v2 bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-plus-circle me-2"></i>发布商品</h6></div>
+                <div class="pv2-panel-bd card-body core-v2">
+                    <form method="post" th:action="@{/admin/store/products/save}">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small">商品名称 <span class="text-danger">*</span></label>
+                                <input class="form-control" name="name" required placeholder="型号+编号，如 1807 C7-1">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">售价(元) <span class="text-danger">*</span></label>
+                                <input class="form-control" name="price" type="number" step="0.01" min="0" required placeholder="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">原价(元)</label>
+                                <input class="form-control" name="originalPrice" type="number" step="0.01" min="0" placeholder="0.00">
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label small">主图URL</label>
+                                <input class="form-control" name="mainImage" placeholder="https://...">
+                                <div class="form-text">1:1 正方形，建议 900×900，主体占比 ≥40%，不加店铺水印</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">状态</label>
+                                <select class="form-select" name="status">
+                                    <option value="ACTIVE" selected>上架</option>
+                                    <option value="INACTIVE">下架</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2 pv2-formfoot">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button>
+                            <a th:href="@{/admin/store/products}" class="btn btn-outline-secondary">取消</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function toggleGuide() {
+    var card = document.getElementById('guideCard');
+    if (!card) return;
+    card.classList.toggle('collapsed');
+    try { localStorage.setItem('adminProductGuideCollapsed', card.classList.contains('collapsed') ? '1' : '0'); } catch (e) {}
+}
+(function() {
+    try {
+        if (localStorage.getItem('adminProductGuideCollapsed') === '1') {
+            document.getElementById('guideCard').classList.add('collapsed');
+        }
+    } catch (e) {}
+})();
+</script>
+</body></html>
+

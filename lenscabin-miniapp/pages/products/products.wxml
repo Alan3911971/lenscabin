@@ -1,0 +1,90 @@
+﻿<!--pages/products/products.wxml-->
+<view class="page">
+  <!-- 搜索栏 -->
+  <view class="searchbar">
+    <view class="searchbox">
+      <text class="search-icon">🔍</text>
+      <input class="search-input" placeholder="搜索镜框名称、材质..." value="{{searchValue}}" bindinput="onSearchInput" confirm-type="search" />
+      <view class="clear-btn" wx:if="{{searchValue}}" bindtap="clearSearch">✕</view>
+    </view>
+  </view>
+
+  <!-- 分类筛选 -->
+  <scroll-view class="catchips" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{categories.length > 0}}">
+    <view class="cat-inner">
+      <view class="chip {{activeCat === null ? 'on' : ''}}" data-id="{{0}}" bindtap="filterByCategory">全部</view>
+      <view wx:for="{{categories}}" wx:key="id" class="chip {{activeCat === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="filterByCategory">{{item.name}}</view>
+    </view>
+  </scroll-view>
+
+  <!-- 分类标签 -->
+  <view class="seg">
+    <view class="s {{activeTab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="switchTab">全部</view>
+    <view class="s {{activeTab === 'hot' ? 'on' : ''}}" data-tab="hot" bindtap="switchTab" wx:if="{{showHot}}">🔥 精品</view>
+    <view class="s {{activeTab === 'new' ? 'on' : ''}}" data-tab="new" bindtap="switchTab" wx:if="{{showNew}}">✨ 新品</view>
+    <view class="s {{activeTab === 'recommend' ? 'on' : ''}}" data-tab="recommend" bindtap="switchTab" wx:if="{{showRecommend}}">👍 热销</view>
+  </view>
+
+  <!-- 结果信息 -->
+  <view class="resultrow" wx:if="{{!loading}}">
+    <text>共 {{filtered.length}} 款镜框</text>
+  </view>
+
+  <!-- 商品网格 -->
+  <view class="pgrid">
+    <!-- 加载状态 -->
+    <block wx:if="{{loading}}">
+      <view class="loading-state">
+        <view class="spinner"></view>
+        <text>正在加载商品...</text>
+      </view>
+    </block>
+
+    <!-- 空状态 -->
+    <block wx:elif="{{filtered.length === 0}}">
+      <view class="emptyst">
+        <text class="ei">🔍</text>
+        <text class="et">没有找到符合条件的镜框</text>
+        <text class="ed">试试其他关键词或分类吧</text>
+        <view class="ebtn" bindtap="clearFilters">清除筛选</view>
+      </view>
+    </block>
+
+    <!-- 商品列表 -->
+    <block wx:else>
+      <view class="pcard" wx:for="{{filtered}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="imgwrap">
+          <image class="pcard-img" src="{{item.mainImage}}" mode="aspectFit"></image>
+          <view class="tag" wx:if="{{item.tag}}">{{item.tag}}</view>
+        </view>
+        <view class="info">
+          <text class="brand">{{item.brand || 'LensCabin'}}</text>
+          <text class="name">{{item.name}}</text>
+          <view class="meta" wx:if="{{item.material || item.shape}}">
+            <text>{{item.material || ''}}</text>
+            <text wx:if="{{item.material && item.shape}}"> · </text>
+            <text>{{item.shape || ''}}</text>
+          </view>
+          <view class="prow">
+            <text class="price">¥{{item.price}}</text>
+            <text class="original" wx:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
+          </view>
+          <view class="acts3">
+            <view class="a3-tryon" wx:if="{{aiTryon}}" catchtap="goTryon" data-id="{{item.id}}">
+              <view class="ic-frame"></view>
+              <view class="ic-play"></view>
+              <text>AI 试戴</text>
+            </view>
+            <view class="a3-row">
+              <view class="a3-cart" catchtap="addToCart" data-id="{{item.id}}"><image class="action-icon" src="/images/icon-cart.png" mode="aspectFit"></image><text>加入购物车</text></view>
+              <view class="a3-buy" catchtap="buyNow" data-id="{{item.id}}"><image class="action-icon" src="/images/icon-bag.png" mode="aspectFit"></image><text>立即购买</text></view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 底部留白 -->
+  <view class="bottom-space"></view>
+</view>

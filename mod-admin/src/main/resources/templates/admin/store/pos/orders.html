@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>配镜订单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .po-state { font-size: 10.5px; letter-spacing: .4px; }
+        .pos-table th:nth-child(1){width:158px}
+        .pos-table th:nth-child(3){width:124px}
+        .pos-table th:nth-child(6){width:104px}
+        .pos-table th:nth-child(7){width:92px}
+        .pos-table th:nth-child(8){width:84px}
+        .pos-table th:nth-child(9){width:132px}
+        .pos-table th:nth-child(10){width:64px}
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('配镜订单')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">配镜订单</div>
+                    <div class="sp-sub">门店开单与线上商城订单的同一视图，可按来源筛选</div>
+                </div>
+                <div class="sp-actions">
+                    <a th:href="@{/admin/store/pos/create}" class="btn btn-primary"><i class="fas fa-plus"></i> 新建配镜单</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-note mb-3"><i class="fas fa-check-circle"></i><div th:text="${success}"></div></div>
+            <div th:if="${error}" class="sp-note is-warn mb-3"><i class="fas fa-exclamation-circle"></i><div th:text="${error}"></div></div>
+
+            <div class="card border-0 mb-3">
+                <div class="sp-filter d-flex flex-wrap gap-2 align-items-center">
+                    <div class="btn-group">
+                        <a th:href="@{/admin/store/pos/orders}" class="btn" th:classappend="${currentSource == 'ALL' || currentSource == null ? 'btn-primary' : ''}">全部</a>
+                        <a th:href="@{/admin/store/pos/orders(source=STORE)}" class="btn" th:classappend="${currentSource == 'STORE' ? 'btn-primary' : ''}">门店开单</a>
+                        <a th:href="@{/admin/store/pos/orders(source=ONLINE)}" class="btn" th:classappend="${currentSource == 'ONLINE' ? 'btn-primary' : ''}">线上订单</a>
+                    </div>
+                    <span class="sp-sub ms-auto" th:text="|共 ${#lists.size(orders)} 单|"></span>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(orders)}">
+                <div class="table-wrap">
+                    <table class="sp-table pos-table">
+                        <thead><tr><th>订单号</th><th>消费者</th><th>电话</th><th>镜架</th><th>镜片</th><th class="text-end">总价</th><th>状态</th><th>来源</th><th>提交时间</th><th style="width:96px">操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="o : ${orders}">
+                                <td class="font-monospace" style="font-size:12.5px" th:text="${o.orderNo}">LC20260720...</td>
+                                <td th:text="${o.consumerName}">姓名</td>
+                                <td style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${o.consumerPhone}">138xxxx</td>
+                                <td th:text="${o.frameName}">镜架</td>
+                                <td th:text="${o.lensName}">镜片</td>
+                                <td class="text-end fw-bold" style="font-variant-numeric:tabular-nums" th:text="|¥${o.totalAmount}|">0</td>
+                                <td>
+                                    <span class="badge-tag"
+                                          th:classappend="${o.status == 'PENDING' ? 'is-amber' : o.status == 'PROCESSING' ? 'is-blue' : o.status == 'SHIPPED' ? 'is-blue' : o.status == 'ARRIVED' ? 'is-brand' : o.status == 'PICKED_UP' ? '' : 'is-danger'}"
+                                          th:text="${o.status == 'PENDING' ? '待处理' : o.status == 'PROCESSING' ? '加工中' : o.status == 'SHIPPED' ? '已发货' : o.status == 'ARRIVED' ? '已到货' : o.status == 'PICKED_UP' ? '已取镜' : o.status == 'CANCELLED' ? '已取消' : '异常'}">状态</span>
+                                </td>
+                                <td>
+                                    <span th:if="${o.notes != null && o.notes.contains('线上商城下单')}" class="badge-tag is-blue"><i class="fas fa-globe"></i> 线上</span>
+                                    <span th:unless="${o.notes != null && o.notes.contains('线上商城下单')}" class="badge-tag"><i class="fas fa-store"></i> 门店</span>
+                                </td>
+                                <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${o.submittedAt}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/pos/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(orders)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-receipt"></i></div>
+                    <div class="e-title">当前筛选下没有配镜单</div>
+                    <div class="e-desc">换个来源筛选，或新建一张门店配镜单</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/pos/create}"><i class="fas fa-plus"></i> 新建配镜单</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

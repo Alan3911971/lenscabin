@@ -1,0 +1,332 @@
+package com.lenscabin.saas.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.common.entity.QuotaConsumption;
+import com.lenscabin.common.entity.StoreQuotaTryon;
+import com.lenscabin.common.repository.QuotaConsumptionRepository;
+import com.lenscabin.common.repository.StoreQuotaTryonRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+
+/**
+ * 火山引擎 SeedEdit 3.0 图生图试戴服务
+ *
+ * 异步接口：提交任务 → 轮询结果
+ * - 提交: CVSync2AsyncSubmitTask (req_key=seededit_v3.0)
+ * - 查询: CVSync2AsyncGetResult
+ *
+ * 参考文档: https://docs.volcengine.com/docs/86081/1804561
+ */
+@Service
+public class HuoshanTryonService {
+
+    private static final Logger log = LoggerFactory.getLogger(HuoshanTryonService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String API_URL = "https://visual.volcengineapi.com";
+    private static final String API_HOST = "visual.volcengineapi.com";
+    private static final String API_VERSION = "2022-08-31";
+    private static final String REQ_KEY = "seededit_v3.0";
+
+    // 正向提示词（固定文案）
+    private static final String POSITIVE_PROMPT_PREFIX =
+        "以我上传的人像照片为底图，保持人物脸型、发型、衣服、背景和原始光影不变；" +
+        "将我提供的眼镜款式自然佩戴在人物脸部鼻梁位置，" +
+        "眼镜框贴合面部透视，镜片轻微透明，有真实反光，" +
+        "大小比例符合人眼距离，不遮挡眼睛，不改变人物五官结构，整体像真实试戴照片。";
+
+    private String accessKey = "";
+    private String secretKey = "";
+    private String region = "cn-north-1";
+    private String serviceName = "cv";
+
+    // 轮询配置
+    private static final int POLL_INTERVAL_MS = 2000;
+    private static final int POLL_MAX_ATTEMPTS = 30;
+
+    private final HttpClient httpClient;
+    private final StoreQuotaTryonRepository storeQuotaRepo;
+    private final QuotaConsumptionRepository consumptionRepo;
+
+    public HuoshanTryonService(StoreQuotaTryonRepository storeQuotaRepo,
+                               QuotaConsumptionRepository consumptionRepo) {
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
+        this.storeQuotaRepo = storeQuotaRepo;
+        this.consumptionRepo = consumptionRepo;
+    }
+
+    public void configure(String ak, String sk, String rg) {
+        this.accessKey = ak; this.secretKey = sk;
+        this.region = rg != null ? rg : "cn-north-1";
+    }
+
+    public boolean isConfigured() {
+        return accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank();
+    }
+
+    /**
+     * 检查门店试戴额度是否充足
+     * @return true=有额度, false=余额不足
+     */
+    public boolean checkStoreQuota(Long storeId) {
+        if (storeId == null) return true; // 无门店ID时不限制（兼容旧逻辑）
+        return storeQuotaRepo.findByStoreId(storeId)
+                .map(q -> q.getBalance() > 0)
+                .orElse(false);
+    }
+
+    /**
+     * 获取门店试戴余额
+     */
+    public int getStoreTryonBalance(Long storeId) {
+        if (storeId == null) return -1; // -1 表示不限制
+        return storeQuotaRepo.findByStoreId(storeId)
+                .map(StoreQuotaTryon::getBalance)
+                .orElse(0);
+    }
+
+    /**
+     * 扣除门店试戴额度（成功后调用）
+     */
+    private void deductStoreQuota(Long storeId) {
+        if (storeId == null) return;
+        storeQuotaRepo.findByStoreId(storeId).ifPresent(q -> {
+            q.setBalance(Math.max(0, q.getBalance() - 1));
+            q.setTotalConsumed(q.getTotalConsumed() + 1);
+            storeQuotaRepo.save(q);
+        });
+        // 记录消耗流水
+        QuotaConsumption qc = new QuotaConsumption();
+        qc.setStoreId(storeId);
+        qc.setQuotaType("TRYON");
+        qc.setTryonCount(1);
+        qc.setSource("STORE_TRYON");
+        qc.setRemark("门店AI试戴消耗");
+        consumptionRepo.save(qc);
+    }
+
+    /**
+     * 执行试戴（异步：提交任务 → 轮询结果）
+     * 自动检查门店额度，成功后自动扣除
+     */
+    public HuoshanResult tryOn(String userPhotoBase64, String frameImageUrl,
+                                String frameImageBase64, Long storeId,
+                                String frameName, String frameColor, String frameMaterial) {
+        // 1. 检查门店额度
+        if (storeId != null && !checkStoreQuota(storeId)) {
+            return new HuoshanResult(false, null, null, "门店试戴额度不足，请联系商家充值");
+        }
+
+        if (!isConfigured()) {
+            // 未配置 API 时走模拟（也扣额度）
+            if (storeId != null) deductStoreQuota(storeId);
+            return simulateTryon(userPhotoBase64, frameImageUrl, frameImageBase64);
+        }
+
+        try {
+            // 2. 构建 prompt
+            String prompt = buildPrompt(frameName, frameColor, frameMaterial);
+
+            // 3. 构建提交任务请求体
+            String submitBody = buildSubmitRequest(userPhotoBase64, prompt);
+            String submitQuery = "Action=CVSync2AsyncSubmitTask&Version=" + API_VERSION;
+
+            // 4. 签名并提交任务
+            String submitResp = signedRequest(submitQuery, submitBody);
+            if (submitResp == null) {
+                if (storeId != null) deductStoreQuota(storeId);
+                return simulateTryon(userPhotoBase64, frameImageUrl, frameImageBase64);
+            }
+
+            JsonNode submitRoot = JSON.readTree(submitResp);
+            if (submitRoot.get("code").asInt() != 10000) {
+                String errMsg = extractErrorMessage(submitResp, 400);
+                log.warn("Submit task failed: {}", errMsg);
+                return new HuoshanResult(false, null, null, errMsg);
+            }
+
+            String taskId = submitRoot.at("/data/task_id").asText();
+            if (taskId == null || taskId.isEmpty()) {
+                log.warn("No task_id in submit response");
+                return new HuoshanResult(false, null, null, "任务提交失败：无 task_id");
+            }
+            log.info("Tryon task submitted: {} for store {}", taskId, storeId);
+
+            // 5. 轮询结果
+            HuoshanResult result = pollResult(taskId);
+
+            // 6. 成功后扣除门店额度
+            if (result.isSuccess() && storeId != null) {
+                deductStoreQuota(storeId);
+            }
+
+            return result;
+
+        } catch (Exception e) {
+            log.error("Huoshan tryOn failed", e);
+            return simulateTryon(userPhotoBase64, frameImageUrl, frameImageBase64);
+        }
+    }
+
+    /**
+     * 兼容旧签名（无镜框详情）
+     */
+    public HuoshanResult tryOn(String userPhotoBase64, String frameImageUrl,
+                                String frameImageBase64, Long storeId) {
+        return tryOn(userPhotoBase64, frameImageUrl, frameImageBase64, storeId, null, null, null);
+    }
+
+    private String buildPrompt(String frameName, String frameColor, String frameMaterial) {
+        StringBuilder sb = new StringBuilder(POSITIVE_PROMPT_PREFIX);
+        if (frameName != null && !frameName.isEmpty()) {
+            sb.append("眼镜款式：").append(frameName);
+            if (frameColor != null && !frameColor.isEmpty()) sb.append("，").append(frameColor).append("色");
+            if (frameMaterial != null && !frameMaterial.isEmpty()) sb.append("，").append(frameMaterial).append("材质");
+            sb.append("。");
+        }
+        return sb.toString();
+    }
+
+    private String buildSubmitRequest(String photoBase64, String prompt) {
+        try {
+            var root = JSON.createObjectNode();
+            root.put("req_key", REQ_KEY);
+            var arr = root.putArray("binary_data_base64");
+            arr.add(photoBase64);
+            root.put("prompt", prompt);
+            root.put("seed", -1);
+            root.put("scale", 0.5);
+            return JSON.writeValueAsString(root);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to build request", e);
+        }
+    }
+
+    private HuoshanResult pollResult(String taskId) throws Exception {
+        String queryBody = JSON.writeValueAsString(new java.util.LinkedHashMap<>() {{
+            put("req_key", REQ_KEY);
+            put("task_id", taskId);
+            put("req_json", "{\"return_url\":true}");
+        }});
+        String query = "Action=CVSync2AsyncGetResult&Version=" + API_VERSION;
+
+        for (int i = 0; i < POLL_MAX_ATTEMPTS; i++) {
+            Thread.sleep(POLL_INTERVAL_MS);
+
+            String resp = signedRequest(query, queryBody);
+            if (resp == null) continue;
+
+            JsonNode root = JSON.readTree(resp);
+            if (root.get("code").asInt() != 10000) {
+                String errMsg = extractErrorMessage(resp, 400);
+                log.warn("Query task failed: {}", errMsg);
+                return new HuoshanResult(false, null, null, errMsg);
+            }
+
+            String status = root.at("/data/status").asText();
+            if ("done".equals(status)) {
+                String img = parseImage(resp);
+                String rid = extractReqId(resp);
+                if (img != null) {
+                    log.info("Tryon task done: {}, image length: {}", taskId, img.length());
+                    return new HuoshanResult(true, img, rid, null);
+                } else {
+                    log.warn("Task done but no image in response");
+                    return new HuoshanResult(false, null, rid, "生成完成但未返回图片");
+                }
+            } else if ("not_found".equals(status) || "expired".equals(status)) {
+                log.warn("Task {} status: {}", taskId, status);
+                return new HuoshanResult(false, null, null, "任务已过期或未找到");
+            }
+            log.debug("Task {} status: {}, polling...", taskId, status);
+        }
+
+        log.warn("Task {} polling timeout after {} attempts", taskId, POLL_MAX_ATTEMPTS);
+        return new HuoshanResult(false, null, null, "生成超时，请重试");
+    }
+
+    private String signedRequest(String query, String body) throws Exception {
+        VolcSignerV4 signer = new VolcSignerV4(accessKey, secretKey, region, serviceName);
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC);
+        String xDate = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"));
+        LinkedHashMap<String, String> hdrs = new LinkedHashMap<>();
+        hdrs.put("content-type", "application/json");
+        hdrs.put("host", API_HOST);
+        String auth = signer.signWithTime("POST", "/", query, body, hdrs, now);
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(API_URL + "/?" + query))
+                .header("Content-Type", "application/json")
+                .header("Host", API_HOST)
+                .header("X-Date", xDate)
+                .header("Authorization", auth)
+                .timeout(Duration.ofSeconds(30))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() == 200) {
+            return resp.body();
+        }
+        String errMsg = extractErrorMessage(resp.body(), resp.statusCode());
+        throw new RuntimeException("API " + query.split("&")[0] + " 返回 HTTP " + resp.statusCode() + ": " + errMsg);
+    }
+
+    private String extractErrorMessage(String body, int statusCode) {
+        try {
+            JsonNode root = JSON.readTree(body);
+            JsonNode msg = root.get("message");
+            if (msg != null && msg.isTextual()) return msg.asText();
+            msg = root.at("/ResponseMetadata/Error/Message");
+            if (!msg.isMissingNode()) return msg.asText();
+        } catch (Exception ignored) {}
+        return "API " + statusCode;
+    }
+
+    private String parseImage(String body) {
+        try {
+            JsonNode root = JSON.readTree(body);
+            JsonNode urls = root.at("/data/image_urls");
+            if (urls.isArray() && urls.size() > 0) return urls.get(0).asText();
+            JsonNode b64 = root.at("/data/binary_data_base64");
+            if (b64.isArray() && b64.size() > 0) return "data:image/jpeg;base64," + b64.get(0).asText();
+        } catch (Exception e) {
+            log.warn("Failed to parse image: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private String extractReqId(String body) {
+        try {
+            JsonNode root = JSON.readTree(body);
+            JsonNode reqId = root.at("/request_id");
+            if (!reqId.isMissingNode()) return reqId.asText();
+        } catch (Exception ignored) {}
+        return "vc-" + System.currentTimeMillis();
+    }
+
+    private HuoshanResult simulateTryon(String photo, String frameUrl, String frameBase64) {
+        log.info("Simulated tryon (no API key)");
+        return new HuoshanResult(true, photo, "sim-" + System.currentTimeMillis(), null);
+    }
+
+    public static class HuoshanResult {
+        private final boolean success; private final String resultImage;
+        private final String requestId; private final String error;
+        public HuoshanResult(boolean s, String img, String rid, String err) {
+            this.success = s; this.resultImage = img; this.requestId = rid; this.error = err;
+        }
+        public boolean isSuccess() { return success; }
+        public String getResultImage() { return resultImage; }
+        public String getRequestId() { return requestId; }
+        public String getError() { return error; }
+    }
+}

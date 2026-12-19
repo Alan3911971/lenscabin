@@ -1,0 +1,103 @@
+apply plugin: 'com.android.application'
+
+// Keep ASCII-only (see ../build.gradle for why).
+//
+// [!] Signing must be declared EXPLICITLY with an absolute keystore path.
+//   Relying on signingConfigs.debug makes Gradle generate a fresh debug.keystore
+//   under ~/.android (i.e. C:\Users\... on Windows) and the APK ends up UNSIGNED,
+//   which Android refuses to install.
+//   ANDROID_USER_HOME was set to D:\devtools\.android-home but Gradle ignored it,
+//   so the path is hardcoded here instead -- see rule 91 (everything on D:).
+
+def KEYSTORE = 'D:/devtools/.android-home/debug.keystore'
+
+android {
+    namespace 'com.lenscabin.storeapp'
+    compileSdk 34
+
+    defaultConfig {
+        // Official release identity: same package + label as live v1.0.4; local cert differs, so installing requires uninstalling the old APK first.
+        applicationId "com.lenscabin.storeapp"
+        minSdk 24          // Android 7.0+ covers essentially all tablets/phones in use
+        targetSdk 34
+        // v1.0.4 (2026-10-19): 本轮 UI 改造的固化版本。
+        //   壳侧：把原生 App 的页面加载/缓存策略同步为最终形态
+        //   （LOAD_NO_CACHE + 版本升级清一次遗留缓存，页面改动即时生效）。
+        //   页面侧（本轮全部修复已随 v1.0.3 逻辑，但为了版本可追溯重新固��一次）：
+        //     - 拆手机壳，改原生三段式骨架（sticky 顶栏 / 整页滚动 / fixed 底栏 + 安全区）
+        //     - 全站品牌色统一 #2563eb、字号/圆角/44px 触控高度阶梯化
+        //     - emoji 图标全量替换为内联 SVG（无 emoji 字体会显示豆腐块 □）
+        //     - 清理假数据与上屏调试文字（表名/字段名/SQL 口径/生产库快照）
+        //     - chat 页输入区回到底部（原掉到首屏外，店员无法开单）
+        //     - 开单助手顶栏右侧「手动填单」显性入口 + 修掉 goBack 死按钮
+        //   versionCode MUST be bumped every release or Android
+        //   refuses to install over the previous build with the same package id.
+        // v1.0.5 (2026-11-11): token-compliant brand logo (thin-line double-ring lens), source _app_brand/logo_master.svg.
+        // v1.0.6 (2026-11-24): shell gets WebChromeClient.onShowFileChooser so the
+        //   web-side attach buttons (camera / gallery / PDF / Excel) actually open a
+        //   picker -- without it those buttons were silent no-ops in the live build.
+        // v1.0.9 (2026-11-24): onShowFileChooser lands; gallery/PDF/Excel pickers work.
+        // v1.0.10 (2026-11-24): camera intent carries GRANT_WRITE/READ_URI_PERMISSION.
+        // v1.0.11 (2026-11-24): CAMERA is declared in the manifest but never requested at
+        //   runtime, and Huawei's camera exits instantly in that state -- so request it
+        //   before showing the file/camera chooser.
+        // v1.0.12 (2026-11-24): shell code unchanged (pages live on the server). Rebuilt to
+        //   ship the new "product front photo" confirmation card and force one WebView
+        //   cache clear on upgrade, so the new layout cannot be masked by a stale cache.
+        // v1.0.13 (2026-12-01): align the shell with the factory app.
+        //   - compress photos before handing them to the page (long edge 1600 / JPEG 85 /
+        //     EXIF rotation baked in). 3~5MB camera shots become 200~400KB, so product
+        //     photos and Rx slips upload fast on shop wifi. Runs off the main thread; any
+        //     failure falls back to the original Uri. The camera's gallery copy is deleted
+        //     once the shrunk copy is used.
+        //   - pull-to-refresh (SwipeRefreshLayout, brand blue) + 3dp top progress bar
+        //   - self update check against /apk/storeapp-version.json on start
+        //   - todo reminder: while in the foreground, ask /merchant/api/app/todo every 60s
+        //     (same endpoint the todo page uses; counts only) and fire a local notification
+        //     when the total grows. Token is read out of the page's localStorage via
+        //     evaluateJavascript, then sent as Authorization: Bearer. Foreground only --
+        //     no FCM in China, vendor push needs per-OEM SDKs.
+        versionCode 14
+        versionName "1.0.13"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(KEYSTORE)
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false   // shell is just a WebView; shrinking buys nothing
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures {
+        // AGP 8 起BuildConfig 默认不生成，但代码里要用 BuildConfig.VERSION_CODE
+        // 判断"这版是否已清过遗留缓存"，所以必须显式打开。
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    // Deliberately no androidx.appcompat / 3rd-party WebView SDK:
+    // the platform android.webkit.WebView is enough, smaller APK.
+    // v1.0.13: only for SwipeRefreshLayout (pull-to-refresh) and FileProvider
+    // (handing the compressed photo to the page). androidx.core comes transitively.
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+}

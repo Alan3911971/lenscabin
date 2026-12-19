@@ -1,0 +1,42 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<!-- 指标卡：口径为全量拼团档位，不受下方表格影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>阶梯拼团</h4><div class="page-desc">拼团人数档位与折扣配置</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建档位</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/group-buy-levels/save}" class="row g-3 align-items-end">
+<div class="col-md-2"><label class="form-label small">档位序号</label><input type="number" name="levelNo" value="1" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">成团人数</label><input type="number" name="minPeople" value="2" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">折扣(0.9=9折)</label><input type="number" step="0.01" name="discountPercent" value="0.90" class="form-control form-control-sm"></div>
+<div class="col-md-3"><label class="form-label small">拼团活动ID(可选)</label><input type="number" name="groupBuyId" class="form-control form-control-sm"></div>
+<div class="col-md-2"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
+<thead><tr><th>档位</th><th>成团人数</th><th>折扣</th><th>状态</th><th>操作</th></tr></thead>
+<tbody><tr th:each="l : ${levels}">
+<td th:text="'第 ' + ${l.levelNo} + ' 档'">-</td><td th:text="${l.minPeople + ' 人'}">2</td>
+<td class="fw-bold" th:text="${l.discountPercent + ' 折'}">0.9</td>
+<td><span class="badge" th:classappend="${l.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${l.status}">ACTIVE</span></td>
+<td>
+<span class="row-actions">
+  <span class="row-readonly" title="档位为只读配置，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<form method="post" th:action="@{/merchant/group-buy-levels/toggle/{id}(id=${l.id})}"><button class="btn btn-sm btn-outline-secondary">切换</button></form>
+</td>
+</tr><tr th:if="${#lists.isEmpty(levels)}"><td colspan="5" class="text-center text-muted py-4">暂无档位</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

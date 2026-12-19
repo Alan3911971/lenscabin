@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>「通知取镜」发小程序订阅消息 · 可行性与实施方案</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f6f7f9;color:#1f2328;
+  font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:0 0 60px}
+.wrap{max-width:1150px;margin:0 auto;padding:0 20px;overflow-x:hidden}
+header{background:#111827;color:#fff;padding:26px 20px 22px;margin-bottom:24px}
+header .in{max-width:1150px;margin:0 auto;padding:0 20px}
+header h1{font-size:21px;font-weight:600;margin-bottom:8px}
+header p{font-size:13px;color:#c9d1d9;line-height:1.8}
+h2{font-size:18px;font-weight:600;margin:32px 0 13px;padding-left:11px;
+  border-left:4px solid #7c3aed;line-height:1.35}
+h3{font-size:14.5px;font-weight:600;margin:18px 0 9px;color:#374151}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px;table-layout:auto}
+th,td{border:1px solid #d9dde3;padding:8px 10px;text-align:left;vertical-align:top;
+  word-break:break-word;overflow-wrap:anywhere}
+th{background:#eef1f5;font-weight:600}
+code{background:#f2f4f7;padding:1px 5px;border-radius:4px;font-size:11.5px;
+  font-family:Consolas,monospace;word-break:break-all}
+.card{background:#fff;border:1px solid #e2e6ec;border-radius:10px;padding:16px;
+  margin:12px 0;overflow-x:auto}
+.alert{border-radius:8px;padding:12px 15px;margin:12px 0;font-size:13.5px;line-height:1.8}
+.alert.warn{background:#fffbeb;border:1px solid #fde68a;color:#78350f}
+.alert.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d}
+.alert.bad{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d}
+.alert.info{background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a}
+.alert b{font-weight:700}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12px}
+.tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;
+  font-weight:600;margin:0 4px 4px 0;white-space:nowrap}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.no{background:#fee2e2;color:#991b1b}
+.tag.mid{background:#fef3c7;color:#92400e}
+.tag.gray{background:#f1f5f9;color:#475569}
+.note{font-size:12.5px;color:#6b7280;line-height:1.8}
+footer{margin-top:34px;padding-top:16px;border-top:1px solid #e2e6ec;
+  font-size:12.5px;color:#6b7280;line-height:1.8}
+.evi{font-size:11.5px;color:#4b5563;font-family:Consolas,monospace;
+  background:#f8fafc;border-left:3px solid #cbd5e1;padding:7px 11px;margin-top:6px;
+  line-height:1.75;display:block;white-space:pre-wrap;word-break:break-all}
+.step{background:#fff;border:1px solid #e2e6ec;border-radius:10px;padding:15px 18px;
+  margin:12px 0;border-left:4px solid #7c3aed}
+.step .h{font-size:14.5px;font-weight:600;margin-bottom:7px;color:#4c1d95}
+.step .h .n{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;
+  background:#7c3aed;color:#fff;border-radius:50%;font-size:12px;margin-right:8px}
+.gate{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:8px;
+  margin:7px 0;font-size:13px;line-height:1.7}
+.gate.ok{background:#f0fdf4;border:1px solid #bbf7d0}
+.gate.no{background:#fef2f2;border:1px solid #fecaca}
+.gate .ic{flex-shrink:0;font-weight:700;font-size:15px;line-height:1.5}
+.gate.ok .ic{color:#16a34a}.gate.no .ic{color:#dc2626}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="in">
+    <h1>「通知取镜」发小程序订阅消息 · 可行性与实施方案</h1>
+    <p>目标：店员在待办页点「通知取镜」，顾客微信收到「您的眼镜已到店」的小程序通知<br>
+       现状核查：生产库实查 + 后端源码只读 + 小程序端代码扫描（2026-10-21 15:46~15:52）</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<h2>一、结论先行：通道是有的，但三个前提全缺，现在直接做发不出去</h2>
+
+<div class="alert bad">
+<b>好消息：</b>后端发订阅消息的能力<b>已经完整实现了</b>——
+<code>WechatMiniProgramService.sendSubscribeMessage()</code> 封装好 JSON 格式、调
+<code>/cgi-bin/message/subscribe/send</code>、处理错误码，还有一个现成的
+<code>sendOrderStatusSubscribe()</code> 封装了四个模板字段。
+小程序 appid <code>wx9f54c7127b829f57</code> + secret 也都配好了。
+<br><br>
+<b>坏消息：</b>发订阅消息要过三道门，<b>现在三道全关着</b>：
+</div>
+
+<div class="card">
+<div class="gate no"><span class="ic">✕</span><div>
+<b>门 1 · 模板 ID 没配</b> —— <code>lc_store_wechat_config.template_msg_config</code> 是<b>空字符串</b>。
+微信要求先在小程序后台申请「取镜提醒」类目模板，拿到模板 ID 才发得出去。<br>
+<span class="mono" style="color:#991b1b">查证：SELECT template_msg_config FROM lc_store_wechat_config WHERE store_id=1 → （空）</span>
+</div></div>
+
+<div class="gate no"><span class="ic">✕</span><div>
+<b>门 2 · 顾客从没订阅过</b> —— 订阅消息是「<b>一次授权只能发一条</b>」的机制。
+小程序端 24 个页面里<b>搜不到任何 <code>wx.requestSubscribeMessage</code> 调用</b>，
+意味着从来没有顾客授权过。没授权就发，微信直接返 <code>43101 用户拒收</code>。
+</div></div>
+
+<div class="gate no"><span class="ic">✕</span><div>
+<b>门 3 · 没有可用的小程序 openid</b> —— 这是最麻烦的一条，见第二节。
+</div></div>
+
+<div class="alert warn" style="margin-top:12px">
+<b>所以：不是"接个接口"的事，是一条要打通三个环节的小工程。</b>
+但<b>值得做</b>——做完之后「到店提醒」是提升复购最有效的手段之一。
+</div>
+</div>
+
+<h2>二、门 3 详解：openid 存错字段了（这是个已存在的 bug）</h2>
+
+<div class="card">
+<h3 style="margin-top:0">查证过程</h3>
+<span class="evi">生产库 lc_user 表（26 个用户）：
+  openid      有值 8 条，全部以 "ou2pr3" 开头
+  mini_openid 有值 0 条   ← 全空
+
+lc_store_wechat_config：
+  mp_app_id   = wx05a588674344ed25   （公众号）
+  mini_app_id = wx9f54c7127b829f57   （小程序）
+
+结论：库里那 8 个 openid 是**公众号 openid**，小程序 openid 一个都没有。</span>
+
+<h3>为什么一个都没有 —— 代码写错了字段</h3>
+<span class="evi">WechatMiniProgramService.java:254-257
+User profile = customerRepo.findByOpenid(openid).orElse(null);
+if (profile == null) {
+    profile = new User();
+    profile.setOpenid(openid);      // ← ★ 小程序 openid 写进了「公众号 openid」这一列
+    ...
+}
+同文件 :385   existingUser.setOpenid(openid);   // 第二次也没有区分</span>
+
+<div class="alert bad" style="margin-top:12px">
+<b>问题本质：</b>同一个微信用户，在公众号和小程序里的 openid <b>是两个完全不同的值</b>
+（除非有 unionid 才能打通）。现在两套值混存在 <code>openid</code> 一列里，
+<b>无法区分「这条是小程序来的还是公众号来的」</b>。
+<br><br>
+<b>直接后果：</b>拿这 8 条 openid 去发小程序订阅消息，微信会判 <code>40003 invalid openid</code>，
+因为它们在 <code>wx9f54c7127b829f57</code> 这个 appid 下根本不存在。
+</div>
+
+<h3>顺带说明：这不是「要不要修」的问题</h3>
+<p>现在库里 openid 数量少（8 条）、而且小程序实际上没多少真实用户在用，
+<b>所以现在改成本最低</b>。等攒了几千条混在一起再改，就得靠「逐条试发」来区分来源，成本高得多。</p>
+</div>
+
+<h2>三、还要认清订阅消息的真实能力边界</h2>
+
+<div class="alert warn">
+<b>订阅消息不是「想发就发」，它有两个硬约束，会直接影响你的期望值：</b>
+</div>
+
+<div class="card">
+<table>
+<tr><th style="width:170px">约束</th><th>说明</th><th style="width:200px">对「通知取镜」的影响</th></tr>
+<tr><td><b>一次性订阅</b></td>
+<td>用户每点一次「允许」，你只能发<b>一条</b>。发完就消耗掉了，要再发必须让用户再点一次。<br>
+（另有「长期订阅」，但只对政务/医疗等特定类目开放，眼镜零售申请不到）</td>
+<td><b>关键设计点：</b>必须在下单/支付完成时让顾客点一次订阅，
+这样取镜时才有「一条配额」可用。顾客没点过，这条通知就发不出去。</td></tr>
+
+<tr><td><b>必须由用户点击触发</b></td>
+<td><code>wx.requestSubscribeMessage</code> 只能由<b>用户点击事件</b>同步调用，不能页面加载时自动弹。
+（微信明确规定，否则会报 <code>can only be invoked by user TAP gesture</code>）</td>
+<td>只能在「提交订单」「支付成功」这类按钮里顺带请求，
+不能在「进入小程序」时弹，否则会被拒。</td></tr>
+
+<tr><td><b>模板字段是固定的</b></td>
+<td>模板审核通过后，字段编号（<code>thing1</code>/<code>phrase2</code>…）和类型不能改，
+只能按它给的坑位填内容。</td>
+<td>后端 <code>sendOrderStatusSubscribe()</code> 里写死了
+<code>thing1/character_string2/phrase3/thing4</code> 四个字段，
+<b>申请模板时必须挑字段结构一致的那个</b>，否则要改代码。</td></tr>
+</table>
+</div>
+
+<h2>四、方案设计</h2>
+
+<div class="alert info">
+<b>总体思路：</b>不新造轮子，<b>复用已有通道</b>，只补三个缺口：
+① 修正 openid 落库；② 加订阅授权入口；③ 配模板 + 接上「通知取镜」按钮。
+</div>
+
+<div class="step">
+<div class="h"><span class="n">1</span>修正 openid 落库（后端，必须先做）</div>
+<table>
+<tr><th style="width:130px">改什么</th><th>怎么改</th></tr>
+<tr><td><code>User</code> 实体</td>
+<td>确认已有 <code>miniOpenid</code> 字段（对应 <code>lc_user.mini_openid</code>）——<b>已确认存在，只是没人写</b>。</td></tr>
+<tr><td><code>WechatMiniProgramService.login()</code><br>第 254-257 行、385 行</td>
+<td>
+把 <code>setOpenid(openid)</code> 改为 <code>setMiniOpenid(openid)</code>；<br>
+同时查找用户改为<b>优先按 <code>miniOpenid</code> 查</b>，找不到再按 <code>openid</code> 查（兼容历史数据）。<br>
+<span class="tag mid">注意</span>历史那 8 条是公众号 openid，<b>不能迁移到 mini_openid</b>，保持原位。</td></tr>
+<tr><td>新增读取方法</td>
+<td><code>UserRepository.findByMiniOpenid(String)</code>。</td></tr>
+</table>
+<div class="note" style="margin-top:8px">
+<b>数据迁移：</b>不需要。旧数据本来就该待在 <code>openid</code> 列。
+新登录的小程序用户才会写入 <code>mini_openid</code>。<b>这是一个纯增量修正。</b>
+</div>
+</div>
+
+<div class="step">
+<div class="h"><span class="n">2</span>加订阅授权入口（小程序端）</div>
+<table>
+<tr><th style="width:150px">位置</th><th>做法</th></tr>
+<tr><td><code>pages/order/order</code>（提交订单按钮）</td>
+<td>在 <code>bindtap</code> 的处理函数里，<b>先</b> <code>wx.requestSubscribeMessage({tmplIds:[取镜提醒模板ID]})</code>，
+    拿到 <code>accept</code> 后<b>再</b>调下单接口。<br>
+    <b>顺序很重要</b>：必须同步在点击手势里调用，中间不能有 await 异步等待，否则微信会判非用户手势。</td></tr>
+<tr><td><code>pages/order-detail/order-detail</code></td>
+<td>加一个「开启到店提醒」按钮，给已下单但没订阅的顾客补一次机会。</td></tr>
+<tr><td>失败处理</td>
+<td>用户点「拒绝」不能报错拦住下单 —— <b>订阅失败也要能正常下单</b>，只是发不了通知。</td></tr>
+</table>
+</div>
+
+<div class="step">
+<div class="h"><span class="n">3</span>配模板 ID（后台操作，非代码）</div>
+<table>
+<tr><th style="width:170px">步骤</th><th>说明</th></tr>
+<tr><td>① 小程序后台选类目</td>
+<td>mp.weixin.qq.com → 功能 → 订阅消息 → 选用类目（建议「商业服务-眼镜/配镜服务」），
+    从公共模板库搜「取镜通知 / 订单完成」。</td></tr>
+<tr><td>② 核对字段</td>
+<td><b>必须挑字段是</b> <code>thing1</code>（商品名）、<code>character_string2</code>（订单号）、
+    <code>phrase3</code>（状态）、<code>thing4</code>（备注）<b>这四个的组合</b>，
+    否则要改后端 <code>sendOrderStatusSubscribe()</code>。<b>如果找不到完全一致的，改后端更省事。</b></td></tr>
+<tr><td>③ 填进配置</td>
+<td><code>lc_store_wechat_config.template_msg_config</code> 写：
+    <code>{"order_status":"模板ID","pickup_ready":"模板ID"}</code></td></tr>
+<tr><td>④ 建议单独申一个「取镜提醒」</td>
+<td>不要复用 <code>order_status</code>。取镜文案应该是「您的眼镜已到店，请携带订单号到店取镜」，
+    跟「订单状态变更」语义不同。<b>建议新增 <code>pickup_ready</code> 场景。</b></td></tr>
+</table>
+</div>
+
+<div class="step">
+<div class="h"><span class="n">4</span>接上「通知取镜」按钮（后端 + App 前端）</div>
+<table>
+<tr><th style="width:180px">改什么</th><th>怎么改</th></tr>
+<tr><td>新增接口<br><code>POST /merchant/api/app/orders/{id}/notify-pickup</code></td>
+<td>逻辑：<br>
+1. 校验订单归属本店 + <code>processing_status='READY'</code>（只有待取镜才能通知）<br>
+2. 按 <code>consumer_phone</code> 反查 <code>lc_store_member</code> → <code>user_id</code> → <code>lc_user.mini_openid</code><br>
+3. 取到 openid → 调 <code>miniProgramService.sendSubscribeMessage(storeId, openid, pickupTplId, data, "pages/order-detail/order-detail?id=xxx")</code><br>
+4. <b>把发送结果如实返回</b>：成功 / 用户未订阅(43101) / 无 openid / 未配模板<br>
+5. 写一条记录（见第 5 步）</td></tr>
+<tr><td><code>todo.html</code> 的 <code>notifyPickup()</code></td>
+<td>把现在的假 toast（<code>AppToast('已记录通知 #'+id)</code>）换成真实调接口，
+    <b>并按后端返回的四种结果分别提示</b>：<br>
+    · 成功 →「已发送，顾客微信会收到提醒」<br>
+    · 未订阅 →「顾客没开启提醒，<b>请电话通知</b>」+ 一键拨号<br>
+    · 无 openid →「顾客不是小程序用户，<b>请电话通知</b>」+ 一键拨号<br>
+    · 未配模板 →「后台还没配提醒模板」（这是配置问题，不该让店员看到，应隐藏按钮）</td></tr>
+<tr><td>一键拨号</td>
+<td><code>tel:</code> 链接。<b>这是兜底，也是绝大多数情况下的实际路径</b>——
+    初期一定会有大量「未订阅」，给拨号按钮比空等系统通知实际得多。</td></tr>
+</table>
+</div>
+
+<div class="step">
+<div class="h"><span class="n">5</span>记录发送结果（不然无法优化）</div>
+<p>建一张小表 <code>lc_store_notify_log</code>：
+<code>id / store_id / order_id / member_id / channel(MINI_SUBSCRIBE|SMS|PHONE) /
+result(SUCCESS|NO_SUBSCRIBE|NO_OPENID|ERROR) / errcode / created_at / staff_id</code>。</p>
+<p class="note" style="margin-top:6px">
+<b>为什么必须记：</b>订阅消息是一次性配额，「哪些顾客发成功了、哪些被拒」直接决定后续要不要补短信。
+不记日志就只能靠猜。<b>这也符合本项目"不许编数据"的一贯纪律。</b>
+</p>
+</div>
+
+<h2>五、实施顺序与工作量</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:36px">序</th><th style="width:200px">步骤</th><th style="width:80px">谁做</th><th style="width:80px">工作量</th><th>阻塞关系</th></tr>
+<tr><td>1</td><td><b>小程序后台申请模板</b></td><td>你（需要 mp 后台权限）</td><td>10 分钟 + 审核</td>
+<td><span class="tag no">卡点</span>这一步不做，后面全是空转。<b>建议今天就去申</b></td></tr>
+<tr><td>2</td><td>修正 openid 落库</td><td>我</td><td>约 20 行</td><td>无依赖，可先做</td></tr>
+<tr><td>3</td><td>小程序加订阅授权</td><td>我</td><td>约 60 行</td><td>依赖 1（要有模板 ID 才能请求）</td></tr>
+<tr><td>4</td><td>新增 notify-pickup 接口 + 通知日志表</td><td>我</td><td>约 80 行 + 1 张表</td><td>依赖 1（模板 ID）</td></tr>
+<tr><td>5</td><td>App 前端接真实接口 + 拨号兜底</td><td>我</td><td>约 40 行</td><td>依赖 4</td></tr>
+<tr><td>6</td><td>真机验证</td><td>我</td><td>—</td><td>需要你提供一台已装小程序的手机</td></tr>
+</table>
+
+<div class="alert warn" style="margin-top:12px">
+<b>顺序上有个反直觉的点：</b>第 2 步（修 openid）<b>现在就能做，且不依赖模板</b>。
+但它有个副作用——修完之后，小程序用户会<b>新建账号而不是命中旧账号</b>（因为旧记录里没有 mini_openid）。
+<b>所以更稳的做法是：先做 2，观察一段时间新登录用户是否正常落到 mini_openid，
+再做 3-5。</b>避免一次性改动太多、出问题不好定位。
+</div>
+</div>
+
+<h2>六、一个需要你决定的取舍</h2>
+
+<div class="card">
+<div class="alert warn" style="margin-top:0">
+<b>订阅消息的真实到达率会比你预期的低得多，先想清楚再投入。</b>
+</div>
+<table>
+<tr><th style="width:150px">渠道</th><th style="width:110px">预计到达率</th><th style="width:90px">成本</th><th>说明</th></tr>
+<tr><td>小程序订阅消息</td><td><b>低</b></td><td>免费</td>
+<td>受「一次性订阅 + 必须用户点击」双重限制。现实中很多顾客下单时不会点「允许」，
+    而且点过一次就用掉了配额。<b>初期乐观估计能覆盖 20-30%</b>。</td></tr>
+<tr><td>短信</td><td><b>高（90%+）</b></td><td>约 0.03-0.05 元/条</td>
+<td>不需要用户授权。按每月 100 单算，成本几块钱。<b>这是真正能解决"顾客不知道眼镜好了"的手段。</b></td></tr>
+<tr><td>电话（店员打）</td><td><b>最高</b></td><td>人力</td>
+<td>店员本来就要打电话。给个一键拨号按钮，成本为零，转化最好。<b>这也是我上一轮建议的止血方案。</b></td></tr>
+</table>
+
+<div class="alert ok" style="margin-top:12px">
+<b>我的建议（供你判断）：三管齐下，但优先级这样排——</b><br>
+① <b>先做一键拨号</b>（今天就能改，1 小时，立刻解决"点了没反应"）<br>
+② <b>再做订阅消息</b>（免费，能自动化的部分自动化掉）<br>
+③ <b>接短信作为兜底</b>（对订阅失败的那部分顾客自动补发，成本极低）<br><br>
+如果只能选一个：<b>选 ③ 短信</b>。因为订阅消息的到达率瓶颈是微信的产品设计，不是你代码写得不好。
+但既然订阅消息免费且通道已通，<b>顺手做掉不亏</b>。
+</div>
+</div>
+
+<h2>七、如果决定做，我需要的三样东西</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:36px">#</th><th style="width:220px">需要什么</th><th>用途</th></tr>
+<tr><td>1</td><td><b>小程序后台权限</b>（或在后台申好模板把 ID 给我）</td>
+<td>没有模板 ID 寸步难行。你可以自己在 mp 后台申，把 ID 发我；也可以授权我自己操作。</td></tr>
+<tr><td>2</td><td><b>一条真实的取镜通知文案</b></td>
+<td>模板内容的 20 字以内正文，例如「您的眼镜已到店，营业时间 10:00-21:00，请携带订单号取镜」。
+    <b>这个必须你定，我不能替门店写对外话术。</b></td></tr>
+<tr><td>3</td><td><b>确认是否接短信</b></td>
+<td>如果接，需要短信服务商的账号（阿里云/腾讯云短信）。已有的话告诉我用哪家。</td></tr>
+</table>
+</div>
+
+<div class="alert info">
+<b>本次核查严守的约束：</b>
+<ul style="margin-top:6px">
+<li>代码<b>只读</b>，未修改任何文件</li>
+<li>生产库只跑 <code>SELECT</code>，未写入任何数据</li>
+<li><b>未尝试真实发送订阅消息</b>——因为模板未配、也怕误发给真实顾客</li>
+<li>所有结论基于 2026-10-21 15:46~15:52 的实查</li>
+</ul>
+</div>
+
+<footer>
+核查时间 2026-10-21 15:52<br>
+关键实查：<code>lc_store_wechat_config</code> template_msg_config 为空 · <code>lc_user</code> mini_openid 0 条 / openid 8 条全 <code>ou2pr3</code> 前缀（公众号） · 小程序 <code>wx9f54c7127b829f57</code> 凭据已配 · 小程序端 0 处 <code>requestSubscribeMessage</code><br>
+订单可达性：88 单中 58 单能匹配会员，其中 36 单会员有 openid（<b>但为公众号 openid，不可用于小程序</b>）<br>
+依据：规矩 74（设计前生产库实查）· 规矩 120（兜底默认值要警惕）· 只读不写
+</footer>
+
+</div>
+</body>
+</html>

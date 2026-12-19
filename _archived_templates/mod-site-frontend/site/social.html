@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='种草广场 - LensCabin')}">
+</head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+
+<div class="container mt-4 mb-5" style="max-width:720px;">
+    <!-- 标题 -->
+    <div class="text-center mb-4">
+        <h4 class="fw-bold"><i class="fas fa-seedling text-success me-2"></i>种草广场</h4>
+        <p class="text-muted small">分享试戴体验、查看大家的选择</p>
+    </div>
+
+    <!-- 类型切换 -->
+    <div class="d-flex justify-content-center gap-2 mb-4">
+        <a th:href="@{/social(type='all')}" class="btn btn-sm" th:classappend="${type == 'all' or type == null} ? 'btn-success' : 'btn-outline-secondary'">
+            <i class="fas fa-th-large me-1"></i>全部
+        </a>
+        <a th:href="@{/social(type='review')}" class="btn btn-sm" th:classappend="${type == 'review'} ? 'btn-success' : 'btn-outline-secondary'">
+            <i class="fas fa-star me-1"></i>评价
+        </a>
+        <a th:href="@{/social(type='tryon')}" class="btn btn-sm" th:classappend="${type == 'tryon'} ? 'btn-success' : 'btn-outline-secondary'">
+            <i class="fas fa-camera me-1"></i>试戴
+        </a>
+        <a th:href="@{/social(type='article')}" class="btn btn-sm" th:classappend="${type == 'article'} ? 'btn-success' : 'btn-outline-secondary'">
+            <i class="fas fa-newspaper me-1"></i>资讯
+        </a>
+    </div>
+
+    <!-- Feed 流 -->
+    <div th:if="${#lists.isEmpty(feed)}" class="text-center py-5 text-muted">
+        <i class="fas fa-seedling fa-4x mb-3" style="opacity:.3;"></i>
+        <p class="fs-5">还没有内容</p>
+        <p class="small">成为第一个分享的人吧！</p>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(feed)}">
+        <div th:each="item : ${feed}" class="card border-0 shadow-sm mb-3" style="border-radius:12px;overflow:hidden;">
+            <!-- 头部: 用户信息 -->
+            <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center pt-3 px-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center"
+                         style="width:36px;height:36px;font-size:14px;font-weight:bold;">
+                        <span th:text="${#strings.substring(item.userNickname, 0, 1)}">用</span>
+                    </div>
+                    <div>
+                        <small class="fw-bold" th:text="${item.userNickname}">用户</small>
+                        <small class="text-muted d-block" style="font-size:11px;" th:text="${#temporals.format(item.createdAt, 'MM-dd HH:mm')}">时间</small>
+                    </div>
+                </div>
+                <span class="badge bg-light text-dark small" th:text="${item.itemType == 'REVIEW' ? '评价' : item.itemType == 'TRYON' ? '试戴' : '资讯'}">类型</span>
+            </div>
+
+            <!-- 内容 -->
+            <div class="card-body px-3 py-2">
+                <h6 class="fw-bold mb-1" th:text="${item.title}">标题</h6>
+                <!-- 星级 -->
+                <div th:if="${item.rating != null}" class="mb-1">
+                    <span th:each="s : ${#numbers.sequence(1, 5)}" th:text="${s <= item.rating ? '★' : '☆'}"
+                          style="color:${s <= item.rating ? '#f59e0b' : '#ddd'};font-size:14px;"></span>
+                </div>
+                <!-- 文字内容 -->
+                <p th:if="${item.content != null and !item.content.isEmpty()}" class="small mb-2" style="color:#555;"
+                   th:text="${#strings.abbreviate(item.content, 200)}">内容</p>
+                <!-- 图片 -->
+                <div th:if="${!item.imageUrls.isEmpty()}" class="row g-1 mb-2">
+                    <div th:each="img : ${item.imageUrls}" class="col-4" th:if="${img != null and !img.isEmpty()}">
+                        <img th:src="${img}" class="img-fluid rounded" style="width:100%;height:120px;object-fit:cover;cursor:pointer;"
+                             onclick="window.open(this.src)" alt="图片">
+                    </div>
+                </div>
+                <!-- 链接 -->
+                <a th:if="${item.link != null}" th:href="${item.link}" class="btn btn-sm btn-outline-primary mt-1" target="_blank">
+                    <i class="fas fa-external-link-alt me-1"></i>查看详情
+                </a>
+            </div>
+
+            <!-- 互动栏 -->
+            <div class="card-footer bg-white border-0 px-3 pb-3 pt-0">
+                <div class="d-flex gap-3">
+                    <!-- 点赞 -->
+                    <button class="btn btn-sm d-flex align-items-center gap-1 like-btn"
+                            th:classappend="${item.liked} ? 'btn-success' : 'btn-outline-secondary'"
+                            data-type="${item.itemType}" data-id="${item.id}"
+                            onclick="toggleLike(this)">
+                        <i class="fas fa-heart"></i>
+                        <span class="like-count" th:text="${item.likeCount}">0</span>
+                    </button>
+                    <!-- 评论 -->
+                    <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                            onclick="toggleComments(this, '${item.itemType}', ${item.id})">
+                        <i class="fas fa-comment"></i>
+                        <span th:text="${item.commentCount}">0</span>
+                    </button>
+                </div>
+                <!-- 评论区 -->
+                <div class="comment-section mt-2" style="display:none;">
+                    <div class="comment-list mb-2"></div>
+                    <div class="input-group input-group-sm" th:if="${currentUser != null}">
+                        <input type="text" class="form-control comment-input" placeholder="写评论...">
+                        <button class="btn btn-success" onclick="submitComment(this)">发送</button>
+                    </div>
+                    <small class="text-muted" th:if="${currentUser == null}">
+                        <a th:href="@{/login}" class="text-success">登录</a>后可以评论
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+
+<script>
+// 点赞切换
+function toggleLike(btn) {
+    var type = btn.dataset.type;
+    var id = btn.dataset.id;
+    fetch('/social/like', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'targetType=' + type + '&targetId=' + id
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            btn.classList.toggle('btn-success');
+            btn.classList.toggle('btn-outline-secondary');
+            btn.querySelector('.like-count').textContent = data.count;
+        } else {
+            alert(data.error || '操作失败');
+        }
+    });
+}
+
+// 评论展开/收起
+function toggleComments(btn, type, id) {
+    var section = btn.closest('.card-footer').querySelector('.comment-section');
+    if (section.style.display !== 'none') {
+        section.style.display = 'none';
+        return;
+    }
+    section.style.display = 'block';
+    section.dataset.type = type;
+    section.dataset.id = id;
+
+    // 加载评论
+    fetch('/social/comments?targetType=' + type + '&targetId=' + id)
+        .then(r => r.json()).then(data => {
+            var list = section.querySelector('.comment-list');
+            if (data.comments && data.comments.length > 0) {
+                list.innerHTML = data.comments.map(c =>
+                    '<div class="mb-1"><small><strong>' + c.userNickname + ':</strong> ' + c.content + '</small></div>'
+                ).join('');
+            } else {
+                list.innerHTML = '<small class="text-muted">暂无评论</small>';
+            }
+        });
+}
+
+// 提交评论
+function submitComment(btn) {
+    var section = btn.closest('.comment-section');
+    var input = section.querySelector('.comment-input');
+    var type = section.dataset.type;
+    var id = section.dataset.id;
+    var content = input.value.trim();
+    if (!content) return;
+
+    fetch('/social/comment', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'targetType=' + type + '&targetId=' + id + '&content=' + encodeURIComponent(content)
+    }).then(r => r.json()).then(data => {
+        if (data.success) {
+            var list = section.querySelector('.comment-list');
+            var el = document.createElement('div');
+            el.className = 'mb-1';
+            el.innerHTML = '<small><strong>' + data.nickname + ':</strong> ' + content + '</small>';
+            list.appendChild(el);
+            input.value = '';
+            // 更新评论数
+            var countBtn = btn.closest('.card-footer').querySelector('.btn-outline-secondary span');
+            if (countBtn) countBtn.textContent = data.count;
+        } else {
+            alert(data.error || '评论失败');
+        }
+    });
+}
+</script>
+
+<style>
+.like-btn.btn-success i { animation: heartPop .3s ease; }
+@keyframes heartPop { 0%{transform:scale(1)} 50%{transform:scale(1.3)} 100%{transform:scale(1)} }
+</style>
+</body>
+</html>

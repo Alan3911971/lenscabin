@@ -1,0 +1,89 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家|">员工表单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2 pv2-form">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm" style="max-width:600px"><div class="card-body p-4">
+<div th:if="${preselectStoreId != null}" class="alert alert-info py-2 mb-3"><i class="fas fa-info-circle me-1"></i>正在为门店 ID=<span th:text="${preselectStoreId}"></span> 授权店长账号（角色已默认选 MANAGER）</div>
+<!--
+  表单结构说明（2026-10-18）。
+
+  原来这里是两个并列的 form 开始标签（一个走 save、一个走 update），但只有一个闭合标签。
+  HTML 解析器遇到第二个 form 开始标签会忽略它（不允许 form 嵌套），
+  于是编辑页里浏览器实际解析出的 form 数量 = 0，整个表单区不渲染，
+  表现就是「点编辑进来是空白，改不了」。生产实测 HTTP 仍是 200、Thymeleaf 日志零 ERROR。
+
+  中间试过「一个 form + 三元 th:action」，也不行：
+  Thymeleaf 的链接表达式（@{...}）不能放在三元运算符里，
+  th:action 会求值成 null，渲染出的 form **没有 action 属性**，提交会打到当前 URL。
+
+  最终方案：**一个 form，action 由后端算好传进来**（formAction / preselectStoreId 同理）。
+  模板里不再做任何条件拼装，少一层不确定性。
+-->
+<form method="post" th:action="${formAction}" id="staffForm">
+<input th:if="${preselectStoreId != null}" type="hidden" name="storeId" th:value="${preselectStoreId}">
+    <!--
+      登录账号（2026-10-18 改为可编辑，10-19 放宽长度下限）。
+      原来这里是 disabled + readonly，还写死一行「用户名不可修改」，
+      后端 update() 也没收 username —— 前后端两边都不支持改账号，
+      店长想改员工的登录名只能去数据库手动改。
+      现在放开：可以改，但后端会判重（库里 username 没有唯一索引，DB 不拦）。
+
+      ★ 2026-10-19 修 bug：pattern 原来要求 {3,50}，但生产库里**已经有2 位的账号（li）**。
+        打开那个账号的编辑页，浏览器会判定输入框不符合 pattern，
+        **点保存时页面直接不提交、也不给任何提示** —— 表现就是"改了没反应"。
+        下限改成 {2,50}，与库里已有的最短账号对齐。
+-->
+<div class="mb-3">
+    <div class="sx"><span class="sx-n">1</span><span class="sx-t">登录凭证</span><span class="sx-d">员工用什么账号登录</span><span class="sx-line"></span></div>
+    <label class="form-label">登录账号 <span class="text-danger">*</span></label>
+    <input type="text" name="username" class="form-control" required maxlength="50"
+           th:value="${staff.username}" pattern="[A-Za-z0-9_.-]{2,50}"
+           title="2-50 位，可用字母、数字、下划线、点、短横线">
+    <small class="text-muted" th:if="${staff.id != null}">改完员工要用新账号登录。账号不能与他人重复。</small>
+    <small class="text-muted" th:if="${staff.id == null}">2-50 位，可用字母、数字、下划线、点、短横线</small>
+</div>
+    <div class="sx"><span class="sx-n">2</span><span class="sx-t">员工信息</span><span class="sx-line"></span></div>
+    <div class="mb-3"><label class="form-label">姓名 <span class="text-danger">*</span></label><input type="text" name="realName" class="form-control" required maxlength="50" th:value="${staff.realName}"></div>
+    <div class="mb-3"><label class="form-label">电话</label><input type="text" name="phone" class="form-control" maxlength="20" th:value="${staff.phone}"></div>
+    <div class="sx"><span class="sx-n">3</span><span class="sx-t">角色与状态</span><span class="sx-d">决定可操作范围</span><span class="sx-line"></span></div>
+    <!-- 店主（OWNER）是开店申请通过时总部自动建的号：
+         这里只允许改账号/姓名/电话/密码，不能改角色，也不能被降成店长 ——
+         下拉里没有 OWNER，硬塞进下拉就会一保存把店主降级成店员。 -->
+    <div class="mb-3" th:if="${staff.role == 'OWNER'}">
+        <label class="form-label">角色</label>
+        <input type="text" class="form-control" value="店主" disabled>
+        <input type="hidden" name="role" value="OWNER">
+        <small class="text-muted">店主是开店时总部建的账号，这里只能改登录账号、姓名、电话和密码。</small>
+    </div>
+    <div class="mb-3" th:unless="${staff.role == 'OWNER'}"><label class="form-label">角色 <span class="text-danger">*</span></label><select name="role" class="form-select" required>
+        <option value="STAFF" th:selected="${staff.role == 'STAFF'}">店员</option>
+        <option value="OPTICIAN" th:selected="${staff.role == 'OPTICIAN'}">验光师</option>
+        <option value="MANAGER" th:selected="${staff.role == 'MANAGER'}">店长</option>
+    </select></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" class="form-select">
+        <option value="ACTIVE" th:selected="${staff.status == 'ACTIVE'}">启用</option>
+        <option value="DISABLED" th:selected="${staff.status == 'DISABLED'}">禁用</option>
+    </select></div>
+    <div class="sx"><span class="sx-n">4</span><span class="sx-t">登录密码</span><span class="sx-d">留空则自动生成</span><span class="sx-line"></span></div>
+    <div class="mb-3"><label class="form-label"><span th:text="${staff.id == null} ? '初始密码（留空自动生成）' : '新密码（留空不修改）'"></span></label><input type="password" name="plainPassword" class="form-control" placeholder="留空则自动生成10位随机密码" maxlength="100"></div>
+    
+</form>
+<div class="sx-foot is-flow">
+                        <span class="sx-l">员工账号 <b th:text="${staff.username}">账号</b></span>
+                        <span class="sx-r">
+                            <a class="btn btn-outline-secondary" th:href="@{/merchant/stores}">取消</a>
+                            <button type="submit" class="btn btn-primary" form="staffForm"><i class="fas fa-save me-1"></i>保存</button>
+                        </span>
+                    </div>
+</div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

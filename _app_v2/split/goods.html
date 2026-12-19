@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>商品 · LensCabin</title>
+<link rel="stylesheet" href="app-split.css?v=20261113a">
+</head>
+<body>
+<div class="device">
+<div class="device-inner">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>23:18</span>
+            <span class="r"><span style="font-family:var(--mono);font-size:10px">5G</span><i></i></span>
+          </div>
+
+          <!-- ========== 1 工作台 ========== -->
+          <div class="screen on" id="s-goods">
+            <div class="topbar"><h1 id="gdTitle">商品与库存</h1><span class="act" id="gdTop"></span></div>
+            <div class="scroll">
+              <div id="gdPaneMain">
+              <div class="ledger" id="gdLedger" style="grid-template-columns:repeat(3,1fr)"></div>
+
+              <div class="fbar" style="margin-top:10px">
+                <input type="search" id="gdKw" placeholder="搜商品：名称 / 条码 / 货号 / 品牌" autocomplete="off">
+              </div>
+
+              <div class="grp"><b>商品</b><em id="gdCnt">—</em></div>
+              <div id="gdList"></div>
+              <div id="gdNote" class="menote"></div>
+              </div>
+              <div id="gdPane" hidden></div>
+            </div>
+          </div>
+<div class="screen" id="s-scan">
+            <div class="topbar"><button class="back" data-back>‹</button><h1 id="stTitle">盘点 · 3 号货架</h1><button class="act" data-stact="shelf">换货架</button></div>
+            <div class="scroll">
+              <div class="scanbox">
+                <div class="frame"></div>
+                <div class="tip" id="stTip">对准条码扫 · 扫码枪当键盘直接输</div>
+              </div>
+
+              <div class="srch">
+                <span class="ic2">⌨</span>
+                <input id="stInput" placeholder="条码或后 6 位，回车录入" autocomplete="off" inputmode="text">
+                <span class="n" id="stScanN" style="font-family:var(--mono)">0</span>
+              </div>
+
+              <div class="block" style="padding:12px 13px 6px">
+                <div class="bh" style="margin-bottom:2px"><b id="stCount">已扫 0 项</b><span class="rt" id="stDiff">差异 0</span></div>
+                <div id="stList"></div>
+                <div class="mempty" id="stEmpty" style="padding:20px 8px">还没扫 · 扫第一件开始<span>账面数取 merchant_product.stock</span></div>
+              </div>
+
+              <div id="stDiffBox"></div>
+
+              <div class="t-acts">
+                <button class="btn ghost" data-stact="more">再扫一件</button>
+                <button class="btn" data-stact="submit" id="stSubmit">提交盘点单</button>
+              </div>
+
+              <div class="gap" style="margin-top:10px">
+                <div class="hh"><b>这一屏与后端对得上的部分</b><span class="tag ghost"><i></i>照实</span></div>
+                <p>账面数取 <code>merchant_product.stock</code>，你改的实盘数就是提交值；提交后生成 <code>STK…</code> 单，状态 <code>DRAFT</code>，PC 端 <code>/merchant/inventory/stocktakes</code> 能打开整单 JSON。<br>
+                <b>盘亏原因后端没有独立列</b>：<code>Stocktake</code> 只有 <code>notes</code> 一个自由文本字段，所以这里选的原因会拼进 notes（「盘亏 1 · 破损」）。这一步校验只在 App 端，PC 端不拦 —— 不写「后台同样校验」这种没影的话。</p>
+              </div>
+            </div>
+          </div>
+<div class="screen" id="s-erp">
+            <div class="topbar"><button class="back" data-back>‹</button><h1>进销存</h1><span class="act" id="erCnt"></span></div>
+            <div class="scroll">
+              <button class="ai-bar" data-go="aierp">
+                <span class="av">AI</span>
+                <span class="tx"><b>AI 录入 · 语音 / 摄像头</b><small>说一遍、拍一张或录一段，AI 填单并生成登录人的操作单据</small></span>
+                <span class="go">›</span>
+              </button>
+
+              <div class="segbar" id="erTab">
+                <button class="on" data-ert="in">入库</button>
+                <button data-ert="out">出库</button>
+                <button data-ert="pd">盘点</button>
+              </div>
+              <div id="erPane"></div>
+              <div class="gap" style="margin-top:10px" id="erNote"></div>
+            </div>
+          </div>
+<div class="screen" id="s-aierp">
+            <div class="topbar"><button class="back" data-back>‹</button><h1>单据文本解析</h1><span class="act" id="aipDoc"></span></div>
+            <div class="scroll">
+              <div class="segbar" id="aipTab">
+                <button data-aipdoc="in">入库单</button>
+                <button data-aipdoc="out">出库单</button>
+                <button data-aipdoc="pd">盘点单</button>
+              </div>
+              <div id="aipBody"></div>
+              <div class="gap" style="margin-top:10px" id="aipNote"></div>
+            </div>
+          </div>
+<div class="screen" id="s-erpnew">
+            <div class="topbar"><button class="back" data-back>‹</button><h1 id="newTitle">新建入库单</h1><span class="act" id="newAi" data-go="aierp">改用文本解析</span></div>
+            <div class="scroll">
+              <div class="segbar" id="newTab">
+                <button data-newdoc="in">入库单</button>
+                <button data-newdoc="out">出库单</button>
+                <button data-newdoc="pd">盘点单</button>
+              </div>
+              <div id="newBody"></div>
+              <div class="gap" style="margin-top:10px" id="newNote"></div>
+            </div>
+          </div>
+<div class="tabbar" id="tabbar">
+            <button data-go="home" class="on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z"/><path d="M9 20v-6h6v6"/></svg>工作台</button>
+            <button data-go="goods">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>商品</button>
+            <button data-go="aipick" class="ai">
+              <span class="ai-ball">AI</span></button>
+            <button data-go="orders">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>单据</button>
+            <button data-go="biz">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V9M10 20V4M16 20v-7M22 20H2"/></svg>经营</button>
+          </div></div>
+</div>
+<script src="app-core.js?v=20261124d"></script>
+<script>window.__APP_DEFAULT__ = "goods";</script>
+<script src="screens.js?v=20261113b"></script>
+<script src="page-goods.js?v=20261123a"></script>
+<script src="page-scan.js?v=20261109i"></script>
+<script src="page-erp.js?v=20261115d"></script>
+<script src="page-erpnew.js?v=20261116a"></script>
+<script src="page-aierp.js?v=20261109i"></script>
+</body>
+</html>

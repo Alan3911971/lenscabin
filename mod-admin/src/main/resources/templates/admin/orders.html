@@ -1,0 +1,85 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>全部订单 - LensCabin Admin</title></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('全部订单')}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">全部订单</h1>
+              </div>
+            </div>
+            <!-- 指标卡：口径为全量订单，不受下方分页影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <div class="pv2-panel card border-0 shadow-sm core-v2">
+                <div class="pv2-panel-hd card-header core-v2 bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-bold"><i class="fas fa-receipt me-2"></i>全部订单</span>
+                    <span class="badge bg-secondary" th:text="${#lists.size(orders)} + ' 条'">0 条</span>
+                </div>
+                <div class="pv2-panel-bd card-body core-v2 p-0">
+                    <div th:if="${#lists.isEmpty(orders)}" class="text-center py-5 text-muted">
+                        <i class="fas fa-receipt fs-1 mb-2 d-block"></i>
+                        <p>暂无订单</p>
+                    </div>
+                    <table class="table table-hover admin-table core-v2 admin-table core-v2 admin-table mb-0 core-v2" th:if="${!#lists.isEmpty(orders)}">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:60px">ID</th>
+                                <th style="width:200px">全部订单</th>
+                                <th style="width:120px">金额</th>
+                                <th style="width:120px">状态</th>
+                                <th style="width:160px">下单时间</th>
+                                <th style="width:140px">支付方式</th>
+                                <th style="width:200px">订单详情</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="o : ${orders}">
+                                <td class="small" th:text="${o.id}">1</td>
+                                <td><a class="text-decoration-none" th:href="@{/admin/orders/detail/{id}(id=${o.id})}" th:text="${o.orderNo}">SO-1</a></td>
+                                <td class="small">￥<span th:text="${#numbers.formatDecimal(o.totalAmount, 1, 2)}">0.00</span></td>
+                                <td>
+                                    <span class="badge" th:classappend="${o.status == 'PENDING' ? 'bg-warning text-dark' : (o.status == 'PAID' ? 'bg-success' : (o.status == 'SHIPPED' ? 'bg-info text-dark' : (o.status == 'DELIVERED' ? 'bg-primary' : (o.status == 'CANCELLED' ? 'bg-secondary' : 'bg-light text-dark'))))}" th:text="${o.status == 'PENDING' ? '待付款' : (o.status == 'PAID' ? '已付款' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'DELIVERED' ? '已收货' : (o.status == 'CANCELLED' ? '已取消' : '未知'))))}">待付款</span>
+                                </td>
+                                <td class="small text-muted" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-08-17 12:00</td>
+                                <td class="small" th:text="${o.paymentMethod != null ? o.paymentMethod : '-'}">ALIPAY</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/orders/detail/{id}(id=${o.id})}" title="查看订单详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pv2-panel-bd card-footer core-v2 bg-white d-flex justify-content-between align-items-center" th:if="${totalPages != null && totalPages > 1}">
+                    <span class="small text-muted">第 <b th:text="${currentPage + 1}">1</b> / <span th:text="${totalPages}">1</span> 页</span>
+                    <div>
+                        <a class="btn btn-sm btn-outline-secondary" th:classappend="${currentPage == 0} ? 'disabled' : ''" th:href="@{/admin/orders(page=${currentPage - 1})}"><i class="fas fa-chevron-left"></i> 上一页</a>
+                        <a class="btn btn-sm btn-outline-secondary" th:classappend="${currentPage + 1 >= totalPages} ? 'disabled' : ''" th:href="@{/admin/orders(page=${currentPage + 1})}">下一页 <i class="fas fa-chevron-right"></i></a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

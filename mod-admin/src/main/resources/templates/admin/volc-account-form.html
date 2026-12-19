@@ -1,0 +1,192 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - SaaS后台|">页面</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+<div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main">
+    <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+    <div class="admin-content pv2 pv2-form">
+
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">页面</h1>
+              </div>
+            </div>
+        <div class="page-header">
+            <div>
+                <h4 th:text="${pageTitle}">新增火山账号</h4>
+                <div class="page-desc">配置火山引擎账号信息，支持ARK和CV两种调用方式</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm" href="/admin/volc-accounts">
+                    <i class="fas fa-arrow-left me-1"></i>返回列表
+                </a>
+            </div>
+        </div>
+
+        <div class="pv2-panel card border-0 shadow-sm core-v2">
+            <div class="pv2-panel-bd card-body core-v2">
+                <form th:action="@{/admin/volc-accounts/save}" th:object="${account}" method="post">
+                    <input type="hidden" th:field="*{id}" />
+
+                    <!-- 基本信息 -->
+                    <h6 class="fw-bold mb-3"><i class="fas fa-user-cog text-primary me-2"></i>基本信息</h6>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label">账号手机号</label>
+                            <input type="text" th:field="*{accountPhone}" class="form-control"
+                                   placeholder="请输入账号手机号" />
+                            <div class="form-text">火山引擎账号绑定的手机号</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">账号名称 <span class="text-danger">*</span></label>
+                            <input type="text" th:field="*{accountName}" class="form-control"
+                                   placeholder="请输入账号名称，用于标识和区分不同账号" required />
+                            <div class="form-text">账号名称不能重复，建议使用有意义的名称，如"主账号"、"备用账号"等</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">账号类型 <span class="text-danger">*</span></label>
+                            <select th:field="*{accountType}" class="form-select" id="accountTypeSelect" onchange="toggleAccountType()">
+                                <option value="ARK">ARK（方舟Bearer Token）</option>
+                                <option value="CV">CV（视觉AK/SK）</option>
+                            </select>
+                            <div class="form-text">ARK模式使用Bearer Token调用，CV模式使用Access Key/Secret Key调用</div>
+                        </div>
+                    </div>
+
+                    <!-- ARK模式配置 -->
+                    <div id="arkConfigSection">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-key text-info me-2"></i>ARK模式配置</h6>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label">Ark API Key <span class="text-danger">*</span></label>
+                                <input type="password" th:field="*{arkApiKey}" class="form-control"
+                                       placeholder="请输入火山方舟API Key" autocomplete="off" />
+                                <div class="form-text">在火山方舟控制台获取的API Key，格式通常为"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">模型名称</label>
+                                <input type="text" th:field="*{arkModel}" class="form-control"
+                                       placeholder="请输入模型名称，如doubao-seedream-3-0-t2i-250415" />
+                                <div class="form-text">火山方舟模型接入点ID，默认为doubao-seedream-3-0-t2i-250415</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">视觉模型（脸型分析）</label>
+                                <input type="text" th:field="*{visionModel}" class="form-control"
+                                       placeholder="请输入视觉模型名称，用于脸型分析" />
+                                <div class="form-text">可选，用于脸型分析的视觉模型，不填则使用默认模型</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Access Key（管控面API，用于查询余额）</label>
+                                <input type="text" th:field="*{accessKey}" class="form-control"
+                                       placeholder="请输入Access Key ID" />
+                                <div class="form-text">在火山引擎控制台获取的Access Key ID，用于管控面API认证，查询账号余额和免费额度</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Secret Key（管控面API，用于查询余额）</label>
+                                <input type="password" th:field="*{secretKey}" class="form-control"
+                                       placeholder="请输入Secret Access Key" autocomplete="off" />
+                                <div class="form-text">在火山引擎控制台获取的Secret Access Key，用于管控面API认证，查询账号余额和免费额度</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CV模式配置 -->
+                    <div id="cvConfigSection" style="display: none;">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-shield-alt text-warning me-2"></i>CV模式配置</h6>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label">Access Key <span class="text-danger">*</span></label>
+                                <input type="text" th:field="*{accessKey}" class="form-control"
+                                       placeholder="请输入Access Key" />
+                                <div class="form-text">在火山引擎控制台获取的Access Key ID</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Secret Key <span class="text-danger">*</span></label>
+                                <input type="password" th:field="*{secretKey}" class="form-control"
+                                       placeholder="请输入Secret Key" autocomplete="off" />
+                                <div class="form-text">在火山引擎控制台获取的Secret Access Key</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">区域</label>
+                                <input type="text" th:field="*{region}" class="form-control"
+                                       placeholder="请输入区域，如cn-north-1" />
+                                <div class="form-text">火山引擎服务区域，默认为cn-north-1（华北2）</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 其他配置 -->
+                    <h6 class="fw-bold mb-3"><i class="fas fa-cog text-secondary me-2"></i>其他配置</h6>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label">状态</label>
+                            <select th:field="*{status}" class="form-select">
+                                <option value="ACTIVE">启用</option>
+                                <option value="DISABLED">禁用</option>
+                            </select>
+                            <div class="form-text">禁用的账号无法切换为激活账号</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">设为当前激活账号</label>
+                            <div class="form-check mt-2">
+                                <input type="checkbox" th:field="*{active}" class="form-check-input" id="activeCheck" />
+                                <label class="form-check-label" for="activeCheck">
+                                    保存后立即切换为此账号
+                                </label>
+                            </div>
+                            <div class="form-text">勾选后，保存时会自动将此账号设为当前激活账号</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">备注说明</label>
+                            <textarea th:field="*{remark}" class="form-control" rows="3"
+                                      placeholder="请输入备注说明，如账号用途、负责人、注意事项等"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <div class="d-flex gap-2 justify-content-end pv2-formfoot">
+                        <a class="btn btn-outline-secondary" href="/admin/volc-accounts">
+                            <i class="fas fa-times me-1"></i>取消
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-1"></i>保存账号
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+</div>
+
+<script>
+    function toggleAccountType() {
+        var select = document.getElementById('accountTypeSelect');
+        var arkSection = document.getElementById('arkConfigSection');
+        var cvSection = document.getElementById('cvConfigSection');
+
+        if (select.value === 'ARK') {
+            arkSection.style.display = 'block';
+            cvSection.style.display = 'none';
+        } else {
+            arkSection.style.display = 'none';
+            cvSection.style.display = 'block';
+        }
+    }
+
+    // 页面加载时根据当前值初始化显示
+    document.addEventListener('DOMContentLoaded', function() {
+        toggleAccountType();
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>预览 · 新用户首单优惠（后台可配）方案</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+<style>
+body{background:#f4f5f7;padding:22px;font-family:-apple-system,"Microsoft YaHei",sans-serif;color:#1f2328}
+.wrap{max-width:1180px;margin:0 auto}
+.hd{background:#fff;border-left:4px solid #0d6efd;padding:14px 18px;border-radius:6px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hd h4{margin:0 0 6px;font-size:16px}
+.hd small{color:#6c757d;line-height:1.8}
+.card{border:0;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:18px}
+.sec-title{font-size:14px;font-weight:700;padding:10px 16px;border-bottom:1px solid #eee;background:#fafbfc}
+.phone{width:300px;background:#fff;border-radius:18px;border:2px solid #222;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.ann{background:linear-gradient(90deg,#fff3cd,#ffe69c);color:#8a5a00;font-size:11px;padding:7px 12px;text-align:center;border-bottom:1px solid #f0d68a}
+.ann.off{background:#f1f3f5;color:#adb5bd}
+.phone-body{padding:10px}
+.mini-card{background:#fff;border:1px solid #eee;border-radius:10px;padding:10px;margin-bottom:8px;font-size:12px}
+.payrow{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px dashed #eee}
+.payrow.big{font-size:14px;font-weight:700;border:0;padding-top:9px}
+.payrow .cut{color:#d63384}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;margin-left:5px}
+.tag.on{background:#d1e7dd;color:#0f5132}
+.tag.off{background:#e9ecef;color:#6c757d}
+.tag.exp{background:#f8d7da;color:#842029}
+table.sm{font-size:12px}
+code{background:#f1f3f5;padding:1px 5px;border-radius:4px;font-size:12px}
+.note{background:#fff8e1;border-left:3px solid #ffc107;padding:9px 13px;font-size:12.5px;margin-top:10px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <h4><i class="fa fa-tags text-primary"></i> 需求①：首页「新用户首单 8 折」做成后台可配 + 营销活动里配置自动 8 折</h4>
+    <small>
+      现状：<code>pages/index/index.wxml</code> 第 5 行<b>硬编码</b>「🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换」，后台<b>没有任何入口</b>能改它；营销中心现在只有秒杀 / 拼团 / 优惠券三类，<b>没有首单优惠</b>。<br>
+      目标：营销中心新增「首单优惠」→ 可设 <b>是否启用 / 折扣率 / 到期时间 / 首页公告文案</b>；小程序首页公告与结算折扣<b>全部读配置</b>，停用或过期后自动失效。
+    </small>
+  </div>
+
+  <!-- 表设计 -->
+  <div class="card">
+    <div class="sec-title">① 后端：新增一张表 <code>lc_first_order_discount</code>（每门店一条）</div>
+    <div class="card-body p-0">
+      <table class="table table-sm sm mb-0">
+        <thead class="table-light"><tr><th>字段</th><th>类型</th><th>说明</th><th>默认</th></tr></thead>
+        <tbody>
+          <tr><td><code>store_id</code></td><td>bigint</td><td>门店</td><td>1</td></tr>
+          <tr><td><code>enabled</code></td><td>tinyint</td><td><b>是否启用</b>（用户要求的开关）</td><td>0</td></tr>
+          <tr><td><code>discount_rate</code></td><td>decimal(4,2)</td><td>折扣率，0.80 = 8 折</td><td>0.80</td></tr>
+          <tr><td><code>end_time</code></td><td>datetime</td><td><b>活动到期时间</b>（用户要求），到期即失效</td><td>空=长期</td></tr>
+          <tr><td><code>notice_enabled</code></td><td>tinyint</td><td>首页公告是否展示</td><td>1</td></tr>
+          <tr><td><code>notice_text</code></td><td>varchar(200)</td><td>首页公告文案（后台可改）</td><td>见下</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 后台页面 -->
+  <div class="card">
+    <div class="sec-title">② 门店后台：营销中心 → 新增「首单优惠」入口卡 + 配置页</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <div class="card border-0 shadow-sm h-100" style="border:2px dashed #0d6efd!important">
+            <div class="card-body py-3">
+              <div class="d-flex justify-content-between align-items-center">
+                <div><div class="text-muted small">首单优惠</div><div class="fs-5 fw-bold text-primary">8 折</div></div>
+                <i class="fa fa-gift fa-2x text-primary opacity-50"></i>
+              </div>
+              <div class="small text-muted mt-1">状态 <span class="tag on">启用中</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-9">
+          <form class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-bold">是否启用</label>
+              <select class="form-select form-select-sm"><option selected>启用</option><option>停用</option></select>
+              <div class="form-text">停用后：首页公告隐藏、下单不再打折</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-danger">折扣率（0.80 = 8 折）</label>
+              <input class="form-control form-control-sm border-danger" value="0.80">
+              <div class="form-text">整单打折，首单客户自动生效</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-danger">活动到期时间</label>
+              <input type="datetime-local" class="form-control form-control-sm border-danger" value="2026-12-31T23:59">
+              <div class="form-text">到期后自动失效，无需人工关</div>
+            </div>
+            <div class="col-md-12">
+              <label class="form-label small fw-bold">首页公告文案（★小程序首页最上面那条）</label>
+              <input class="form-control form-control-sm" value="🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换">
+              <div class="form-text text-danger">改这里即改小程序首页顶部公告；取消勾选「显示公告」则不显示</div>
+            </div>
+            <div class="col-md-12">
+              <div class="form-check"><input class="form-check-input" type="checkbox" checked><label class="form-check-label small">在小程序首页显示该公告</label></div>
+            </div>
+            <div class="col-12"><button class="btn btn-primary btn-sm"><i class="fa fa-save"></i> 保存配置</button></div>
+          </form>
+        </div>
+      </div>
+      <div class="note"><b>路由</b>：<code>/merchant/marketing/first-order</code>（放在现有营销中心下，与秒杀/拼团/优惠券同级）；营销概览页加一张入口卡。</div>
+    </div>
+  </div>
+
+  <!-- 小程序效果 -->
+  <div class="card">
+    <div class="sec-title">③ 小程序首页公告栏：三种状态（点按钮切换看效果）</div>
+    <div class="card-body">
+      <div class="mb-3">
+        <button class="btn btn-sm btn-success" onclick="setState('on')">启用中（未过期）</button>
+        <button class="btn btn-sm btn-secondary" onclick="setState('off')">已停用</button>
+        <button class="btn btn-sm btn-danger" onclick="setState('exp')">已过期</button>
+      </div>
+      <div class="row g-4">
+        <div class="col-auto">
+          <div class="phone">
+            <div class="ann" id="ann">🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换</div>
+            <div class="phone-body">
+              <div class="mini-card"><b>ZHIYU · 知遇会员</b><br><span class="text-muted">邀请好友 · 共享 AI 试戴权益</span></div>
+              <div class="mini-card">🔍 搜索镜框名称、材质...</div>
+              <div class="mini-card text-center text-muted" style="padding:22px 10px">首页其它内容</div>
+            </div>
+          </div>
+          <div class="text-center mt-2"><span id="tag" class="tag on">启用中</span></div>
+        </div>
+        <div class="col">
+          <div class="alert alert-light border">
+            <b>逻辑</b>
+            <ul class="mb-0 mt-2" style="font-size:13px">
+              <li>首页 <code>onLoad</code> 拉 <code>/api/v1/public/first-order/config?storeId=1</code></li>
+              <li>返回 <code>{enabled, active, discountRate, noticeText, noticeEnabled}</code></li>
+              <li><b>启用 且 未过期 且 开了公告</b> → 显示公告（文案用后台填的）；否则<b>整条隐藏</b>，不留空白</li>
+              <li>结算页同样读这份配置，首单自动打折</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结算 -->
+  <div class="card">
+    <div class="sec-title">④ 小程序结算页：首单客户自动 8 折</div>
+    <div class="card-body">
+      <div class="row g-4">
+        <div class="col-auto">
+          <div class="phone">
+            <div class="phone-body">
+              <div class="mini-card"><b>确认订单</b></div>
+              <div class="payrow"><span>商品小计</span><span>¥1,280.00</span></div>
+              <div class="payrow"><span>运费</span><span>¥0.00</span></div>
+              <div class="payrow"><span>🎉 新用户首单 8 折<span class="tag on">首单</span></span><span class="cut">-¥256.00</span></div>
+              <div class="payrow big"><span>应付</span><span class="text-danger">¥1,024.00</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="col">
+          <div class="alert alert-light border">
+            <b>首单判定</b>：该用户在本店<b>没有已支付订单</b>（<code>lc_order</code> 按 userId 查，排除 PENDING/已取消）→ 即为首单。<br><br>
+            <b>打折落点</b>：后端 <code>ApiOrderController.create</code> 里算（<b>不信任前端传价</b>），整单 <code>total × discountRate</code>，四舍五入两位；订单落库存折后金额，并在订单上标记首单优惠。<br><br>
+            <b>失效条件</b>：开关关闭 / 已过 <code>end_time</code> → 不打折、不显示优惠行。
+          </div>
+          <div class="note"><b>要改动的文件</b>：新增表 + 实体 + Repository；新增 <code>MerchantMarketingFirstOrderController</code> + 模板 <code>marketing/first-order.html</code>；营销概览加卡片；site-api 新增公开配置接口；<code>ApiOrderController.create</code> 加首单折扣；小程序 <code>index.wxml/js</code> + <code>order.wxml/js</code>。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function setState(s){
+  var a=document.getElementById('ann'), t=document.getElementById('tag');
+  if(s==='on'){ a.className='ann'; a.textContent='🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换'; t.className='tag on'; t.textContent='启用中'; }
+  if(s==='off'){ a.className='ann off'; a.textContent='（停用后整条隐藏，首页不留空白）'; t.className='tag off'; t.textContent='已停用'; }
+  if(s==='exp'){ a.className='ann off'; a.textContent='（超过到期时间后整条隐藏）'; t.className='tag exp'; t.textContent='已过期'; }
+}
+</script>
+</body></html>

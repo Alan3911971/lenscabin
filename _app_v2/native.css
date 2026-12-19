@@ -1,0 +1,724 @@
+/* =====================================================================
+ * 店员端 App · 原生化覆盖层
+ * 2026-10-19
+ *
+ * 为什么需要这个文件：
+ * 12 个页面各自带一份从设计稿抄来的内联 <style>（.screen 375×812 手机壳、
+ * #0f0f11 深色机身、绿 #059669 品牌色），改一份要动 12 处，
+ * 而且极易改坏页面独有组件（.rc 记录卡、.steps 加工步骤、.bubble 聊天气泡…）。
+ *
+ * 做法：每页在 </head> 前引入本文件（比内联 style 后加载，同优先级时本文件胜出），
+ * 统一三件套：① 拆掉手机壳 ② 统一品牌色与字号 ③ 把设计稿专属类映射到原生语义类。
+ * 页面独有的组件样式保持原样，不动。
+ *
+ * 特异性写法：多带一层父选择器（body 下），确保覆盖内联 style 里的同权重规则。
+ * ===================================================================== */
+
+/* ---------- ⓪ 底色与文字色：设计稿页面的 body 是深色机身（#0f0f11 + 浅色字），
+   拆掉机身换白底后，必须显式把文字色改回深色 ——
+   否则文字靠 body 继承仍是浅色，在白底上直接看不见（顶栏标题、底栏页签全白）。 ---------- */
+body{
+  background:var(--bg)!important;
+  color:var(--ink)!important;
+  padding:0!important;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif!important;
+}
+/* 设计稿深色机身里的白字元素，统一改回深色 */
+body .topbar,body .topbar h1,body .topbar .tt,
+body .tabbar,body .tabbar .t,
+body .today,body .today .t1,body .today .c .v,body .today .c .l,
+body .card,body .ocard,body .sec,body .grp,body .mgrp,body .rc,
+body .card *,body .ocard *,body .sec *,body .grp *{
+  color:inherit;
+}
+body .topbar h1{color:var(--ink)!important}
+body .tabbar .t{color:var(--sub)!important}
+body .tabbar .t.on{color:var(--brand)!important}
+
+/* ---------- ① 拆手机壳：页面铺满视口 ---------- */
+body .screen{
+  width:100%!important;
+  min-height:100vh!important;height:auto!important;max-width:none!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:var(--bg)!important;
+  display:flex;flex-direction:column;position:relative;
+}
+/* .screen 作为 flex 列容器时，正文区靠 flex:1 吃掉剩余高度；
+   但若内容比视口高，整页必须能自然撑开并滚动，所以去掉 overflow:hidden */
+body .screen{overflow:visible}
+body .view{position:absolute;inset:0;display:flex;flex-direction:column}
+body .app{
+  width:100%!important;
+  /* 关键：设计稿里 .app 是 height:100%，但它的父链 html/body 未必有确定高度 ——
+     实测 .app 计算高度为 0，整页塌成一团（顶栏只有 24px）。
+     .view 用 position:absolute 撑开了 1100px，但 .app 自己仍是 0 高，
+     于是里面的 flex 分栏（顶栏/正文/底栏）全部失去约束。
+     改成 min-height:100vh，不依赖父链高度。 */
+  min-height:100vh!important;height:auto!important;
+  display:flex;flex-direction:column;overflow:visible;background:var(--bg);
+}
+
+/* ---------- ② 顶栏 → 原生 sticky 导航 ---------- */
+body .topbar{
+  position:relative!important;top:auto!important;left:auto!important;right:auto!important;
+  height:calc(var(--nav-h) + env(safe-area-inset-top,0px))!important;
+  padding:env(safe-area-inset-top,0px) var(--sp-3) 0!important;
+  flex:none;display:flex;align-items:center;gap:var(--sp-2);
+  background:rgba(255,255,255,.92)!important;
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--line)!important;z-index:30;
+}
+/* 顶栏必须占满整行宽 —— 设计稿里它是 position:absolute + left/right:0，
+   拆壳后若不补 width:100%，在 flex 列容器里会退化成内容宽，导致标题换行 */
+body .topbar{width:100%;min-width:0;flex:none;align-self:stretch}
+body .topbar h1{
+  /* v4（2026-10-21c）：标题与 .nav 页（todo/me）同规格 —— 大号加粗、紧字距 */
+  font-size:var(--fs-6)!important;font-weight:700!important;color:var(--ink)!important;
+  letter-spacing:-.02em;
+  flex:1;min-width:0;margin:0!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body .topbar .tt{font-size:18px!important;color:var(--sub)!important;cursor:pointer}
+
+/* ---------- ③ 滚动容器 → 唯一可滚动区 ---------- */
+/* 正文区：不再自建滚动容器。
+   原生 App 是「整页滚动 + 底栏 fixed」，不是"内容区自己滚"——
+   后者在安卓 WebView 里常出现内外两层滚动、触摸冲突、底栏遮挡等问题。
+   flex:1 + min-height:0 只在父容器有确定高度时有效，而拆壳后父高度不可靠，
+   所以改成：正文占 min-height 的其余空间，多余内容让整页自然滚。 */
+body .scroll{
+  position:relative!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;
+  flex:1 0 auto;width:100%;
+  overflow:visible!important;
+  padding:var(--sp-3)!important;
+  padding-bottom:calc(var(--tab-h) + var(--safe-b) + var(--sp-6))!important;
+  display:flex;flex-direction:column;gap:var(--sp-3)!important;
+  -webkit-overflow-scrolling:touch;
+}
+body .scroll::-webkit-scrollbar{width:0;height:0}
+
+/* ---------- 聊天页（chat.html）：对话区自己滚，输入区钉底 ----------
+   上面那套「整页滚动」对列表页是对的，对聊天页是错的：
+   chat 页有独立的输入栏（.input-bar），必须用「对话区滚动 + 输入栏固定」，
+   否则对话内容一多，输入栏就被顶到文档最底部、首屏之外，店员根本没法开单。
+   而且 chat 页**没有底栏 tabbar**，上面那条 padding-bottom:calc(--tab-h + ...)
+   会凭空多出 56px 空隙 —— 一并去掉。
+   用 body 上的 .page-chat 标识（:has() 在 Android7/8 的旧 WebView 上不支持，
+   只能当增强，不能当唯一依据）。 */
+body.page-chat,
+body .screen:has(.input-bar){
+  height:100vh!important;max-height:100vh!important;overflow:hidden!important;
+}
+body.page-chat .app,
+body.page-chat .screen,
+body .screen:has(.input-bar){
+  height:100%!important;min-height:0!important;
+}
+body.page-chat .scroll,
+body .screen:has(.input-bar) .scroll{
+  flex:1 1 auto!important;min-height:0!important;
+  overflow-y:auto!important;-webkit-overflow-scrolling:touch;
+  padding:var(--sp-3)!important;padding-bottom:var(--sp-3)!important;
+}
+body.page-chat .input-bar,
+body .screen:has(.input-bar) .input-bar{
+  flex:none;position:relative;bottom:auto;
+  padding-bottom:calc(var(--safe-b) + 6px)!important;
+}
+/* 真机上系统状态栏由手机画，设计稿的「9:41 /电量」占位是多余的 */
+body .status-bar{display:none!important}
+
+/* ---------- 横向滚动条（chips 等）加边缘渐隐提示 ----------
+   chips 本身 overflow-x:auto 能滚，但 tab 多的时候（如加工台 5 个）
+   右边被硬切掉，店员不知道还能往右滑。
+   用 mask-image 让右边缘淡出，视觉上明确"还有内容"。 */
+body .chips{
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 26px),transparent 100%);
+  mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 26px),transparent 100%);
+}
+/* 只有一项时不需要渐隐 */
+body .chips:has(> :only-child){
+  -webkit-mask-image:none;mask-image:none;
+}
+/* 内层 .body：部分页面在 .app > .body 内部又用 .body 做分组容器（todo 的 fail()、
+   me 的资料卡/分组），若不处理会二次施加 padding + flex，视觉上多一圈边距。
+   只清掉内层的盒子属性，padding 交回页面自己的 .tight/.sec 控制。 */
+body .body .body{
+  flex:none;padding:0;padding-bottom:0;
+  display:block;min-height:0;overflow:visible;
+}
+/* 行首 SVG 图标与文字基线对齐（替换原emoji 图标） */
+body .info .r .rk{
+  flex:none;width:18px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--sub);align-self:flex-start;margin-top:1px;
+}
+body .info .r .rk:empty{display:none}
+body .info .r .rk svg{display:block}
+body .btn svg{vertical-align:-3px;margin-right:2px}
+/* 快递公司字母徽标：emoji 字体缺失时会变豆腐块，改用文字徽标 */
+body .express-grid .exlogo{
+  display:block;font-size:12px;font-weight:800;letter-spacing:.02em;
+  line-height:1.1;margin-bottom:3px;font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+/* 主按钮：品牌蓝（原 grn 绿已随品牌色统一淘汰） */
+body .btn.grn{background:var(--brand)!important;color:#fff!important;border-color:var(--brand)!important}
+body .btn.pri{background:var(--brand)!important;color:#fff!important;border-color:var(--brand)!important}
+body .btn.warn{background:#fff7ed!important;color:#c2410c!important;border-color:#fed7aa!important}
+/* 空态大图标 */
+body .empty .ic{
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--sub-2);opacity:.85;margin-bottom:2px;
+}
+body .mine{position:relative!important;top:auto!important;bottom:auto!important;flex:1 0 auto;
+  width:100%;overflow:visible;background:var(--bg)!important;
+  padding-bottom:calc(var(--tab-h) + var(--safe-b))!important}
+
+/* ---------- ④ 底栏：原生 fixed + 安全区 ---------- */
+body .tabbar{
+  position:fixed!important;bottom:0!important;left:0!important;right:0!important;
+  top:auto!important;
+  height:calc(var(--tab-h) + var(--safe-b))!important;
+  padding-bottom:var(--safe-b)!important;
+  display:flex!important;
+  background:rgba(255,255,255,.94)!important;
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-top:1px solid var(--line)!important;
+  box-shadow:none!important;z-index:40;
+}
+body .tabbar .t{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:var(--fs-1)!important;color:var(--sub)!important;cursor:pointer;position:relative;
+  min-height:var(--tap);border:0;background:transparent;font-family:inherit;padding:0;
+}
+body .tabbar .t .ic{font-size:21px!important;line-height:1;display:block}
+body .tabbar .t.on{color:var(--brand)!important;font-weight:600!important}
+body .tabbar .badge-n{
+  position:absolute;top:2px;left:50%;margin-left:4px;
+  min-width:16px;height:16px;padding:0 4px;border-radius:var(--r-full);
+  background:var(--red);color:#fff;font-size:10px;font-weight:600;
+  line-height:16px;text-align:center;display:inline-block;
+}
+
+/* ---------- ⑤ 品牌色统一：绿 → 蓝 ---------- */
+body .card,
+body .ocard,
+body .sec,
+body .grp{
+  background:var(--surface)!important;
+  border-radius:var(--r-l)!important;box-shadow:var(--sh-1)!important;
+}
+body .topbar h1,
+body .sec>.sh,
+body .ocard .nm{color:var(--ink)!important}
+
+/* ---------- ⑥ 今日汇总条 → 四格瓦片 ---------- */
+body .today{
+  background:var(--surface)!important;color:var(--ink)!important;
+  border-radius:var(--r-l)!important;padding:var(--sp-3)!important;
+  box-shadow:var(--sh-1)!important;display:block!important;
+}
+body .today .t1{font-size:var(--fs-2)!important;color:var(--sub)!important;opacity:1!important;
+  margin-bottom:var(--sp-3)!important}
+body .today .row{display:grid!important;grid-template-columns:repeat(4,1fr)!important;gap:var(--sp-2)!important}
+body .today .c{background:var(--surface-2)!important;border-radius:var(--r-m)!important;
+  padding:var(--sp-3) var(--sp-1)!important;text-align:center}
+body .today .c.hot{background:var(--surface-2)!important}
+body .today .c .v{font-size:var(--fs-6)!important;font-weight:700!important;color:var(--ink)!important;
+  font-variant-numeric:tabular-nums}
+body .today .c .l{font-size:var(--fs-1)!important;color:var(--sub)!important;opacity:1!important;margin-top:2px!important}
+/* 汇总条里那段给开发看的口径说明（SQL、快照日期）不该出现在店员面前 */
+body .today .note,
+body .today .kpi-note{display:none!important}
+
+/* ---------- ⑦ 订单卡 ---------- */
+body .ocard{padding:var(--sp-3)!important}
+body .ocard .oh{gap:var(--sp-2)!important;margin-bottom:var(--sp-2)!important}
+body .ocard .nm{font-size:var(--fs-4)!important;font-weight:600!important;color:var(--ink)!important}
+body .ocard .ph{font-size:var(--fs-2)!important;color:var(--sub)!important}
+body .ocard .amt{font-size:var(--fs-5)!important;font-weight:700!important;color:var(--ink)!important;
+  font-variant-numeric:tabular-nums}
+body .ocard .info{background:var(--surface-2)!important;border-radius:var(--r-s)!important;
+  padding:var(--sp-2)!important;margin-bottom:var(--sp-2)!important;
+  font-size:var(--fs-2)!important;color:var(--ink-2)!important}
+body .ocard .info .r{font-size:var(--fs-2)!important;color:var(--ink-2)!important;line-height:1.6!important}
+body .ocard .acts{gap:var(--sp-2)!important;display:flex!important}
+
+/* 卡内按钮：网页小按钮 → 原生 44px 触控按钮 */
+body .ocard .acts .b,
+body .rc .acts .b{
+  flex:1;height:var(--tap)!important;min-height:var(--tap);
+  border:0!important;border-radius:var(--r-m)!important;
+  font-size:var(--fs-4)!important;font-family:inherit!important;cursor:pointer;
+  background:var(--line-2)!important;color:var(--ink-2)!important;font-weight:500!important;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+body .ocard .acts .b.pri,
+body .rc .acts .b.pri{background:var(--brand)!important;color:#fff!important}
+body .ocard .acts .b.grn,
+body .rc .acts .b.grn{background:var(--green)!important;color:#fff!important}
+body .ocard .acts .b.warn{background:var(--orange)!important;color:#fff!important}
+body .ocard .acts .b.dan{background:var(--red)!important;color:#fff!important}
+
+/* ---------- ⑧ 分组头 ---------- */
+body .grp{
+  background:var(--surface)!important;border-radius:var(--r-l)!important;
+  padding:0!important;margin-bottom:0!important;box-shadow:var(--sh-1)!important;overflow:hidden;
+}
+body .grp .gh{
+  padding:var(--sp-3) var(--sp-3) var(--sp-2)!important;gap:var(--sp-2)!important;
+  font-size:var(--fs-3)!important;color:var(--ink)!important;margin:0!important;
+}
+body .grp .gh .nm{font-size:var(--fs-3)!important;font-weight:600!important;color:var(--ink)!important}
+body .grp .gh .n{font-size:var(--fs-2)!important;color:var(--sub)!important;background:var(--line-2)!important;
+  padding:2px 7px!important;border-radius:var(--r-s)!important}
+body .grp .gh .go{font-size:var(--fs-2)!important;color:var(--brand)!important;min-height:32px;
+  display:flex;align-items:center}
+body .grp .gp{padding:0 var(--sp-3) var(--sp-3)!important}
+
+/* ---------- ⑨ 标签：统一语义色 ---------- */
+body .tag{font-size:var(--fs-1)!important;padding:2px 7px!important;border-radius:var(--r-s)!important;
+  font-weight:600!important}
+body .tg-new,body .tag-new{background:var(--brand-l)!important;color:var(--brand-d)!important}
+body .tg-vip,body .tag-vip{background:var(--amber-l)!important;color:#b45309!important}
+body .tg-done,body .tag-green{background:var(--green-l)!important;color:var(--green)!important}
+body .tg-wait,body .tag-orange{background:var(--orange-l)!important;color:var(--orange)!important}
+body .tg-pay{background:var(--green-l)!important;color:var(--green)!important}
+body .tg-proc,body .tag-blue{background:var(--brand-l)!important;color:var(--brand-d)!important}
+body .tg-ref,body .tag-red{background:var(--red-l)!important;color:var(--red)!important}
+body .tg-no,body .tag-gray{background:var(--line-2)!important;color:var(--sub)!important}
+
+/* ---------- ⑩ 按钮 ---------- */
+body .btn{
+  height:var(--tap)!important;min-height:var(--tap);border-radius:var(--r-m)!important;
+  font-size:var(--fs-4)!important;font-weight:600!important;font-family:inherit!important;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+body .btn.sec,body .btn.secondary{background:var(--surface)!important;border:1px solid var(--line)!important;
+  color:var(--ink)!important;font-weight:500!important}
+
+/* ---------- ⑪ 表单 ---------- */
+body .fld{margin-bottom:var(--sp-3)!important}
+body .fld>label,body .fld label{font-size:var(--fs-2)!important;color:var(--sub)!important;
+  margin-bottom:var(--sp-1)!important}
+body .fld input,body .fld select,body .fld textarea,
+body .ri input,body .ri select,body .ri textarea{
+  height:var(--tap)!important;border:1px solid var(--line)!important;border-radius:var(--r-m)!important;
+  font-size:var(--fs-4)!important;font-family:inherit!important;background:var(--surface)!important;
+  padding:0 var(--sp-3)!important;
+}
+body .fld textarea{min-height:88px!important;height:auto!important;padding:var(--sp-2) var(--sp-3)!important}
+body .hint{font-size:var(--fs-1)!important;color:var(--sub)!important}
+body .eg{font-size:var(--fs-1)!important;color:var(--sub)!important}
+
+/* ---------- ⑫ 筛选 chips ---------- */
+body .chips{
+  position:static!important;top:auto!important;left:auto!important;right:auto!important;
+  display:flex!important;gap:var(--sp-2)!important;overflow-x:auto;
+  padding:var(--sp-2) var(--sp-3)!important;margin:0!important;
+  background:var(--surface)!important;border-bottom:1px solid var(--line)!important;
+  /* 关键：顶栏/搜索条/chips 原本是 position:absolute（在手机壳里靠 top 定位），
+     拆壳后它们回到正常文档流，必须显式禁止收缩（flex:none），
+     否则会被 flex:1 的正文区挤扁 —— 顶栏实测只剩 24px。 */
+  flex:none;width:100%;align-self:stretch;
+}
+body .chips::-webkit-scrollbar{height:0}
+body .chip{
+  flex-shrink:0;height:32px!important;padding:0 var(--sp-3)!important;border-radius:var(--r-full)!important;
+  font-size:var(--fs-2)!important;background:var(--surface)!important;border:1px solid var(--line)!important;
+  color:var(--ink-2)!important;cursor:pointer;font-family:inherit;
+  display:inline-flex;align-items:center;
+}
+body .chip.on{background:var(--brand)!important;border-color:var(--brand)!important;color:#fff!important;
+  font-weight:500!important}
+
+/* ---------- ⑬ 搜索条 ---------- */
+body .searchbar{
+  position:static!important;top:auto!important;left:auto!important;right:auto!important;
+  width:100%;flex:none;
+  padding:var(--sp-2) var(--sp-3)!important;background:var(--surface)!important;
+  border-bottom:1px solid var(--line)!important;z-index:10;
+}
+body .searchbar .s{
+  display:flex;align-items:center;gap:var(--sp-2);background:var(--surface-2);
+  border-radius:var(--r-m)!important;padding:0 var(--sp-3)!important;height:var(--tap);
+  border:1px solid var(--line)!important;
+}
+body .searchbar input{flex:1;border:0!important;outline:0;font-size:var(--fs-4)!important;
+  font-family:inherit;background:transparent!important}
+
+/* ---------- ⑭ 空态 / 错误 ---------- */
+body .empty{text-align:center;padding:var(--sp-6) var(--sp-4)!important;color:var(--sub)!important;
+  font-size:var(--fs-3)!important;line-height:1.7!important}
+body .empty b{display:block;font-size:var(--fs-3)!important;font-weight:600!important;
+  color:var(--ink-2)!important;margin-bottom:var(--sp-1)!important}
+body .empty .sub{font-size:var(--fs-2)!important;color:var(--sub-2)!important}
+body .err{background:var(--red-l)!important;border:1px solid var(--red-bd)!important;
+  border-radius:var(--r-m)!important;padding:var(--sp-3)!important;font-size:var(--fs-2)!important}
+
+/* 设计稿的空态内联样式（border:1px dashed）统一成原生分组卡 */
+body .empty[style*="dashed"],
+body div[style*="border:1px dashed"]{border:0!important;background:transparent!important;padding:0!important}
+
+/* ---------- ⑮ 底部弹层 / 遮罩 ---------- */
+body .mask{position:fixed!important;inset:0!important;background:rgba(17,24,39,.45)!important;
+  z-index:50!important}
+body .sheet{
+  position:fixed!important;left:0!important;right:0!important;bottom:0!important;
+  background:var(--surface)!important;border-radius:var(--r-xl) var(--r-xl) 0 0!important;
+  box-shadow:var(--sh-up)!important;padding:var(--sp-3) var(--sp-3)
+    calc(var(--sp-4) + var(--safe-b))!important;
+  max-height:82vh;overflow-y:auto;z-index:60!important;
+}
+body .sheet .sh .t{font-size:var(--fs-5)!important;font-weight:600!important;color:var(--ink)!important}
+body .sheet .sf{gap:var(--sp-2)!important;margin-top:var(--sp-3)!important}
+body .sheet .sf .c,body .sheet .sf .o{
+  height:var(--tap)!important;border-radius:var(--r-m)!important;font-size:var(--fs-4)!important;
+  font-family:inherit!important;cursor:pointer;
+}
+body .sheet .sf .o{background:var(--brand)!important;color:#fff!important;font-weight:600!important}
+body .sheet .sf .c{border:1px solid var(--line)!important;background:var(--surface)!important;
+  color:var(--ink-2)!important}
+
+/* ---------- ⑯ toast：设计稿的 .mini-toast → 底部悬浮胶囊 ---------- */
+body .mini-toast{
+  position:fixed!important;left:50%!important;top:auto!important;
+  bottom:calc(var(--tab-h) + var(--safe-b) + 16px)!important;
+  transform:translateX(-50%)!important;
+  background:rgba(17,24,39,.92)!important;color:#fff!important;
+  padding:10px var(--sp-4)!important;border-radius:var(--r-m)!important;
+  font-size:var(--fs-3)!important;z-index:80!important;display:none;
+  max-width:82%!important;text-align:center;line-height:1.55!important;
+  white-space:pre-line!important;box-shadow:var(--sh-2)!important;
+}
+body .toast{position:fixed!important;left:50%!important;transform:translateX(-50%)!important;
+  bottom:calc(var(--tab-h) + var(--safe-b) + 16px)!important;z-index:80!important;
+  background:rgba(17,24,39,.92)!important;border-radius:var(--r-m)!important;
+  padding:10px var(--sp-4)!important;font-size:var(--fs-3)!important;
+  max-width:82%!important;line-height:1.55!important;box-shadow:var(--sh-2)!important}
+
+/* ---------- ⑰ 键值对 / 金额 / 处方 ---------- */
+body .kv{font-size:var(--fs-3)!important;padding:var(--sp-2) 0!important;
+  border-bottom:1px solid var(--line-2)!important;gap:var(--sp-2)!important}
+body .kv .k{color:var(--sub)!important;width:82px!important;flex-shrink:0;font-size:var(--fs-2)!important}
+body .kv .v{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)!important}
+body .amount,body .amt{background:var(--surface-2)!important;border-radius:var(--r-m)!important;
+  padding:var(--sp-3)!important}
+body .rx .b{background:var(--surface-2)!important;border-radius:var(--r-m)!important;padding:var(--sp-2)!important}
+body .rx .b .t{font-size:var(--fs-1)!important;color:var(--sub)!important}
+body .rx .b .d{font-size:var(--fs-5)!important;font-weight:600!important}
+body .note-bar{border-radius:var(--r-m)!important;padding:var(--sp-2) var(--sp-3)!important;
+  font-size:var(--fs-2)!important}
+
+/* ---------- ⑱ 分组卡（记录页 / 我的页） ---------- */
+body .mgrp{background:var(--surface)!important;border-radius:var(--r-l)!important;
+  margin:0!important;overflow:hidden;box-shadow:var(--sh-1)!important}
+body .mgrp .gh{background:var(--surface-2)!important;padding:var(--sp-2) var(--sp-3)!important;
+  font-size:var(--fs-2)!important;font-weight:600!important;color:var(--sub)!important;
+  border-bottom:1px solid var(--line-2)!important}
+body .mrow{display:flex!important;align-items:center;gap:var(--sp-3)!important;
+  padding:var(--sp-3)!important;min-height:var(--tap);
+  border-bottom:1px solid var(--line-2)!important;font-size:var(--fs-4)!important;
+  color:var(--ink)!important;cursor:pointer}
+body .mrow:last-child{border-bottom:0!important}
+body .mrow .ic{font-size:17px;width:24px!important;text-align:center;flex-shrink:0}
+body .mrow .t{flex:1}
+body .mrow .v{font-size:var(--fs-2)!important;color:var(--sub)!important}
+body .mrow .ar{font-size:16px!important;color:var(--sub-2)!important}
+body .mrow.danger{color:var(--red)!important}
+
+/* 记录页的记录卡 */
+body .rc{background:var(--surface)!important;border-radius:var(--r-l)!important;
+  padding:var(--sp-3)!important;margin-bottom:0!important;box-shadow:var(--sh-1)!important;gap:var(--sp-3)!important}
+body .rc .nm{font-size:var(--fs-4)!important;font-weight:600!important;color:var(--ink)!important}
+body .rc .ph2{font-size:var(--fs-2)!important;color:var(--sub)!important}
+body .rc .meta{font-size:var(--fs-1)!important;color:var(--sub)!important;line-height:1.6!important}
+body .rc .meta .r b{color:var(--ink)!important;font-weight:600!important}
+body .rc .acts{gap:var(--sp-2)!important;margin-top:var(--sp-2)!important}
+
+/* 日统计 / KPI 三格 */
+body .dstat,body .kpi{display:grid!important;grid-template-columns:repeat(3,1fr)!important;
+  gap:var(--sp-2)!important;margin:0!important}
+body .dstat .d,body .kpi .k{background:var(--surface)!important;border-radius:var(--r-l)!important;
+  padding:var(--sp-3) var(--sp-1)!important;text-align:center;box-shadow:var(--sh-1)!important}
+body .dstat .d .v,body .kpi .k .v{font-size:var(--fs-6)!important;font-weight:700!important;
+  color:var(--ink)!important;font-variant-numeric:tabular-nums}
+body .dstat .d .l,body .kpi .k .l{font-size:var(--fs-1)!important;color:var(--sub)!important;margin-top:2px}
+body .kpi .k .d{font-size:var(--fs-1)!important;margin-top:2px;color:var(--green)!important}
+body .kpi .k .d.dn{color:var(--orange)!important}
+
+/* 我的页资料卡 */
+body .prof{background:linear-gradient(155deg,var(--brand-d),#1e3a8a 60%,#0f172a)!important;
+  border-radius:0!important;padding:var(--sp-4)!important;color:#fff!important}
+body .prof .av{width:56px!important;height:56px!important;font-size:var(--fs-6)!important}
+body .prof .info .n{font-size:var(--fs-5)!important;font-weight:600!important}
+body .prof .perf{border-radius:var(--r-m)!important;padding:var(--sp-3)!important;
+  background:rgba(255,255,255,.13)!important}
+body .prof .perf .row{font-size:var(--fs-3)!important;padding:5px 0!important}
+
+/* 资料卡里那段"库里 105 条试戴记录 guide_id 全是 NULL"的说明 —— 给开发看，不给店员看 */
+body .prof div[style*="fffbeb"]{display:none!important}
+
+/* ---------- ⑲ 加工页：步骤条 / 开关行 ---------- */
+/* 加工台顶部的深绿说明卡 → 统一成原生提示条 */
+body .bench{
+  background:var(--surface)!important;border-radius:var(--r-l)!important;
+  padding:var(--sp-3)!important;box-shadow:var(--sh-1)!important;color:var(--ink)!important;
+}
+body .bench .t,
+body .bench .sh,
+body .bench h3{color:var(--ink)!important;font-size:var(--fs-3)!important;font-weight:600!important}
+body .bench .tip,
+body .bench .desc,
+body .bench .note{color:var(--sub)!important;font-size:var(--fs-2)!important;line-height:1.65!important}
+body .bench .row{display:grid!important;grid-template-columns:repeat(3,1fr)!important;
+  gap:var(--sp-2)!important;margin-top:var(--sp-2)!important}
+body .bench .c{background:var(--surface-2)!important;border-radius:var(--r-m)!important;
+  padding:var(--sp-3) var(--sp-1)!important;text-align:center}
+body .bench .c .v{font-size:var(--fs-6)!important;font-weight:700!important;color:var(--ink)!important}
+body .bench .c .l{font-size:var(--fs-1)!important;color:var(--sub)!important;margin-top:2px}
+
+/* 加工页：步骤条 / 开关行 */
+body .steps{gap:var(--sp-2)!important}
+body .swrow{min-height:var(--tap)!important;padding:var(--sp-2) 0!important}
+body .scan-step{font-size:var(--fs-3)!important;padding:var(--sp-2) var(--sp-3)!important;
+  border-radius:var(--r-m)!important;margin-bottom:var(--sp-2)!important}
+body .verdict .v{min-height:var(--tap)!important;padding:var(--sp-3) 0!important;
+  border-radius:var(--r-m)!important;font-size:var(--fs-3)!important}
+body .express-grid .e{min-height:var(--tap)!important;padding:var(--sp-3) 0!important;
+  border-radius:var(--r-m)!important;font-size:var(--fs-2)!important}
+
+/* ---------- ⑳ 登录页（.login） ---------- */
+body .login{
+  min-height:100vh!important;display:flex!important;flex-direction:column;
+  justify-content:center!important;
+  background:linear-gradient(170deg,var(--brand-d) 0%,#1e3a8a 55%,#0f172a 100%)!important;
+  padding:48px var(--sp-4) var(--sp-5)!important;
+}
+body .login .box{background:var(--surface)!important;border-radius:var(--r-xl)!important;
+  padding:var(--sp-5) var(--sp-4)!important;width:100%!important;max-width:340px!important;
+  box-shadow:0 12px 40px rgba(0,0,0,.22)!important}
+body .login h1{font-size:var(--fs-5)!important;color:var(--ink)!important}
+body .login .sub{font-size:var(--fs-2)!important;color:var(--sub)!important}
+
+/* ---------- 平板 ---------- */
+@media (min-width:720px){
+  html{font-size:17px}
+  :root{
+    --nav-h:56px;--tab-h:60px;
+    --fs-1:12px;--fs-2:13.5px;--fs-3:14.5px;--fs-4:16px;
+    --fs-5:18.5px;--fs-6:22px;--fs-7:29px;
+  }
+  .app,.screen,.tabbar{max-width:var(--maxw);margin:0 auto;box-shadow:0 0 0 1px var(--line)}
+}
+
+/* ================================================================
+ * order.html · 手动开单三处修正（2026-10-19）
+ * ================================================================ */
+
+/* ---------- 2-1 颜色统一 ----------
+   原设计稿在同一页里混了 4 套强调色：橙 #ea580c（主按钮/焦点/manual tab）、
+   靛 #4f46e5（AI tab/seg-dot）、绿 #059669+#22c55e（价格/AI 填/选中）、
+   黄 #f59e0b/#fffbeb（新客开关/未收费）。四个颜色各有含义，视觉上像四个 App 拼的。
+   规则：**品牌蓝 #2563eb 只用于「可交互 / 主行动」**；
+        绿只保留给「已选中 / 已完成」这一种语义；
+        红只给必填星号与删除；橙黄一律去掉（新客开关改用品牌蓝 + 极浅蓝底）。 */
+body .seg .seg-btn.on.c-ai{color:var(--brand)!important}
+body .seg .seg-dot{background:var(--brand)!important}
+body .seg .seg-btn.on.c-manual{color:var(--brand)!important}
+body .seg .seg-btn.on.c-manual .seg-dot{background:var(--brand)!important}
+body .man .row input:focus,
+body .man .row select:focus,
+body .man .e3 .e input:focus{outline:0!important;border-color:var(--brand)!important;
+  box-shadow:0 0 0 3px rgba(37,99,235,.13)!important}
+body .man .row input.aif{border-color:var(--line-strong)!important;background:var(--surface-2)!important}
+body .man .abar .go{background:var(--brand)!important;color:#fff!important}
+body .man .abar .go.dis{background:#c7cbd4!important;color:#fff!important}
+body .man .sw{background:var(--brand-08)!important;border-color:var(--brand-20)!important}
+body .man .sw .tx{color:#1e40af!important}
+body .man .sw .tg.on{background:var(--brand)!important}
+body .man .sw .tg{background:#c7cbd4!important}
+body .man .pay .p.on{border-color:var(--brand)!important;background:var(--brand-08)!important;
+  color:var(--brand-d)!important}
+body .man .pay .p.unpaid.on{border-color:var(--brand)!important;background:var(--brand-08)!important;
+  color:var(--brand-d)!important}
+body .man .res .ri2 .rp{color:var(--brand)!important}
+body .man .amt .r.tot .v{color:var(--brand)!important}
+body .man .gt .sub{color:var(--sub)!important}
+body .man .seg2 .s2.on{color:var(--brand-d)!important}
+
+/* ---------- 2-2 紧凑化：能并排的一律并排（每行两个字段） ----------
+   原设计稿每个字段独占一整行（label 62px + input 撑满），一屏放不下 6 行，
+   店员要上下反复滑。改法：
+     · .sb 变成两列网格，每个 .row 是一个格子，label 移到 input 上方；
+     · 语义上必须成对的（右眼度数/右眼散光、左眼度数/左眼散光…）自动并排；
+     · 非 .row 的块（hint / 表格 / 搜索 / 金额汇总 / 支付网格）一律整宽；
+     · 需要整宽的字段行加 .full（HTML 里已标）。 */
+body .man .sec .sb{
+  display:grid!important;grid-template-columns:1fr 1fr!important;
+  gap:9px 10px!important;padding:10px 11px 12px!important;align-items:end!important;
+}
+/* 只有「非字段行」的块才整宽（表格/搜索/提示/金额汇总…）。
+   千万别写成 `> *` 全跨满 —— 那等于两列布局根本没生效（实测每行仍 352px 全宽）。 */
+body .man .sec .sb > *:not(.row){grid-column:1/-1!important}
+/* ★ 必须保留行内 display:none 的优先级：#mbrQ（手机查询）默认隐藏，
+   切到"已有会员"才显示。如果这里无脑 display:flex!important，
+   会把行内 display:none 顶掉 —— 结果"新会员"下也一直显示手机查询。
+   用 :not([style*="display:none"]) 排除，或统一改用 class 控制显隐。 */
+body .man .sec .sb > .row:not([style*="display:none"]){
+  display:flex!important;flex-direction:column!important;
+  align-items:stretch!important;gap:3px!important;margin:0!important;min-width:0!important}
+body .man .sec .sb > .row.full{grid-column:1/-1!important}
+body .man .row>label{width:auto!important;flex-shrink:0!important;font-size:11px!important;
+  color:var(--sub)!important;line-height:1.3!important}
+body .man .row .ri{width:100%!important}
+body .man .row input,
+body .man .row select{width:100%!important;height:38px!important;font-size:14px!important;
+  border-radius:8px!important}
+body .man .sec{margin:8px 8px!important}
+body .man .sec+.sec{margin-top:0!important}
+body .man .hint{font-size:11px!important;line-height:1.55!important}
+
+/* ---------- 2-3 商品查询：搜索框与结果列表连成一个整体 ----------
+   原来 .srch 和 .res 之间有 7px 间隙 + 各自独立圆角，看着像两块不相干的东西，
+   店员不知道结果是不是搜索框出来的。合并成上下连体（共享边框、只留外侧圆角）。 */
+body .man .pick-wrap{border:1px solid var(--line)!important;border-radius:10px!important;
+  overflow:hidden!important;background:var(--surface)!important}
+body .man .pick-wrap .srch{margin:0!important;padding:8px 8px!important;
+  background:var(--surface-2)!important;border-bottom:1px solid var(--line)!important}
+body .man .pick-wrap .srch input{border:0!important;background:var(--surface)!important;
+  height:34px!important;box-shadow:none!important}
+body .man .pick-wrap .res{border:0!important;border-radius:0!important;max-height:180px!important}
+body .man .pick-wrap .res .ri2{padding:9px 10px!important;font-size:12.5px!important}
+body .man .pick-wrap .res .empty{padding:14px 10px!important}
+/* 搜索按钮改成有文字的胶囊，别只留一个放大镜图标（点了不知道会不会搜） */
+body .man .pick-wrap .srch .btn-s{width:auto!important;min-width:62px!important;padding:0 12px!important;
+  font-size:12.5px!important;color:var(--brand)!important;background:var(--brand-08)!important}
+
+/* 已选商品标题行：标题 + 件数 + 解释并排（解释从表格下方挪上来） */
+body .man .gt-head{display:flex!important;align-items:center!important;gap:8px!important;
+  margin:0 0 6px!important}
+body .man .gt-head .gt-title{font-size:11.5px!important;color:var(--ink-2)!important;font-weight:600}
+body .man .gt-head .gt-title em{font-style:normal;color:var(--brand)!important;font-weight:700}
+body .man .gt-head .gt-note{font-size:10.5px!important;color:var(--sub)!important;
+  margin-left:auto!important;white-space:nowrap}
+/* 分区标题的图标位 */
+body .man .sec .sh .ic{display:inline-flex!important;align-items:center!important;
+  justify-content:center!important;width:15px!important;height:15px!important;flex-shrink:0}
+body .man .sec .sh .ic svg{width:15px!important;height:15px!important}
+/* 分区之间不再留 8px 空隙，连成一张长卡片流 */
+body .man .sec{border-radius:0!important}
+body .man .sec:first-of-type{border-radius:var(--r-lg) var(--r-lg) 0 0!important}
+body .man .sec:last-of-type{border-radius:0 0 var(--r-lg) var(--r-lg)!important}
+/* 查询按钮（会员查询）不再是光秃秃的放大镜 */
+body .man .row .btn-s.wide{width:auto!important;min-width:56px!important;padding:0 12px!important;
+  border:0!important;border-radius:8px!important;background:var(--brand-08)!important;
+  color:var(--brand)!important;font-size:13px!important;font-family:inherit!important;height:38px}
+
+/* ===== 顾客选择器（2026-10-19 新增）=====
+   需求：店员按姓名或手机号找顾客；空着看最近到店。查出来要能"选"，不是只弹一句提示。 */
+/* 修2026-10-19 生产截图暴露的缺陷：输入框与「查找」按钮同处 .ri 的 flex 行，
+   input 没设 flex，按钮把输入框挤到只剩约 40px（只能显示 1 个字，根本没法打字）。
+   改成：输入框独占一行 → 查找按钮独占一行 → 列表整宽。
+   与下面「姓名/电话」两列并排的风格保持一致，不动 DOM、不动 onclick 函数名。 */
+body .man #mbrQ{flex-wrap:wrap!important;gap:8px!important}
+body .man #mbrQ>#fPhone{flex:1 1 100%!important;width:100%!important;min-width:0!important;
+  height:42px!important;font-size:15px!important}
+body .man #mbrQ>.btn-s{flex:1 1 100%!important;width:100%!important;height:40px!important;
+  font-size:14px!important;font-weight:500}
+body .man #mbrQ>#mbrList{flex:1 1 100%!important;margin-top:0!important}
+body .man .mbr-list{margin-top:8px!important;border:1px solid var(--line)!important;
+  border-radius:10px!important;background:var(--surface)!important;overflow:hidden!important;
+  max-height:280px!important;overflow-y:auto!important}
+body .man .mbr-title{padding:7px 11px;font-size:11.5px;color:var(--sub)!important;
+  background:var(--surface-2)!important;border-bottom:1px solid var(--line)!important;
+  position:sticky;top:0;z-index:2}
+body .man .mbr-item{display:flex!important;align-items:center!important;
+  justify-content:space-between!important;gap:10px!important;padding:9px 11px!important;
+  border-bottom:1px solid var(--line)!important;cursor:pointer!important;
+  transition:background .12s}
+body .man .mbr-item:last-child{border-bottom:0!important}
+body .man .mbr-item:active{background:var(--brand-08)!important}
+body .man .mbr-item .mi-l{display:flex!important;flex-direction:column!important;
+  gap:2px!important;min-width:0!important}
+body .man .mbr-item .mi-l b{font-size:14px!important;font-weight:600!important;
+  color:var(--text)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body .man .mbr-item .mi-l span{font-size:12px!important;color:var(--sub)!important}
+body .man .mbr-item .mi-r{display:flex!important;align-items:center!important;gap:7px!important;
+  flex-shrink:0!important}
+body .man .mbr-item .mi-r i{font-style:normal;font-size:10.5px!important;color:var(--sub)!important}
+/* 「选用」做成品牌蓝，店员一眼看到能点 */
+body .man .mbr-item .mi-r em{font-style:normal;font-size:11.5px!important;
+  color:var(--brand)!important;background:var(--brand-08)!important;
+  padding:3px 9px!important;border-radius:7px!important}
+body .man .mbr-empty{padding:16px 12px!important;text-align:center!important;
+  font-size:13px!important;color:var(--sub)!important}
+/* 2026-10-20 会员合并：状态条 + 结算区资产条 + 顾客行余额积分 */
+/* 注意：显示/隐藏一律走 JS 的 style.display，CSS 里不要写 display:...!important，
+   否则会盖掉内联 display:none，空状态条就会一直挂在页面上。 */
+body .man .mbr-bar{flex-wrap:wrap!important;align-items:center!important;
+  gap:6px!important;padding:8px 11px!important;border-radius:9px!important;
+  font-size:12.5px!important;line-height:1.55!important;border:1px solid var(--line)!important;
+  background:var(--surface-2)!important;color:var(--sub)!important}
+body .man .mbr-bar.mbr-ok{background:var(--brand-08)!important;border-color:var(--brand)!
+  important;color:var(--brand)!important}
+body .man .mbr-bar.mbr-new{background:#fff7e6!important;border-color:#ffd591!important;color:#ad6800!important}
+body .man .mbr-bar.mbr-busy{color:var(--sub)!important}
+body .man .mbr-asset{font-weight:600!important;opacity:.95!important}
+body .man .mbr-asset-bar{padding:9px 12px!important;border-radius:9px!important;
+  background:var(--brand-08)!important;border:1px solid var(--brand)!important;
+  color:var(--brand)!important;font-size:13px!important;font-weight:600!important}
+body .man .mbr-item .mi-asset{font-size:11.5px!important;color:var(--brand)!important;opacity:.9!important}
+
+/* =====================================================================
+ * v4 预览追加：老品牌绿 #059669 / teal #0f766e → v4 品牌蓝
+ * 页面内联 style 硬编码的绿，靠 attribute 覆盖不了，用高特异性选择器映射。
+ * 合并到生产时：v4 app.css + 本段 native.css 一起上。
+ * ===================================================================== */
+body [style*="#059669"]:not(.tag){background:var(--brand)!important;color:#fff!important}
+body [style*="#0f766e"]:not(.tag){background:var(--brand)!important;color:#fff!important}
+body [style*="#059669"][style*="background:transparent"],
+body [style*="#0f766e"][style*="transparent"]{background:transparent!important;color:var(--brand)!important}
+body button[style*="#059669"],body button[style*="#0f766e"]{background:var(--brand)!important;color:#fff!important;border-color:var(--brand)!important}
+body .btn[style*="#059669"],body .btn[style*="#0f766e"]{background:var(--brand)!important}
+
+/* v4 追加②：内联 <style> 里 class 级的绿 → 品牌蓝（processing/ship/refunds 等页） */
+body .pc .acts .b.pri,body .pc .acts .b.grn,
+body .badge.k,
+body .steps .s.done .d,
+body .steps .s.done::before,
+body .b.pri,body .b.grn{background:var(--brand)!important;color:#fff!important}
+body .bench{background:linear-gradient(140deg,var(--brand),var(--brand-d))!important}
+body .steps .s.done .d,body .steps .s.done::before{background:var(--brand)!important}
+/* 绿色系 tag 保留语义（如「已完成」），只把品牌性绿换掉 */
+body .tag[style*="#059669"]{background:var(--brand-l)!important;color:var(--brand-d)!important}
+
+/* =====================================================================
+ * 底部主导航 .appnav（2026-10-21c）
+ * 目标：登录后每个页面底部都常驻「开单 / 待办 / 发货 / 记录 / 我的」五个 tab。
+ * 为什么单开 .appnav 而不用 .tabbar：ship/refunds 的 .tabbar 是**任务动作条**
+ *（确认发货 / 确认退款），不能拿来当导航；导航单开一个 .appnav，动作条抬到它上方。
+ * ===================================================================== */
+body.has-appnav{padding-bottom:0}
+.appnav{
+  position:fixed;left:0;right:0;bottom:0;z-index:46;
+  height:calc(var(--tab-h) + var(--safe-b));padding-bottom:var(--safe-b);
+  display:flex;background:rgba(255,255,255,.94);
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-top:1px solid var(--line);box-shadow:none;
+}
+.appnav .t{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:var(--fs-1);color:var(--sub);cursor:pointer;position:relative;
+  min-height:var(--tap);border:0;background:transparent;font-family:inherit;padding:0;
+  -webkit-tap-highlight-color:transparent;
+}
+.appnav .t .ic{font-size:21px;line-height:1;display:flex;align-items:center;justify-content:center}
+.appnav .t .ic svg{display:block}
+.appnav .t.on{color:var(--brand);font-weight:600}
+
+/* 有主导航的页面：把页面自带的动作条抬到导航上方，正文留出足够的底部空白 */
+body.has-appnav .abar{bottom:calc(var(--tab-h) + var(--safe-b))!important}   /* order 的「历史/重置/确认开单」 */
+body.has-appnav .tabbar{bottom:calc(var(--tab-h) + var(--safe-b))!important} /* ship/refunds 的动作条 */
+body.has-appnav .scroll{padding-bottom:calc(var(--tab-h) + var(--safe-b) + 72px)!important}
+body.has-appnav .man{padding-bottom:calc(96px + var(--tab-h) + var(--safe-b))!important}
+body.page-chat.has-appnav .input-bar{margin-bottom:calc(var(--tab-h) + var(--safe-b))!important}

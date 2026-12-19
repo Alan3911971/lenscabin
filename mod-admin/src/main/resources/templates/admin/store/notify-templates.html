@@ -1,0 +1,134 @@
+<!-- 列表页标准块（2026-12-17）跳过说明：
+     本页是「通知模板编辑」配置表单（每行是可直接改标题/内容/启用并保存的输入框），不是数据列表页；
+     数据由前端 JS 调 /admin/store/notify/api/templates 渲染，StoreNotifyPageController 只返回视图、不注入任何数据，
+     因此不适用指标卡（无后端全量统计）与「详情 + 更多」操作列（行内即编辑态、无详情页）。 -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>通知模板 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .tpl-code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--sp-brand-soft); color: var(--sp-brand-deep); padding: 2px 7px; border-radius: 5px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('通知模板管理')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">通知模板</div>
+                    <div class="sp-sub">订单、取镜、维修、日结等通知的标题与内容</div>
+                </div>
+            </div>
+
+            <div class="sp-note mb-3">
+                支持 <code>{var}</code> 占位符，如 <code>{orderNo}</code>、<code>{pickupCode}</code>、<code>{skuName}</code>。仅店长可修改。
+            </div>
+
+            <div class="card">
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead>
+                        <tr>
+                            <th style="width:96px">类型</th>
+                            <th style="width:170px">编码</th>
+                            <th style="width:22%">标题模板</th>
+                            <th>内容模板</th>
+                            <th style="width:70px">启用</th>
+                            <th style="width:88px"></th>
+                        </tr>
+                        </thead>
+                        <tbody id="tplBody">
+                        <tr><td colspan="6" style="text-align:center;padding:26px;color:var(--sp-ink-3)"><i class="fas fa-spinner fa-spin"></i> 加载中…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+(function () {
+    var TYPE_NAME = { SYSTEM: '系统', ORDER: '订单', PICKUP: '取镜', REPAIR: '维修', SETTLEMENT: '日结', FOLLOW: '回访', MARKETING: '营销' };
+    var body = document.getElementById('tplBody');
+
+    function load() {
+        fetch('/admin/store/notify/api/templates', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                body.innerHTML = '';
+                if (!res.success) {
+                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:26px;color:#A56200">' + esc(res.message || '无权限或加载失败') + '</td></tr>';
+                    return;
+                }
+                var list = res.data || [];
+                if (!list.length) {
+                    body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:26px;color:var(--sp-ink-3)">暂无模板</td></tr>';
+                    return;
+                }
+                list.forEach(function (t) { body.appendChild(row(t)); });
+            })
+            .catch(function () {
+                body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:26px;color:#D62C1F">加载失败，请刷新重试</td></tr>';
+            });
+    }
+
+    function row(t) {
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td><span class="badge-tag">' + esc(TYPE_NAME[t.type] || t.type) + '</span></td>' +
+            '<td><span class="tpl-code">' + esc(t.code) + '</span></td>' +
+            '<td><input class="form-control title-in" value="' + esc(t.titleTpl) + '"></td>' +
+            '<td><input class="form-control content-in" value="' + esc(t.contentTpl) + '"></td>' +
+            '<td><input class="form-check-input enable-in" type="checkbox" ' + (t.enabled === 1 || t.enabled === true ? 'checked' : '') + ' style="width:16px;height:16px;accent-color:var(--sp-brand)"></td>' +
+            '<td><button class="btn btn-sm btn-primary save-btn" data-id="' + t.id + '">保存</button></td>';
+        tr.querySelector('.save-btn').addEventListener('click', function () {
+            var btn = tr.querySelector('.save-btn');
+            var payload = {
+                titleTpl: tr.querySelector('.title-in').value,
+                contentTpl: tr.querySelector('.content-in').value,
+                enabled: tr.querySelector('.enable-in').checked ? 1 : 0
+            };
+            btn.disabled = true;
+            fetch('/admin/store/notify/api/templates/' + t.id, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    btn.textContent = res.success ? '已保存' : '失败';
+                    setTimeout(function () { btn.textContent = '保存'; btn.disabled = false; }, 1200);
+                })
+                .catch(function () {
+                    btn.textContent = '失败';
+                    setTimeout(function () { btn.textContent = '保存'; btn.disabled = false; }, 1200);
+                });
+        });
+        return tr;
+    }
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+    load();
+})();
+</script>
+</body>
+</html>
+

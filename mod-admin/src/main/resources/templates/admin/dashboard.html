@@ -1,0 +1,258 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>控制台 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <!-- 双主题 + V2 版面层：与其它 admin 页面 head fragment 完全一致（本页因带专属 chart.umd 而手写 head，需手动补齐） -->
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <script src="/static/admin/js/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('控制台')}"></div>
+        <div class="admin-content pv2">
+
+            <!-- ===== 页头：文案按 dashboardType 切换（保留 layout header 的同时，补 V2 引导头） ===== -->
+            <div class="pv2-head">
+                <div class="pv2-head-titles">
+                    <h1 class="pv2-title"><i class="fas fa-gauge-high"></i>控制台
+                        <span class="pv2-count" th:text="${dashboardType == 'store'} ? 'STORE VIEW · 门店营业看板' : 'SAAS VIEW · 平台总览'">STORE VIEW · 门店营业看板</span>
+                    </h1>
+                    <p class="pv2-sub">今日经营与平台总览。<b th:text="${dashboardType == 'store'} ? '4' : '8'">4</b> 项核心指标 · <b>2</b> 张趋势面板。</p>
+                </div>
+            </div>
+
+            <!-- ============ 门店营业看板 ============ -->
+            <div th:if="${dashboardType == 'store'}" id="storeDash">
+                <div class="sec-divider">门店营业看板 · 今日</div>
+                <!-- 4 指标卡 -->
+                <div class="pv2-stats">
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-yen-sign me-1" style="color:var(--oc-brand)"></i>今日营收</div>
+                        <div class="pv2-stat-val is-accent" id="kTodayRevenue">—</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-glasses me-1" style="color:var(--oc-info)"></i>今日配镜</div>
+                        <div class="pv2-stat-val" id="kTodayOrders">—</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-user-plus me-1" style="color:var(--oc-warn)"></i>今日新客</div>
+                        <div class="pv2-stat-val" id="kNewCustomers">—</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-box-open me-1" style="color:var(--oc-brand)"></i>待取镜</div>
+                        <div class="pv2-stat-val" id="kAwaitingPickup">—</div>
+                    </div>
+                </div>
+
+                <!-- 最近订单 + 状态分布 -->
+                <div class="dash-2col">
+                    <div class="col-lg-8">
+                        <div class="pv2-panel">
+                            <div class="pv2-panel-hd">
+                                <div class="pv2-panel-title">最近订单</div>
+                                <div class="pv2-panel-actions"><span class="pv2-panel-meta">实时 · 最近 6 单</span>
+                                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/pos/orders}">全部订单 <i class="fas fa-arrow-right ms-1"></i></a>
+                                </div>
+                            </div>
+                            <div class="pv2-panel-bd is-flush">
+                                <table class="pv2-mini-table">
+                                    <thead><tr><th>订单号</th><th>消费者</th><th>镜架</th><th>镜片</th><th>金额</th><th>状态</th></tr></thead>
+                                    <tbody id="recentOrdersBody">
+                                        <tr><td colspan="6" class="text-center text-muted py-4">加载中…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="pv2-panel">
+                            <div class="pv2-panel-hd">
+                                <div class="pv2-panel-title">订单状态</div>
+                                <div class="pv2-panel-actions"><span class="pv2-panel-meta">今日分布</span></div>
+                            </div>
+                            <div class="pv2-panel-bd">
+                                <canvas id="storeStatusChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ SaaS 总览 ============ -->
+            <div th:if="${dashboardType != 'store'}">
+                <div class="sec-divider">SaaS 总览 · 平台</div>
+
+                <!-- 待确认充值提醒 -->
+                <div th:if="${pendingPurchases > 0}" class="pv2-notice">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span><strong th:text="${pendingPurchases}">0</strong> 笔商家充值待确认，合计 <strong>¥<span th:text="${pendingAmount}">0</span></strong></span>
+                    <span class="spacer"></span>
+                    <a th:href="@{/admin/quota/purchases}">去确认 →</a>
+                </div>
+
+                <!-- 核心指标卡片 -->
+                <div class="pv2-stats">
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-industry me-1" style="color:var(--oc-brand)"></i>商家总数</div>
+                        <div class="pv2-stat-val is-accent" th:text="${totalFactories}">0</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-store me-1" style="color:var(--oc-info)"></i>门店总数</div>
+                        <div class="pv2-stat-val" th:text="${totalStores}">0</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-shopping-cart me-1" style="color:var(--oc-warn)"></i>订单总数</div>
+                        <div class="pv2-stat-val" th:text="${totalOrders}">0</div>
+                    </div>
+                    <div class="pv2-stat">
+                        <div class="pv2-stat-lbl"><i class="fas fa-chart-line me-1" style="color:var(--oc-brand)"></i>总营收</div>
+                        <div class="pv2-stat-val" th:text="'¥' + ${totalRevenue}">¥0</div>
+                    </div>
+                </div>
+
+                <!-- 第二行指标 -->
+                <div class="pv2-stats">
+                    <div class="pv2-stat"><div class="pv2-stat-lbl"><i class="fas fa-users me-1" style="color:var(--oc-info)"></i>会员总数</div><div class="pv2-stat-val" th:text="${totalUsers}">0</div></div>
+                    <div class="pv2-stat"><div class="pv2-stat-lbl"><i class="fas fa-box me-1" style="color:var(--oc-brand)"></i>商品总数</div><div class="pv2-stat-val" th:text="${totalProducts}">0</div></div>
+                    <div class="pv2-stat"><div class="pv2-stat-lbl"><i class="fas fa-camera me-1" style="color:var(--oc-warn)"></i>AI试戴额度</div><div class="pv2-stat-val" th:text="${tryonUsed}">0</div></div>
+                    <div class="pv2-stat"><div class="pv2-stat-lbl"><i class="fas fa-brain me-1" style="color:var(--oc-brand)"></i>模型Token</div><div class="pv2-stat-val" th:text="${modelUsed}">0</div></div>
+                </div>
+
+                <!-- 图表行 -->
+                <div class="dash-2col">
+                    <div class="col-lg-8">
+                        <div class="pv2-panel">
+                            <div class="pv2-panel-hd"><div class="pv2-panel-title">月度订单趋势</div><div class="pv2-panel-actions"><span class="pv2-panel-meta">近 12 个月</span></div></div>
+                            <div class="pv2-panel-bd"><canvas id="orderChart" height="200"></canvas></div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="pv2-panel">
+                            <div class="pv2-panel-hd"><div class="pv2-panel-title">额度消耗</div><div class="pv2-panel-actions"><span class="pv2-panel-meta">本月</span></div></div>
+                            <div class="pv2-panel-bd"><canvas id="quotaChart" height="200"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 商家列表 -->
+                <div class="pv2-panel">
+                    <div class="pv2-panel-hd">
+                        <div class="pv2-panel-title">商家列表</div>
+                        <div class="pv2-panel-actions">
+                            <span class="pv2-panel-meta" th:text="'共 ' + ${factories != null ? #lists.size(factories) : 0} + ' 家'">共 0 家</span>
+                            <a class="btn btn-success btn-sm" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-1"></i>手动充值</a>
+                            <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/saas/factories}">管理商家 <i class="fas fa-arrow-right ms-1"></i></a>
+                        </div>
+                    </div>
+                    <div class="pv2-panel-bd is-flush">
+                        <table class="pv2-mini-table">
+                            <thead><tr><th>名称</th><th>联系人</th><th>电话</th><th>等级</th><th>门店数</th><th>状态</th><th>操作</th></tr></thead>
+                            <tbody>
+                                <tr th:each="f : ${factories}">
+                                    <td class="fw-bold" th:text="${f.factoryName}">-</td>
+                                    <td th:text="${f.contactPerson}">-</td>
+                                    <td th:text="${f.phone}">-</td>
+                                    <td><span class="pv2-tag-ok" th:text="${f.level}">-</span></td>
+                                    <td th:text="${f.storeCount}">-</td>
+                                    <td><span class="pv2-tag-ok" th:text="${f.status}">-</span></td>
+                                    <td><a class="so-act" th:href="@{/admin/quota/recharge(factoryId=${f.id})}"><i class="fas fa-coins"></i> 充值</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div><!-- /saas wrapper -->
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+document.addEventListener('DOMContentLoaded',function(){
+    // === SaaS 图表 ===
+    var oc=document.getElementById('orderChart');
+    if(oc){new Chart(oc.getContext('2d'),{
+        type:'bar',
+        data:{
+            labels:[[${monthLabels}]],
+            datasets:[{label:'订单数',data:[[${monthOrders}]],backgroundColor:'#2563eb',borderRadius:4,borderSkipped:false}]
+        },
+        options:{
+            responsive:true,maintainAspectRatio:true,
+            plugins:{legend:{display:false}},
+            scales:{y:{beginAtZero:true,grid:{color:'#f3f4f6'}},x:{grid:{display:false}}}
+        }
+    })}
+    var qc=document.getElementById('quotaChart');
+    // 注意：内联表达式不能与 JS 数组括号连写成三层方括号，Thymeleaf 内联解析器会被截断（坑 2026-10-28-20）
+    var qTryon = [[${tryonUsed} ?: 0]];
+    var qModel = [[${modelUsed} ?: 0]];
+    if(qc){new Chart(qc.getContext('2d'),{
+        type:'doughnut',
+        data:{labels:['AI试戴','模型Token'],datasets:[{data:[qTryon,qModel],backgroundColor:['#9333ea','#2563eb'],borderWidth:0}]},
+        options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom',labels:{padding:16,usePointStyle:true}}}}
+    })}
+
+    // === 门店看板 ===
+    var sd=document.getElementById('storeDash');
+    if(sd){
+        var sm={PENDING:'待支付',PENDING_PROCESS:'待加工',PROCESSING:'加工中',PENDING_DELIVERY:'待取镜',SHIPPED:'已发货',ARRIVED:'已到店',COMPLETED:'已完成',PICKED_UP:'已取镜',CANCELLED:'已取消'};
+        // V2 语义胶囊：完成/到店→ok，进行中→warn，取消→muted（对齐 saas-ops-v2.css 三态）
+        var sc={PENDING:'pv2-tag-warn',PENDING_PROCESS:'pv2-tag-warn',PROCESSING:'pv2-tag-warn',PENDING_DELIVERY:'pv2-tag-warn',SHIPPED:'pv2-tag-warn',ARRIVED:'pv2-tag-ok',COMPLETED:'pv2-tag-ok',PICKED_UP:'pv2-tag-ok',CANCELLED:'pv2-tag-muted'};
+        fetch('/admin/dashboard/today',{headers:{Accept:'application/json'}})
+            .then(function(r){return r.json()})
+            .then(function(d){
+                if(d.error){document.getElementById('recentOrdersBody').innerHTML='<tr><td colspan="6" class="text-center text-danger py-4">'+d.error+'</td></tr>';return}
+                document.getElementById('kTodayRevenue').textContent='¥'+(d.todayRevenue||0);
+                document.getElementById('kTodayOrders').textContent=d.todayOrders||0;
+                document.getElementById('kNewCustomers').textContent=d.newCustomers||0;
+                document.getElementById('kAwaitingPickup').textContent=d.awaitingPickup||0;
+                var rows=(d.recentOrders||[]).map(function(o){
+                    var st=o.status||'PENDING';
+                    return '<tr>'+
+                        '<td class="small" style="font-family:monospace">'+(o.orderNo||'-')+'</td>'+
+                        '<td>'+(o.consumerName||'-')+'</td>'+
+                        '<td class="small">'+(o.frameName||'-')+'</td>'+
+                        '<td class="small">'+(o.lensName||'-')+'</td>'+
+                        '<td class="fw-bold">¥'+(o.totalAmount||0)+'</td>'+
+                        '<td><span class="'+(sc[st]||'pv2-tag-muted')+'">'+(sm[st]||st)+'</span></td>'+
+                    '</tr>';
+                }).join('');
+                document.getElementById('recentOrdersBody').innerHTML=rows||'<tr><td colspan="6" class="text-center text-muted py-4">今日暂无订单</td></tr>';
+                var counts={};
+                (d.recentOrders||[]).forEach(function(o){var s=o.status||'PENDING';counts[s]=(counts[s]||0)+1});
+                var labels=Object.keys(counts);
+                if(labels.length&&document.getElementById('storeStatusChart')){
+                    var clrs=['#f59e0b','#06b6d4','#3b82f6','#16a34a','#9333ea','#dc2626'];
+                    new Chart(document.getElementById('storeStatusChart').getContext('2d'),{
+                        type:'doughnut',
+                        data:{labels:labels.map(function(s){return sm[s]||s}),datasets:[{data:labels.map(function(s){return counts[s]}),backgroundColor:clrs.slice(0,labels.length),borderWidth:0}]},
+                        options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom',labels:{padding:12,usePointStyle:true,font:{size:11}}}}}
+                    });
+                }
+            })
+            .catch(function(e){
+                document.getElementById('recentOrdersBody').innerHTML='<tr><td colspan="6" class="text-center text-danger py-4">加载失败: '+e.message+'</td></tr>';
+            });
+    }
+});
+</script>
+</body>
+</html>

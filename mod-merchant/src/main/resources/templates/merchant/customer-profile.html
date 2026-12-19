@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="${pageTitle}">会员档案</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为该会员的全量数据，不受下方列表展示条数影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}/customers(id=${store.id})}"><i class="fas fa-arrow-left me-1"></i>返回会员数据</a>
+</div>
+
+<div class="row g-4">
+<!-- 会员信息 -->
+<div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-user me-2"></i>会员信息</h6></div>
+        <div class="card-body">
+            <div class="text-center mb-3">
+                <div style="width:72px;height:72px;border-radius:50%;background:#eef1f5;display:inline-flex;align-items:center;justify-content:center;font-size:28px;color:#8a94a6"><i class="fas fa-user"></i></div>
+                <h5 class="mt-2 mb-0" th:text="${memberDisplayName}">会员</h5>
+                <div class="text-muted small" th:if="${memberNameSource == 'WECHAT'}">微信昵称</div>
+                <div class="text-muted small" th:if="${memberNameSource == 'PHONE'}">手机尾号</div>
+            </div>
+            <table class="table table-sm table-borderless small mb-0">
+                <tr><td class="text-muted">ID</td><td th:text="${member.id}">1</td></tr>
+                <tr><td class="text-muted">手机号</td><td th:text="${member.phone != null} ? ${member.phone} : '-'">-</td></tr>
+                <tr><td class="text-muted">渠道</td><td th:text="${member.channel != null} ? ${member.channel} : 'MANUAL'">-</td></tr>
+                <tr><td class="text-muted">状态</td><td th:text="${member.status != null} ? ${member.status} : '-'">-</td></tr>
+                <tr><td class="text-muted">最后到店</td><td th:text="${member.lastVisitAt != null} ? ${#temporals.format(member.lastVisitAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td></tr>
+                <tr><td class="text-muted">账号ID</td><td th:text="${member.userId != null} ? ${member.userId} : '-'">-</td></tr>
+                <tr><td class="text-muted">试戴次数</td><td th:text="${#lists.size(records)} + ' 次'">0</td></tr>
+            </table>
+        </div>
+    </div>
+</div>
+<!-- 试戴记录 -->
+<div class="col-md-8">
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-vr-cardboard me-2"></i>AI试戴记录</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>时间</th><th>镜框</th><th>来源</th><th>动作</th><th>结果图</th><th>脸型数据</th><th style="width:96px">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="rec : ${records}">
+                            <td class="small" th:text="${rec.createdAt != null} ? ${#temporals.format(rec.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                            <td>
+                                <span th:text="${rec.frameName != null} ? ${rec.frameName} : ('#' + (rec.frameId != null ? rec.frameId : '?'))">-</span>
+                            </td>
+                            <td>
+                                <span th:text="${rec.source == 'DEVICE'} ? 'AI试戴机' : (${rec.source == 'MOBILE'} ? '手机' : (${rec.source == 'PC'} ? '电脑' : (${rec.source == 'IPAD'} ? 'iPad' : ${rec.source})))">-</span>
+                            </td>
+                            <td><span th:text="${rec.action != null} ? ${rec.action} : 'TRYON'">TRYON</span></td>
+                            <td>
+                                <img th:if="${rec.resultImage != null and rec.resultImage != ''}"
+                                     th:src="${rec.resultImage.startsWith('data:') or rec.resultImage.startsWith('http')} ? ${rec.resultImage} : ('https://lenscabin.com' + ${rec.resultImage})"
+                                     style="width:56px;height:56px;object-fit:cover;border-radius:6px;background:#f0ede8" alt="结果图">
+                                <span th:unless="${rec.resultImage != null and rec.resultImage != ''}" class="text-muted">-</span>
+                            </td>
+                            <td>
+                                <span th:if="${rec.faceData != null and rec.faceData != ''}" class="text-muted small" title="点击查看">有</span>
+                                <span th:unless="${rec.faceData != null and rec.faceData != ''}" class="text-muted">-</span>
+                            </td>
+                            <td>
+                                <span class="row-actions">
+                                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(records)}">
+                            <td colspan="7" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无试戴记录</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 全部订单（2026-09-16 添加） -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-shopping-cart me-2"></i>全部订单</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>订单号</th><th>下单时间</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="order : ${orders}">
+                            <td class="small" th:text="${order.orderNo != null} ? ${order.orderNo} : '-'">-</td>
+                            <td class="small" th:text="${order.createdAt != null} ? ${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                            <td>
+                                <span th:text="${order.consumerName != null} ? ${order.consumerName} : '-'">-</span>
+                            </td>
+                            <td>
+                                <span th:text="${order.totalAmount != null} ? ('¥' + ${order.totalAmount}) : '¥0'">¥0</span>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${order.status == 'PAID'} ? 'bg-success' : (${order.status == 'PENDING'} ? 'bg-warning' : 'bg-secondary')" th:text="${order.status != null} ? ${order.status} : '-'">-</span>
+                            </td>
+                            <td>
+                                <span class="row-actions">
+                                    <a class="row-act is-primary" th:href="@{/merchant/orders/{id}(id=${order.id})}" title="查看详情">
+                                        <i class="fas fa-eye"></i><span>详情</span>
+                                    </a>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(orders)}">
+                            <td colspan="6" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无订单</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 收货地址 -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-map-marker-alt me-2"></i>收货地址</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>收货人</th><th>手机号</th><th>地区</th><th>详细地址</th><th>默认</th><th style="width:96px">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="addr : ${addresses}">
+                            <td th:text="${addr.consignee != null} ? ${addr.consignee} : '-'">-</td>
+                            <td th:text="${addr.phone != null} ? ${addr.phone} : '-'">-</td>
+                            <td th:text="${addr.region != null} ? ${addr.region} : '-'">-</td>
+                            <td class="small" th:text="${addr.address != null} ? ${addr.address} : '-'">-</td>
+                            <td>
+                                <span th:if="${addr.isDefault}" class="badge bg-primary">默认</span>
+                                <span th:unless="${addr.isDefault}" class="text-muted">-</span>
+                            </td>
+                            <td>
+                                <span class="row-actions">
+                                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(addresses)}">
+                            <td colspan="6" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无收货地址</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 优惠券 -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-ticket-alt me-2"></i>优惠券</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>优惠券ID</th><th>状态</th><th>领取时间</th><th>使用时间</th><th style="width:96px">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="coupon : ${coupons}">
+                            <td th:text="${coupon.couponId != null} ? ${coupon.couponId} : '-'">-</td>
+                            <td>
+                                <span class="badge" th:classappend="${coupon.status == 'AVAILABLE'} ? 'bg-success' : (${coupon.status == 'USED'} ? 'bg-secondary' : 'bg-warning')" th:text="${coupon.status != null} ? ${coupon.status} : '-'">-</span>
+                            </td>
+                            <td class="small" th:text="${coupon.claimedAt != null} ? ${#temporals.format(coupon.claimedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                            <td class="small" th:text="${coupon.usedAt != null} ? ${#temporals.format(coupon.usedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                            <td>
+                                <span class="row-actions">
+                                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(coupons)}">
+                            <td colspan="5" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无优惠券</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 积分记录 -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-coins me-2"></i>积分记录（当前积分：<span th:text="${member.points != null} ? ${member.points} : 0">0</span>）</h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>时间</th><th>类型</th><th>变动积分</th><th>变动后余额</th><th>备注</th><th style="width:96px">操作</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="log : ${pointsLogs}">
+                            <td class="small" th:text="${log.createdAt != null} ? ${#temporals.format(log.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                            <td th:text="${log.changeType != null} ? ${log.changeType} : '-'">-</td>
+                            <td>
+                                <span th:text="${log.changeAmount >= 0 ? '+' : ''} + ${log.changeAmount}" 
+                                      th:classappend="${log.changeAmount >= 0 ? 'text-success' : 'text-danger'}">0</span>
+                            </td>
+                            <td th:text="${log.balanceAfter != null} ? ${log.balanceAfter} : '-'">-</td>
+                            <td class="small" th:text="${log.remark != null} ? ${log.remark} : '-'">-</td>
+                            <td>
+                                <span class="row-actions">
+                                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(pointsLogs)}">
+                            <td colspan="6" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无积分记录</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+</div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

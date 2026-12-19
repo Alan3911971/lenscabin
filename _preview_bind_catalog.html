@@ -1,0 +1,330 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>平台账号绑定 - LensCabin</title>
+    <style>
+        .workbench-container { padding: 24px 32px; background: #f8fafc; min-height: calc(100vh - 60px); width: 100%; }
+        .card { border: 1px solid #e4e4e7 !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,.05) !important; background: #ffffff !important; }
+        .platform-card { transition: all .15s ease; padding: 20px !important; }
+        .platform-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08) !important; border-color: #d4d4d8 !important; }
+        .badge-active { background: #dcfce7; color: #166534; }
+        .badge-expired { background: #fee2e2; color: #991b1b; }
+        .badge-unbound { background: #f4f4f5; color: #71717a; }
+        .plat-icon { width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 22px; }
+        .btn-primary, .btn-outline-secondary, .btn-outline-danger { 
+            background: #18181b !important; 
+            border: 1px solid #18181b !important; 
+            color: #ffffff !important; 
+            border-radius: 8px !important; 
+            font-weight: 500;
+        }
+        .btn-primary:hover, .btn-outline-secondary:hover, .btn-outline-danger:hover { 
+            background: #27272a !important; 
+            border-color: #27272a !important; 
+        }
+    </style>
+</head>
+<body style="background: #f8fafc !important;">
+
+<div class="admin-main" style="background: #f8fafc !important;">
+    
+    <div class="workbench-container" style="padding: 24px 32px; background: #f8fafc; min-height: calc(100vh - 60px); max-width: 1200px; margin: 0 auto; width: 100%; box-sizing: border-box; overflow-y: auto; max-height: calc(100vh - 60px);">
+    <div class="card p-3 mb-3">
+        <div class="small text-secondary">
+            <i class="bi bi-info-circle"></i>
+            绑定各平台账号后，AI 内容流水线发布时将<b>先检测已绑定平台</b>，只对能发布的平台执行发布；未绑定的平台自动跳过。
+            发布为模拟人工方式，请确保浏览器已登录对应平台的创作者账号。
+        </div>
+    </div>
+
+    <div class="row g-3" id="platformGrid"><script>
+const PLATFORM_CATS = [
+    {id: 'video', name: '短视频'},
+    {id: 'article', name: '图文资讯'},
+    {id: 'community', name: '种草社区'},
+    {id: 'ecom', name: '电商本地生活'},
+    {id: 'live', name: '直播'},
+    {id: 'social', name: '社交'},
+    {id: 'office', name: '办公协作'},
+    {id: 'audio', name: '音频'},
+];
+
+const PLATFORM_META = {
+
+    /* ===== 短视频 ===== */
+    DOUYIN: {name: '抖音', icon: 'bi-music-note-beamed', color: '#161823', cat: 'video', status: 'ready', scan: true},
+    KUAISHOU: {name: '快手', icon: 'bi-camera-video', color: '#ff4906', cat: 'video', status: 'ready', scan: true},
+    CHANNELS: {name: '视频号', icon: 'bi-wechat', color: '#07c160', cat: 'video', status: 'ready', scan: true},
+    BILIBILI: {name: '哔哩哔哩', icon: 'bi-play-btn', color: '#fb7299', cat: 'video', status: 'ready', scan: true},
+    XIGUA: {name: '西瓜视频', icon: 'bi-play-circle', color: '#ff6022', cat: 'video', status: 'ready', scan: true},
+    HUOSHAN: {name: '火山引擎', icon: 'bi-fire', color: '#ff5722', cat: 'video', status: 'ready', scan: true},
+    HUOSHAN_APP: {name: '抖音火山版', icon: 'bi-fire', color: '#ff7043', cat: 'video', status: 'ready', scan: false},
+    MIAOPAI: {name: '秒拍', icon: 'bi-lightning', color: '#ff9500', cat: 'video', status: 'ready', scan: false},
+    MEIPAI: {name: '美拍', icon: 'bi-camera', color: '#ff3399', cat: 'video', status: 'ready', scan: true},
+    PEARVIDEO: {name: '梨视频', icon: 'bi-play-btn-fill', color: '#ff6600', cat: 'video', status: 'ready', scan: true},
+
+    /* ===== 图文资讯 ===== */
+    TOUTIAO: {name: '头条号', icon: 'bi-newspaper', color: '#f04142', cat: 'article', status: 'ready', scan: true},
+    BAIJIAHAO: {name: '百家号', icon: 'bi-google', color: '#4e6ef2', cat: 'article', status: 'ready', scan: true},
+    QIEHAO: {name: '企鹅号', icon: 'bi-tencent-qq', color: '#12b7f5', cat: 'article', status: 'ready', scan: true},
+    DAYUHAO: {name: '大鱼号', icon: 'bi-fish', color: '#ff9500', cat: 'article', status: 'ready', scan: true},
+    WANGYIHAO: {name: '网易号', icon: 'bi-music-note', color: '#e60026', cat: 'article', status: 'ready', scan: true},
+    SOHUHAO: {name: '搜狐号', icon: 'bi-suit-heart', color: '#ff3333', cat: 'article', status: 'ready', scan: true},
+    WECHAT_OA: {name: '微信公众号', icon: 'bi-wechat', color: '#07c160', cat: 'article', status: 'ready', scan: true},
+    JIANSHU: {name: '简书', icon: 'bi-pen', color: '#ea6f5a', cat: 'article', status: 'ready', scan: true},
+    ZHIHU: {name: '知乎', icon: 'bi-question-circle', color: '#0066ff', cat: 'article', status: 'ready', scan: true},
+    CSDN: {name: 'CSDN', icon: 'bi-code-slash', color: '#fc5531', cat: 'article', status: 'ready', scan: true},
+    JUEJIN: {name: '掘金', icon: 'bi-gem', color: '#1e80ff', cat: 'article', status: 'ready', scan: true},
+    SEGFAULT: {name: 'SegmentFault', icon: 'bi-bug', color: '#009a61', cat: 'article', status: 'ready', scan: true},
+    INFOQ: {name: 'InfoQ', icon: 'bi-info-circle', color: '#0d6efd', cat: 'article', status: 'ready', scan: false},
+    OSCHINA: {name: '开源中国', icon: 'bi-github', color: '#2c3e50', cat: 'article', status: 'ready', scan: true},
+
+    /* ===== 种草社区 ===== */
+    XIAOHONGSHU: {name: '小红书', icon: 'bi-book', color: '#ff2442', cat: 'community', status: 'ready', scan: true},
+    WEIBO: {name: '微博', icon: 'bi-sina-weibo', color: '#e6162d', cat: 'community', status: 'ready', scan: true},
+    DOUBAN: {name: '豆瓣', icon: 'bi-book-half', color: '#2e963d', cat: 'community', status: 'ready', scan: true},
+    TIEBA: {name: '贴吧', icon: 'bi-chat-square', color: '#3b82f6', cat: 'community', status: 'ready', scan: true},
+    TIANYA: {name: '天涯社区', icon: 'bi-globe2', color: '#64748b', cat: 'community', status: 'ready', scan: false},
+    OASIS: {name: '绿洲', icon: 'bi-flower1', color: '#22c55e', cat: 'community', status: 'ready', scan: true},
+
+    /* ===== 电商本地生活 ===== */
+    TAOBAO_LIVE: {name: '淘宝直播', icon: 'bi-bag', color: '#ff5000', cat: 'ecom', status: 'ready', scan: true},
+    JD_LIVE: {name: '京东直播', icon: 'bi-bag-check', color: '#e1251b', cat: 'ecom', status: 'ready', scan: true},
+    PDD: {name: '拼多多', icon: 'bi-cart', color: '#e02e24', cat: 'ecom', status: 'ready', scan: false},
+    VIPSHOP: {name: '唯品会', icon: 'bi-gift', color: '#f10180', cat: 'ecom', status: 'ready', scan: true},
+    DEWU: {name: '得物', icon: 'bi-box-seam', color: '#f04b4c', cat: 'ecom', status: 'ready', scan: true},
+    XIANYU: {name: '闲鱼', icon: 'bi-recycle', color: '#ffcc00', cat: 'ecom', status: 'ready', scan: true},
+    DIANPING: {name: '大众点评', icon: 'bi-star', color: '#ff6633', cat: 'ecom', status: 'ready', scan: true},
+    MEITUAN: {name: '美团', icon: 'bi-shop', color: '#ffc300', cat: 'ecom', status: 'ready', scan: true},
+    DOUYIN_SHOP: {name: '抖音小店', icon: 'bi-shop-window', color: '#161823', cat: 'ecom', status: 'ready', scan: true},
+    KS_SHOP: {name: '快手小店', icon: 'bi-shop', color: '#ff4906', cat: 'ecom', status: 'ready', scan: true},
+    XHS_SHOP: {name: '小红书商家', icon: 'bi-shop', color: '#ff2442', cat: 'ecom', status: 'ready', scan: true},
+
+    /* ===== 直播 ===== */
+    HUYA: {name: '虎牙直播', icon: 'bi-broadcast', color: '#ff9d00', cat: 'live', status: 'ready', scan: true},
+    DOUYU: {name: '斗鱼直播', icon: 'bi-broadcast-pin', color: '#ff5d23', cat: 'live', status: 'ready', scan: false},
+    QQ_LIVE: {name: '企鹅直播', icon: 'bi-tencent-qq', color: '#12b7f5', cat: 'live', status: 'ready', scan: true},
+    YY_LIVE: {name: 'YY直播', icon: 'bi-mic', color: '#f8b62d', cat: 'live', status: 'ready', scan: true},
+    HUAJIAO: {name: '花椒直播', icon: 'bi-camera-reels', color: '#e53935', cat: 'live', status: 'ready', scan: false},
+
+    /* ===== 社交 ===== */
+    MOMO: {name: '陌陌', icon: 'bi-people', color: '#4cd964', cat: 'social', status: 'ready', scan: false},
+    TANTAN: {name: '探探', icon: 'bi-heart', color: '#ff6b6b', cat: 'social', status: 'ready', scan: true},
+    SOUL: {name: 'Soul', icon: 'bi-heart-pulse', color: '#ffb6c1', cat: 'social', status: 'ready', scan: true},
+    QQZONE: {name: 'QQ空间', icon: 'bi-stars', color: '#12b7f5', cat: 'social', status: 'ready', scan: true},
+    QQKD: {name: 'QQ看点', icon: 'bi-eye', color: '#0d6efd', cat: 'social', status: 'ready', scan: false},
+
+    /* ===== 办公协作 ===== */
+    WECOM: {name: '企业微信', icon: 'bi-building', color: '#07c160', cat: 'office', status: 'ready', scan: true},
+    DINGTALK: {name: '钉钉', icon: 'bi-pin-map', color: '#1677ff', cat: 'office', status: 'ready', scan: true},
+    FEISHU: {name: '飞书', icon: 'bi-chat', color: '#3370ff', cat: 'office', status: 'ready', scan: true},
+
+    /* ===== 音频 ===== */
+    XIMALAYA: {name: '喜马拉雅', icon: 'bi-headphones', color: '#ff6600', cat: 'audio', status: 'ready', scan: true}
+};
+
+async function load() {
+    /* ===== 预览专用：假数据（正式版走 fetch）===== */
+    const d = {list: [
+        {id:3,  platform:'DOUYIN',      accountName:'抖音账号',   status:'ACTIVE', loginState:'VALID'},
+        {id:31, platform:'DOUYIN',      accountName:'雨萱',       status:'ACTIVE', loginState:'VALID'},
+        {id:32, platform:'KUAISHOU',    accountName:'梅奶奶',     status:'ACTIVE', loginState:'VALID'},
+        {id:34, platform:'CHANNELS',    accountName:'梅奶奶',     status:'ACTIVE', loginState:'VALID'},
+        {id:35, platform:'BILIBILI',    accountName:'梅奶奶',     status:'ACTIVE', loginState:'VALID'},
+        {id:36, platform:'TOUTIAO',     accountName:'梅奶奶',     status:'ACTIVE', loginState:'VALID'},
+        {id:33, platform:'XIAOHONGSHU', accountName:'梅奶奶',     status:'ACTIVE', loginState:'VALID'},
+        {id:37, platform:'VIPSHOP',     accountName:'唯品会账号', status:'ACTIVE', loginState:'VALID'},
+        {id:7,  platform:'WEIBO',       accountName:'微博账号',   status:'ACTIVE', loginState:'EXPIRED'},
+        {id:8,  platform:'ZHIHU',       accountName:'知乎账号',   status:'ACTIVE', loginState:'VALID'},
+        {id:9,  platform:'MEITUAN',     accountName:'美团账号',   status:'ACTIVE', loginState:'VALID'},
+        {id:10, platform:'TAOBAO_LIVE', accountName:'淘宝直播',   status:'ACTIVE', loginState:'VALID'}
+    ]};
+    /* ===== 预览结束 ===== */
+    const bound = {};
+    (d.list || []).forEach(a => { bound[a.platform] = a; });
+    const grid = document.getElementById('platformGrid');
+    let html = '';
+    PLATFORM_CATS.forEach(cat => {
+        const codes = Object.keys(PLATFORM_META).filter(p => PLATFORM_META[p].cat === cat.id);
+        if (!codes.length) return;
+        const boundCnt = codes.filter(p => bound[p] && bound[p].status === 'ACTIVE').length;
+        html += '<div class="col-12 mt-2"><div class="d-flex align-items-center flex-wrap" style="gap:8px;">'
+            + '<span class="fw-bold" style="font-size:14px;">' + cat.name + '</span>'
+            + '<span class="small text-secondary">' + codes.length + ' 个平台</span>'
+            + '<span class="badge" style="background:#dcfce7;color:#166534;">已绑定 ' + boundCnt + '</span>'
+            + '</div><hr style="margin:8px 0 12px;"></div>';
+        html += codes.map(p => {
+        const meta = PLATFORM_META[p];
+        const a = bound[p];
+        const isBound = a && a.status === 'ACTIVE';
+        const st = isBound ? (a.loginState === 'VALID' ? 'valid' : 'expired') : 'none';
+        const badgeHtml = st === 'valid'
+            ? '<span class="badge badge-active">已登录·保持中</span>'
+            : st === 'expired'
+                ? '<span class="badge badge-expired">登录态过期·需重扫码</span>'
+                : '<span class="badge badge-unbound">未绑定</span>';
+        let btnHtml;
+        if (st === 'valid') {
+            btnHtml = `<button class="btn btn-sm flex-grow-1" style="background:#18181b;border-color:#18181b;color:#fff;border-radius:8px;" onclick="reScan('${p}')">重新扫码</button><button class="btn btn-sm flex-grow-1" style="background:#fff;border:1px solid #e4e4e7;color:#0f172a;border-radius:8px;" onclick="unbind(${a.id}, '${meta.name}')">解绑</button>`;
+        } else if (st === 'expired') {
+            // 已接入但异常，显示醒目的红色重新绑定按钮
+            btnHtml = `<button class="btn btn-sm flex-grow-1" style="background:#dc2626;border-color:#dc2626;color:#fff;border-radius:8px;" onclick="bind('${p}')">⚠️ 重新绑定</button><button class="btn btn-sm flex-grow-1" style="background:#fff;border:1px solid #e4e4e7;color:#0f172a;border-radius:8px;" onclick="unbind(${a.id}, '${meta.name}')">解绑</button>`;
+        } else {
+            btnHtml = `<button class="btn btn-sm flex-grow-1" style="background:#18181b;border-color:#18181b;color:#fff;border-radius:8px;" onclick="bind('${p}')">绑定账号</button>`;
+        }
+        let statusBadge;
+        if (meta.status === 'ready') {
+            if (st === 'expired') {
+                statusBadge = '<span class="badge bg-danger" style="position:absolute;top:12px;right:12px;">已接入·异常</span>';
+            } else {
+                statusBadge = '<span class="badge bg-success" style="position:absolute;top:12px;right:12px;">已接入</span>';
+            }
+        } else {
+            statusBadge = '<span class="badge bg-secondary" style="position:absolute;top:12px;right:12px;">待接入</span>';
+        }
+        if (meta.scan === false) {
+            statusBadge = '<span class="badge" style="position:absolute;top:12px;right:12px;background:#f4f4f5;color:#71717a;" title="该平台 PC 端登录页不提供二维码">无扫码入口</span>';
+        }
+        return `
+        <div class="col-md-4 col-lg-4">
+            <div style="background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;position:relative;height:100%;box-shadow:0 1px 3px rgba(0,0,0,.05);">
+                ${statusBadge}
+                <div class="d-flex align-items-center mb-3">
+                    <div style="width:40px;height:40px;border-radius:10px;background:${meta.color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;margin-right:12px;">
+                        <i class="bi ${meta.icon}"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <div class="fw-bold" style="font-size:16px;">${meta.name}</div>
+                        <div class="small text-secondary">${isBound ? a.accountName : '未绑定'}</div>
+                    </div>
+                </div>
+                <div class="small text-secondary mb-3" style="font-size:13px;">${isBound && a.remark ? a.remark : ''}${st === 'expired' ? ' <span style="color:#dc2626">连续7天未运行，登录态已失效</span>' : ''}</div>
+                <div class="d-flex gap-2">
+                    ${btnHtml}
+                </div>
+            </div>
+        </div>`;
+        }).join('');
+    });
+    grid.innerHTML = html;
+}
+
+async function bind(platform) {
+    const meta = PLATFORM_META[platform];
+    if (meta.scan === false) {
+        alert('「' + meta.name + '」暂不支持扫码绑定。\n\n原因：该平台 PC 端登录页不提供二维码（多为仅 App 端登录、站点已关停或需商家后台授权），服务端浏览器打开后拿不到二维码。\n\n如需使用该平台，请在浏览器里手动登录后联系我们接入。');
+        return;
+    }
+    if (meta.status === 'pending') {
+        alert('「' + meta.name + '」平台正在紧急接入中，即将上线，敬请期待！\n当前已支持：抖音、快手、小红书、哔哩哔哩、头条号、视频号');
+        return;
+    }
+    // 启动服务端浏览器，弹出该平台登录二维码
+    const r = await fetch('/merchant/api/platform-accounts/scan-start', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({platform})
+    });
+    const d = await r.json();
+    if (!d.success) { alert(d.message); return; }
+    showScanModal(platform, meta.name, d.qrUrl);
+}
+
+function reScan(platform) { bind(platform); }
+
+function showScanModal(platform, name, qrUrl) {
+    const existing = document.getElementById('scanModal');
+    if (existing) existing.remove();
+    const modal = document.createElement('div');
+    modal.id = 'scanModal';
+    modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
+    modal.innerHTML = `
+        <div style="background:#fff;border-radius:14px;padding:20px;width:1200px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">
+            <h6 class="fw-bold mb-1"><i class="bi bi-qr-code-scan me-1 text-primary"></i>${name} 扫码绑定</h6>
+            <div class="small text-secondary mb-2">在下方窗口里操作：切"扫码登录"tab → 用 ${name} App 扫码 → 手机点确认</div>
+            <div id="scanQrBox" style="background:#000;border-radius:10px;overflow:hidden;width:100%;height:780px;">
+                <iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe>
+            </div>
+            <div id="scanState" class="small text-secondary mt-2">远程桌面已连接，等待扫码…</div>
+            <div class="d-flex gap-2 mt-2">
+                <button class="btn btn-primary btn-sm" style="width:95%;" onclick="confirmBind('${platform}', '${name}')">绑定完成</button>
+                <button class="btn btn-outline-secondary btn-sm" style="width:5%;padding:2px 5px;font-size:10px;" onclick="document.getElementById('scanModal').remove()">×</button>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+    pollScan(platform, name);
+}
+
+async function confirmBind(platform, name) {
+    const st = document.getElementById('scanState');
+    if (st) st.innerHTML = '<span style="color:#1677ff;font-weight:600;">正在确认绑定…</span>';
+    try {
+        const r = await fetch('/merchant/api/platform-accounts/bind-scan', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({platform})
+        });
+        const d = await r.json();
+        if (st) {
+            if (d.success) {
+                st.innerHTML = '<span style="color:#52c41a;font-weight:600;">✓ ' + name + '账号已绑定</span>';
+                setTimeout(() => { const m = document.getElementById('scanModal'); if (m) m.remove(); load(); }, 1000);
+            } else {
+                st.innerHTML = '<span style="color:#ff4d4f;">绑定失败: ' + (d.message || '未知错误') + '</span>';
+            }
+        }
+    } catch (e) {
+        if (st) st.innerHTML = '<span style="color:#ff4d4f;">绑定失败: ' + e.message + '</span>';
+    }
+}
+
+async function pollScan(platform, name) {
+    let tries = 0;
+    const timer = setInterval(async () => {
+        tries++;
+        try {
+            const r = await fetch('/merchant/api/platform-accounts/scan-status?platform=' + platform);
+            const d = await r.json();
+            const st = document.getElementById('scanState');
+            if (!st) { clearInterval(timer); return; }
+            if (d.state === 'done') {
+                st.innerHTML = '<span style="color:#52c41a;font-weight:600;">✓ 扫码成功，' + name + '账号已绑定</span>';
+                clearInterval(timer);
+                setTimeout(() => { const m = document.getElementById('scanModal'); if (m) m.remove(); load(); }, 1200);
+            } else if (d.state === 'timeout') {
+                st.innerHTML = '<span style="color:#ff4d4f;">扫码超时，请重新点击「绑定账号」</span>';
+                clearInterval(timer);
+            } else if (d.state === 'waiting_scan') {
+                st.innerHTML = '请用 ' + name + ' App 扫码登录…';
+                const img = document.getElementById('scanQrImg');
+                if (img) img.src = (d.qrUrl || img.src) + '?t=' + Date.now();
+            } else if (d.state === 'starting') {
+                st.innerHTML = '正在打开 ' + name + ' 登录页…';
+            }
+        } catch (e) { /* ignore */ }
+        if (tries > 120) { clearInterval(timer); const st = document.getElementById('scanState'); if (st) st.innerHTML = '<span style="color:#ff4d4f;">绑定超时，请重试</span>'; }
+    }, 3000);
+}
+
+async function unbind(id, name) {
+    if (!confirm('确认解除' + name + '账号绑定？解除后发布时将跳过该平台。')) return;
+    const r = await fetch('/merchant/api/platform-accounts/unbind', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id})
+    });
+    const d = await r.json();
+    alert(d.message);
+    load();
+}
+
+load();
+</script>
+    </div>
+    </div>
+</div>
+</body>
+</html>
+
+
+

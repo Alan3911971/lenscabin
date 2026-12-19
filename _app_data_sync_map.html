@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>店员端 App × 门店后台 · 数据同步清单（生产库实证）</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1a1d21; --sub:#5b6470; --line:#e3e7ec;
+  --red:#c62828; --green:#2e7d32; --amber:#ef6c00; --blue:#1565c0; --grey:#8a929c;
+}
+*{box-sizing:border-box}
+body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--ink);
+  font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;overflow-x:hidden;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+h2{font-size:19px;margin:36px 0 12px;padding-left:11px;border-left:4px solid var(--blue)}
+h3{font-size:16px;margin:22px 0 8px;color:var(--sub)}
+.meta{color:var(--sub);font-size:13px;margin-bottom:22px}
+.card{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#eef1f5;font-weight:600;white-space:nowrap}
+td code{background:#f2f4f7;padding:1px 5px;border-radius:4px;font-size:12.5px}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.t-real{background:#e8f5e9;color:var(--green)}
+.t-dirty{background:#fff3e0;color:var(--amber)}
+.t-miss{background:#ffebee;color:var(--red)}
+.t-demo{background:#eceff1;color:var(--grey)}
+.alert{border-left:4px solid var(--red);background:#fff5f5;padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+.alert.ok{border-color:var(--green);background:#f4faf4}
+.alert.warn{border-color:var(--amber);background:#fff9f0}
+.alert b{display:block;margin-bottom:4px}
+ul{margin:6px 0 6px 20px;padding:0}
+li{margin:3px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0;font-weight:500}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12.5px}
+.foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>店员端 App × 门店后台 · 数据同步清单</h1>
+<div class="meta">
+  数据来源：生产库 <span class="mono">121.229.160.2 → lenscabin_com</span> 实查（2026-10-17）+ 门店后台源码（mod-merchant 控制器/模板只读）<br>
+  范围：开单 / 手动填单 / 订单待办 / 发货 / 售后 / 加工 / 记录 / 我的
+</div>
+
+<div class="alert">
+  <b>一句话结论</b>
+  门店后台已有 <b>19 张可用业务表</b>、<b>6 组状态枚举</b>，覆盖 App 六个屏的全部内容。
+  但设计稿里有 <b>6 处用了演示值</b>、<b>8 处字段/数据源选错</b>、<b>2 处业务事实是我编的</b>，必须按本清单逐项改掉。
+</div>
+
+<!-- ============ 1. 六屏数据源矩阵 ============ -->
+<h2>一、六屏 × 数据源矩阵（App 每一块内容读哪张表）</h2>
+<table>
+<tr>
+  <th style="width:110px">App 屏</th>
+  <th style="width:150px">UI 区块</th>
+  <th style="width:230px">真实数据源（表.字段）</th>
+  <th style="width:80px">生产条数</th>
+  <th>备注</th>
+</tr>
+
+<tr><td rowspan="5"><b>开单助手</b><br><span class="mono" style="font-size:11px">chat2/dual</span></td>
+  <td>顾客</td><td><code>lc_store_member</code>（按手机号查/建）<br><code>lc_spectacle_order.consumer_name/consumer_phone</code></td><td>11 / 90</td><td>按手机号命中会员才带会员价，否则建临时顾客</td></tr>
+<tr><td>验光单</td><td><code>lc_spectacle_order</code> 的 8 个平铺字段<br><span class="mono">left_sph/left_cyl/left_axis/left_pd + right_*</span></td><td>90 单中仅 <b>2 单有值</b></td><td>★ <code>lc_prescription</code> 表 <b>0 条</b>且 <code>prescription_id</code> <b>90 单全 NULL</b> —— 处方不进独立表，直接落订单平铺列</td></tr>
+<tr><td>商品</td><td><code>lc_merchant_product</code>（name/retail_price/stock/<b>need_processing</b>/barcode/material/spec_json）</td><td>15</td><td>★ <code>lc_store_product</code> <b>0 条</b>；门店没有自己的商品表，商品池在总部表按 factory 查</td></tr>
+<tr><td>金额</td><td><code>lc_spectacle_order</code>：total_amount / actual_pay_amount / discount_rate / first_order_discount / processing_fee</td><td>90</td><td>算法必须照抄 <span class="mono">MerchantGuideOrderController.save</span></td></tr>
+<tr><td>草稿</td><td><code>ai_sales_agent_order_draft</code>（31 列，2026-10-17 已建）</td><td><b>0 条</b></td><td>表结构齐全，尚未产生真实数据</td></tr>
+
+<tr><td rowspan="2"><b>手动填单</b><br><span class="mono" style="font-size:11px">manual</span></td>
+  <td>商品搜索</td><td><code>/merchant/guide-orders/search-frames</code>、<code>/search-lenses</code><br>（内部 <span class="mono">findByFactoryIdAndStatus</span> + <code>type=='FRAME' || productCategory=='镜框'</code> 双条件）</td><td>15</td><td>★ 15 个商品里 <b>12 个 <code>type</code> 是空串</b>，靠 product_category 兜底，两个条件缺一不可</td></tr>
+<tr><td>套餐/优惠券/折扣</td><td><code>lc_prescription_package</code> <b>0 条</b>、<code>lc_coupon</code> 1 条（<b>status=DRAFT 未启用</b>）、<code>lc_multi_discount</code> <b>0 条</b>、<code>lc_first_order_discount</code> 1 条（enabled=1）</td><td>0/1/0/1</td><td>★ 只有<b>首单优惠</b>是真在生效的配置，其余三项目前无数据</td></tr>
+
+<tr><td rowspan="4"><b>待办/发货/售后</b><br><span class="mono" style="font-size:11px">ops</span></td>
+  <td>订单列表</td><td><code>lc_spectacle_order</code>（status / processing_status / delivery_mode / urgent）</td><td>90</td><td>按 store_id 过滤；90 单全在 store_id=1</td></tr>
+<tr><td>发货</td><td>同表：express_company / express_no / <code>status→PENDING_DELIVERY</code> / picked_up_at / picked_up_by</td><td>已发货 2 单</td><td>★ 触发发货的判据是 <code>status=='PENDING_DELIVERY'</code>，不是 delivery_mode（后者 15 单还是 NULL）</td></tr>
+<tr><td>售后</td><td><code>lc_store_refund</code>（status / after_sale_type / refund_type / return_express_* / remake_count / warranty_status）</td><td>16</td><td>★ <code>order_id</code> 指向的是 <code>lc_spectacle_order.id</code>（历史 bug 已修），<b>不是</b> lc_order.id</td></tr>
+<tr><td>支付流水</td><td><code>lc_payment_record</code>（out_trade_no / amount / platform / status / paid_at）</td><td>28</td><td>退款回执取这里的 transaction_id</td></tr>
+
+<tr><td rowspan="2"><b>加工台</b><br><span class="mono" style="font-size:11px">proc3</span></td>
+  <td>加工队列</td><td><code>lc_spectacle_order.processing_status / processing_progress / processing_node / processor_name / processing_start_at / processing_end_at</code></td><td>90</td><td>5 个枚举 + 进度百分比，映射表写死在 <span class="mono">MerchantProcessingController</span></td></tr>
+<tr><td>加工人工费</td><td><code>lc_merchant_wo_process.assigned_worker/wage_amount/outsourced</code></td><td><b>0 条</b></td><td>★ 结构是"门店内部工人+按件工费"，但<b>从来没有记录</b>。加工人/工费要新增落库位置</td></tr>
+
+<tr><td rowspan="2"><b>记录/顾客</b><br><span class="mono" style="font-size:11px">rec</span></td>
+  <td>试戴记录</td><td><code>lc_tryon_record</code>（customer_id / frame_name / result_image / face_data / source / device_sn）</td><td>105</td><td>★ <code>guide_id</code> <b>105 条全 NULL</b> → 「谁的业绩」暂时算不出来</td></tr>
+<tr><td>顾客档案</td><td><code>lc_store_member</code> + <code>lc_guide_profile</code>（can_change_price 等权限）</td><td>11 / 2</td><td>★ 会员表里 4 条 name 是 NULL 或 wx_ 开头（脏数据，App 需兜底显示手机号）</td></tr>
+</table>
+
+<!-- ============ 2. 枚举字典 ============ -->
+<h2>二、状态枚举真实取值（App 徽章/筛选项必须逐字对齐）</h2>
+
+<div class="card">
+<h3 style="margin-top:0">订单状态 <code>lc_spectacle_order.status</code></h3>
+<table>
+<tr><th style="width:150px">枚举值</th><th style="width:120px">后台中文</th><th style="width:90px">生产条数</th><th>来源</th></tr>
+<tr><td><code>PENDING</code> / <code>CREATED</code></td><td>待支付</td><td>49</td><td>orders.html L249</td></tr>
+<tr><td><code>PAID</code></td><td>已支付</td><td>11</td><td>orders.html L250</td></tr>
+<tr><td><code>PENDING_PROCESS</code></td><td>待加工</td><td>17</td><td>orders.html L251</td></tr>
+<tr><td><code>PROCESSING</code></td><td>加工中</td><td>1</td><td>orders.html L252</td></tr>
+<tr><td><code>PENDING_DELIVERY</code></td><td>待交付</td><td>0</td><td>orders.html L253 · <span class="tag t-dirty">发货按钮的唯一触发态</span></td></tr>
+<tr><td><code>COMPLETED</code></td><td>已完成</td><td>4</td><td>orders.html L254</td></tr>
+<tr><td><code>REFUNDED</code></td><td>已退款</td><td>6</td><td>orders.html L255</td></tr>
+<tr><td><code>CANCELLED</code></td><td>已取消</td><td>0</td><td>orders.html L256</td></tr>
+<tr><td colspan="4" style="background:#fff9f0"><b>库里还混进了两个后台不认的值</b>：<code>SHIPPED</code>(2 单) 在 CSS/筛选里<b>没有对应项</b>，会被渲染成无徽章的裸文本</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">加工状态 <code>processing_status</code> + 进度 <code>processing_progress</code></h3>
+<table>
+<tr><th style="width:150px">枚举值</th><th style="width:110px">后台中文</th><th style="width:90px">进度%</th><th style="width:80px">生产条数</th><th>说明</th></tr>
+<tr><td><code>PRESCRIPTION_PENDING</code></td><td>待确认处方</td><td>10</td><td>0</td><td>加工第一道关：处方没确认不许开工</td></tr>
+<tr><td><code>PENDING</code></td><td>待加工</td><td>20</td><td>56</td><td>主力队列</td></tr>
+<tr><td><code>PROCESSING</code></td><td>加工中</td><td>50</td><td>4</td><td>实测进度有 30/40/50/60 四种，<b>与 50 不符</b></td></tr>
+<tr><td><code>QC</code></td><td>质检完成</td><td>80</td><td>0</td><td>—</td></tr>
+<tr><td><code>READY</code></td><td>待取货</td><td>100</td><td>3</td><td>置 READY 时后端会自动把 status 推成 PENDING_DELIVERY</td></tr>
+<tr><td><code>SHIPPED</code></td><td>已发货</td><td>—</td><td>1 + 2 条中文"已发货"</td><td><span class="tag t-miss">脏数据</span> 中文值后端不认</td></tr>
+<tr><td><code>NULL</code></td><td>待处理</td><td>0</td><td>24</td><td>3 条 progress 也是 NULL</td></tr>
+</table>
+<p style="font-size:13px;color:var(--sub);margin:8px 0 0">进度映射表写死在 <span class="mono">MerchantProcessingController.PROCESSING_STATUS_PROGRESS</span>，
+App 端<b>不要自己再写一份</b>，应调 <span class="mono">POST /merchant/processing/update-status</span> 由后端落 progress。</p>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">售后 <code>lc_store_refund</code></h3>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+<div>
+<h4 style="margin:6px 0">售后类型 after_sale_type</h4>
+<table>
+<tr><th>枚举</th><th>中文</th><th>生产</th></tr>
+<tr><td><code>ONLY_REFUND</code></td><td>仅退款</td><td>0</td></tr>
+<tr><td><code>RETURN_REFUND</code></td><td>退货退款</td><td>0</td></tr>
+<tr><td><code>REMAKE</code></td><td>度数重配</td><td>0</td></tr>
+<tr><td><code>REPAIR</code></td><td>镜框维修</td><td>0</td></tr>
+<tr><td><code>LENS_CHANGE</code></td><td>镜片更换</td><td>0</td></tr>
+<tr><td><code>CARE</code></td><td>售后保养</td><td>0</td></tr>
+<tr><td><code>NULL</code> → 显示「常规售后」</td><td>常规售后</td><td><b>16 条全是这个</b></td></tr>
+</table>
+<p style="font-size:12.5px;color:var(--red);margin:6px 0 0">
+<b>⚠ 设计稿 ops 屏写的是「质量问题 / 个人后悔 / 部分缺失」——这是我编的，库里根本没这三个值。</b>
+正确做法：按上表 6 个枚举做类型选择器，另用 <code>refund_type</code>(RETURN/EXCHANGE/REFUND) 表达退换退款方向。</p>
+</div>
+<div>
+<h4 style="margin:6px 0">状态 status</h4>
+<table>
+<tr><th>枚举</th><th>中文</th><th>生产</th></tr>
+<tr><td><code>SUBMITTED</code></td><td>待审核</td><td>7</td></tr>
+<tr><td><code>APPROVED</code></td><td>待退货</td><td>3</td></tr>
+<tr><td><code>RETURN_SHIPPED</code></td><td>退货中</td><td>1</td></tr>
+<tr><td><code>COMPLETED</code></td><td>已完成</td><td>5</td></tr>
+<tr><td><code>REJECTED</code></td><td>已驳回</td><td>0</td></tr>
+</table>
+<p style="font-size:12.5px;color:var(--sub);margin:6px 0 0">
+退货链路字段齐备：<code>return_express_company/no</code>、<code>return_shipped_at</code>、
+<code>return_received_at</code>、<code>remake_count</code>、<code>warranty_status</code>、
+<code>new_prescription</code>/<code>old_prescription</code>（重配前后处方对比）。</p>
+</div>
+</div>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">其余枚举（开单表单用）</h3>
+<table>
+<tr><th style="width:130px">字段</th><th style="width:330px">真实取值</th><th>生产分布 / 备注</th></tr>
+<tr><td>取镜方式 <code>pickup_method</code></td><td><code>STORE_PICKUP</code> 到店自提 / <code>AGENT_DELIVERY</code> 代发货 / <code>EXPRESS</code> 快递</td><td>NULL 89 / STORE_PICKUP 1 · <b>89 单是 NULL</b>，新单必填</td></tr>
+<tr><td>交付方式 <code>delivery_mode</code></td><td><code>EXPRESS</code> / <code>PICKUP</code> / <code>SELF_PICKUP</code></td><td>47 / 12 / 16 / NULL 15 · 与 pickup_method <b>语义重叠，App 要定一个主字段</b></td></tr>
+<tr><td>支付方式 <code>payment_method</code></td><td><code>WECHAT</code> / <code>ALIPAY</code> / <code>CASH</code> / <code>CARD</code></td><td>75 / 0 / 1 / NULL 14 · 支付流水 platform 里还有 CARD、CASH</td></tr>
+<tr><td>加急 <code>urgent</code></td><td><code>NORMAL</code> / <code>URGENT</code></td><td>NORMAL 50 / NULL 40 · <b>URGENT 生产上 0 条</b></td></tr>
+<tr><td>加工方式 <code>process_mode</code></td><td><code>STORE_MADE</code> 本店加工 / 其他</td><td>STORE_MADE 16 / NULL 74 · 印证"本店自加工"</td></tr>
+<tr><td>订单来源 <code>order_source</code></td><td><code>GUIDE</code> 导购开单 / <code>ONLINE</code> 线上 / <code>AGENT</code> Agent开单 / <code>WALK_IN</code> 到店</td><td>15 / 65 / 2 / 7 / NULL 1 · <b>App 开单要写 AGENT</b> 以便区分 AI 开单</td></tr>
+<tr><td>营销类型 <code>marketing_type</code></td><td><code>NONE</code> 普通 / <code>GROUP_BUY</code> / <code>FLASH_SALE</code> / <code>FISSION</code></td><td>—</td></tr>
+<tr><td>商品加工勾选 <code>need_processing</code></td><td><code>bit(1)</code>：<b>01 = 需要加工，NULL = 不需要</b></td><td>15 个商品中 10 个=01、5 个=NULL · ★ <b>NULL 不等于 0，是"没勾"</b></td></tr>
+<tr><td>商品类别 <code>product_category</code></td><td><code>FRAME</code> / <code>LENS</code> / <code>FINISHED</code> 成镜 / <code>CARE</code> 护理</td><td>8 / 4 / 2 / 1</td></tr>
+</table>
+</div>
+
+<!-- ============ 3. 必须改掉的问题 ============ -->
+<h2>三、必须改掉的 16 处（按严重度排序）</h2>
+
+<div class="card">
+<h3 style="margin-top:0;color:var(--red)">A 级 · 业务事实错误（继续留着会误导店员）</h3>
+<table>
+<tr><th style="width:26px">#</th><th style="width:200px">问题</th><th>证据与改法</th></tr>
+<tr><td>1</td><td>ops 屏售后类型写「质量问题/个人后悔/部分缺失」</td><td>库里 <code>after_sale_type</code> 枚举是 ONLY_REFUND / RETURN_REFUND / REMAKE / REPAIR / LENS_CHANGE / CARE，<b>生产 16 条全是 NULL</b>。→ 改成 6 个真实枚举 + <code>refund_type</code> 表退/换/退方向</td></tr>
+<tr><td>2</td><td>售后没有区分「门店自担 / 厂家承担」</td><td><code>lc_store_refund</code> 无该字段，<code>warranty_status</code> 生产全 NULL。→ 要么加字段（需你拍板），要么 App 上不显示该维度</td></tr>
+<tr><td>3</td><td>加工台「外包方」下拉可能填演示工厂</td><td><code>lc_factory</code> 仅 1 条「Demo眼镜工厂」且 domain=NULL = 演示数据。→ 外包方改成<b>自由文本输入</b>，不提供下拉候选</td></tr>
+<tr><td>4</td><td>「用这次试戴记录开单」拿不到处方</td><td><code>lc_tryon_record</code> 无处方列（只有 face_data/result_image）；<code>lc_prescription</code> 0 条。→ 试戴记录<b>只能带出顾客+镜架</b>，处方仍需验光或手填，界面上要写明</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0;color:var(--amber)">B 级 · 数据源选错（会取到空表或错表）</h3>
+<table>
+<tr><th style="width:26px">#</th><th style="width:200px">问题</th><th>证据与改法</th></tr>
+<tr><td>5</td><td>商品表可能取 <code>lc_store_product</code></td><td>该表 <b>0 条</b>。门店商品实际在 <code>lc_merchant_product</code>（按 factory_id 归属），后台开单页就是这么查的 → App 必须同源</td></tr>
+<tr><td>6</td><td>套餐取 <code>lc_prescription_package</code></td><td><b>0 条</b>。→ 套餐选择器无数据时显示"本店暂未配置套餐"，不许摆演示套餐</td></tr>
+<tr><td>7</td><td>优惠券按"可用券"渲染</td><td><code>lc_coupon</code> 仅 1 条且 <b>status=DRAFT</b>（未发布）。→ 只显示 status 生效且在有效期内的，否则显示"暂无可用券"</td></tr>
+<tr><td>8</td><td>整单多件折扣 <code>lc_multi_discount</code></td><td><b>0 条</b>。→ 该功能整体置灰</td></tr>
+<tr><td>9</td><td>售后订单用 <code>lc_order.id</code> 关联</td><td><code>lc_store_refund.order_id</code> 指向 <code>lc_spectacle_order.id</code>（历史上就是这里出过 P0 静默退款 bug）→ <b>一律用 SpectacleOrderRepository</b></td></tr>
+<tr><td>10</td><td>发货按钮按 delivery_mode 亮</td><td>真实判据是 <code>status=='PENDING_DELIVERY'</code>；delivery_mode 有 15 单 NULL 会漏掉 → 按 status 判断</td></tr>
+<tr><td>11</td><td>试戴记录挂「导购业绩」</td><td><code>lc_tryon_record.guide_id</code> <b>105 条全 NULL</b> → 「谁的记录」只能显示"未归属"，不许瞎归给当前登录人</td></tr>
+<tr><td>12</td><td>顾客详情显示历次处方变化</td><td><code>lc_prescription</code> 0 条、订单平铺列仅 2 单有值 → 历史曲线<b>基本是空的</b>，界面要如实显示"暂无处方记录"</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0;color:var(--blue)">C 级 · 脏数据兜底（不改数据，App 要能扛）</h3>
+<table>
+<tr><th style="width:26px">#</th><th style="width:200px">问题</th><th>证据与改法</th></tr>
+<tr><td>13</td><td><code>status='SHIPPED'</code> 后台无徽章</td><td>库里 2 单 SHIPPED，orders.html 没有对应 CSS 类 → App 补一条映射「已发货」，或让后端补类</td></tr>
+<tr><td>14</td><td>加工状态混入中文"已发货"</td><td>2 条 <code>processing_status='已发货'</code> → App 读加工状态时按白名单过滤，脏值归入"其他"并上报</td></tr>
+<tr><td>15</td><td>会员名可为 NULL / wx_ 开头</td><td>11 条会员里 4 条 name 为 NULL 或 <code>wx_7gm4t64nrsat12</code> → 列表兜底显示脱敏手机号</td></tr>
+<tr><td>16</td><td>大量字段 NULL</td><td>90 单里 pickup_method 空 89、urgent 空 40、processing_status 空 24、processing_progress 空 25 → 列表/详情所有空值显示"—"，<b>不许用 0 或占位符冒充</b></td></tr>
+</table>
+</div>
+
+<!-- ============ 4. 生产现状 ============ -->
+<h2>四、生产库现状（同步前的真实底数）</h2>
+<div class="card">
+<h3 style="margin-top:0">有数据的表（可直接支撑 App）</h3>
+<table>
+<tr><th style="width:230px">表</th><th style="width:70px">条数</th><th>说明</th></tr>
+<tr><td><code>lc_spectacle_order</code></td><td>90</td><td><b>订单主表</b>，全部 store_id=1；来源：线上 65 / 导购 15 / 到店 7 / Agent 2</td></tr>
+<tr><td><code>lc_tryon_record</code></td><td>105</td><td>试戴记录，来源 DEVICE 44 / PC 27 / ONLINE 19 / KIOSK 1</td></tr>
+<tr><td><code>lc_payment_record</code></td><td>28</td><td>支付流水 WECHAT 16 / ALIPAY 6 / CASH 4 / CARD 1</td></tr>
+<tr><td><code>lc_order_log</code></td><td>27</td><td>订单操作流水（发货/确认处方/开始加工…），App 可直接做时间轴</td></tr>
+<tr><td><code>lc_store_refund</code></td><td>16</td><td>售后单</td></tr>
+<tr><td><code>lc_order</code> / <code>lc_order_item</code></td><td>84 / 63</td><td>线上商城订单（前台），<b>与 spectacle_order 是两张割裂的表</b></td></tr>
+<tr><td><code>lc_merchant_product</code></td><td>15</td><td>商品池（10 个需加工 / 5 个不需）</td></tr>
+<tr><td><code>lc_store_member</code></td><td>11</td><td>门店会员</td></tr>
+<tr><td><code>lc_store_staff</code></td><td>6</td><td>员工：店长2/管理员1/导购2/验光1，全在 store_id=1</td></tr>
+<tr><td><code>lc_store_frame_inventory</code></td><td>10</td><td>门店镜架库存（含跨店调拨）</td></tr>
+<tr><td><code>lc_store</code></td><td>3</td><td>Demo门店-旗舰店 / 试镜仓体验店(河西) / (新街口)</td></tr>
+<tr><td><code>lc_guide_profile</code></td><td>2</td><td>导购权限档案（can_change_price 等）</td></tr>
+<tr><td><code>lc_transfer_order</code></td><td>1</td><td>调拨单</td></tr>
+<tr><td><code>lc_first_order_discount</code></td><td>1</td><td>首单优惠 enabled=1 生效中</td></tr>
+<tr><td><code>lc_coupon</code></td><td>1</td><td>开业满减券，但 <b>DRAFT 未启用</b></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0;color:var(--red)">空表（对应功能在 App 上必须显示"未配置"，不许摆演示数据）</h3>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px">
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_prescription</div><b>0</b> 处方表<br><span style="font-size:12px;color:var(--sub)">处方落订单平铺列</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_product</div><b>0</b> 门店商品<br><span style="font-size:12px;color:var(--sub)">用 lc_merchant_product</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_prescription_package</div><b>0</b> 套餐<br><span style="font-size:12px;color:var(--sub)">套餐选择器空</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_multi_discount</div><b>0</b> 多件折扣<br><span style="font-size:12px;color:var(--sub)">整体置灰</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_wo_process</div><b>0</b> 加工工序<br><span style="font-size:12px;color:var(--sub)">加工人/工费无落点</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_inventory</div><b>0</b> 库存<br><span style="font-size:12px;color:var(--sub)">用 frame_inventory</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_category</div><b>0</b> 门店分类<br><span style="font-size:12px;color:var(--sub)">用 lc_category(5)</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_material</div><b>0</b> 物料<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_qc</div><b>0</b> 质检<br><span style="font-size:12px;color:var(--sub)">QC 走 processing_status</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_appointment</div><b>0</b> 预约<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_repair</div><b>0</b> 维修<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_shift</div><b>0</b> 交接班<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_store_followup</div><b>0</b> 跟进<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_outbound_order</div><b>0</b> 出库单<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_work_order</div><b>0</b> 生产工单<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_sales_order</div><b>0</b> 销售单<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_piece_wage</div><b>0</b> 计件工资<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">lc_merchant_customer</div><b>0</b> 工厂客户<br><span style="font-size:12px;color:var(--sub)">—</span></div>
+<div style="padding:10px 12px;background:#fafbfc;border:1px solid var(--line);border-radius:6px"><div class="mono" style="font-size:12px">ai_sales_agent_order_draft</div><b>0</b> AI 草稿<br><span style="font-size:12px;color:var(--sub)">表已建好</span></div>
+</div>
+</div>
+
+<!-- ============ 5. 待确认 ============ -->
+<h2>五、三个需要你拍板的问题</h2>
+<div class="card">
+<table>
+<tr><th style="width:26px">#</th><th style="width:230px">问题</th><th>为什么必须问你</th></tr>
+<tr><td>1</td><td><b>加工人 / 工费 / 外包记到哪？</b></td>
+<td>现有 <code>lc_merchant_wo_process</code>（有 assigned_worker / wage_amount / outsourced）字段结构完全对得上，但<b>一条记录都没有</b>且它挂在 factory_id 上。
+   三个选项：① 直接启用它但补 store_id；② 在 <code>lc_spectacle_order</code> 加三列；③ 新建门店加工表。<b>我倾向 ①</b>（字段现成、改动最小），但要你同意。</td></tr>
+<tr><td>2</td><td><b>试戴记录归属导购要不要现在补？</b></td>
+<td>105 条记录 guide_id 全 NULL，所以"谁的业绩"算不出来。补数据属于写生产库（规矩 28），<b>我不会自己动</b>。要不要在 iPad/小程序试戴成功时把当前登录导购写进去？</td></tr>
+<tr><td>3</td><td><b>AI 开单的 order_source 写什么？</b></td>
+<td>库里有 <code>GUIDE</code>(导购开单 15) 和 <code>AGENT</code>(Agent开单 2) 两个值。AI 助手开的单我认为应该写 <code>AGENT</code>，让后台能区分"人开的"和"AI 开的"。你确认吗？</td></tr>
+</table>
+</div>
+
+<div class="foot">
+生成时间 2026-10-17 20:55 · 数据全部来自生产库实查与 mod-merchant 源码只读，未写入任何生产数据<br>
+核对基线：<span class="mono">共享记忆 15b8e078/3124行 · 规矩文档 a111236e/682行 · 踩坑日志 4b808844/2957行 · 知识图谱 a9b680c8/1985行</span>
+</div>
+
+</div>
+</body>
+</html>

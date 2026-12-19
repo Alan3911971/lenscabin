@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>充值台账 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .lg-nums { display: flex; gap: 10px; margin-bottom: 14px; }
+        .lg-num { flex: 1 1 0; min-width: 0; }
+        .lg-num .v { font-size: 24px; font-weight: 750; letter-spacing: -.4px; font-variant-numeric: tabular-nums; word-break: break-all; line-height: 1.15; }
+        .lg-num .l { font-size: 11.5px; color: var(--sp-ink-3); margin-top: 3px; }
+        .lg-eq { font-size: 11.5px; color: var(--sp-ink-3); margin: -4px 0 12px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('充值台账')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">充值台账</div>
+                    <div class="sp-sub">每一笔额度何时、通过什么渠道入账的凭证</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/quota}"><i class="fas fa-arrow-left"></i> 额度总览</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-grid-2 mb-3">
+                <div class="card">
+                    <div class="card-body">
+                        <div style="font-weight:650;font-size:14px;margin-bottom:14px"><i class="fas fa-microchip" style="color:var(--sp-blue)"></i> 模型 Token</div>
+                        <div class="lg-nums">
+                            <div class="lg-num"><div class="v" th:text="${modelTopup}">0</div><div class="l">累计充值</div></div>
+                            <div class="lg-num"><div class="v" th:text="${modelPay}">0</div><div class="l">累计消耗</div></div>
+                            <div class="lg-num"><div class="v" style="color:var(--sp-blue)" th:text="${modelBalance}">0</div><div class="l">当前余额</div></div>
+                        </div>
+                        <div class="lg-eq">充值 − 消耗 = 余额</div>
+                        <div th:if="${modelCheck == 'OK'}" class="sp-receipt" style="margin:0"><i class="fas fa-check-circle"></i>账本已核对一致</div>
+                        <div th:unless="${modelCheck == 'OK'}" class="sp-error" style="margin:0"><i class="fas fa-triangle-exclamation"></i>账本不符，请联系 SaaS 管理员核对</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <div style="font-weight:650;font-size:14px;margin-bottom:14px"><i class="fas fa-camera" style="color:var(--sp-brand)"></i> AI 试戴</div>
+                        <div class="lg-nums">
+                            <div class="lg-num"><div class="v" th:text="${tryonTopup}">0</div><div class="l">累计充值</div></div>
+                            <div class="lg-num"><div class="v" th:text="${tryonPay}">0</div><div class="l">累计消耗</div></div>
+                            <div class="lg-num"><div class="v" style="color:var(--sp-brand-deep)" th:text="${tryonBalance}">0</div><div class="l">当前余额</div></div>
+                        </div>
+                        <div class="lg-eq">充值 − 消耗 = 余额</div>
+                        <div th:if="${tryonCheck == 'OK'}" class="sp-receipt" style="margin:0"><i class="fas fa-check-circle"></i>账本已核对一致</div>
+                        <div th:unless="${tryonCheck == 'OK'}" class="sp-error" style="margin:0"><i class="fas fa-triangle-exclamation"></i>账本不符，请联系 SaaS 管理员核对</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">入账凭证明细</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(topups)} 条|">共 0 条</span>
+                </div>
+                <div class="table-wrap" th:if="${!#lists.isEmpty(topups)}">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>时间</th><th>类型</th><th>渠道</th><th class="num">入账数量</th><th class="num">实付金额</th><th>支付单号</th><th>操作人</th><th>状态</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="t : ${topups}">
+                            <td style="font-size:12px;color:var(--sp-ink-2);white-space:nowrap" th:text="${t.createdAt != null ? #temporals.format(t.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${t.quotaType == 'TRYON'}">AI 试戴</span>
+                                <span class="badge-tag is-blue" th:if="${t.quotaType != 'TRYON'}">模型 Token</span>
+                            </td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${t.channel == 'WECHAT_PAY'}">微信支付</span>
+                                <span class="badge-tag is-amber" th:if="${t.channel == 'SAAS_MANUAL'}">SaaS 后台</span>
+                                <span class="badge-tag is-blue" th:if="${t.channel == 'PROMO'}">赠送</span>
+                                <span class="badge-tag" th:if="${t.channel == 'ADJUST_LEGACY'}">历史补记</span>
+                                <span class="badge-tag" th:if="${t.channel == 'ADJUST_DRIFT'}">账实修正</span>
+                                <span class="badge-tag" th:if="${t.channel == 'LEGACY_MIGRATED'}">凭证迁移</span>
+                                <span class="badge-tag" th:if="${t.channel != 'WECHAT_PAY' and t.channel != 'SAAS_MANUAL' and t.channel != 'PROMO' and t.channel != 'ADJUST_LEGACY' and t.channel != 'ADJUST_DRIFT' and t.channel != 'LEGACY_MIGRATED'}" th:text="${t.channel}">其他</span>
+                            </td>
+                            <td class="num" style="font-weight:650" th:text="${t.amount}">0</td>
+                            <td class="num">
+                                <span th:if="${t.totalAmount != null}" th:text="|¥${t.totalAmount}|">¥0.00</span>
+                                <span th:unless="${t.totalAmount != null}" style="color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td style="font-size:11.5px;color:var(--sp-ink-3);font-family:ui-monospace,monospace;max-width:180px;word-break:break-all"
+                                th:text="${t.paymentRef != null ? t.paymentRef : '—'}">—</td>
+                            <td style="font-size:12px" th:text="${t.operator != null ? t.operator : '系统'}">系统</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${t.status == 'EFFECTIVE'}">已入账</span>
+                                <span class="badge-tag" th:unless="${t.status == 'EFFECTIVE'}">已作废</span>
+                            </td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(topups)}">
+                    <div class="e-title">暂无充值记录</div>
+                    <div class="e-desc">门店充值后每一笔入账凭证会显示在这里</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

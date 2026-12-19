@@ -1,0 +1,213 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>物料库存</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全厂物料全量，不受下方分类筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<!-- 库存预警 -->
+<div th:if="${!lowStockAlerts.isEmpty()}" class="alert alert-danger">
+    <i class="fas fa-exclamation-triangle me-2"></i><strong>库存预警!</strong>
+    <span th:each="a : ${lowStockAlerts}" class="d-block ms-3" th:text="${a.materialName}">物料</span>
+</div>
+
+<!-- 条码扫码快速操作 -->
+<div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #6366f1;">
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-auto"><i class="fas fa-barcode text-primary" style="font-size:24px;"></i></div>
+            <div class="col-3">
+                <label class="form-label small text-muted">扫码/输入条码</label>
+                <input type="text" id="barcodeInput" class="form-control form-control-sm" placeholder="扫描条码后自动查询..." autofocus
+                       style="font-family:monospace;font-size:16px;height:38px;">
+            </div>
+            <div class="col-auto" id="scanResult" style="display:none;">
+                <span class="badge bg-primary fs-6 me-2" id="scanMaterialName">物料名</span>
+                <span class="text-muted small">当前库存: <strong id="scanCurrentStock">0</strong></span>
+            </div>
+            <div class="col-auto" id="scanActions" style="display:none;">
+                <input type="number" id="scanQty" class="form-control form-control-sm d-inline" style="width:80px;" value="1" min="1" placeholder="数量">
+                <button class="btn btn-sm btn-success" onclick="doScanTx('INBOUND')"><i class="fas fa-plus"></i> 入库</button>
+                <button class="btn btn-sm btn-warning" onclick="doScanTx('OUTBOUND')"><i class="fas fa-minus"></i> 出库</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 筛选 + 操作 -->
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<form class="row g-2" method="get"><div class="col-auto">
+<select name="category" class="form-select form-select-sm" style="width:auto;">
+<option value="">全部分类</option>
+<option value="RAW_FRAME" th:selected="${category == 'RAW_FRAME'}">镜框原料</option>
+<option value="LENS_BLANK" th:selected="${category == 'LENS_BLANK'}">镜片毛坯</option>
+<option value="HARDWARE" th:selected="${category == 'HARDWARE'}">五金辅料</option>
+<option value="SEMI_FINISHED" th:selected="${category == 'SEMI_FINISHED'}">半成品</option>
+<option value="FINISHED" th:selected="${category == 'FINISHED'}">成品</option>
+<option value="DEFECTIVE" th:selected="${category == 'DEFECTIVE'}">不良品</option>
+</select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+<div class="col-auto"><a href="/merchant/erp/materials/tx" class="btn btn-sm btn-outline-info">物料流水</a></div>
+</form></div></div>
+
+<div class="pv2-panel">
+<div class="card-header bg-white py-3 d-flex justify-content-between"><h6 class="mb-0 fw-bold"><i class="fas fa-cubes me-2"></i>物料清单</h6>
+<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建物料</button></div>
+<div id="createForm" class="p-3 border-bottom bg-light" style="display:none;">
+<form method="post" th:action="@{/merchant/erp/materials/create}" class="row g-2">
+<div class="col-3"><input name="materialCode" class="form-control form-control-sm" placeholder="编码(自动)"></div>
+<div class="col-3"><input name="materialName" class="form-control form-control-sm" placeholder="名称*" required></div>
+<div class="col-2"><select name="category" class="form-select form-select-sm">
+<option value="RAW_FRAME">镜框原料</option><option value="LENS_BLANK">镜片毛坯</option>
+<option value="HARDWARE">五金辅料</option><option value="FINISHED">成品</option></select></div>
+<div class="col-1"><input name="unit" class="form-control form-control-sm" placeholder="单位" value="副"></div>
+<div class="col-1"><input name="minStock" class="form-control form-control-sm" placeholder="预警" value="10"></div>
+<div class="col-2"><button class="btn btn-sm btn-success w-100">创建</button></div>
+</form></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table table-hover mb-0">
+<thead class="table-light"><tr><th>条码</th><th>编码</th><th>名称</th><th>分类</th><th>库存</th><th>预警</th><th>单位</th><th>库位</th><th>操作</th></tr></thead>
+<tbody>
+<tr th:each="m : ${materials}">
+<td class="small" style="font-family:monospace;color:#94a3b8;" th:text="${m.barcode ?: '-'}">条码</td>
+<td class="small" th:text="${m.materialCode}">code</td>
+<td th:text="${m.materialName}">名称</td>
+<td><span class="badge bg-light text-dark small" th:text="${m.category}">分类</span></td>
+<td><strong th:classappend="${m.currentStock <= m.minStock ? 'text-danger' : 'text-success'}" th:text="${m.currentStock}">0</strong></td>
+<td th:text="${m.minStock}">0</td>
+<td th:text="${m.unit}">副</td>
+<td th:text="${m.location ?: '-'}">库位</td>
+<td>
+<!-- 2026-12-18 像素君：动作按钮改用标准操作列规格（.row-actions / .row-act）。
+     本页无独立详情页（原料档案在行内展示），故只统一视觉规格，交互逻辑不变。 -->
+<span class="row-actions">
+<button type="button" class="row-act" onclick="tx('${m.id}','INBOUND')"><i class="fas fa-arrow-down"></i><span>入库</span></button>
+<button type="button" class="row-act" onclick="tx('${m.id}','OUTBOUND')"><i class="fas fa-arrow-up"></i><span>出库</span></button>
+</span>
+</td>
+</tr>
+</tbody></table></div></div>
+</div></div>
+
+<form id="txForm" method="post" th:action="@{/merchant/erp/materials/tx}" style="display:none;">
+<input type="hidden" name="materialId" id="txMid">
+<input type="hidden" name="type" id="txType">
+<input type="number" name="quantity" id="txQty" min="1" value="1">
+<input type="text" name="remark" id="txRemark" placeholder="备注">
+</form>
+
+<div th:replace="~{layout :: scripts}"></div>
+<!-- AI 智能库存助手 -->
+<div id="aiChatBtn" onclick="toggleChat()" style="position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;background:#8b5cf6;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(139,92,246,.4);z-index:1000;font-size:24px;transition:transform .2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform=''">
+    <i class="fas fa-robot"></i>
+</div>
+<div id="aiChatPanel" style="display:none;position:fixed;bottom:90px;right:24px;width:380px;height:500px;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.15);z-index:999;display:none;flex-direction:column;overflow:hidden;">
+    <div style="background:#8b5cf6;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;">
+        <span><i class="fas fa-robot me-2"></i>AI 库存助手</span>
+        <button onclick="toggleChat()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div id="chatMessages" style="flex:1;overflow-y:auto;padding:12px;font-size:14px;background:#f8f7f5;">
+        <div class="chat-msg ai">您好！我是AI库存助手，您可以直接告诉我：<br>• 「入库50副钛合金镜框」<br>• 「出库20副半框镜架」<br>• 「盘点全部物料」</div>
+    </div>
+    <div style="padding:10px 12px;border-top:1px solid #e2e8f0;display:flex;gap:8px;background:#fff;">
+        <input type="text" id="chatInput" placeholder="输入指令..." style="flex:1;padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;outline:none;font-size:14px;" onkeydown="if(event.key==='Enter')sendChat()">
+        <button onclick="sendChat()" style="padding:8px 16px;background:#8b5cf6;color:#fff;border:none;border-radius:8px;cursor:pointer;"><i class="fas fa-paper-plane"></i></button>
+    </div>
+</div>
+<style>
+.chat-msg{margin-bottom:10px;padding:10px 14px;border-radius:12px;max-width:85%;line-height:1.5;white-space:pre-wrap;}
+.chat-msg.ai{background:#f3e8ff;color:#4a1942;align-self:flex-start;border-bottom-left-radius:4px;}
+.chat-msg.user{background:#8b5cf6;color:#fff;margin-left:auto;border-bottom-right-radius:4px;}
+.chat-msg.done{background:#dcfce7;color:#166534;}
+</style>
+<script>
+function toggleChat() {
+    var panel = document.getElementById('aiChatPanel');
+    panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
+}
+function addChatMsg(text, cls) {
+    var msgs = document.getElementById('chatMessages');
+    var div = document.createElement('div');
+    div.className = 'chat-msg ' + cls;
+    div.innerHTML = text.replace(/\n/g, '<br>');
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+}
+function sendChat() {
+    var input = document.getElementById('chatInput');
+    var msg = input.value.trim();
+    if (!msg) return;
+    input.value = '';
+    addChatMsg(msg, 'user');
+    fetch('/merchant/erp/agent/inventory-chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message: msg})
+    }).then(function(r) { return r.json(); }).then(function(data) {
+        addChatMsg(data.reply || '(无响应)', data.done ? 'done' : 'ai');
+    }).catch(function(e) { addChatMsg('错误: ' + e.message, 'ai'); });
+}
+</script>
+<script th:inline="javascript">
+// 物料数据（从页面生成JS数组）
+var materials = [];
+/*[# th:each="m : ${materials}"]*/
+materials.push({id: [[${m.id}]], code: [[${m.materialCode}]], name: [[${m.materialName}]], barcode: [[${m.barcode} ?: '']], stock: [[${m.currentStock}]]});
+/*[/]*/
+
+// 条码扫描
+var barcodeInput = document.getElementById('barcodeInput');
+barcodeInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+        var val = this.value.trim();
+        if (!val) return;
+        var found = materials.find(function(m) { return m.barcode === val || m.code === val; });
+        if (found) {
+            document.getElementById('scanResult').style.display = 'inline-block';
+            document.getElementById('scanMaterialName').textContent = found.name;
+            document.getElementById('scanCurrentStock').textContent = found.stock;
+            document.getElementById('scanActions').style.display = 'inline-block';
+            document.getElementById('scanQty').dataset.mid = found.id;
+        } else {
+            alert('未找到条码/编码: ' + val);
+        }
+        this.value = '';
+    }
+});
+
+function doScanTx(type) {
+    var mid = document.getElementById('scanQty').dataset.mid;
+    var qty = document.getElementById('scanQty').value;
+    if (!mid || !qty) return;
+    document.getElementById('txMid').value = mid;
+    document.getElementById('txType').value = type;
+    document.getElementById('txQty').value = qty;
+    document.getElementById('txRemark').value = '扫码' + (type === 'INBOUND' ? '入库' : '出库');
+    document.getElementById('txForm').submit();
+}
+
+// 原有手动操作
+function tx(mid, type) {
+    var qty = prompt(type === 'INBOUND' ? '入库数量:' : '出库数量:', '1');
+    if (!qty) return;
+    document.getElementById('txMid').value = mid;
+    document.getElementById('txType').value = type;
+    document.getElementById('txQty').value = qty;
+    var remark = prompt('备注(可选):', '');
+    document.getElementById('txRemark').value = remark || '';
+    document.getElementById('txForm').submit();
+}
+</script>
+</body></html>

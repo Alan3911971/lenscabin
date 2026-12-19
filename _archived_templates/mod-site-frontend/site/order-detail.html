@@ -1,0 +1,36 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='订单详情 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-file-invoice"></i> 订单详情</h2>
+    <p class="order-subtitle">订单号: <b th:text="${order.orderNo}">SO-1</b></p>
+    <div class="checkout-section">
+        <h3>订单信息</h3>
+        <dl class="order-detail-info">
+            <dt>状态</dt>
+            <dd><span class="order-status" th:classappend="'s-' + ${order.status}" th:text="${order.status == 'PENDING' ? '待付款' : (order.status == 'PAID' ? '已付款' : (order.status == 'SHIPPED' ? '已发货' : (order.status == 'DELIVERED' ? '已收货' : (order.status == 'CANCELLED' ? '已取消' : '未知'))))}">待付款</span></dd>
+            <dt>金额</dt>
+            <dd><b th:text="'\uffe5' + ${#numbers.formatDecimal(order.totalAmount, 1, 2)}">0</b></dd>
+            <dt>下单时间</dt>
+            <dd th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-08-17</dd>
+            <dt>支付方式</dt>
+            <dd th:text="${order.paymentMethod != null ? order.paymentMethod : '-'}">ALIPAY</dd>
+            <dt>收货地址</dt>
+            <dd th:text="${order.shippingAddress != null ? order.shippingAddress : '-'}">地址</dd>
+        </dl>
+        <div class="order-actions"><a th:href="@{/order/list}"><i class="fas fa-arrow-left"></i> 返回列表</a><form th:if="${order.status == 'PENDING' || order.status == 'PAID'}" th:action="@{/order/cancel/{id}(id=${order.id})}" method="post" style="display:inline" onsubmit="return confirm('确认取消？')"><button class="danger" type="submit"><i class="fas fa-ban"></i> 取消订单</button></form></div>
+    </div>
+    <div class="order-detail-items">
+        <h3 style="font-family:var(--font-display);font-size:16px;font-weight:600;margin-bottom:12px">商品明细</h3>
+        <div th:if="${#lists.isEmpty(items)}" class="empty-state" style="padding:32px 0">本订单无明细</div>
+        <div class="order-item" th:each="i : ${items}">
+            <div><div style="font-weight:600" th:text="${i.frameName != null ? i.frameName : (i.lensName != null ? i.lensName : (i.itemType != null ? i.itemType : '-'))}">商品</div><div style="font-size:12px;color:var(--text-tertiary)" th:text="${i.itemType != null ? i.itemType : ''}">FRAME</div></div>
+            <div style="text-align:right"><div>￥<span th:text="${#numbers.formatDecimal(i.price, 1, 2)}">0.00</span> × <span th:text="${i.quantity}">1</span></div><div style="font-weight:600">￥<span th:text="${#numbers.formatDecimal(i.subtotal, 1, 2)}">0.00</span></div></div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+</body>
+</html>

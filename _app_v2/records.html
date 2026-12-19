@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<title>记录 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:#e4e4e7;padding:30px 22px 60px}
+.badge{font-size:10.5px;padding:2px 8px;border-radius:9px;font-weight:600}
+.badge.v{background:#7c3aed;color:#fff}
+.badge.p{background:#0f766e;color:#fff}
+.screen{width:375px;height:812px;background:#f2f2f7;border-radius:28px;overflow:hidden;position:relative;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);border:8px solid #27272a}
+
+.topbar{position:absolute;top:0;left:0;right:0;height:52px;background:#f7f7f9;
+  border-bottom:1px solid #dcdce0;display:flex;align-items:center;padding:0 12px;z-index:20}
+.topbar h1{font-size:16px;font-weight:600;flex:1;color:#181818}
+.topbar .tt{font-size:19px;color:#8e8e93;cursor:pointer}
+
+.searchbar{padding:8px 10px;background:#f7f7f9;border-bottom:1px solid #e4e4e7;
+  position:absolute;top:52px;left:0;right:0;z-index:15}
+.searchbar .s{display:flex;align-items:center;gap:7px;background:#fff;border-radius:9px;
+  padding:0 11px;height:35px;border:1px solid #e4e4e7}
+.searchbar input{flex:1;border:0;outline:0;font-size:14px;font-family:inherit;background:transparent}
+.searchbar .ic{font-size:15px;color:#a1a1aa}
+
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#f7f7f9;
+  position:absolute;top:99px;left:0;right:0;z-index:14;border-bottom:1px solid #e4e4e7}
+.chips::-webkit-scrollbar{height:0}
+.chip{flex-shrink:0;padding:5px 11px;border-radius:15px;font-size:12px;background:#fff;
+  border:1px solid #e4e4e7;color:#3f3f46;cursor:pointer}
+.chip.on{background:#7c3aed;color:#fff;border-color:#7c3aed;font-weight:500}
+.chip .c{opacity:.75;font-size:10.5px;margin-left:2px}
+
+.scroll{position:absolute;top:140px;left:0;right:0;bottom:56px;overflow-y:auto;padding:10px 10px 6px}
+.scroll.two{top:52px}
+.scroll::-webkit-scrollbar{width:0}
+
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:56px;background:#f7f7f9;
+  border-top:1px solid #dcdce0;display:flex}
+.tabbar .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:10px;color:#8e8e93;cursor:pointer}
+.tabbar .t .ic{font-size:19px;line-height:1}
+.tabbar .t.on{color:#7c3aed;font-weight:600}
+
+/* 记录卡 */
+.rc{background:#fff;border-radius:10px;padding:10px 11px;margin-bottom:8px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04);display:flex;gap:9px}
+.rc .ph{width:62px;height:62px;border-radius:9px;background:linear-gradient(135deg,#e9e9ec,#d4d4d8);
+  flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:27px;position:relative}
+.rc .ph .src{position:absolute;bottom:2px;right:2px;background:rgba(0,0,0,.62);color:#fff;
+  font-size:8.5px;padding:1px 4px;border-radius:5px}
+.rc .bd{flex:1;min-width:0}
+.rc .nm{font-size:14.5px;font-weight:600;color:#181818;display:flex;align-items:center;gap:5px;
+  margin-bottom:2px}
+.rc .ph2{font-size:11.5px;color:#8e8e93;margin-bottom:4px}
+.rc .meta{font-size:11px;color:#71717a;line-height:1.6}
+.rc .meta .r{display:flex;gap:5px}
+.rc .meta .r b{color:#181818;font-weight:600}
+.rc .acts{display:flex;gap:6px;margin-top:7px}
+.rc .acts .b{flex:1;height:29px;border:0;border-radius:6px;font-size:11.5px;cursor:pointer;
+  font-family:inherit;background:#f4f4f5;color:#3f3f46;font-weight:500}
+.rc .acts .b.pri{background:#7c3aed;color:#fff}
+.rc .acts .b.grn{background:#059669;color:#fff}
+.tag{font-size:9.5px;padding:1px 6px;border-radius:7px;font-weight:600;white-space:nowrap}
+.tg-new{background:#ede9fe;color:#5b21b6}
+.tg-vip{background:#fef3c7;color:#92400e}
+.tg-done{background:#dcfce7;color:#166534}
+.tg-no{background:#f1f5f9;color:#64748b}
+
+.empty{text-align:center;padding:40px 24px;color:#a1a1aa;font-size:12.5px;line-height:1.8}
+
+/* 日统计条 */
+.dstat{display:flex;gap:6px;margin-bottom:9px}
+.dstat .d{flex:1;background:#fff;border-radius:9px;padding:9px 6px;text-align:center;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.dstat .d .v{font-size:18px;font-weight:700;color:#7c3aed;font-variant-numeric:tabular-nums}
+.dstat .d .l{font-size:10px;color:#8e8e93;margin-top:2px}
+
+/* 我的页 */
+.mine{position:absolute;top:52px;left:0;right:0;bottom:56px;overflow-y:auto;background:#f2f2f7}
+.mine::-webkit-scrollbar{width:0}
+.prof{background:linear-gradient(150deg,#7c3aed,#5b21b6);padding:16px 14px;color:#fff}
+.prof .r1{display:flex;align-items:center;gap:11px}
+.prof .av{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.22);
+  display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:700;flex-shrink:0}
+.prof .info{flex:1}
+.prof .info .n{font-size:17px;font-weight:600;display:flex;align-items:center;gap:6px}
+.prof .info .r{font-size:11.5px;opacity:.9;margin-top:2px}
+.prof .info .r .bdg{background:rgba(255,255,255,.22);padding:1px 7px;border-radius:8px;
+  font-size:10px;margin-left:5px}
+.perf{margin-top:13px;background:rgba(255,255,255,.13);border-radius:9px;padding:10px}
+.perf .row{display:flex;padding:3px 0;font-size:12px}
+.perf .row .k{flex:1;opacity:.9}
+.perf .row .v{font-weight:600;font-variant-numeric:tabular-nums}
+
+.kpi{display:flex;gap:8px;margin:-10px 10px 10px;position:relative}
+.kpi .k{flex:1;background:#fff;border-radius:10px;padding:11px 6px;text-align:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.07)}
+.kpi .k .v{font-size:19px;font-weight:700;color:#181818;font-variant-numeric:tabular-nums}
+.kpi .k .l{font-size:10px;color:#8e8e93;margin-top:2px}
+.kpi .k .d{font-size:9.5px;margin-top:2px;color:#059669}
+.kpi .k .d.dn{color:#dc2626}
+
+.mgrp{background:#fff;margin:0 10px 10px;border-radius:10px;overflow:hidden}
+.mgrp .gh{background:#f8fafc;padding:7px 12px;font-size:11.5px;font-weight:600;color:#71717a;
+  border-bottom:1px solid #f1f1f3}
+.mrow{display:flex;align-items:center;gap:9px;padding:12px;border-bottom:1px solid #f1f1f3;
+  font-size:13.5px;color:#181818;cursor:pointer}
+.mrow:last-child{border-bottom:0}
+.mrow .ic{font-size:17px;width:24px;text-align:center}
+.mrow .t{flex:1}
+.mrow .v{font-size:12.5px;color:#8e8e93}
+.mrow .ar{font-size:15px;color:#c4c4c8}
+.mrow.hl .t{font-weight:600}
+.mrow.danger{color:#dc2626}
+
+.mini-toast{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(0,0,0,.84);
+  color:#fff;font-size:13px;padding:9px 16px;border-radius:8px;z-index:40;display:none;
+  max-width:84%;text-align:center;line-height:1.5}
+
+  font-size:12.5px;line-height:1.85;color:#d4d4d8}
+
+/* ===== 以下为「演示稿 → 真实 App」的适配层 =====
+   只改尺寸与滚动容器；设计稿的视觉规则（配色/间距/字号/圆角/阴影）全部保留原样 */
+html,body{height:100%;margin:0}
+body{background:var(--bg, #f5f5f7);padding:0;overflow:hidden}
+.app{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.screen{width:100%!important;height:100%!important;border-radius:0!important;
+  border:0!important;box-shadow:none!important;display:flex;flex-direction:column}
+.topbar{flex:none}
+.scroll{flex:1;height:auto!important;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.tabbar{flex:none}
+.mini-toast{max-width:80%;white-space:pre-line}
+/* 长标识不换行会撑破卡片（真实视口比设计稿 375px 略宽） */
+.card,.ocard,.sec,.info,.r,.note{overflow-wrap:anywhere;word-break:break-word}
+code{white-space:normal;word-break:break-all}
+
+/* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+</style>
+<link rel="stylesheet" href="app.css?v=20261022b">
+
+<link rel="stylesheet" href="native.css?v=20261022a">
+
+<style>
+/* =====================================================================
+ * v4 皮肤（2026-10-21c）：记录页对齐 v4 设计系统
+ * native.css 已接管 .rc / .dstat / .chip / .tabbar / .topbar / .searchbar，
+ * 这里只补 native.css 没覆盖到的两处：① 顶栏齿轮改成圆形按钮 ② 记录卡头像底片染品牌色。
+ * DOM / onclick / 数据层零改动。
+ * ===================================================================== */
+/* 顶栏齿轮 ⚙️：与其它页一致的圆形按钮（native.css 只设了字号/颜色，没加按钮底） */
+body .topbar .tt{width:34px;height:34px;display:inline-flex!important;align-items:center;
+  justify-content:center;border-radius:var(--r-full);background:var(--surface-2)!important;
+  color:var(--ink-2)!important;font-size:14px!important;flex-shrink:0}
+/* 记录卡头像占位：灰渐变 → 品牌浅蓝，图标与来源标也用品牌系 */
+body .rc .ph{background:var(--brand-l)!important;color:var(--brand-d)!important}
+body .rc .ph .src{background:var(--brand-d)!important;color:#fff!important}
+</style>
+
+</head>
+<body>
+<div class="app">
+<div class="view v1" data-view="v1" style="display:flex"><div class="screen" id="sc1">
+    <div class="topbar">
+      <h1>记录</h1>
+      <div class="tt">⚙️</div>
+    </div>
+
+    <div class="searchbar">
+      <div class="s">
+        <span class="ic">🔍</span>
+        <input placeholder="搜顾客姓名 / 手机号 / 订单号">
+      </div>
+    </div>
+
+    <div class="chips">
+      <span class="chip on">试戴记录 <span class="c">—</span></span>
+      <span class="chip">我的订单 <span class="c">—</span></span>
+      <span class="chip">顾客 <span class="c">—</span></span>
+      <span class="chip">现场建档 <span class="c">—</span></span>
+    </div>
+
+    <div class="scroll">
+      <div class="dstat">
+        <div class="d"><div class="v">6</div><div class="l">近 7 天试戴</div></div>
+        <div class="d"><div class="v">3</div><div class="l">今日成交</div></div>
+        <div class="d"><div class="v">1</div><div class="l">待跟进</div></div>
+      </div>
+
+      <div class="pc" style="text-align:center;color:#a1a1aa;padding:20px 0">
+        正在加载…
+      </div>
+
+      <!--
+        这里原来写死了三张示例记录卡（李芳 / 醋酸板材深棕方框 / wx_7gm4t64nrsat12），
+        是设计稿的演示数据。接口正常时 JS 会清掉它们，但**JS 没跑到就会露馅**
+        （网络异常、脚本报错那一下，店员看到的是别人的假订单）。
+        现在只留一个"正在加载…"，数据全部来自 /merchant/api/app/tryon-records。
+      -->
+    </div>
+
+    <div class="tabbar">
+      <div class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</div>
+      <div class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</div>
+      <div class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</div>
+      <div class="t on"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</div>
+      <div class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</div>
+    </div>
+    <div class="mini-toast" id="mt1"></div>
+  </div></div></div>
+
+</div>
+
+<script src="app.js?v=20261022b"></script>
+<script>
+
+function toast(el, msg){
+  var sc = el.closest('.screen') || document.querySelector('.screen');
+  var t = sc.querySelector('.mini-toast');
+  if (!t) { t=document.createElement('div'); t.className='mini-toast'; sc.appendChild(t); }
+  if (t._tm) { clearTimeout(t._tm); t._tm=null; }
+  t.textContent=''; t.style.display='block';
+  void t.offsetWidth;
+  /* 长提示要能换行显示全，一行截断等于没提示 */
+  t.style.whiteSpace = 'pre-line';
+  t.style.maxWidth = '86%';
+  t.textContent = msg;
+  t._tm = setTimeout(function(){ t.textContent=''; t.style.display='none'; }, 2600);
+}
+
+
+</script>
+<script>
+/* ======================================================================
+ * 记录页 · 数据层（新增）
+ * 设计稿的 DOM / class / onclick 一行未改。
+ * 只做：试戴记录/订单/顾客三个 tab 读真实数据，未归属标「待归属」，
+ *      「用这次记录开单」如实说明只能带顾客+镜架（试戴表没有处方列）。
+ * ====================================================================== */
+(function () {
+  'use strict';
+  /* 2026-10-21：记录卡的「认领 / 用这次记录开单 / 查订单 / 开单」是渲染出来的内联 onclick，
+     函数在本 IIFE 内 → 挂到 window，否则点了直接 ReferenceError */
+  window.claimDlg = claimDlg;
+  window.openOrder = openOrder;
+  window.openOrderFor = openOrderFor;
+  window.findOrdersOf = findOrdersOf;
+  var F = AppFmt;
+  if (!AppToken.get()) { AppGo('login.html'); return; }
+
+  var sc = document.getElementById('sc1');
+  var box = sc.querySelector('.scroll');
+  var stat = sc.querySelector('.dstat');
+  /* 支持从别处深链指定页签：records.html?tab=orders|members|created（2026-10-21）
+     「我的 → 小票与电子面单」原来跳 orders.html（没有 id 只会显示"没有指定订单"），
+     现在改跳本页的「我的订单」页签。 */
+  var tab = (function () {
+    var m = (location.search || '').match(/[?&]tab=([a-zA-Z]+)/);
+    var t = m ? m[1].toLowerCase() : 'tryon';
+    return ['tryon', 'orders', 'members', 'created'].indexOf(t) >= 0 ? t : 'tryon';
+  })();
+  var kw = '';
+
+  var SRC_CN = { 'DEVICE': '设备', 'PC': '电脑', 'ONLINE': '线上', 'MOBILE': '手机', 'KIOSK': '试镜舱' };
+  function srcCn(s) { return SRC_CN[s] || '—'; }
+
+  function rec(o) {
+    var el = document.createElement('div');
+    el.className = 'rc';
+    // guide_id 全为 NULL → 如实标「待归属」，不替用户决定业绩属于谁
+    var own = o.guideId ? '' : ' <span class="tag tg-err">待归属</span>';
+    var nm = o.customerName;
+    // 库里 11 个会员有 4 个名字是 NULL 或 wx_ 开头 → 兜底显示脱敏手机号
+    var name = nm;
+    if (!name || /^wx_/.test(name)) name = F.phone(o.customerPhone);
+    el.innerHTML =
+      '<div class="ph">👤<span class="src">' + F.esc(srcCn(o.source)) + '</span></div>' +
+      '<div class="bd">' +
+        '<div class="nm">' + F.esc(F.dash(name)) + own + '</div>' +
+        '<div class="ph2">' + F.esc(F.phone(o.customerPhone)) + ' · ' + F.ago(o.createdAt) +
+          (o.durationSec ? ' · 时长 ' + Math.round(o.durationSec / 60) + '分' + (o.durationSec % 60) + '秒' : '') +
+          '</div>' +
+        '<div class="meta">' +
+          '<div class="r"><span>🕶</span><span>' +
+            (o.frameName ? F.esc(o.frameName) : '<b style="color:#b45309">未记录试戴镜架</b>') + '</span></div>' +
+          '<div class="r"><span>📷</span><span>试戴照 <b>' +
+            (o.hasImages ? '已留证' : '未留证') + '</b></span></div>' +
+          '<div class="r"><span>🔗</span><span>' +
+            (o.boundOrderNo ? '已开单 ' + F.esc(o.boundOrderNo) : '未开单') +
+            (o.guideId ? '' : ' · 未归属导购') + '</span></div>' +
+        '</div>' +
+        '<div class="acts">' +
+          '<button class="b" onclick="claimDlg(' + o.id + ')">' + (o.guideId ? '已归属' : '认领') + '</button>' +
+          '<button class="b pri" onclick="openOrder(' + o.id + ')">用这次记录开单</button>' +
+        '</div>' +
+      '</div>';
+    return el;
+  }
+
+  function orderCard(o) {
+    var el = document.createElement('div');
+    el.className = 'rc';
+    el.innerHTML =
+      '<div class="ph">🧾<span class="src">' + F.esc(F.dash(o.orderSource)) + '</span></div>' +
+      '<div class="bd">' +
+        '<div class="nm">' + F.esc(F.dash(o.consumerName)) + '</div>' +
+        '<div class="ph2">' + F.esc(F.dash(o.orderNo)) + ' · ' + F.ago(o.createdAt) + '</div>' +
+        '<div class="meta">' +
+          '<div class="r"><span>💰</span><span>实收 ' + F.esc(F.money0(o.actualPayAmount)) + '</span></div>' +
+          '<div class="r"><span>📦</span><span>' +
+            (o.frameName ? F.esc(o.frameName) : '—') +
+            (o.lensName ? ' + ' + F.esc(o.lensName) : '') + '</span></div>' +
+          '<div class="r"><span>👓</span><span>' + (rxBrief(o) || '处方未录入') + '</span></div>' +
+        '</div>' +
+        '<div class="acts"><button class="b pri" onclick="AppGo(\'orders.html?id=' + o.id + '\')">看订单</button></div>' +
+      '</div>';
+    return el;
+  }
+
+  function rxBrief(o) {
+    if (o.leftSph === null && o.rightSph === null) return null;
+    var p = [];
+    if (o.rightSph !== null) p.push('右 ' + F.rxEye(o.rightSph, o.rightCyl, o.rightAxis));
+    if (o.leftSph !== null) p.push('左 ' + F.rxEye(o.leftSph, o.leftCyl, o.leftAxis));
+    return p.join(' · ');
+  }
+
+  /* 顾客卡 —— ★ 2026-10-21 修 P1：
+     原实现这里写的是「顾客档案暂未接入」，但 GET /merchant/api/app/members
+     实测早就有完整数据（success=true / 13 条，与后台 /merchant/stores/1/customers 一致）。
+     接口一直有，是前端没接。下面按后台同一口径渲染。 */
+  var CH_CN = { 'ONLINE': '线上', 'MANUAL': '门店建档' };
+  function memberCard(m) {
+    var el = document.createElement('div');
+    el.className = 'rc';
+    // 库里有 name 为 NULL 的记录（后台同样兜底成「未命名顾客」），口径保持一致
+    var nm = m.name && String(m.name).trim() && !/^wx_/.test(m.name)
+      ? m.name : (m.phone ? F.phone(m.phone) : '未命名顾客');
+    el.innerHTML =
+      '<div class="ph">🧑<span class="src">' + F.esc(CH_CN[m.channel] || F.dash(m.channel)) + '</span></div>' +
+      '<div class="bd">' +
+        '<div class="nm">' + F.esc(nm) + '</div>' +
+        '<div class="ph2">' + F.esc(m.phone ? F.phone(m.phone) : '未留手机号') +
+          ' · 最后到店 ' + (m.lastVisitAt ? F.ago(m.lastVisitAt) : '—') + '</div>' +
+        '<div class="meta">' +
+          '<div class="r"><span>🛍</span><span>最近下单 ' +
+            (m.lastOrderAt ? F.ago(m.lastOrderAt) : '从未下单') + '</span></div>' +
+          '<div class="r"><span>⭐</span><span>积分 ' +
+            F.esc(F.dash(m.points)) + ' · 余额 ' + F.esc(F.money0(m.totalBalance || 0)) + '</span></div>' +
+        '</div>' +
+        '<div class="acts">' +
+          '<button class="b" onclick="findOrdersOf(' + JSON.stringify(m.phone || '') + ')">查订单</button>' +
+          '<button class="b pri" onclick="openOrderFor(' + JSON.stringify(m.phone || '') + ')">开单</button>' +
+        '</div>' +
+      '</div>';
+    return el;
+  }
+
+  /* ★ 跳转前先确认目标页真的认这个参数，否则就是造一个点了就空页的假入口：
+     orders.html 只认 ?id=（单号精确查，见该文件第 35 行），**不认 keyword**；
+     App 里没有顾客详情页（members.html 不存在）。
+     所以两个按钮都落到真实存在的 order.html，把手机号作为预填带过去 ——
+     order.html 有 #fPhone 字段与 fillFromMember 回填逻辑，可直接复用。 */
+  function findOrdersOf(phone) {
+    openOrderFor(phone);
+  }
+
+  function openOrderFor(phone) {
+    if (!phone) { AppGo('order.html'); return; }
+    AppGo('order.html?phone=' + encodeURIComponent(phone));
+  }
+
+  function paintStat(s) {
+    if (!stat) return;
+    var vs = stat.querySelectorAll('.d .v');
+    if (vs[0]) vs[0].textContent = s.week7 === null || s.week7 === undefined ? '—' : s.week7;
+    if (vs[1]) vs[1].textContent = s.today === null || s.today === undefined ? '—' : s.today;
+    if (vs[2]) vs[2].textContent = s.unassigned === null || s.unassigned === undefined ? '—' : s.unassigned;
+  }
+
+  /* 四个页签的计数缓存：进页面就并行预取，避免「先显 — 点开才出数」 */
+  var CNT = { tryon: null, orders: null, members: null, created: null };
+  var CNT_CAP = { members: false, created: false };   // 接口单次最多 20 条，超了标「≥」
+
+  function paintChips(c) {
+    c = c || {};
+    ['tryon', 'orders', 'members', 'created'].forEach(function (k) {
+      if (c[k] !== undefined && c[k] !== null) CNT[k] = c[k];
+    });
+    if (c.membersCap !== undefined) CNT_CAP.members = c.membersCap;
+    if (c.createdCap !== undefined) CNT_CAP.created = c.createdCap;
+
+    var chips = sc.querySelectorAll('.chips .chip');
+    var names = ['试戴记录', '我的订单', '顾客', '现场建档'];
+    var keys = ['tryon', 'orders', 'members', 'created'];
+    var tabs = ['tryon', 'orders', 'members', 'created'];
+    for (var i = 0; i < chips.length && i < 4; i++) {
+      // 四项都有真实口径：试戴/订单各来自自己的接口；顾客=会员档案条数；
+      // 现场建档 = 会员档案里 channel=MANUAL（店员在门店手工建档）的那批顾客。
+      // 接口单次最多回 20 条 → 命中上限时标「≥N」，不把 20 当真实总数。
+      var v = CNT[keys[i]];
+      var txt = (v === null || v === undefined) ? '—'
+        : (CNT_CAP[keys[i]] ? '≥' + v : v);
+      chips[i].innerHTML = names[i] + ' <span class="c">' + txt + '</span>';
+      chips[i].classList.toggle('on', tab === tabs[i]);
+      chips[i].onclick = function () { tab = this.getAttribute('data-t'); load(); };
+      chips[i].setAttribute('data-t', tabs[i]);
+    }
+  }
+
+  /* 列表只渲染最近 30 条：总数更大时必须说明，别让人以为「总共就 30 条」 */
+  function moreNote(total, shown) {
+    if (typeof total !== 'number' || total <= shown) return;
+    var d = document.createElement('div');
+    d.style.cssText = 'text-align:center;color:#8e8e93;font-size:11.5px;padding:10px 0 2px';
+    d.textContent = '共 ' + total + ' 条 · 当前显示最近 ' + shown + ' 条';
+    box.appendChild(d);
+  }
+
+  function clearBox() {
+    var olds = [];
+    var n = box.firstChild;
+    while (n) { var nx = n.nextSibling; if (n !== stat) olds.push(n); n = nx; }
+    olds.forEach(function (e) { box.removeChild(e); });
+  }
+
+  function emptyBox(title, sub) {
+    var e = document.createElement('div');
+    e.style.cssText = 'background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
+      'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7';
+    e.innerHTML = '<div style="font-size:22px;margin-bottom:5px">📭</div>' +
+      '<b style="color:#52525b">' + title + '</b><br>' +
+      '<span style="font-size:11px;color:#a1a1aa">' + sub + '</span>';
+    box.appendChild(e);
+  }
+
+  function load() {
+    if (kw) {
+      AppApi.orders({ keyword: kw, size: 30 }).then(function (r) {
+        clearBox();
+        if (!r.success || !r.list || !r.list.length) {
+          emptyBox('没搜到「' + kw + '」', '换个关键词，或清空搜索框');
+          return;
+        }
+        r.list.forEach(function (o) { box.appendChild(orderCard(o)); });
+        window.__READY = true;
+      });
+      return;
+    }
+    if (tab === 'orders') {
+      AppApi.orders({ size: 30 }).then(function (r) {
+        clearBox();
+        var c = r.counts || {};
+        paintChips({ orders: r.total });
+        if (!r.list || !r.list.length) { emptyBox('本店还没有订单', '开单后会出现在这里'); return; }
+        r.list.forEach(function (o) { box.appendChild(orderCard(o)); });
+        moreNote(r.total, r.list.length);
+        window.__READY = true;
+      });
+      return;
+    }
+    if (tab === 'members') {
+      // ★ 2026-10-21 修：这里原来写「顾客档案暂未接入」，但接口一直是通的。
+      //   GET /merchant/api/app/members 实测 success=true / 13 条，与后台顾客页
+      //   /merchant/stores/1/customers 完全一致（姓名/手机号/最后到店）。
+      //   现在按真实数据渲染；空结果给明确文案，不留白。
+      AppApi.searchMember('').then(function (r) {
+        clearBox();
+        if (!r || !r.success) {
+          emptyBox('顾客加载失败', (r && r.message) || '网络异常 —— 下拉重试');
+          return;
+        }
+        var list = r.list || [];
+        paintChips({ members: list.length, membersCap: list.length >= 20 });
+        if (!list.length) { emptyBox('本店还没有顾客档案', '顾客线上下单或到店建档后会出现在这里'); return; }
+        list.forEach(function (m) { box.appendChild(memberCard(m)); });
+        window.__READY = true;
+      });
+      return;
+    }
+    if (tab === 'created') {
+      // ★ 2026-10-21 补：原来这里写「系统没有建档日志表」，但会员表本身就有 channel。
+      //   生产实测 lc_store_member：channel=MANUAL 6 条（店员在门店手工建档）、ONLINE 7 条。
+      //   所以「现场建档」不需要新表 —— 按 channel=MANUAL 筛会员档案即为真实口径。
+      AppApi.searchMember('').then(function (r) {
+        clearBox();
+        if (!r || !r.success) {
+          emptyBox('现场建档加载失败', (r && r.message) || '网络异常 —— 下拉重试');
+          return;
+        }
+        var all = r.list || [];
+        var list = all.filter(function (m) {
+          return String(m.channel || '').toUpperCase() === 'MANUAL';
+        });
+        paintChips({ created: list.length, createdCap: all.length >= 20 });
+        if (!list.length) {
+          emptyBox('本店还没有现场建档的顾客',
+            '店员在门店给顾客建档（会员档案 channel=手动添加）后会出现在这里');
+          return;
+        }
+        list.forEach(function (m) { box.appendChild(memberCard(m)); });
+        window.__READY = true;
+      });
+      return;
+    }
+    // 默认：试戴记录
+    AppApi.tryonRecords({ size: 30 }).then(function (r) {
+      clearBox();
+      if (!r.success) {
+        clearBox();
+        emptyBox('加载失败', (r.message || '网络异常') + ' —— 下拉重试或检查网络');
+        toast(sc, r.message || '加载失败');
+        return;
+      }
+      paintChips({ tryon: r.total });
+      paintStat(r.stats || {});
+      if (!r.list || !r.list.length) { emptyBox('本店还没有试戴记录', '顾客在试镜舱试戴后会记录在这里'); return; }
+      r.list.forEach(function (o) { box.appendChild(rec(o)); });
+      moreNote(r.total, r.list.length);
+      window.__READY = true;
+    });
+  }
+
+  /* 认领试戴记录（店长可分配给指定导购）
+     ★ 2026-10-21：原来用 window.prompt —— Android WebView 壳没设 WebChromeClient，
+       原生 prompt 不显示且直接返回 null，真机上点「认领」永远没反应。改站内弹层。 */
+  function claimDlg(id) {
+    AppPrompt({
+      title: '认领试戴记录',
+      message: '直接「确定」= 认领给自己；填数字 = 归属给第 N 号导购档案',
+      placeholder: '导购编号（可留空）',
+      numeric: true
+    }).then(function (v) {
+      if (v === null) return;
+      var gid = v.trim() ? parseInt(v.trim(), 10) : null;
+      AppApi.claimTryon(id, gid).then(function (r) {
+        if (r.success) { toast(sc, r.message || '已处理'); load(); }
+        else toast(sc, r.message || '认领失败');
+      });
+    });
+  }
+
+  /* 用这次记录开单：只带得出顾客+镜架（试戴表没有处方列） */
+  function openOrder(id) {
+    AppApi.tryonRecords({ size: 30 }).then(function (r) {
+      var o = (r.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!o) { toast(sc, '记录不存在'); return; }
+      var nm = o.customerName;
+      if (!nm || /^wx_/.test(nm)) nm = '';
+      toast(sc, '带入 顾客' + (nm ? ('：' + nm) : '') + ' + 手机号' +
+        (o.frameName ? ' + 试戴镜架' : '') +
+        '。试戴记录表没有处方字段，度数要另外验光或手填');
+      sessionStorage.setItem('lc_from_tryon', JSON.stringify({
+        id: o.id, consumerName: nm, consumerPhone: o.customerPhone, frameName: o.frameName
+      }));
+      setTimeout(function () { AppGo('order.html?from=tryon'); }, 600);
+    });
+  }
+
+  /* 搜索：监听输入框（设计稿的 input 没有绑事件，这里补上，不改结构） */
+  var inp = sc.querySelector('.searchbar input');
+  if (inp) {
+    inp.addEventListener('input', function () {
+      kw = this.value.trim();
+      if (!kw) { load(); return; }
+      clearTimeout(inp._tm);
+      inp._tm = setTimeout(load, 300);
+    });
+  }
+
+  /* 四个页签的计数一次性并行预取：让 chip 上的数字一进页面就是真的，
+     不用先点一遍才出数。订单 total 由后端给全量；会员接口单次最多 20 条 →
+     命中上限标「≥N」，不把 20 当真实总数。 */
+  function prefetchCounts() {
+    AppApi.orders({ size: 1 }).then(function (r) {
+      if (r && r.success && typeof r.total === 'number') paintChips({ orders: r.total });
+    }).catch(function () { /* 拉不到就保持 —，不挡当前页签 */ });
+    AppApi.tryonRecords({ size: 1 }).then(function (r) {
+      if (r && r.success && typeof r.total === 'number') paintChips({ tryon: r.total });
+    }).catch(function () { /* 同上 */ });
+    AppApi.searchMember('').then(function (r) {
+      if (!r || !r.success) return;
+      var list = r.list || [];
+      var man = list.filter(function (m) {
+        return String(m.channel || '').toUpperCase() === 'MANUAL';
+      });
+      paintChips({
+        members: list.length,
+        membersCap: list.length >= 20,
+        created: man.length,
+        createdCap: list.length >= 20
+      });
+    }).catch(function () { /* 同上 */ });
+  }
+
+  load();
+  prefetchCounts();
+})();
+
+</script>
+</body>
+</html>

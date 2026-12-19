@@ -1,0 +1,62 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造跳过说明：本页为物料详情 + 编辑表单页（非列表页），
+     不适用指标卡 / 规范筛选区 / 操作列，按任务约定跳过。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>物料详情</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<a href="/merchant/erp/materials" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回物料列表</a>
+<div class="row g-4">
+<div class="col-md-5">
+<div class="card border-0 shadow-sm">
+<div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-cube me-2"></i>物料信息</h6></div>
+<div class="card-body">
+<form method="post" th:action="@{/merchant/erp/materials/update}">
+<input type="hidden" name="id" th:value="${m.id}">
+<div class="mb-2"><label class="form-label small">物料编码</label><input class="form-control form-control-sm" th:value="${m.materialCode}" disabled></div>
+<div class="mb-2"><label class="form-label small">物料名称</label><input name="materialName" class="form-control form-control-sm" th:value="${m.materialName}" required></div>
+<div class="row g-2 mb-2"><div class="col-6"><label class="form-label small">分类</label>
+<select name="category" class="form-select form-select-sm">
+<option value="RAW_FRAME" th:selected="${m.category == 'RAW_FRAME'}">镜框原料</option>
+<option value="LENS_BLANK" th:selected="${m.category == 'LENS_BLANK'}">镜片毛坯</option>
+<option value="HARDWARE" th:selected="${m.category == 'HARDWARE'}">五金辅料</option>
+<option value="SEMI_FINISHED" th:selected="${m.category == 'SEMI_FINISHED'}">半成品</option>
+<option value="FINISHED" th:selected="${m.category == 'FINISHED'}">成品</option>
+</select></div>
+<div class="col-3"><label class="form-label small">单位</label><input name="unit" class="form-control form-control-sm" th:value="${m.unit}"></div>
+<div class="col-3"><label class="form-label small">预警值</label><input name="minStock" type="number" class="form-control form-control-sm" th:value="${m.minStock}"></div></div>
+<div class="row g-2 mb-2"><div class="col-4"><label class="form-label small">采购价</label><input name="purchasePrice" class="form-control form-control-sm" th:value="${m.purchasePrice}"></div>
+<div class="col-4"><label class="form-label small">库位</label><input name="location" class="form-control form-control-sm" th:value="${m.location}"></div>
+<div class="col-4"><label class="form-label small">条码</label><input name="barcode" class="form-control form-control-sm" th:value="${m.barcode}"></div></div>
+<div class="mb-2"><label class="form-label small">规格</label><input name="spec" class="form-control form-control-sm" th:value="${m.spec}"></div>
+<button class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存</button>
+</form>
+</div></div></div>
+<div class="col-md-7">
+<div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-history me-2"></i>库存流水</h6></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table table-sm mb-0">
+<thead class="table-light"><tr><th>类型</th><th>数量</th><th>前库存</th><th>后库存</th><th>关联单号</th><th>备注</th><th>时间</th></tr></thead>
+<tbody>
+<tr th:each="tx : ${txs}">
+<td><span class="badge" th:classappend="${tx.type == 'INBOUND' ? 'bg-success' : tx.type == 'OUTBOUND' ? 'bg-warning' : 'bg-info'}" th:text="${tx.type}">类型</span></td>
+<td class="fw-bold" th:classappend="${tx.quantity > 0 ? 'text-success' : 'text-danger'}" th:text="${tx.quantity > 0 ? '+' + tx.quantity : tx.quantity}">0</td>
+<td th:text="${tx.beforeQuantity}">0</td><td th:text="${tx.afterQuantity}">0</td>
+<td class="small" th:text="${tx.referenceNo ?: '-'}">-</td>
+<td class="small text-muted" th:text="${tx.remark ?: '-'}">-</td>
+<td class="small text-muted" th:text="${#temporals.format(tx.createdAt, 'MM-dd HH:mm')}">时间</td>
+</tr></tbody></table></div></div></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - LensCabin|">价格专区</title>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('价格专区')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">价格专区</div>
+                    <div class="sp-sub">按价格带划分商品专区，供小程序首页与筛选用</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/market/face-recommend}"><i class="fas fa-face-smile"></i> 脸型推荐</a>
+                    <a class="btn" th:href="@{/admin/store/market/package}"><i class="fas fa-box-open"></i> 套餐管理</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card">
+                <div class="sx"><span class="sx-n">1</span><span class="sx-t">新增专区</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form method="post" th:action="@{/admin/store/market/price-zone/save}">
+                        <input type="hidden" name="id" value="">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">专区名称</label>
+                                <input type="text" name="zoneName" class="form-control" placeholder="如：199 元以下" required>
+                            </div>
+                            <div class="col-md-2 mb-3">
+                                <label class="form-label">排序</label>
+                                <input type="number" name="sortOrder" class="form-control" placeholder="0">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">说明</label>
+                                <input type="text" name="description" class="form-control" placeholder="展示给消费者的一句话说明">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">专区列表</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(zones)} 个|">共 0 个</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:60px">ID</th><th>专区名称</th><th class="num" style="width:70px">排序</th><th>说明</th><th>状态</th><th>创建时间</th><th style="width:90px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="it : ${zones}">
+                            <td style="color:var(--sp-ink-3)" th:text="${it.id}">-</td>
+                            <td style="font-weight:600" th:text="${it.zoneName != null ? it.zoneName : '-'}">-</td>
+                            <td class="num" th:text="${it.sortOrder != null ? it.sortOrder : '-'}">-</td>
+                            <td style="color:var(--sp-ink-2)" th:text="${it.description != null ? it.description : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${it.status == 'ACTIVE'}">启用</span>
+                                <span class="badge-tag" th:if="${it.status != 'ACTIVE'}">停用</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${it.createdAt != null ? #temporals.format(it.createdAt,'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    <form method="post" th:action="@{/admin/store/market/price-zone/toggle/{id}(id=${it.id})}" style="margin:0">
+                                        <button type="submit" class="btn btn-sm" th:text="${it.status == 'ACTIVE' ? '停用' : '启用'}">启停</button>
+                                    </form>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(zones)}">
+                    <div class="e-title">还没有价格专区</div>
+                    <div class="e-desc">新增后在消费者端形成价格筛选入口</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

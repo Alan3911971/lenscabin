@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>系统配置 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--surface); color:var(--text); }
+.sidebar { background: var(--surface); border:1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
+.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.sidebar .item .label { font-size: 11px; color:var(--text-3); }
+.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
+.sidebar .item.active .label { font-size: 12px; font-weight: 600; color:var(--text); }
+.sidebar .item:hover .icon { background:var(--surface-2); }
+.card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom:1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.card-body { padding: 16px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border:1px solid var(--border); background: var(--surface); font-size: 13px; color:var(--text); cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:hover { opacity: 0.9; }
+.tabs { display: flex; gap: 4px; border-bottom:1px solid var(--border); margin-bottom: 16px; }
+.tab { padding: 9px 18px; font-size: 14px; color:var(--text-3); cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color:var(--text); font-weight: 600; border-bottom-color: #7c3aed; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; padding: 16px; }
+.stat-card .num { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.stat-card .trend { font-size: 12px; margin-top: 4px; }
+.up { color: #16a34a; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color:var(--text-3); font-weight: 500; border-bottom:1px solid var(--border); white-space: nowrap; background: var(--surface); }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-gray { background:var(--surface-2); color:var(--text-3); }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color:var(--text-2); margin-bottom: 6px; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 12px; border:1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+.form-group .hint { font-size: 12px; color:var(--text-3); margin-top: 4px; }
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+/* ⚠ 尺寸统一：width / max-width / max-height / overflow 由 layout.html
+   「★★ 弹窗宽度统一体系 ★★」全站唯一定义，此处不再声明（坑 #113 根治）。
+   本行只保留本页特有外观：背景 + 圆角 14px + 阴影。 */
+.modal { background: var(--surface); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.modal-head { padding: 16px 20px; border-bottom:1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color:var(--text-3); cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top:1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">系统配置</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">品牌初始化、提示词模板与 AI 模型统一管理</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div class="sidebar">
+            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
+                <div class="icon">🧠</div><span class="label">创作</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/monitor'">
+                <div class="icon">📊</div><span class="label">监测</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/automation'">
+                <div class="icon">⚙️</div><span class="label">自动化</span>
+            </div>
+            <div class="item active">
+                <div class="icon">🔧</div><span class="label">配置</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/member'">
+                <div class="icon">🏠</div><span class="label">成员</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/distribute'">
+                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/launch'">
+                <div class="icon">📢</div><span class="label">投放</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/geo'">
+                <div class="icon">🌐</div><span class="label">GEO</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab(this,'cfg-brand')">品牌初始化</div>
+                <div class="tab" onclick="switchTab(this,'cfg-prompt')">提示词模板</div>
+                <div class="tab" onclick="switchTab(this,'cfg-ai')">AI 模型配置</div>
+            </div>
+
+            <!-- 品牌初始化 -->
+            <div id="cfg-brand" class="tab-panel">
+                <div class="stat-grid">
+                    <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">品牌名称</div><div class="num">LensCabin</div><div class="trend up">眼镜 · 光学</div></div>
+                    <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">商品数量</div><div class="num">128</div><div class="trend up">已同步官网商品</div></div>
+                    <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">官网状态</div><div class="num">已关联</div><div class="trend up">lenscabin.com</div></div>
+                    <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">品牌初始化</div><div class="num" style="font-size:18px;color:#16a34a;">已完成 ✓</div><div class="trend">上次初始化 2026-09-25</div></div>
+                </div>
+                ﻿<div class="card">
+                    <div class="card-head">
+                        <div class="title">🏷️ 品牌初始化向导（5 步引导 · 参考抓词 GEO 最佳实践）</div>
+                        <div style="display:flex;gap:8px;">
+                            <button class="btn btn-sm" onclick="OB_skip()">稍后再说</button>
+                            <button class="btn btn-sm btn-primary" onclick="OB_finish()"><i class="fas fa-rocket"></i> 完成初始化</button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="stepper" id="ob-stepper">
+                            <div class="step active" data-step="1"><div class="circle">1</div><div class="label">品牌信息</div></div>
+                            <div class="step" data-step="2"><div class="circle">2</div><div class="label">主营商品</div></div>
+                            <div class="step" data-step="3"><div class="circle">3</div><div class="label">目标客户</div></div>
+                            <div class="step" data-step="4"><div class="circle">4</div><div class="label">分发平台</div></div>
+                            <div class="step" data-step="5"><div class="circle">5</div><div class="label">确认完成</div></div>
+                        </div>
+                        <div class="ob-panel active" data-panel="1">
+                            <h3 style="margin:0 0 8px;font-size:16px;">基本信息</h3>
+                            <p style="color:var(--text-3);font-size:13px;margin:0 0 16px;">告诉我们品牌信息。AI 会按行业调性生成内容。</p>
+                            <div class="form-row">
+                                <div class="form-group"><label>品牌名称<span style="color:#ef4444;">*</span></label><input id="ob-name" value="LensCabin"></div>
+                                <div class="form-group"><label>所属行业<span style="color:#ef4444;">*</span></label><select id="ob-industry"><option value="">-- 请选择 --</option><option>眼镜零售</option><option>视光中心</option><option>眼科诊所</option><option>镜片制造</option><option>镜架制造</option><option>配镜服务</option><option>其它</option></select></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label>品牌定位</label><input id="ob-position" value="专业配镜 · 全链路新零售"></div>
+                                <div class="form-group"><label>成立年份</label><input id="ob-year" type="number" min="1900" max="2100" placeholder="例如：2018"></div>
+                            </div>
+                            <div class="form-group"><label>品牌简介</label><textarea id="ob-desc" rows="3">LensCabin 是面向眼镜行业的全链路新零售品牌</textarea></div>
+                            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                                <button class="btn btn-ghost" onclick="OB_skip()">跳过</button>
+                                <button class="btn btn-primary" onclick="OB_goto(2)">下一步：主营商品 <i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>                        <div class="ob-panel" data-panel="2">
+                            <h3 style="margin:0 0 8px;font-size:16px;">主营商品</h3>
+                            <p style="color:var(--text-3);font-size:13px;margin:0 0 16px;">添加商品分类（可动态增删）。</p>
+                            <div id="ob-products">
+                                <div class="ob-row"><input type="text" value="近视镜"><button class="ob-del" onclick="this.parentNode.remove()">删除</button></div>
+                                <div class="ob-row"><input type="text" value="太阳镜"><button class="ob-del" onclick="this.parentNode.remove()">删除</button></div>
+                                <div class="ob-row"><input type="text" value="儿童镜"><button class="ob-del" onclick="this.parentNode.remove()">删除</button></div>
+                            </div>
+                            <div class="ob-add" onclick="OB_addProduct()">+ 添加商品分类</div>
+                            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                                <button class="btn" onclick="OB_goto(1)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                                <button class="btn btn-primary" onclick="OB_goto(3)">下一步：目标客户 <i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="ob-panel" data-panel="3">
+                            <h3 style="margin:0 0 8px;font-size:16px;">目标客户</h3>
+                            <p style="color:var(--text-3);font-size:13px;margin:0 0 16px;">选择目标客户群（可多选）。</p>
+                            <div class="chips" id="ob-audience">
+                                <div class="chip active" onclick="this.classList.toggle('active')">青少年学生</div>
+                                <div class="chip active" onclick="this.classList.toggle('active')">年轻白领</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">中老年</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">户外运动</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">高度近视</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">时尚女性</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">商务男士</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">儿童家长</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">设计师</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">司机</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">程序员</div>
+                                <div class="chip" onclick="this.classList.toggle('active')">电竞玩家</div>
+                            </div>
+                            <div class="form-group" style="margin-top:16px;"><label>补充描述</label><textarea id="ob-audience-desc" rows="2" placeholder="例如：30-45 岁女性，注重颜值与轻奢感"></textarea></div>
+                            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                                <button class="btn" onclick="OB_goto(2)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                                <button class="btn btn-primary" onclick="OB_goto(4)">下一步：分发平台 <i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>                        <div class="ob-panel" data-panel="4">
+                            <h3 style="margin:0 0 8px;font-size:16px;">分发平台</h3>
+                            <p style="color:var(--text-3);font-size:13px;margin:0 0 16px;">选择 AI 发布到的目标平台（可多选）。</p>
+                            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
+                                <div class="pf-card active" data-name="微信公众号" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#07c160;color:#fff;">💬</div><div><div class="pf-name">微信公众号</div><div class="pf-desc">长文 + 图文</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card active" data-name="微博" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#e6162d;color:#fff;">W</div><div><div class="pf-name">微博</div><div class="pf-desc">短文 + 话题</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="小红书" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#ff2442;color:#fff;">📲</div><div><div class="pf-name">小红书</div><div class="pf-desc">图文笔记</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="抖音" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#000;color:#fff;">🎬</div><div><div class="pf-name">抖音</div><div class="pf-desc">短视频</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="快手" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#ff6633;color:#fff;">K</div><div><div class="pf-name">快手</div><div class="pf-desc">短视频</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="知乎" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#0084ff;color:#fff;">Z</div><div><div class="pf-name">知乎</div><div class="pf-desc">问答 + 长文</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="B站" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#fb7299;color:#fff;">B</div><div><div class="pf-name">B 站</div><div class="pf-desc">视频 + 动态</div></div><div class="pf-check">✓</div></div>
+                                <div class="pf-card" data-name="百家号" onclick="this.classList.toggle('active')"><div class="pf-icon" style="background:#3983ff;color:#fff;">📰</div><div><div class="pf-name">百家号</div><div class="pf-desc">图文资讯</div></div><div class="pf-check">✓</div></div>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                                <button class="btn" onclick="OB_goto(3)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                                <button class="btn btn-primary" onclick="OB_goto(5)">下一步：确认 <i class="fas fa-arrow-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="ob-panel" data-panel="5">
+                            <h3 style="margin:0 0 8px;font-size:16px;">确认信息</h3>
+                            <p style="color:var(--text-3);font-size:13px;margin:0 0 16px;">检查下面 5 项。确认后点击完成。</p>
+                            <div class="ob-summary">
+                                <div class="ob-sum-row"><div class="ob-sum-k">品牌名称</div><div class="ob-sum-v" id="sum-name">-</div></div>
+                                <div class="ob-sum-row"><div class="ob-sum-k">所属行业</div><div class="ob-sum-v" id="sum-industry">-</div></div>
+                                <div class="ob-sum-row"><div class="ob-sum-k">主营商品</div><div class="ob-sum-v" id="sum-products">-</div></div>
+                                <div class="ob-sum-row"><div class="ob-sum-k">目标客户</div><div class="ob-sum-v" id="sum-audience">-</div></div>
+                                <div class="ob-sum-row"><div class="ob-sum-k">分发平台</div><div class="ob-sum-v" id="sum-platforms">-</div></div>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;margin-top:16px;">
+                                <button class="btn" onclick="OB_goto(4)"><i class="fas fa-arrow-left"></i> 上一步</button>
+                                <button class="btn btn-primary" onclick="OB_finish()"><i class="fas fa-rocket"></i> 完成初始化</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>                <div class="card">
+                    <div class="card-head"><div class="title">📦 商品数据（提示词模板中"模板名称/参考资料"的数据来源）</div><button class="btn btn-sm" onclick="showToast('正在重新读取商品数据…')">⟳ 同步商品</button></div>
+                    <table>
+                        <thead><tr><th>商品</th><th>分类</th><th>价格</th><th>规格</th><th>是否参与 AI 生成</th></tr></thead>
+                        <tbody>
+                            <tr><td colspan="5" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载商品数据…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 提示词模板 -->
+            <div id="cfg-prompt" class="tab-panel" style="display:none;">
+                <div class="card">
+                    <div class="card-head"><div class="title">📝 提示词模板</div><button class="btn btn-primary" onclick="openModal('promptModal')">+ 创建提示词</button></div>
+                    <table>
+                        <thead><tr><th>提示词类型</th><th>模板名称</th><th>适用内容类型</th><th>创建时间</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr><td colspan="5" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载提示词模板…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- AI 模型配置 -->
+            <div id="cfg-ai" class="tab-panel" style="display:none;">
+                <div class="card">
+                    <div class="card-head"><div class="title">🤖 AI 模型配置</div></div>
+                    <div class="card-body">
+                        <div class="form-row">
+                            <div class="form-group"><label>默认内容生成模型</label><select><option>豆包 Doubao-Seed 系列（默认）</option><option>GPT 系列</option><option>Claude 系列</option></select></div>
+                            <div class="form-group"><label>视频生成模型</label><select><option>Seedance 视频模型（默认）</option><option>备用模型</option></select></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group"><label>API Key</label><input type="password" value="sk-********************xY3k"></div>
+                            <div class="form-group"><label>温度（创造力）</label><select><option>0.7（平衡）</option><option>0.3（稳定）</option><option>1.0（创意）</option></select></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group"><label>最大输出 Token</label><input value="4096"></div>
+                            <div class="form-group"><label>超时时间（秒）</label><input value="120"></div>
+                        </div>
+                        <div style="display:flex;gap:10px;justify-content:flex-end;">
+                            <button class="btn" onclick="showToast('正在测试模型连通性…')">测试连接</button>
+                            <button class="btn btn-primary" onclick="showToast('正在保存模型配置…')">保存配置</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 创建提示词模态框 -->
+<div class="modal-mask" id="promptModal">
+    <div class="modal">
+        <div class="modal-head"><h3>创建提示词模板</h3><button class="close" onclick="closeModal('promptModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>提示词类型</label>
+                <select onchange="document.getElementById('promptTypeNote').textContent = '已选择：' + this.value">
+                    <option>选题大纲</option><option>文章</option><option>图文</option><option>视频逐字稿</option>
+                </select>
+                <div class="hint" id="promptTypeNote">已选择：选题大纲</div>
+            </div>
+            <div class="form-group"><label>模板名称</label>
+                <input type="text" placeholder="例如：小红书种草图文">
+                <div class="hint">模板名称用于创建内容时选择，可自由填写</div>
+            </div>
+            <div class="form-group"><label>提示词内容</label><textarea rows="6" placeholder="你是一名眼镜行业内容专家，请围绕关键词 {{keyword}} 生成一篇…"></textarea></div>
+            <div class="form-group"><label>参考资料</label>
+                <select><option value="">选择商品 / URL / 文档…</option></select>
+                <div class="hint">参考资料会注入到提示词中，作为 AI 生成的事实依据</div>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('promptModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('promptModal')">创建模板</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function switchTab(el, panelId){
+    el.closest('.tabs').querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    el.classList.add('active');
+    el.closest('div[style*="grid-template-columns"]').querySelectorAll('.tab-panel').forEach(function(p){ p.style.display = 'none'; });
+    document.getElementById(panelId).style.display = 'block';
+}
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(function(m){
+    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+<!-- AI_CENTER_TOGGLE_START -->
+<style>
+        .ob-panel { display: none; }
+        .ob-panel.active { display: block; }
+        .stepper { display: flex; justify-content: space-between; margin-bottom: 20px; padding: 0 10px; position: relative; }
+        .stepper::before { content: ""; position: absolute; top: 16px; left: 36px; right: 36px; height: 2px; background: #e4e4e7; z-index: 0; }
+        .stepper .step { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; flex: 1; }
+        .stepper .step .circle { width: 32px; height: 32px; border-radius: 50%; background: var(--surface); border:2px solid var(--border); color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+        .stepper .step.active .circle { background: #7c3aed; border-color: #7c3aed; color: #fff; box-shadow: 0 0 0 4px rgba(124,58,237,.15); }
+        .stepper .step.done .circle { background: #22c55e; border-color: #22c55e; color: #fff; }
+        .stepper .step .label { margin-top: 6px; font-size: 11px; color:var(--text-3); font-weight: 500; }
+        .stepper .step.active .label { color: #7c3aed; font-weight: 600; }
+        .stepper .step.done .label { color: #22c55e; }
+        .ob-row { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border:1px solid var(--border); border-radius: 6px; margin-bottom: 6px; background:var(--bg); }
+        .ob-row input { flex: 1; padding: 6px 8px; border:1px solid var(--border); border-radius: 4px; font-size: 13px; }
+        .ob-del { background: none; border: none; color: #ef4444; cursor: pointer; padding: 2px 6px; font-size: 12px; }
+        .ob-add { background:var(--surface-2); border:1px dashed var(--border); padding: 8px; text-align: center; border-radius: 6px; cursor: pointer; color:var(--text-3); font-size: 12px; }
+        .ob-add:hover { background: #e4e4e7; color:var(--text-2); }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip { padding: 4px 12px; border:1px solid var(--border); border-radius: 16px; font-size: 12px; cursor: pointer; background: var(--surface); color:var(--text-2); user-select: none; }
+        .chip:hover { border-color: #7c3aed; color: #7c3aed; }
+        .chip.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        .pf-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border:1px solid var(--border); border-radius: 8px; cursor: pointer; background: var(--surface); }
+        .pf-card:hover { border-color: #7c3aed; }
+        .pf-card.active { border-color: #7c3aed; background: #faf5ff; }
+        .pf-icon { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+        .pf-name { font-size: 13px; font-weight: 500; }
+        .pf-desc { font-size: 11px; color:var(--text-3); }
+        .pf-check { width: 18px; height: 18px; border-radius: 50%; background: #e4e4e7; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 10px; margin-left: auto; flex-shrink: 0; }
+        .pf-card.active .pf-check { background: #7c3aed; }
+        .ob-summary { background:var(--bg); border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; }
+        .ob-sum-row { display: flex; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+        .ob-sum-row:last-child { border-bottom: none; }
+        .ob-sum-k { width: 90px; color:var(--text-3); font-size: 12px; }
+        .ob-sum-v { flex: 1; font-size: 13px; color:var(--text); }
+        .btn-ghost { border-color: transparent; color:var(--text-3); background: transparent; }
+
+</style>
+
+
+<!-- ============================================================
+     AI 数字员工中心 · 配置页 真实数据层（2026-10-11 新增，2026-11-02 去演示数据）
+     数据源 = /merchant/api/ai/config（品牌 / 商品 / 提示词模板 / 模型配置）
+     无数据时显示真实空态（「本门店暂无商品数据」等），不再回退到写死的示例行
+     ============================================================ -->
+<script>
+(function () {
+  var API = '/merchant/api/ai/config';
+  var FB = 0, EDIT_PROMPT_ID = null;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function toast(m) { if (typeof window.showToast === 'function') window.showToast(m); else alert(m); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+  function fb() { FB++; }
+
+  function cardByText(t) {
+    var cs = $$('#cfg-brand .stat-card'), k = t.replace(/\s/g, '');
+    for (var i = 0; i < cs.length; i++) if (cs[i].textContent.replace(/\s/g, '').indexOf(k) >= 0) return cs[i];
+    return null;
+  }
+  function fieldByLabel(label, root) {
+    var gs = $$('.form-group', root || document), k = label.replace(/\s/g, '');
+    for (var i = 0; i < gs.length; i++) {
+      var l = gs[i].querySelector('label');
+      if (l && l.textContent.replace(/\s/g, '').indexOf(k) >= 0) {
+        return gs[i].querySelector('input,textarea,select');
+      }
+    }
+    return null;
+  }
+  function setVal(el, v) { if (el && v !== undefined && v !== null) el.value = v; }
+  function setSelect(el, v) {
+    if (!el || !v) return;
+    for (var i = 0; i < el.options.length; i++) {
+      if (el.options[i].text === v || el.options[i].value === v) { el.selectedIndex = i; return; }
+    }
+    var o = document.createElement('option'); o.text = v; o.value = v;
+    el.appendChild(o); el.selectedIndex = el.options.length - 1;
+  }
+  function setCard(t, num, sub, cls) {
+    var c = cardByText(t);
+    if (!c) { fb(); return; }
+    var n = c.querySelector('.num'), s = c.querySelector('.trend');
+    if (n) n.textContent = num;
+    if (s) { s.textContent = sub || ''; s.className = 'trend ' + (cls || 'up'); }
+  }
+
+  function post(url, obj, okMsg) {
+    var body = [];
+    Object.keys(obj).forEach(function (k) {
+      body.push(encodeURIComponent(k) + '=' + encodeURIComponent(obj[k] == null ? '' : obj[k]));
+    });
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body.join('&')
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      toast(j && j.success ? (okMsg || '已保存') : ('操作失败：' + ((j && j.error) || '未知错误')));
+      if (j && j.success) setTimeout(function () { location.reload(); }, 800);
+      return j;
+    }).catch(function (e) { toast('网络异常：' + e); });
+  }
+
+  /* ---------- 真实数据填充 ---------- */
+  function apply(D) {
+    FB = 0;
+    /* 顶部 4 张卡（#cfg-brand 内） */
+    setCard('品牌名称', D.brand.name || '—', D.brand.industry || '—');
+    var st = D.productStat || {};
+    setCard('商品数量', st.total == null ? 0 : st.total,
+      '已参与 AI 生成 ' + (st.enabled == null ? 0 : st.enabled) + ' 款'
+      + (st.lowStock ? ' · ' + st.lowStock + ' 款低库存' : ''));
+    setCard('官网状态', D.brand.site ? '已关联' : '未设置',
+      D.brand.site || '—', D.brand.site ? 'up' : 'down');
+    setCard('品牌初始化', D.brand.inited ? '已完成 ✓' : '未完成',
+      D.brand.savedAt ? ('上次保存 ' + D.brand.savedAt) : '尚未保存', D.brand.inited ? 'up' : 'down');
+
+    /* 品牌信息表单 */
+    var box = $('#cfg-brand');
+    setVal(fieldByLabel('品牌名称', box), D.brand.name);
+    setVal(fieldByLabel('所属行业', box), D.brand.industry);
+    setVal(fieldByLabel('品牌定位', box), D.brand.positioning);
+    setVal(fieldByLabel('目标人群', box), D.brand.audience);
+    setVal(fieldByLabel('品牌描述', box), D.brand.description);
+    setVal(fieldByLabel('官网地址', box), D.brand.site);
+
+    /* 商品表 */
+    var pb = $('#cfg-brand table tbody');
+    if (pb) {
+      if (!D.products || !D.products.length) {
+        pb.innerHTML = '<tr><td colspan="5" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">'
+          + '本门店暂无商品数据</td></tr>';
+      }
+      else {
+        pb.innerHTML = D.products.map(function (p) {
+          return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.cat) + '</td><td>' + esc(p.price) + '</td>'
+            + '<td>' + esc(p.spec) + '</td>'
+            + '<td><span class="tag ' + (p.enabled ? 'tag-green' : 'tag-gray') + '" style="cursor:pointer" '
+            + 'data-pid="' + p.id + '" data-on="' + p.enabled + '" onclick="aiToggleProduct(this)" '
+            + 'title="点击切换是否参与 AI 生成">' + (p.enabled ? '已启用' : '未启用') + '</span></td></tr>';
+        }).join('');
+      }
+    }
+
+    /* 提示词模板表 */
+    var pt = $('#cfg-prompt table tbody');
+    if (pt) {
+      if (!D.prompts || !D.prompts.length) {
+        pt.innerHTML = '<tr><td colspan="5" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">'
+          + '尚未创建提示词模板</td></tr>';
+      }
+      else {
+        pt.innerHTML = D.prompts.map(function (x) {
+          var cls = { '选题大纲': 'tag-orange', '文章': 'tag-purple', '图文': 'tag-blue', '视频逐字稿': 'tag-green' }[x.type] || 'tag-gray';
+          return '<tr><td><span class="tag ' + cls + '">' + esc(x.type) + '</span></td>'
+            + '<td><b>' + esc(x.name) + '</b></td><td>' + esc(x.contentType) + '</td><td>' + esc(x.createdAt) + '</td>'
+            + '<td><span class="link" onclick="aiEditPrompt(' + x.id + ')">编辑</span> · '
+            + '<span class="link danger" onclick="aiDeletePrompt(' + x.id + ')">删除</span></td></tr>';
+        }).join('');
+      }
+    }
+
+    /* 参考资料下拉：原版写死了几个并不存在的商品名，改用真实商品 + 品牌官网 */
+    var rs = fieldByLabel('参考资料', $('#promptModal'));
+    if (rs) {
+      var opts = '<option value="">选择商品 / URL / 文档…</option>';
+      (D.products || []).forEach(function (p) {
+        opts += '<option value="' + esc(p.name) + '">' + esc(p.name)
+          + (p.cat ? '（' + esc(p.cat) + '）' : '') + '</option>';
+      });
+      if (D.brand && D.brand.site) {
+        opts += '<option value="' + esc(D.brand.site) + '">' + esc(D.brand.site) + '（品牌官网）</option>';
+      }
+      rs.innerHTML = opts;
+    }
+
+    /* AI 模型配置 */
+    var mb = $('#cfg-ai');
+    setSelect(fieldByLabel('默认内容生成模型', mb), D.model.textModel);
+    setSelect(fieldByLabel('视频生成模型', mb), D.model.videoModel);
+    var kEl = fieldByLabel('API Key', mb);
+    if (kEl) { kEl.value = D.model.apiKeyMasked || ''; kEl.title = D.model.hasKey ? '已配置（显示为脱敏值，留空或保持脱敏不会覆盖真实 Key）' : '尚未配置'; }
+    setSelect(fieldByLabel('温度', mb), D.model.temperature);
+    setVal(fieldByLabel('最大输出 Token', mb), D.model.maxToken);
+    setVal(fieldByLabel('超时时间', mb), D.model.timeout);
+
+    /* 按钮接管 */
+    bind('保存品牌信息', function () {
+      post('/merchant/api/ai/config/brand', {
+        name: valOf(fieldByLabel('品牌名称', box)), industry: valOf(fieldByLabel('所属行业', box)),
+        positioning: valOf(fieldByLabel('品牌定位', box)), audience: valOf(fieldByLabel('目标人群', box)),
+        description: valOf(fieldByLabel('品牌描述', box)), site: valOf(fieldByLabel('官网地址', box))
+      }, '品牌信息已保存到系统配置');
+    });
+    bind('保存配置', function () {
+      post('/merchant/api/ai/config/model', {
+        textModel: valOf(fieldByLabel('默认内容生成模型', mb)), videoModel: valOf(fieldByLabel('视频生成模型', mb)),
+        apiKey: valOf(fieldByLabel('API Key', mb)), temperature: valOf(fieldByLabel('温度', mb)),
+        maxToken: valOf(fieldByLabel('最大输出 Token', mb)), timeout: valOf(fieldByLabel('超时时间', mb))
+      }, 'AI 模型配置已保存');
+    });
+    bind('同步商品', function () { toast('正在重新读取商品数据…'); setTimeout(function () { location.reload(); }, 600); });
+    bind('测试连接', function () {
+      toast('模型：' + (D.model.textModel || '—') + ' ｜ 端点：' + (D.model.apiUrl || '未配置')
+        + ' ｜ 密钥：' + (D.model.hasKey ? '已配置' : '未配置'));
+    });
+  }
+
+  function valOf(el) { return el ? (el.value || '') : ''; }
+  function bind(text, fn) {
+    var k = text.replace(/\s/g, ''), bs = $$('button');
+    for (var i = 0; i < bs.length; i++) {
+      if (bs[i].textContent.replace(/\s/g, '').indexOf(k) >= 0) { bs[i].onclick = fn; bs[i].title = '真实模式：写入系统配置'; return; }
+    }
+  }
+
+  /* 弹窗「创建模板」接管：真实写入提示词模板表 */
+  function bindPromptModal() {
+    var bs = $$('#promptModal button');
+    for (var i = 0; i < bs.length; i++) {
+      if (bs[i].textContent.replace(/\s/g, '').indexOf('创建模板') >= 0) {
+        bs[i].onclick = function () {
+          var m = $('#promptModal');
+          post('/merchant/api/ai/config/prompt/save', {
+            id: EDIT_PROMPT_ID || '', type: valOf(fieldByLabel('提示词类型', m)),
+            name: valOf(fieldByLabel('模板名称', m)), content: valOf(fieldByLabel('提示词内容', m)),
+            refs: valOf(fieldByLabel('参考资料', m)), contentType: '文章 / 图文 / 视频'
+          }, EDIT_PROMPT_ID ? '模板已更新' : '提示词模板已创建');
+        };
+        return;
+      }
+    }
+  }
+
+  /* 提示词模板的编辑 / 删除（真实接口） */
+  window.aiDeletePrompt = function (id) {
+    if (!confirm('确认删除该提示词模板？')) return;
+    post('/merchant/api/ai/config/prompt/delete', { id: id }, '模板已删除');
+  };
+  window.aiEditPrompt = function (id) {
+    var list = (window.__aiCfg && window.__aiCfg.prompts) || [];
+    var p = null;
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) p = list[i];
+    if (!p) return;
+    EDIT_PROMPT_ID = p.id;
+    var m = $('#promptModal');
+    openModal('promptModal');
+    setSelect(fieldByLabel('提示词类型', m), p.type);
+    setVal(fieldByLabel('模板名称', m), p.name);
+    var c = fieldByLabel('提示词内容', m); if (c) c.value = p.content || '';
+    if (p.refs) setSelect(fieldByLabel('参考资料', m), p.refs);
+    toast('已载入模板「' + p.name + '」，修改后点「创建模板」即可保存');
+  };
+  window.aiToggleProduct = function (el) {
+    var id = el.getAttribute('data-pid'), on = el.getAttribute('data-on') === 'true';
+    post('/merchant/api/ai/config/product/toggle', { id: id, enabled: (!on) },
+      (!on ? '已加入 AI 生成' : '已移出 AI 生成'));
+  };
+
+  bindPromptModal();
+
+  fetch(API, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (!j || j.success === false) {
+        toast('配置数据加载失败：' + ((j && j.error) || '接口异常'));
+        return;
+      }
+      window.__aiCfg = j;
+      apply(j);
+      console.log('[ai] 配置页真实数据已加载 @', j.generatedAt);
+    })
+    .catch(function (e) {
+      toast('配置数据请求失败：' + e);
+    });
+})();
+        var OB_step = 1;
+        function OB_goto(n) {
+            if (n < 1 || n > 5) return;
+            if (n === 5) OB_buildSummary();
+            document.querySelectorAll('#cfg-brand .ob-panel').forEach(function(p){ p.classList.remove('active'); });
+            var t = document.querySelector('#cfg-brand .ob-panel[data-panel="' + n + '"]');
+            if (t) t.classList.add('active');
+            document.querySelectorAll('#ob-stepper .step').forEach(function(s){
+                var sn = parseInt(s.getAttribute('data-step'));
+                s.classList.remove('active','done');
+                if (sn === n) s.classList.add('active');
+                else if (sn < n) s.classList.add('done');
+            });
+            OB_step = n;
+        }
+        function OB_addProduct() {
+            var list = document.getElementById('ob-products');
+            if (!list) return;
+            var div = document.createElement('div');
+            div.className = 'ob-row';
+            div.innerHTML = '<input type="text" placeholder="商品名称"><button class="ob-del" onclick="this.parentNode.remove()">删除</button>';
+            list.appendChild(div);
+            div.querySelector('input').focus();
+        }
+        function OB_buildSummary() {
+            var products = [];
+            document.querySelectorAll('#ob-products input').forEach(function(i){ var v = (i.value||'').trim(); if (v) products.push(v); });
+            var audiences = [];
+            document.querySelectorAll('#ob-audience .chip.active').forEach(function(c){ audiences.push(c.textContent); });
+            var platforms = [];
+            document.querySelectorAll('#cfg-brand .pf-card.active').forEach(function(p){
+                var n = p.querySelector('.pf-name');
+                if (n) platforms.push(n.textContent);
+            });
+            var set = function(i,v){ var el = document.getElementById(i); if (el) el.textContent = v || '-'; };
+            set('sum-name', (document.getElementById('ob-name')||{}).value);
+            set('sum-industry', (document.getElementById('ob-industry')||{}).value);
+            set('sum-products', products.length ? products.join('、') : '（未填写）');
+            set('sum-audience', audiences.length ? audiences.join('、') : '（未选择）');
+            set('sum-platforms', platforms.length ? platforms.join('、') : '（未选择）');
+        }
+        function OB_collect() {
+            var products = [];
+            document.querySelectorAll('#ob-products input').forEach(function(i){ var v = (i.value||'').trim(); if (v) products.push(v); });
+            var audiences = [];
+            document.querySelectorAll('#ob-audience .chip.active').forEach(function(c){ audiences.push(c.textContent); });
+            var platforms = [];
+            document.querySelectorAll('#cfg-brand .pf-card.active').forEach(function(p){
+                var n = p.querySelector('.pf-name');
+                if (n) platforms.push(n.textContent);
+            });
+            return {
+                brandName: (document.getElementById('ob-name')||{}).value || '',
+                brandIndustry: (document.getElementById('ob-industry')||{}).value || '',
+                brandPosition: (document.getElementById('ob-position')||{}).value || '',
+                brandYear: (document.getElementById('ob-year')||{}).value || '',
+                brandDesc: (document.getElementById('ob-desc')||{}).value || '',
+                products: products,
+                audiences: audiences,
+                audienceDesc: (document.getElementById('ob-audience-desc')||{}).value || '',
+                platforms: platforms
+            };
+        }
+        function OB_finish() {
+            var data = OB_collect();
+            if (OB_step === 1 && !data.brandName) { if (typeof showToast==='function') showToast('请填写品牌名称'); return; }
+            if (OB_step === 1 && !data.brandIndustry) { if (typeof showToast==='function') showToast('请选择所属行业'); return; }
+            /* 原版这里只弹一句「初始化完成（演示数据）」，不写库 —— 改为真正保存到 ai.brand.* */
+            var cur = (window.__aiCfg && window.__aiCfg.brand) ? window.__aiCfg.brand : {};
+            var payload = {
+                name: data.brandName || cur.name || '',
+                industry: data.brandIndustry || cur.industry || '',
+                positioning: data.brandPosition || cur.positioning || '',
+                audience: (data.audiences && data.audiences.length) ? data.audiences.join(' / ')
+                    : (data.audienceDesc || cur.audience || ''),
+                description: data.brandDesc || cur.description || '',
+                site: cur.site || ''
+            };
+            var body = [];
+            Object.keys(payload).forEach(function (k) {
+                body.push(encodeURIComponent(k) + '=' + encodeURIComponent(payload[k] == null ? '' : payload[k]));
+            });
+            fetch('/merchant/api/ai/config/brand', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.join('&')
+            }).then(function (r) { return r.json(); }).then(function (j) {
+                if (j && j.success) {
+                    if (typeof showToast==='function') showToast('品牌信息已保存');
+                    setTimeout(function () { location.reload(); }, 800);
+                } else if (typeof showToast==='function') {
+                    showToast('保存失败：' + ((j && j.error) || '未知错误'));
+                }
+            }).catch(function (e) {
+                if (typeof showToast==='function') showToast('网络异常：' + e);
+            });
+        }
+        function OB_skip() {
+            if (confirm('确认跳过品牌初始化吗？后续可在配置中心随时补填。')) {
+                OB_goto(1);
+            }
+        }
+
+</script>
+<!-- AI_CENTER_TOGGLE_END -->
+</body>
+</html>

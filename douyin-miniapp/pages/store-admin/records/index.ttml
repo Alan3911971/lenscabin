@@ -1,0 +1,89 @@
+<!--pages/store-admin/records/index.wxml  记录（照 storeapp/records.html）-->
+<view class="sa-page rc">
+
+  <view class="searchbar">
+    <text class="ic">🔍</text>
+    <input class="inp" value="{{kw}}" placeholder="搜顾客姓名 / 手机号 / 订单号"
+           bindinput="onSearch" confirm-type="search" />
+  </view>
+
+  <scroll-view scroll-x="true" class="chips" enable-flex="true">
+    <view class="chip {{tab === item.k ? 'on' : ''}}" tt:for="{{chips}}" tt:key="k"
+          data-k="{{item.k}}" bindtap="onTab">{{item.t}} <text class="c">{{item.n}}</text></view>
+  </scroll-view>
+
+  <view tt:if="{{statShow}}" class="dstat">
+    <view class="d"><text class="v">{{stat.week7}}</text><text class="l">近 7 天试戴</text></view>
+    <view class="d"><text class="v">{{stat.today}}</text><text class="l">今日成交</text></view>
+    <view class="d"><text class="v">{{stat.unassigned}}</text><text class="l">待跟进</text></view>
+  </view>
+
+  <view tt:if="{{loading}}" class="empty"><text class="t">加载中…</text></view>
+  <view tt:elif="{{empty}}" class="empty">
+    <text class="ic">📭</text>
+    <text class="t">{{empty.t}}</text>
+    <text class="s">{{empty.s}}</text>
+  </view>
+
+  <block tt:else>
+    <block tt:for="{{rows}}" tt:key="id" tt:for-item="r">
+
+      <!-- 试戴记录 -->
+      <view tt:if="{{r.type === 'tryon'}}" class="card">
+        <view class="ph">👤<text class="src">{{r.src}}</text></view>
+        <view class="bd">
+          <view class="nm">
+            <text>{{r.name}}</text>
+            <text tt:if="{{r.own}}" class="tg-err">待归属</text>
+          </view>
+          <text class="ph2">{{r.sub}}</text>
+          <view class="meta">
+            <view class="rr">🕶<text class="rl {{r.frame ? '' : 'miss'}}">{{r.frame || '未记录试戴镜架'}}</text></view>
+            <view class="rr">📷<text class="rl">试戴照 <text class="bb">{{r.hasImages ? '已留证' : '未留证'}}</text></text></view>
+            <view class="rr">🔗<text class="rl">{{r.bound ? '已开单 ' + r.bound : '未开单'}}{{r.own ? ' · 未归属导购' : ''}}</text></view>
+          </view>
+          <view class="acts">
+            <view class="b" data-id="{{r.id}}" bindtap="claim">{{r.guideId ? '已归属' : '认领'}}</view>
+            <view class="b pri" data-id="{{r.id}}" bindtap="useTryon">用这次记录开单</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 订单 -->
+      <view tt:elif="{{r.type === 'order'}}" class="card">
+        <view class="ph">🧾<text class="src">{{r.src}}</text></view>
+        <view class="bd">
+          <view class="nm"><text>{{r.name}}</text></view>
+          <text class="ph2">{{r.sub}}</text>
+          <view class="meta">
+            <view class="rr">💰<text class="rl">实收 {{r.amount}}</text></view>
+            <view class="rr">📦<text class="rl">{{r.goods}}</text></view>
+            <view class="rr">👓<text class="rl">{{r.rx}}</text></view>
+          </view>
+          <view class="acts">
+            <view class="b pri" data-id="{{r.id}}" bindtap="openOrder">看订单</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 顾客 / 现场建档 -->
+      <view tt:else class="card">
+        <view class="ph">🧑<text class="src">{{r.src}}</text></view>
+        <view class="bd">
+          <view class="nm"><text>{{r.name}}</text></view>
+          <text class="ph2">{{r.sub}}</text>
+          <view class="meta">
+            <view class="rr">🛍<text class="rl">最近下单 {{r.lastOrder}}</text></view>
+            <view class="rr">⭐<text class="rl">积分 {{r.points}} · 余额 {{r.balance}}</text></view>
+          </view>
+          <view class="acts">
+            <view class="b" data-phone="{{r.rawPhone}}" bindtap="orderFor">查订单</view>
+            <view class="b pri" data-phone="{{r.rawPhone}}" bindtap="orderFor">开单</view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view tt:if="{{more}}" class="more">{{more}}</view>
+  </block>
+</view>

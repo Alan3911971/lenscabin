@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>今日待办 · 试镜舱店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=20261022b">
+<style>
+/* 搜索 / 通知取镜 底部弹层（2026-10-21：把原来的假 toast 换成真功能） */
+.ts-mask{position:fixed;inset:0;background:rgba(17,20,28,.42);z-index:90;display:flex;align-items:flex-end;animation:tsIn .16s ease-out}
+@keyframes tsIn{from{opacity:0}to{opacity:1}}
+.ts-panel{width:100%;max-height:80vh;background:var(--surface,#fff);border-radius:20px 20px 0 0;
+  display:flex;flex-direction:column;overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0)}
+.ts-hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;flex-shrink:0}
+.ts-hd b{font-size:16px;font-weight:700;color:var(--ink,#14161a);letter-spacing:-.01em}
+.ts-x{font-size:13px;color:var(--sub,#6d7480);padding:4px 2px}
+.ts-bd{overflow:auto;-webkit-overflow-scrolling:touch;padding:0 16px 16px}
+.ts-in{width:100%;height:42px;border:0;border-radius:12px;background:var(--surface-2,#f4f5f8);
+  padding:0 12px;font-size:14px;color:var(--ink,#14161a);outline:0;box-sizing:border-box}
+.ts-in:focus{box-shadow:0 0 0 2px var(--brand-bd,#c7d5f8) inset}
+.ts-list{margin-top:10px}
+.ts-empty{padding:22px 0;text-align:center;font-size:13px;color:var(--sub,#6d7480)}
+.ts-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;
+  border-radius:12px;background:var(--surface-2,#f4f5f8);margin-bottom:8px}
+.ts-l{min-width:0;flex:1}
+.ts-l .ts-ph{font-size:11.5px;color:var(--sub,#6d7480)}
+.ts-sub{font-size:11.5px;color:var(--sub,#6d7480);margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts-r{text-align:right;flex-shrink:0}
+.ts-r b{font-size:14px;color:var(--ink,#14161a)}
+.ts-st{font-size:11px;color:var(--sub,#6d7480);margin-top:2px}
+.ts-acts{display:flex;gap:8px;margin-top:12px}
+.ts-btn{flex:1;height:44px;border-radius:12px;border:1px solid var(--line,#e8e9ee);background:var(--surface,#fff);
+  color:var(--ink,#14161a);font-size:14px;font-weight:600;display:flex;align-items:center;
+  justify-content:center;text-decoration:none;box-sizing:border-box}
+.ts-btn.pri{border:0;background:var(--brand,#3056d3);color:#fff}
+.ts-info{background:var(--surface-2,#f4f5f8);border-radius:12px;padding:12px;font-size:13px;
+  line-height:1.65;color:var(--ink,#14161a);white-space:pre-wrap;word-break:break-word}
+.ts-kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--sub,#6d7480);margin-bottom:7px}
+.ts-kv b{color:var(--ink,#14161a);font-weight:600;text-align:right;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶栏：原生 App 用 sticky 标题栏，不是设计稿的"手机机身" -->
+  <div class="nav">
+    <button class="abtn" onclick="openSearch()" aria-label="搜索">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+        <path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <h1>今日待办</h1>
+    <!-- 2026-10-22：刷新原来点了毫无反馈（重载后数据没变就看不到任何动静，
+         店员只会以为按钮是坏的）。标记写进 sessionStorage，重载后的首帧再弹
+         「已刷新」—— 先弹再 reload 来不及，页面立刻被销毁。 -->
+    <button class="abtn right" onclick="try{sessionStorage.setItem('__todoRefreshed','1')}catch(e){};location.reload()" aria-label="刷新">刷新</button>
+  </div>
+
+  <!-- 概览：四格瓦片（原生 App 的统计入口样式） -->
+  <div class="body" id="body">
+    <div class="tiles" id="tiles"></div>
+
+    <!-- 五个分组由 paint() 用真实接口数据填充，此处不放任何示例卡片 -->
+  </div>
+
+  <div class="tabbar">
+    <button class="t" onclick="AppGo('chat.html')">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+        </svg>
+      </span>开单
+    </button>
+    <button class="t on">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round"/>
+        </svg>
+      </span>待办<span class="badge-n" id="bdg-todo" style="display:none"></span>
+    </button>
+    <button class="t" onclick="AppGo('ship.html')">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+          <path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+        </svg>
+      </span>发货<span class="badge-n" id="bdg-ship" style="display:none"></span>
+    </button>
+    <button class="t" onclick="AppGo('records.html')">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>记录
+    </button>
+    <button class="t" onclick="AppGo('me.html')">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>我的
+    </button>
+  </div>
+
+</div>
+
+<script src="app.js?v=20261022b"></script>
+<script>
+(function () {
+  'use strict';
+  /* 2026-10-22：刷新按钮现在先在 sessionStorage 里留标记再 reload，
+     这里在重载后的首帧读标记弹「已刷新」——
+     直接先弹再 reload 是来不及的：reload 立刻销毁页面，toast 根本看不到。 */
+  try {
+    if (sessionStorage.getItem('__todoRefreshed') === '1') {
+      sessionStorage.removeItem('__todoRefreshed');
+      setTimeout(function () { if (window.AppToast) AppToast('已刷新'); }, 350);
+    }
+  } catch (e) { /* 隐私模式拿不到 sessionStorage 就静默，刷新本身不受影响 */ }
+
+  var F = AppFmt;
+  if (!AppToken.get()) { AppGo('login.html'); return; }
+
+  var body = document.getElementById('body');
+  var WD_LIST = [], WD_PENDING = null;
+
+  /* ---------- 瓦片 ---------- */
+  var TILES = [
+    { k: 'pendingDelivery', l: '待发货', v: 'ea580c', go: 'ship.html' },
+    { k: 'readyPickup',     l: '待取镜', v: '2563eb', go: 'orders.html' },
+    { k: 'pendingProcess',  l: '待加工', v: '2563eb', go: 'processing.html' },
+    { k: 'refundReview',    l: '退费待审', v: 'dc2626', go: 'refunds.html' }
+  ];
+
+  function paintTiles(c) {
+    var box = document.getElementById('tiles');
+    box.innerHTML = '';
+    TILES.forEach(function (t) {
+      var val = c[t.k];
+      var known = (val !== null && val !== undefined);
+      var d = document.createElement('div');
+      d.className = 't';
+      if (known && val > 0) d.style.background = '#fff';
+      d.onclick = function () { AppGo(t.go); };
+      d.innerHTML = '<div class="v' + (known ? (val > 0 ? '' : ' zero') : '') + '">' +
+        (known ? val : '—') + '</div><div class="l">' + t.l + '</div>';
+      box.appendChild(d);
+    });
+  }
+
+  /* ---------- 分组 ---------- */
+  function card(o, cfg) {
+    var el = document.createElement('div');
+    el.className = 'ocard';
+    var info = '';
+    (cfg.rows || []).forEach(function (r) {
+      info += '<div class="r"><span class="rk">' + (r[2] ? ico(r[2], 15) : '') + '</span><span>' + r[1] + '</span></div>';
+    });
+    var acts = '';
+    (cfg.acts || []).forEach(function (a) {
+      acts += '<button class="btn ' + (a[1] || 'sec') + '" onclick="' + a[2] + '">' + a[0] + '</button>';
+    });
+    el.innerHTML =
+      '<div class="oh"><div class="who">' +
+        '<div class="nm">' + F.esc(F.dash(o.name)) + (cfg.tag || '') + '</div>' +
+        '<div class="ph">' + F.esc(cfg.sub) + '</div>' +
+      '</div>' +
+      '<div class="amt"' + (cfg.amtColor ? ' style="color:' + cfg.amtColor + '"' : '') + '>' +
+        cfg.amt + '</div></div>' +
+      '<div class="info">' + info + '</div>' +
+      '<div class="acts">' + acts + '</div>';
+    return el;
+  }
+
+  /* ---------- 图标：统一 SVG，不能用 emoji ----------
+     emoji 在很多安卓 WebView / 无字体环境下会渲染成方框 □，
+     所以全部走内联 SVG（currentColor 跟随文字颜色）。 */
+  var ICO = {
+    box:   '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    glass: '<circle cx="7" cy="14" r="3.6" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="14" r="3.6" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 13.4h2.8M3.4 12.2 1.8 10M20.6 12.2 22.2 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    store: '<path d="M4 9.5h16v10.5H4zM4 9.5 6 4h12l2 5.5M9 20v-6h6v6" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    bell:  '<path d="M12 4a5.5 5.5 0 0 0-5.5 5.5c0 4-1.5 5.5-1.5 5.5h14s-1.5-1.5-1.5-5.5A5.5 5.5 0 0 0 12 4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10.2 18.5a2 2 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    phone: '<rect x="7" y="3" width="10" height="18" rx="2.2" stroke="currentColor" stroke-width="1.6"/><path d="M11 18.2h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    alert: '<path d="M12 4 2.8 20h18.4L12 4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.4v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    doc:   '<path d="M6 3h8l4 4v14H6z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3v4h4M9 12h6M9 16h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    money: '<rect x="3" y="6" width="18" height="12" rx="2.2" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.6"/><path d="M6 10v4M18 10v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    in:    '<path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    out:   '<path d="M12 14V3m0 0 4 4m-4-4L8 7M4 17v3h16v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  };
+  function ico(name, size) {
+    var d = ICO[name] || ICO.box;
+    var s = size || 18;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + d + '</svg>';
+  }
+  /* 行首小图标：emoji → SVG */
+  function rowIc(name) {
+    return '<span class="ric">' + ico(name, 15) + '</span>';
+  }
+
+  /* 空态要说明"为什么空"和"接下来会怎样"，不能只写"暂无数据" */
+  function emptyBlock(title, sub, icoName) {
+    var e = document.createElement('div');
+    e.className = 'empty';
+    e.innerHTML = '<span class="ic">' + ico(icoName || 'box', 30) + '</span><b>' + title + '</b>' +
+      '<div class="sub">' + sub + '</div>';
+    return e;
+  }
+
+  function group(title, color, count, list, builder, empty, linkPage) {
+    var g = document.createElement('div');
+    g.className = 'sec';
+    var known = (count !== null && count !== undefined);
+    g.innerHTML = '<div class="sh">' +
+        '<span class="dot" style="width:8px;height:8px;border-radius:50%;background:#' + color + '"></span>' +
+        '<span>' + title + '</span>' +
+        '<span class="n">' + (known ? count : '—') + '</span>' +
+        /* ★ 2026-10-22 修：原来拼成 onclick="AppGo(' &lt;page&gt; ") —— 引号/括号不配对，
+           点「全部 ›」直接抛 "missing ) after argument list"，四个分组的入口全部点不动。 */
+        '<span class="go" onclick="AppGo(\'' + linkPage + '\')">全部 ›</span>' +
+      '</div>';
+    var inner = document.createElement('div');
+    inner.className = 'body';
+    if (!list || !list.length) {
+      inner.appendChild(emptyBlock(empty.title, empty.sub, empty.ico));
+    } else {
+      list.slice(0, 3).forEach(function (o) { inner.appendChild(builder(o)); });
+    }
+    g.appendChild(inner);
+    return g;
+  }
+
+  /* 处方摘要：8 个字段任一为空就说"未录入"，不拼半截度数 */
+  function rxBrief(o) {
+    if (o.leftSph === null && o.rightSph === null
+        && o.leftCyl === null && o.rightCyl === null) return '处方未录入';
+    var p = [];
+    if (o.rightSph !== null) p.push('右 ' + F.rxEye(o.rightSph, o.rightCyl, o.rightAxis));
+    if (o.leftSph !== null) p.push('左 ' + F.rxEye(o.leftSph, o.leftCyl, o.leftAxis));
+    var pd = (o.leftPd !== null && o.leftPd !== undefined) ? o.leftPd : o.rightPd;
+    if (pd !== null && pd !== undefined) p.push('PD ' + pd);
+    return p.length ? p.join(' · ') : '处方未录入';
+  }
+
+  /* ---------- 组装五组 ---------- */
+  function buildGroups(c, r) {
+    var f = document.createDocumentFragment();
+
+    f.appendChild(group('待发货', 'ea580c', c.pendingDelivery, r.pendingDeliveryList,
+      function (o) {
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 下单 ' + F.ago(o.createdAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['📦', F.esc(F.dash(o.frameName)) + (o.lensName ? ' + ' + F.esc(o.lensName) : '')],
+                 ['🕐', '待发货 ' + F.ago(o.createdAt)]],
+          acts: [['查看详情', 'sec', "AppGo('orders.html?id=" + o.id + "')"],
+                 ['立即发货', '', "AppGo('ship.html?id=" + o.id + "')"]]
+        });
+      },
+      { title: '现在没有待发货的订单', sub: '加工完成后订单会自动转进来', ico: 'box' }, 'ship.html'));
+
+    f.appendChild(group('待取镜', '2563eb', c.readyPickup, r.readyPickupList,
+      function (o) {
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 制作完成 ' + F.ago(o.processingEndAt || o.updatedAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['', F.esc(rxBrief(o)), 'glass'], ['', '已存放前台', 'store']],
+          acts: [['看订单', 'sec', "AppGo('orders.html?id=" + o.id + "')"],
+                 [ico('phone', 16) + ' 通知取镜', 'pri', "notifyPickup(" + o.id + ")"]]
+        });
+      },
+      /* 「全部」跳订单列表：orders.html 必须带 ?id=（它是详情页），
+         不带 id 只会显示“没有指定订单” —— 所以指到记录页的「我的订单」页签。 */
+      { title: '没有待取镜的订单', sub: '加工到「待取货」后会出现在这里', ico: 'glass' }, 'records.html?tab=orders'));
+
+    f.appendChild(group('待加工', '2563eb', c.pendingProcess, r.pendingProcessList,
+      function (o) {
+        var hasRx = !(o.leftSph === null && o.rightSph === null);
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 下单 ' + F.ago(o.createdAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['', '待加工 ' + F.ago(o.createdAt), 'in'],
+                 ['', hasRx ? F.esc(rxBrief(o))
+                    : '<b style="color:var(--red)">处方未录入</b>，加工前需先确认', 'glass']],
+          acts: [[hasRx ? ico('in', 16) + ' 去加工' : ico('alert', 16) + ' 去确认处方', hasRx ? 'pri' : 'warn',
+                  "AppGo('processing.html?id=" + o.id + "')"]]
+        });
+      },
+      { title: '没有待加工的订单', sub: '新开单会自动进入加工队列', ico: 'in' }, 'processing.html'));
+
+    f.appendChild(group('退费待处理', 'dc2626', c.refundReview, r.refundReviewList,
+      function (o) {
+        return card(o, {
+          tag: '<span class="tag tag-red">' + F.esc(F.afterSale(o.afterSaleType)) + '</span>',
+          // 售后表没有单号列，显示关联订单号 + 售后 id
+          sub: '售后 #' + o.id + (o.orderNo ? ' · 订单 ' + F.esc(o.orderNo) : '') + ' · ' + F.ago(o.createdAt),
+          amt: (F.money(o.refundAmount) || '—'),
+          amtColor: '#dc2626',
+          rows: [['', '类型：<b>' + F.esc(F.afterSale(o.afterSaleType)) + '</b> · 方向 ' + F.esc(F.refundType(o.refundType)), 'doc'],
+                 ['', F.esc(F.dash(o.reason)), 'alert']],
+          acts: [['审核这单', 'dan', "AppGo('refunds.html?id=" + o.id + "')"]]
+        });
+      },
+      { title: '没有待处理的售后', sub: '顾客提交的售后会出现在这里', ico: 'doc' }, 'refunds.html'));
+
+    return f;
+  }
+
+  /* 提现单独一组：它是"钱的出账"，与前四组"订单流转"性质不同 */
+  function buildFissionGroup() {
+    return group('297 提现待打款', 'd97706', WD_PENDING, WD_LIST,
+      function (o) {
+        return card(o, {
+          tag: '<span class="tag tag-gray">' + F.esc(o.statusCn || '待打款') + '</span>',
+          sub: '会员#' + F.esc(F.dash(o.userId)) + ' · ' + F.esc(F.dash(o.createdText)),
+          amt: F.money(o.amount) || '—',
+          rows: [['', F.esc(F.dash(o.payMethod)) + (o.realName ? ' · ' + F.esc(o.realName) : ''), 'money'],
+                 ['', '打款会调微信商家转账，需对方在微信确认收款', 'alert']],
+          acts: [['去处理', 'warn', "AppGo('fission.html')"]]
+        });
+      },
+      { title: '没有待打款的提现', sub: '顾客在 297 活动页申请提现后会出现在这里', ico: 'money' }, 'fission.html');
+  }
+
+  var groupsBox = null;
+
+  function paint(r) {
+    var c = r.counts || {};
+    paintTiles(c);
+
+    // 待办页头不再显示"数据取自生产库快照（2026-10-17，90 单）"这类给开发看的口径说明。
+    // null 一律显「—」，不用 0 冒充 —— 这条规则写进代码注释即可，不写进界面。
+    groupsBox = document.createElement('div');
+    groupsBox.style.cssText = 'display:flex;flex-direction:column;gap:12px';
+    groupsBox.appendChild(buildGroups(c, r));
+    groupsBox.appendChild(buildFissionGroup());
+    body.appendChild(groupsBox);
+
+    // 角标同步真实数字
+    var bt = document.getElementById('bdg-todo');
+    if (c.refundReview) { bt.textContent = c.refundReview; bt.style.display = ''; }
+    var bs = document.getElementById('bdg-ship');
+    if (c.pendingDelivery) { bs.textContent = c.pendingDelivery; bs.style.display = ''; }
+  }
+
+  function repaintFission() {
+    if (!groupsBox) return;
+    var last = groupsBox.lastChild;
+    groupsBox.replaceChild(buildFissionGroup(), last);
+  }
+
+  /* ================= 底部弹层：搜索 / 通知取镜 ================= */
+  var ST_CN = {
+    PENDING_PAYMENT: '待付款', PENDING: '待处理', PAID: '已付款',
+    PRODUCING: '生产中', SHIPPED: '已发货', ARRIVED: '已到店',
+    PICKED_UP: '已取镜', CANCELLED: '已取消', REFUNDED: '已退款'
+  };
+
+  function sheet(title, html) {
+    var old = document.getElementById('tsSheet');
+    if (old) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'tsSheet';
+    wrap.className = 'ts-mask';
+    wrap.innerHTML = '<div class="ts-panel"><div class="ts-hd"><b>' + F.esc(title) +
+      '</b><span class="ts-x">关闭</span></div><div class="ts-bd">' + html + '</div></div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || e.target.className === 'ts-x') {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      }
+    });
+    return wrap;
+  }
+
+  function closeSheet() {
+    var w = document.getElementById('tsSheet');
+    if (w && w.parentNode) w.parentNode.removeChild(w);
+  }
+
+  /* ---------- 搜索：真调 /merchant/api/app/orders?keyword= ---------- */
+  function openSearch() {
+    var w = sheet('搜索订单 / 顾客',
+      '<input id="tsQ" class="ts-in" placeholder="订单号 / 顾客姓名 / 手机号 / 镜架" autocomplete="off">' +
+      '<div id="tsR" class="ts-list"><div class="ts-empty">输入关键词，搜本店全部订单</div></div>');
+    var q = w.querySelector('#tsQ');
+    var box = w.querySelector('#tsR');
+    var timer = null;
+    if (q) {
+      q.focus();
+      q.addEventListener('input', function () {
+        clearTimeout(timer);
+        var kw = q.value.trim();
+        timer = setTimeout(function () { runSearch(kw, box); }, 280);
+      });
+      q.addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') { clearTimeout(timer); runSearch(q.value.trim(), box); }
+      });
+    }
+  }
+
+  function runSearch(kw, box) {
+    if (!box) return;
+    if (!kw) {
+      box.innerHTML = '<div class="ts-empty">输入关键词，搜本店全部订单</div>';
+      return;
+    }
+    box.innerHTML = '<div class="ts-empty">搜索中…</div>';
+    AppApi.orders({ keyword: kw, size: 20 }).then(function (r) {
+      var list = (r && r.list) || [];
+      if (!list.length) {
+        box.innerHTML = '<div class="ts-empty">没有匹配「' + F.esc(kw) + '」的订单</div>';
+        return;
+      }
+      box.innerHTML = list.map(function (o) {
+        return '<div class="ts-row" data-id="' + o.id + '">' +
+          '<div class="ts-l">' + F.esc(o.consumerName || '顾客') +
+          ' <span class="ts-ph">' + F.esc(F.phone(o.consumerPhone)) + '</span>' +
+          '<div class="ts-sub">' + F.esc(o.orderNo || ('#' + o.id)) + ' · ' +
+          F.esc(F.dash(o.frameName)) + (o.lensName ? ' + ' + F.esc(o.lensName) : '') +
+          '</div></div>' +
+          '<div class="ts-r"><b>' + (F.money(o.actualPayAmount) || '—') + '</b>' +
+          '<div class="ts-st">' + F.esc(ST_CN[o.status] || o.status || '') + '</div></div></div>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('.ts-row'), function (row) {
+        row.onclick = function () { AppGo('orders.html?id=' + row.getAttribute('data-id')); };
+      });
+    }).catch(function () {
+      box.innerHTML = '<div class="ts-empty">搜索失败，请检查网络</div>';
+    });
+  }
+
+  /* ---------- 通知取镜：拉真实订单，给出电话与提醒文案（可拨打/可复制） ---------- */
+  function noticeText(o) {
+    var tail = (o.consumerPhone || '').slice(-4);
+    return '【试镜舱】' + (o.consumerName || '您好') + '，您的眼镜已制作完成，可以到店取镜了。\n' +
+      '订单号：' + (o.orderNo || ('#' + o.id)) + '\n' +
+      '镜架：' + F.dash(o.frameName) + (o.lensName ? '｜镜片：' + o.lensName : '') + '\n' +
+      '到店报手机号尾号 ' + tail + ' 即可取镜。';
+  }
+
+  function copyText(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(txt);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        resolve();
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function notifyPickup(id) {
+    var w = sheet('通知取镜', '<div class="ts-empty">读取订单…</div>');
+    AppApi.orders({ id: id, size: 1 }).then(function (r) {
+      var o = (r && r.list && r.list[0]) || null;
+      if (!o) {
+        w.querySelector('.ts-bd').innerHTML = '<div class="ts-empty">没查到这笔订单，可能状态已变</div>';
+        return;
+      }
+      var phone = o.consumerPhone || '';
+      var txt = noticeText(o);
+      w.querySelector('.ts-bd').innerHTML =
+        '<div class="ts-kv"><span>订单</span><b>' + F.esc(o.orderNo || ('#' + o.id)) + '</b></div>' +
+        '<div class="ts-kv"><span>顾客</span><b>' + F.esc(o.consumerName || '—') + '</b></div>' +
+        '<div class="ts-kv"><span>手机号</span><b>' + F.esc(F.phone(phone) || '—') + '</b></div>' +
+        '<div class="ts-kv"><span>金额</span><b>' + (F.money(o.actualPayAmount) || '—') + '</b></div>' +
+        '<div class="ts-info" style="margin-top:10px">' + F.esc(txt) + '</div>' +
+        '<div class="ts-acts">' +
+        (phone
+          ? '<a class="ts-btn" id="tsCall" href="tel:' + F.esc(phone) + '">拨打电话</a>'
+          : '<div class="ts-btn" style="opacity:.5">无手机号</div>') +
+        '<div class="ts-btn pri" id="tsCopy">复制提醒文案</div></div>' +
+        '<div class="ts-acts"><div class="ts-btn" id="tsOrder">查看这笔订单</div></div>';
+      var cp = document.getElementById('tsCopy');
+      if (cp) cp.onclick = function () {
+        copyText(txt).then(function () {
+          cp.textContent = '已复制 ✓';
+          setTimeout(function () { cp.textContent = '复制提醒文案'; }, 1600);
+        }).catch(function () { AppToast('复制失败，请长按文案手动复制'); });
+      };
+      var od = document.getElementById('tsOrder');
+      if (od) od.onclick = function () { AppGo('orders.html?id=' + o.id); };
+    }).catch(function () {
+      w.querySelector('.ts-bd').innerHTML = '<div class="ts-empty">读取失败，请检查网络</div>';
+    });
+  }
+
+  /* 内联 onclick 调的是全局名，IIFE 内的函数必须显式挂到 window */
+  window.openSearch = openSearch;
+  window.notifyPickup = notifyPickup;
+  window.closeSheet = closeSheet;
+
+  function fail(msg) {
+    body.innerHTML = '';
+    var e = document.createElement('div');
+    e.className = 'sec';
+    e.innerHTML = '<div class="body">' +
+      '<div class="empty"><span class="ic">' + ico('alert', 30) + '</span><b>加载失败</b>' +
+      '<div class="sub">' + F.esc(msg || '网络异常') + '</div>' +
+      '<div style="margin-top:16px"><button class="btn" style="width:180px" ' +
+      'onclick="location.reload()">重新加载</button></div></div></div>';
+    body.appendChild(e);
+  }
+
+  // 提现与待办是两条独立接口，并行拉（互不阻塞）
+  AppApi.fissionWithdraws({ status: 'PENDING' }).then(function (r) {
+    if (r && r.success) {
+      WD_LIST = r.list || [];
+      WD_PENDING = r.pendingCount;
+      if (groupsBox) repaintFission();
+    }
+  }).catch(function () { /* 拉不到就显「—」，不挡住待办其余四组 */ });
+
+  AppApi.todo().then(function (r) {
+    if (!r.success) { fail(r.message); return; }
+    paint(r);
+  }).catch(function () { fail('请检查网络后重试'); });
+
+  // 下拉刷新
+  var st = 0;
+  body.addEventListener('touchstart', function (e) { st = e.touches[0].clientY; }, { passive: true });
+  body.addEventListener('touchend', function (e) {
+    if (st && e.changedTouches[0].clientY - st > 70) location.reload();
+    st = 0;
+  }, { passive: true });
+})();
+</script>
+</body>
+</html>

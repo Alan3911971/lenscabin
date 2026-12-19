@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="${agentLabel + ' - LensCabin'}">数字员工</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .de-answer { white-space: pre-wrap; line-height: 1.8; font-size: 13.5px; color: var(--sp-ink); }
+        .de-trace { background: var(--sp-brand-softer); border: 1px solid var(--sp-line); border-radius: 9px; padding: 12px;
+                    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+                    white-space: pre-wrap; max-height: 320px; overflow: auto; color: var(--sp-ink-2); }
+        .de-pending { border-left: 3px solid var(--sp-amber); background: var(--sp-amber-soft);
+                      border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+        .de-badge { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--sp-brand-soft); color: var(--sp-brand-deep); }
+        .de-meta { font-size: 12px; color: var(--sp-ink-3); }
+        .de-empty { color: var(--sp-ink-3); font-size: 13px; line-height: 1.8; }
+        .de-side { border-bottom: 1px solid var(--sp-line); padding: 12px 16px; font-weight: 650; font-size: 13px; }
+        .de-task { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                   padding: 9px 0; border-bottom: 1px solid var(--sp-line); text-decoration: none; color: inherit; }
+        .de-task:last-child { border-bottom: 0; }
+        .de-task:hover { background: var(--sp-brand-softer); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${agentLabel})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title d-flex align-items-center gap-2">
+                        <span th:text="${agentLabel}">数字员工</span>
+                        <span class="de-badge"><i class="fas fa-bolt"></i> Agent 引擎</span>
+                    </div>
+                    <div class="sp-sub">它会自己查会员、订单、库存与优惠券，再给方案；不可逆动作需你确认</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/mavis}"><i class="fas fa-arrow-left"></i> 数字员工中心</a>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-bottom:14px">
+                <a class="btn" th:classappend="${agentCode == 'MARKETING' ? 'btn-primary' : ''}"
+                   th:href="@{/admin/store/digital-employee?agent=MARKETING}">营销推广 Agent</a>
+                <a class="btn" th:classappend="${agentCode == 'OPERATIONS' ? 'btn-primary' : ''}"
+                   th:href="@{/admin/store/digital-employee?agent=OPERATIONS}">数据 Agent（经营诊断）</a>
+            </div>
+
+            <div class="row">
+                <div class="col-lg-8">
+
+                    <div class="card">
+                        <div class="sp-sec"><i class="fas fa-terminal"></i> 下达任务</div>
+                        <div class="card-body">
+                            <div th:if="${delegated}" class="mb-3">
+                                <label class="form-label">代跑门店</label>
+                                <select id="storeSelect" class="form-select">
+                                    <option th:each="s : ${storeList}" th:value="${s.id}" th:text="${s.storeName}">门店</option>
+                                </select>
+                                <div class="sp-hint">平台管理员未绑定门店，请指定代跑门店（会记审计日志）</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">你要它做什么</label>
+                                <textarea id="goalInput" class="form-control" rows="4"
+                                          th:placeholder="${agentCode == 'OPERATIONS' ? '例：诊断本店近30天经营状况，指出最该处理的三个问题' : '例：针对沉睡90天以上的老顾客做一次回流活动，预算控制在500元内'}"></textarea>
+                                <div class="sp-hint">上下文越具体，方案越准</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button id="runBtn" class="btn btn-primary"
+                                        th:attr="data-url=@{|/admin/store/digital-employee/api/run|},data-taskbase=@{|/admin/store/digital-employee/api/task/|},data-agent=${agentCode}">
+                                    <i class="fas fa-play"></i> 开始执行
+                                </button>
+                                <span id="runStatus" class="de-meta"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card" id="answerCard" style="display:none;margin-top:16px">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                            <span style="font-weight:650;font-size:13px"><i class="fas fa-file-lines" style="color:var(--sp-brand);margin-right:6px"></i>产出结果</span>
+                            <span id="answerMeta" class="de-meta"></span>
+                        </div>
+                        <div class="card-body">
+                            <div id="answerBox" class="de-answer"></div>
+                            <div id="errorBox" class="sp-note is-warn" style="display:none;margin-top:14px"></div>
+                            <div style="border-top:1px solid var(--sp-line);margin:16px 0 12px"></div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span style="font-weight:650;font-size:13px">执行轨迹</span>
+                                <button class="btn btn-sm" id="traceToggle">展开</button>
+                            </div>
+                            <div id="traceBox" class="de-trace" style="display:none;margin-top:10px"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="card">
+                        <div class="de-side"><i class="fas fa-shield-halved" style="color:var(--sp-brand);margin-right:6px"></i>待你确认的动作</div>
+                        <div class="card-body" style="padding:14px 16px">
+                            <div id="pendingBox"><div class="de-empty">暂无。涉及发券、发短信等不可逆动作时会出现在这里，且不会自动执行。</div></div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                        <div class="de-side"><i class="fas fa-circle-info" style="color:var(--sp-brand);margin-right:6px"></i>它怎么干活</div>
+                        <div class="card-body" style="padding:14px 16px">
+                            <ul class="de-empty" style="margin:0;padding-left:18px">
+                                <li>先查本店真实数据，再写方案，数字都来自库里</li>
+                                <li>最多 8 步，超时 / 超额会熔断并如实告知</li>
+                                <li>发券、发短信只生成待确认项，需你点头</li>
+                                <li>查不到的数据会明说，不会编</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                        <div class="de-side"><i class="fas fa-clock" style="color:var(--sp-brand);margin-right:6px"></i>最近任务</div>
+                        <div class="card-body" style="padding:14px 16px">
+                            <div th:if="${#lists.isEmpty(recentTasks)}" class="de-empty">还没有执行记录</div>
+                            <div th:if="${#lists.size(recentTasks) > 0}">
+                                <a th:each="t : ${recentTasks}" class="de-task"
+                                   th:href="@{/admin/store/agent/detail/{id}(id=${t.id})}">
+                                    <div>
+                                        <div style="font-weight:600;font-size:13px" th:text="${t.title}">任务</div>
+                                        <div class="de-meta" style="margin-top:3px">
+                                            <span th:text="|${t.tokensUsed} tokens|">tokens</span> ·
+                                            <span th:text="${t.createdAt != null ? #temporals.format(t.createdAt, 'MM-dd HH:mm') : ''}">时间</span>
+                                        </div>
+                                    </div>
+                                    <span class="badge-tag"
+                                          th:classappend="${t.status == 'COMPLETED' ? 'is-brand' : (t.status == 'FAILED' ? 'is-danger' : 'is-amber')}"
+                                          th:text="${t.status == 'COMPLETED' ? '已完成' : (t.status == 'FAILED' ? '失败' : '执行中')}">状态</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<script>
+(function () {
+    var btn = document.getElementById('runBtn');
+    var statusEl = document.getElementById('runStatus');
+    var answerCard = document.getElementById('answerCard');
+    var answerBox = document.getElementById('answerBox');
+    var errorBox = document.getElementById('errorBox');
+    var traceBox = document.getElementById('traceBox');
+    var pendingBox = document.getElementById('pendingBox');
+    var goalInput = document.getElementById('goalInput');
+    var running = false;
+
+    document.getElementById('traceToggle').addEventListener('click', function () {
+        var show = traceBox.style.display === 'none';
+        traceBox.style.display = show ? 'block' : 'none';
+        this.textContent = show ? '收起' : '展开';
+    });
+
+    btn.addEventListener('click', function () {
+        if (running) return;
+        var goal = (goalInput.value || '').trim();
+        if (goal.length < 4) {
+            statusEl.textContent = '请把任务说清楚（至少 4 个字）';
+            goalInput.focus();
+            return;
+        }
+        running = true;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 执行中…';
+        statusEl.textContent = '正在查数据并思考，通常 20~60 秒';
+        errorBox.style.display = 'none';
+        answerCard.style.display = 'block';
+        answerBox.textContent = '';
+        traceBox.textContent = '';
+        var t0 = Date.now();
+
+        var payload = { agentCode: btn.getAttribute('data-agent'), goal: goal };
+        var sel = document.getElementById('storeSelect');
+        if (sel && sel.value) { payload.storeId = parseInt(sel.value, 10); }
+        fetch(btn.getAttribute('data-url'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d.success) { finish(false, d.error || '提交失败'); return; }
+            statusEl.textContent = '任务 #' + d.taskId + ' 已提交，正在查数据…';
+            poll(btn.getAttribute('data-taskbase') + d.taskId, t0, 0);
+        }).catch(function (e) { finish(false, '请求失败：' + e.message); });
+    });
+
+    function poll(url, t0, times) {
+        if (times > 100) { finish(false, '等待超时（超过 250 秒仍未结束），请到执行记录查看'); return; }
+        setTimeout(function () {
+            fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+                if (!d.success) { finish(false, d.error || '查询任务失败'); return; }
+                if (d.status === 'PROCESSING' || d.status === 'QUEUED') {
+                    var secs = Math.round((Date.now() - t0) / 1000);
+                    statusEl.textContent = '执行中… 已用 ' + secs + 's';
+                    poll(url, t0, times + 1);
+                    return;
+                }
+                if (d.status === 'FAILED') {
+                    answerBox.textContent = d.answer || '';
+                    errorBox.style.display = 'block';
+                    errorBox.textContent = d.errorMessage || '任务失败';
+                    finish(false, '失败');
+                    return;
+                }
+                answerBox.textContent = d.answer || '（没有产出内容）';
+                traceBox.textContent = d.trace || '';
+                document.getElementById('answerMeta').textContent =
+                    Math.round((d.elapsedMs || 0) / 1000) + 's · ' + (d.tokensUsed || 0)
+                    + ' tokens · 结束原因 ' + (d.stopReason || '-');
+                renderPending(d.pending);
+                finish(true, '完成');
+            }).catch(function (e) { finish(false, '轮询失败：' + e.message); });
+        }, 2500);
+    }
+
+    function finish(ok, msg) {
+        running = false;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-play"></i> 开始执行';
+        statusEl.textContent = msg;
+    }
+
+    function renderPending(list) {
+        if (!list || list.length === 0) {
+            pendingBox.innerHTML = '<div class="de-empty">本次没有需要确认的动作。</div>';
+            return;
+        }
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            html += '<div class="de-pending"><div style="font-weight:650;margin-bottom:4px">'
+                 + esc(p.tool) + '</div><div>' + esc(p.confirmText || '') + '</div>'
+                 + '<div class="de-meta" style="margin-top:4px">状态：待人工确认（本次不会执行）</div></div>';
+        }
+        pendingBox.innerHTML = html;
+    }
+
+    function esc(s) {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+})();
+</script>
+</body>
+</html>
+

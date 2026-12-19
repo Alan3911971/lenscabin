@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>导购订单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('导购订单')}"></div>
+        <div class="admin-content pv2" th:with="SN=${ {PENDING:'待支付', PAID:'已支付', PENDING_PROCESS:'待加工', PROCESSING:'加工中', PENDING_DELIVERY:'待交付', SHIPPED:'已发货', ARRIVED:'已到店', PICKED_UP:'已取镜', COMPLETED:'已完成', CANCELLED:'已取消', REFUNDING:'退款中', REFUNDED:'已退款'} }">
+
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购订单</div>
+                    <div class="sp-sub">导购经手订单与业绩归属</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/guide-order/create}"><i class="fas fa-pen-to-square"></i> 手动开单</a>
+                    <a class="btn btn-primary" th:href="@{/admin/store/guide-order/ai-chat}"><i class="fas fa-wand-magic-sparkles"></i> AI 开单</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <!-- 筛选 -->
+            <div class="card" style="margin-top:14px">
+                <div class="sp-filter" style="padding:14px 18px">
+                    <form method="get" class="sp-filter-row">
+                        <div class="fld">
+                            <label>来源</label>
+                            <select name="source" class="form-select">
+                                <option value="">全部来源</option>
+                                <option value="TRYON_CONVERT" th:selected="${currentSource == 'TRYON_CONVERT'}">试戴转化</option>
+                                <option value="WALK_IN" th:selected="${currentSource == 'WALK_IN'}">直接到店</option>
+                            </select>
+                        </div>
+                        <div class="fld">
+                            <label>导购</label>
+                            <select name="guideId" class="form-select">
+                                <option value="">全部导购</option>
+                                <option th:each="g : ${guides}" th:value="${g.id}" th:selected="${currentGuideId == g.id}" th:text="|导购 #${g.id}|">导购</option>
+                            </select>
+                        </div>
+                        <div class="acts">
+                            <button class="btn btn-primary"><i class="fas fa-filter"></i> 筛选</button>
+                            <a class="btn" th:href="@{/admin/store/guide-order/}">重置</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 列表 -->
+            <div class="card" style="margin-top:14px">
+                <div class="sp-toolbar"><span class="sp-count">共 <span th:text="${#lists.size(orders)}">0</span> 单，按下单时间倒序</span></div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:190px">订单</th><th style="width:150px">消费者</th><th>镜架 / 镜片</th>
+                            <th style="width:110px;text-align:right">金额</th><th style="width:100px">来源</th><th style="width:96px">状态</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td>
+                                <div class="num" style="font-weight:600" th:text="${o.orderNo}">-</div>
+                                <div class="num" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</div>
+                            </td>
+                            <td>
+                                <div th:text="${o.consumerName != null ? o.consumerName : '—'}">-</div>
+                                <div class="num" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${o.consumerPhone != null ? o.consumerPhone : ''}">-</div>
+                            </td>
+                            <td>
+                                <div th:text="${o.frameName != null ? o.frameName : '—'}">-</div>
+                            </td>
+                            <td class="num sp-money" style="text-align:right" th:text="${'¥' + #numbers.formatDecimal(o.totalAmount != null ? o.totalAmount : 0, 1, 'COMMA', 2, 'POINT')}">¥0.00</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${o.orderSource == 'TRYON_CONVERT'}">试戴转化</span>
+                                <span class="badge-tag is-blue" th:unless="${o.orderSource == 'TRYON_CONVERT'}">直接到店</span>
+                            </td>
+                            <td><span class="badge-tag" th:classappend="${o.status == 'PENDING' ? 'is-amber' : (o.status == 'PICKED_UP' ? 'is-brand' : (o.status == 'COMPLETED' ? 'is-brand' : (o.status == 'CANCELLED' ? 'is-danger' : (o.status == 'REFUNDING' ? 'is-danger' : (o.status == 'REFUNDED' ? 'is-danger' : 'is-blue')))))}" th:text="${o.status == 'PENDING' ? '待支付' : (o.status == 'PAID' ? '已支付' : (o.status == 'PENDING_PROCESS' ? '待加工' : (o.status == 'PROCESSING' ? '加工中' : (o.status == 'PENDING_DELIVERY' ? '待交付' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'ARRIVED' ? '已到店' : (o.status == 'PICKED_UP' ? '已取镜' : (o.status == 'COMPLETED' ? '已完成' : (o.status == 'CANCELLED' ? '已取消' : (o.status == 'REFUNDING' ? '退款中' : (o.status == 'REFUNDED' ? '已退款' : '未知')))))))))))}">未知</span></td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/guide-order/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(orders)}">
+                    <div class="e-ico"><i class="fas fa-clipboard-list"></i></div>
+                    <div class="e-title">暂无导购订单</div>
+                    <div class="e-desc">可手动开单，或用 AI 开单通过语音快速录入</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

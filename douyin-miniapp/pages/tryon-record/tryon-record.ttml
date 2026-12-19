@@ -1,0 +1,122 @@
+<!--pages/tryon-record/tryon-record.wxml-->
+<view class="page">
+  <!-- 加载状态 -->
+  <view class="loading-state" tt:if="{{loading}}">
+    <view class="spinner"></view>
+    <text>正在加载试戴记录...</text>
+  </view>
+
+  <!-- 未登录引导（2026-11-24：记录仅本人可见，不再按门店/设备兜底拉全店） -->
+  <view class="empty-state" tt:elif="{{needLogin}}">
+    <text class="empty-icon">🔒</text>
+    <text class="empty-title">登录后查看我的试戴记录</text>
+    <text class="empty-desc">试戴记录只对本人生效，登录后即可查看</text>
+    <view class="empty-btn" bindtap="goLogin">去登录</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="empty-state" tt:elif="{{records.length === 0}}">
+    <text class="empty-icon">📷</text>
+    <text class="empty-title">还没有试戴记录</text>
+    <text class="empty-desc">上传照片，体验AI智能试戴，找到最适合你的眼镜</text>
+    <view class="empty-btn" bindtap="goTryon">立即体验AI试戴</view>
+  </view>
+
+  <!-- 试戴记录列表 -->
+  <block tt:else>
+    <!-- 统计信息 -->
+    <view class="stats-bar">
+      <view class="stat-item">
+        <text class="stat-num">{{records.length}}</text>
+        <text class="stat-label">总试戴次数</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat-item">
+        <text class="stat-num">{{frameCount}}</text>
+        <text class="stat-label">试戴镜框数</text>
+      </view>
+      <view class="stat-divider"></view>
+      <view class="stat-item">
+        <text class="stat-num">{{favoriteCount}}</text>
+        <text class="stat-label">收藏镜框</text>
+      </view>
+    </view>
+
+    <!-- 记录列表 -->
+    <view class="record-list">
+      <view class="record-card" tt:for="{{records}}" tt:key="id">
+        <!-- 记录头部 -->
+        <view class="record-header">
+          <view class="record-time">
+            <text class="time-icon">🕐</text>
+            <text class="time-text">{{item.createTime}}</text>
+          </view>
+          <view class="record-actions">
+            <view class="action-btn" catch:tap="retryTryon" data-id="{{item.id}}">🔄 重新试戴</view>
+            <view class="action-btn delete" catch:tap="deleteRecord" data-id="{{item.id}}">🗑️ 删除</view>
+          </view>
+        </view>
+
+        <!-- 试戴照片 -->
+        <view class="photo-section">
+          <image src="{{item.photoUrl}}" mode="aspectFill" class="tryon-photo"></image>
+          <view class="photo-overlay">
+            <text class="photo-label">AI试戴照片</text>
+          </view>
+        </view>
+
+        <!-- 推荐镜框 -->
+        <view class="frames-section">
+          <view class="section-title">
+            <text>AI推荐镜框</text>
+            <text class="frame-count">共{{item.frames.length}}款</text>
+          </view>
+          <scroll-view class="frames-scroll" scroll-x="true">
+            <view class="frames-inner">
+              <view class="frame-card" tt:for="{{item.frames}}" tt:for-item="frame" tt:key="id" catch:tap="goDetail" data-id="{{frame.id}}">
+                <image src="{{frame.image}}" mode="aspectFit" class="frame-image"></image>
+                <view class="frame-info">
+                  <text class="frame-name">{{frame.name}}</text>
+                  <view class="frame-score">
+                    <text class="score-label">匹配度</text>
+                    <text class="score-value">{{frame.score}}%</text>
+                  </view>
+                  <text class="frame-price" tt:if="{{frame.price}}">¥{{frame.price}}</text>
+                </view>
+                <view class="frame-actions">
+                  <view class="mini-btn" catch:tap="buyFrame" data-id="{{frame.id}}">购买</view>
+                  <view class="mini-btn tryon" catch:tap="tryonFrame" data-id="{{frame.id}}">试戴</view>
+                </view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <!-- 脸型分析结果 -->
+        <view class="analysis-section" tt:if="{{item.faceAnalysis}}">
+          <view class="section-title">AI脸型分析</view>
+          <view class="analysis-content">
+            <view class="analysis-item">
+              <text class="analysis-label">脸型</text>
+              <text class="analysis-value">{{item.faceAnalysis.faceShape}}</text>
+            </view>
+            <view class="analysis-item">
+              <text class="analysis-label">推荐风格</text>
+              <text class="analysis-value">{{item.faceAnalysis.recommendStyle}}</text>
+            </view>
+            <view class="analysis-item">
+              <text class="analysis-label">避免风格</text>
+              <text class="analysis-value">{{item.faceAnalysis.avoidStyle}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 底部操作 -->
+    <view class="bottom-actions">
+      <view class="bottom-btn primary" bindtap="goTryon">✨ 开始新的试戴</view>
+      <view class="bottom-btn" bindtap="clearAll" tt:if="{{records.length > 0}}">清空全部记录</view>
+    </view>
+  </block>
+</view>

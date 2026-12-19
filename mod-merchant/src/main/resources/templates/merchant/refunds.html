@@ -1,0 +1,245 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">退款管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <!-- 退款统计卡片 -->
+    <div class="pv2-stats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">退款总数</span>
+        <span class="pv2-stat-val" th:text="${totalRefunds}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">待审核</span>
+        <span class="pv2-stat-val" th:text="${pendingCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已通过</span>
+        <span class="pv2-stat-val" th:text="${approvedCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已完成</span>
+        <span class="pv2-stat-val is-ok" th:text="${completedCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已驳回</span>
+        <span class="pv2-stat-val is-accent" th:text="${rejectedCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">退款总金额</span>
+        <span class="pv2-stat-val" th:text="'¥' + ${totalRefundAmount}">¥0</span>
+      </div>
+    </div>
+
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/refunds}">
+          <div class="col-md-2">
+            <label class="form-label small">售后类型</label>
+            <select name="afterSaleType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="ONLY_REFUND" th:selected="${afterSaleType == 'ONLY_REFUND'}">仅退款（历史，已停用）</option>
+              <option value="RETURN_REFUND" th:selected="${afterSaleType == 'RETURN_REFUND'}">退货退款</option>
+              <option value="REMAKE" th:selected="${afterSaleType == 'REMAKE'}">度数重配</option>
+              <option value="REPAIR" th:selected="${afterSaleType == 'REPAIR'}">镜框维修</option>
+              <option value="LENS_CHANGE" th:selected="${afterSaleType == 'LENS_CHANGE'}">镜片更换</option>
+              <option value="CARE" th:selected="${afterSaleType == 'CARE'}">售后保养</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">订单来源</label>
+            <select name="orderSource" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${orderSource == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${orderSource == 'ONLINE'}">线上</option>
+              <option value="CHANNEL" th:selected="${orderSource == 'CHANNEL'}">渠道</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">售后状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="SUBMITTED" th:selected="${status == 'SUBMITTED'}">待审核</option>
+              <option value="PROCESSING" th:selected="${status == 'PROCESSING'}">处理中</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="REJECTED" th:selected="${status == 'REJECTED'}">已驳回</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="售后单号/订单号">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <a th:href="@{/merchant/refunds/export(orderSource=${orderSource}, afterSaleType=${afterSaleType}, status=${status})}" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-download me-1"></i>导出Excel</a>
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/refunds}" class="btn btn-outline-secondary btn-sm">重置</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0"><i class="fas fa-undo me-2 text-primary"></i>退款/售后列表</h6>
+        <span class="small text-muted" th:text="'共 ' + ${#lists.size(refunds)} + ' 条'">共 0 条</span>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr>
+                <th>售后单号</th>
+                <th>关联订单</th>
+                <th>顾客姓名</th>
+                <th>手机号</th>
+                <th>售后类型</th>
+                <th>退款金额</th>
+                <th>付款方式</th>
+                <th>支付单号</th>
+                <th>退款单号</th>
+                <th>状态</th>
+                <th>退货方式</th>
+                <th>申请时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${refunds}">
+                <td class="small font-monospace" th:text="${'TK' + r.id}">TK0001</td>
+                <td class="small font-monospace" th:text="${r.orderNo} ?: ${r.orderId}">#</td>
+                <td class="small" th:text="${r.customerName} ?: '-'">-</td>
+                <td class="small font-monospace" th:text="${r.customerPhone} ?: '-'">-</td>
+                <td>
+                  <span th:switch="${r.afterSaleType}">
+                    <span th:case="'ONLY_REFUND'" class="badge bg-info">仅退款</span>
+                    <span th:case="'RETURN_REFUND'" class="badge bg-warning">退货退款</span>
+                    <span th:case="'REMAKE'" class="badge bg-danger">度数重配</span>
+                    <span th:case="'REPAIR'" class="badge bg-secondary">镜框维修</span>
+                    <span th:case="'LENS_CHANGE'" class="badge bg-purple">镜片更换</span>
+                    <span th:case="'CARE'" class="badge bg-gilt">售后保养</span>
+                    <span th:case="*" class="badge bg-secondary text-white" th:text="${r.afterSaleType} ?: '常规售后'">常规售后</span>
+                  </span>
+                </td>
+                <td class="fw-bold small" th:text="'¥' + ${r.refundAmount} ?: '0'">0</td>
+                <td>
+                  <span th:if="${r.platform == 'WECHAT'}" class="badge bg-success">微信支付</span>
+                  <span th:if="${r.platform == 'ALIPAY'}" class="badge bg-info">支付宝</span>
+                  <span th:if="${r.platform == null or r.platform == ''}" class="text-muted small">-</span>
+                </td>
+                <td class="small font-monospace" th:text="${r.transactionId} ?: '-'">-</td>
+                <td class="small font-monospace" th:text="${r.refundTransactionId} ?: '-'">-</td>
+                <td>
+                  <span th:if="${r.status == 'SUBMITTED'}" class="badge bg-warning">待审核</span>
+                  <span th:if="${r.status == 'APPROVED'}" class="badge bg-info">待退货</span>
+                  <span th:if="${r.status == 'RETURN_SHIPPED'}" class="badge bg-primary">退货中</span>
+                  <span th:if="${r.status == 'COMPLETED'}" class="badge bg-success">已完成</span>
+                  <span th:if="${r.status == 'REJECTED'}" class="badge bg-danger">已驳回</span>
+                  <span th:if="${r.status == 'PROCESSING'}" class="badge bg-primary">处理中</span>
+                  <span th:if="${r.status == null or r.status == ''}" class="badge bg-secondary text-white">-</span>
+                </td>
+                <td>
+                  <span class="badge bg-secondary">原路退货</span>
+                </td>
+                <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+                <td>
+                  <button type="button" class="row-act" th:onclick="'viewRefund(' + ${r.id} + ')'">查看</button>
+                  <button type="button" class="row-act" th:if="${r.status == 'SUBMITTED'}" th:onclick="'approveRefund(' + ${r.id} + ')'">处理</button>
+                  <form method="post" th:action="@{/merchant/refunds/receive/{id}(id=${r.id})}" class="d-inline" th:if="${r.status == 'RETURN_SHIPPED'}">
+                    <button type="submit" class="row-act" onclick="return confirm('确认已收到退货？确认后将自动完成退款。')">确认收货</button>
+                  </form>
+                  <span class="badge bg-secondary" th:if="${r.status != 'SUBMITTED' and r.status != 'RETURN_SHIPPED'}">已处理</span>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(refunds)}">
+                <td colspan="12" class="text-center text-muted py-4">暂无售后记录</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- 分页控件 -->
+        <div class="card-footer d-flex justify-content-end align-items-center" th:if="${totalPages > 1}">
+          <span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${totalPages} + ' 页'">-</span>
+          <div class="d-flex align-items-center gap-2 me-3">
+            <span class="small text-muted">每页显示：</span>
+            <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+              <option value="10" th:selected="${size == 10}">10条</option>
+              <option value="20" th:selected="${size == 20}">20条</option>
+              <option value="50" th:selected="${size == 50}">50条</option>
+              <option value="100" th:selected="${size == 100}">100条</option>
+              <option value="200" th:selected="${size == 200}">200条</option>
+              <option value="500" th:selected="${size == 500}">500条</option>
+              <option value="1000" th:selected="${size == 1000}">1000条</option>
+            </select>
+          </div>
+          <nav>
+            <ul class="pagination pagination-sm mb-0">
+              <li class="page-item" th:classappend="${page == 1} ? 'disabled'">
+                <a class="page-link" th:href="@{/merchant/refunds(page=${page - 1}, size=${size}, orderSource=${orderSource}, afterSaleType=${afterSaleType}, status=${status})}">上一页</a>
+              </li>
+              <li class="page-item active" th:if="${page > 1}">
+                <a class="page-link" th:href="@{/merchant/refunds(page=${page - 1}, size=${size}, orderSource=${orderSource}, afterSaleType=${afterSaleType}, status=${status})}" th:text="${page - 1}">1</a>
+              </li>
+              <li class="page-item active">
+                <span class="page-link" th:text="${page}">1</span>
+              </li>
+              <li class="page-item" th:if="${page < totalPages}">
+                <a class="page-link" th:href="@{/merchant/refunds(page=${page + 1}, size=${size}, orderSource=${orderSource}, afterSaleType=${afterSaleType}, status=${status})}" th:text="${page + 1}">2</a>
+              </li>
+              <li class="page-item" th:classappend="${page == totalPages} ? 'disabled'">
+                <a class="page-link" th:href="@{/merchant/refunds(page=${page + 1}, size=${size}, orderSource=${orderSource}, afterSaleType=${afterSaleType}, status=${status})}">下一页</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <script>
+        function changePageSize(size) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('size', size);
+          url.searchParams.set('page', '1');
+          window.location.href = url.toString();
+        }
+
+        function approveRefund(id) {
+          if (confirm('确定通过该退款申请吗？通过后将进入退款流程。')) {
+            var form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/merchant/refunds/audit/' + id;
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'action';
+            input.value = 'approve';
+            form.appendChild(input);
+            document.body.appendChild(form);
+            form.submit();
+          }
+        }
+
+        function viewRefund(id) {
+          window.location.href = '/merchant/refunds/' + id;
+        }
+        </script>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

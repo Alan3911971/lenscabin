@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>AI调用日志 - LensCabin Admin</title></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('AI调用日志')}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">AI调用日志</h1>
+              </div>
+            </div>
+            <!-- 列表标准块改造说明（2026-12-17）：未找到返回 "admin/call-logs" 的 Controller，本页为遗留模板，
+                 Controller 侧无法注入 stats；此处只补 HTML 侧标准结构（指标卡占位 + 操作列），
+                 stats 为空时片段不渲染。 -->
+            <!-- 指标卡：口径为全量调用日志，不受下方展示影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <p class="text-muted small" th:if="${site != null}" th:text="${'站点: ' + site.siteName}">站点</p>
+            <div class="pv2-panel card border-0 shadow-sm core-v2">
+                <div class="pv2-panel-hd">
+                    <span class="pv2-panel-title"><i class="fas fa-list"></i>AI 调用日志</span>
+                </div>
+                <div class="pv2-panel-bd card-body core-v2 p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>类型</th><th>模型</th><th>费用</th><th>状态</th><th>时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="log : ${callLogs}">
+                                <td th:text="${log.id}">1</td>
+                                <td><span class="badge bg-info" th:text="${log.callType}">tryon</span></td>
+                                <td class="small" th:text="${log.modelName ?: '-'}">model</td>
+                                <td th:text="${'¥' + log.cost}">¥1</td>
+                                <td><span class="badge" th:classappend="${log.status == 'SUCCESS' ? 'bg-success' : 'bg-danger'}"
+                                          th:text="${log.status}">SUCCESS</span></td>
+                                <td class="small text-muted" th:text="${log.createdAt}">2026-07-16</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="调用日志只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(callLogs)}">
+                                <td colspan="7" class="text-center text-muted py-4">暂无调用日志</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <a class="btn btn-outline-secondary btn-sm mt-3" th:href="@{/admin/balance}">← 返回余额管理</a>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

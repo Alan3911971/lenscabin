@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 工作台模块预览 - 自动化 / 配置 / 成员 / 分发 / 投放</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.layout { display: flex; min-height: 100vh; }
+/* ===== 侧边栏 ===== */
+.sidebar { width: 80px; background: #fff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 14px; flex-shrink: 0; }
+.sidebar-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; width: 64px; padding: 4px 0; border-radius: 8px; }
+.sidebar-item .icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #71717a; }
+.sidebar-item .label { font-size: 11px; color: #71717a; }
+.sidebar-item.active .icon { background: #fce7f3; color: #db2777; }
+.sidebar-item.active .label { color: #09090b; font-weight: 600; }
+.sidebar-item:hover .icon { background: #f4f4f5; }
+/* ===== 主区域 ===== */
+.main { flex: 1; padding: 24px; overflow-x: auto; }
+.page-head { margin-bottom: 20px; }
+.page-head h1 { font-size: 22px; font-weight: 700; line-height: 1.3; }
+.page-head p { font-size: 13px; color: #71717a; margin-top: 4px; }
+.view { display: none; }
+.view.active { display: block; }
+/* ===== 通用组件 ===== */
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.card-body { padding: 16px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn-green { background: #16a34a; border-color: #16a34a; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:hover { opacity: 0.9; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.tag-gray { background: #f4f4f5; color: #71717a; }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 12px; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 13px; outline: none; }
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #7c3aed; }
+.form-group .hint { font-size: 12px; color: #a1a1aa; margin-top: 4px; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+/* ===== Tab ===== */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: 16px; }
+.tab { padding: 9px 18px; font-size: 14px; color: #71717a; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color: #09090b; font-weight: 600; border-bottom-color: #7c3aed; }
+/* ===== 统计卡片 ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; }
+.stat-card .num { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.stat-card .trend { font-size: 12px; margin-top: 4px; }
+.up { color: #16a34a; } .down { color: #dc2626; }
+/* ===== 平台绑定卡片 ===== */
+.platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.platform-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 18px; display: flex; justify-content: space-between; align-items: center; }
+.platform-card .p-info { display: flex; align-items: center; gap: 12px; }
+.platform-card .p-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.platform-card .p-name { font-size: 14px; font-weight: 600; }
+.platform-card .p-desc { font-size: 12px; color: #71717a; margin-top: 2px; }
+/* ===== 模态框 ===== */
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+.modal { background: #fff; border-radius: 14px; width: 520px; max-width: 92vw; max-height: 88vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.modal-head { padding: 16px 20px; border-bottom: 1px solid #e4e4e7; display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color: #71717a; cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 10px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.icon-note { display: flex; gap: 16px; background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+.icon-note .step { font-size: 12px; color: #374151; }
+.icon-note .step b { color: #09090b; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- ===== 侧边栏 ===== -->
+  <div class="sidebar">
+    <div class="sidebar-item" onclick="location.href='pipeline-preview.html'">
+      <div class="icon">🧠</div><span class="label">创作</span>
+    </div>
+    <div class="sidebar-item" onclick="location.href='monitor-preview.html'">
+      <div class="icon">📊</div><span class="label">监测</span>
+    </div>
+    <div class="sidebar-item active" data-view="automation">
+      <div class="icon">⚙️</div><span class="label">自动化</span>
+    </div>
+    <div class="sidebar-item" data-view="config">
+      <div class="icon">🔧</div><span class="label">配置</span>
+    </div>
+    <div class="sidebar-item" data-view="member">
+      <div class="icon">👥</div><span class="label">成员</span>
+    </div>
+    <div class="sidebar-item" data-view="distribute">
+      <div class="icon"><i class="fa-solid fa-paper-plane" style="font-style:normal;font-size:18px;">✈️</i></div><span class="label">分发</span>
+    </div>
+    <div class="sidebar-item" data-view="advertise">
+      <div class="icon">📢</div><span class="label">投放</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- ================= 自动化 ================= -->
+    <div id="view-automation" class="view active">
+      <div class="page-head">
+        <h1>自动化任务</h1>
+        <p>定时自动生成内容、自动发布，全链路无人值守</p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="title">🤖 任务列表</div>
+          <button class="btn btn-primary" onclick="openModal('autoModal')">+ 新建任务</button>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <table>
+            <thead><tr><th>任务名称</th><th>类型</th><th>触发频率</th><th>关联关键词组</th><th>内容类型</th><th>状态</th><th>上次执行</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><b>每日生成近视镜内容</b></td>
+                <td><span class="tag tag-purple">定时生成</span></td>
+                <td>每天 09:00</td>
+                <td>眼镜类</td>
+                <td>文章</td>
+                <td><span class="tag tag-green">运行中</span></td>
+                <td>2026-09-30 09:00</td>
+                <td><span class="link" onclick="alert('编辑任务（预览）')">编辑</span> · <span class="link danger" onclick="alert('暂停任务（预览）')">暂停</span></td>
+              </tr>
+              <tr>
+                <td><b>每周公众号文章发布</b></td>
+                <td><span class="tag tag-blue">自动发布</span></td>
+                <td>每周一 10:00</td>
+                <td>近视镜</td>
+                <td>图文</td>
+                <td><span class="tag tag-green">运行中</span></td>
+                <td>2026-09-28 10:00</td>
+                <td><span class="link" onclick="alert('编辑任务（预览）')">编辑</span> · <span class="link danger" onclick="alert('暂停任务（预览）')">暂停</span></td>
+              </tr>
+              <tr>
+                <td><b>每日抖音视频发布</b></td>
+                <td><span class="tag tag-blue">自动发布</span></td>
+                <td>每天 18:00</td>
+                <td>太阳镜</td>
+                <td>视频</td>
+                <td><span class="tag tag-gray">已暂停</span></td>
+                <td>2026-09-27 18:00</td>
+                <td><span class="link" onclick="alert('编辑任务（预览）')">编辑</span> · <span class="link" style="color:#16a34a;" onclick="alert('启用任务（预览）')">启用</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="title">🕐 执行历史</div></div>
+        <div class="card-body" style="padding:0;">
+          <table>
+            <thead><tr><th>执行时间</th><th>任务</th><th>结果</th><th>生成/发布数</th></tr></thead>
+            <tbody>
+              <tr><td>2026-09-30 09:00</td><td>每日生成近视镜内容</td><td><span class="tag tag-green">成功</span></td><td>生成 3 篇</td></tr>
+              <tr><td>2026-09-29 09:00</td><td>每日生成近视镜内容</td><td><span class="tag tag-green">成功</span></td><td>生成 3 篇</td></tr>
+              <tr><td>2026-09-28 10:00</td><td>每周公众号文章发布</td><td><span class="tag tag-green">成功</span></td><td>发布 1 篇</td></tr>
+              <tr><td>2026-09-27 18:00</td><td>每日抖音视频发布</td><td><span class="tag tag-red">失败</span><span class="link" style="margin-left:6px;" onclick="alert('失败原因：视频素材生成超时（预览）')">查看原因</span></td><td>发布 0 条</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 配置 ================= -->
+    <div id="view-config" class="view">
+      <div class="page-head">
+        <h1>系统配置</h1>
+        <p>品牌初始化、提示词模板与 AI 模型统一管理</p>
+      </div>
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab(this,'cfg-brand')">品牌初始化</div>
+        <div class="tab" onclick="switchTab(this,'cfg-prompt')">提示词模板</div>
+        <div class="tab" onclick="switchTab(this,'cfg-ai')">AI 模型配置</div>
+      </div>
+
+      <!-- 品牌初始化 -->
+      <div id="cfg-brand" class="tab-panel">
+        <div class="stat-grid">
+          <div class="stat-card"><div style="font-size:13px;color:#71717a;">品牌名称</div><div class="num">LensCabin</div><div class="trend up">眼镜 · 光学</div></div>
+          <div class="stat-card"><div style="font-size:13px;color:#71717a;">商品数量</div><div class="num">128</div><div class="trend up">已同步官网商品</div></div>
+          <div class="stat-card"><div style="font-size:13px;color:#71717a;">官网状态</div><div class="num">已关联</div><div class="trend up">lenscabin.com</div></div>
+          <div class="stat-card"><div style="font-size:13px;color:#71717a;">品牌初始化</div><div class="num" style="font-size:18px;color:#16a34a;">已完成 ✓</div><div class="trend">上次初始化 2026-09-25</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="title">🏷️ 品牌信息</div><button class="btn btn-sm" onclick="alert('AI 重新生成品牌信息（预览）')">✨ AI 生成品牌信息</button></div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group"><label>品牌名称</label><input value="LensCabin"></div>
+              <div class="form-group"><label>所属行业</label><input value="眼镜 / 光学 / 视光健康"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>品牌定位</label><input value="专业配镜 · 全链路新零售"></div>
+              <div class="form-group"><label>目标人群</label><input value="近视人群 / 时尚人群 / 儿童家长"></div>
+            </div>
+            <div class="form-group"><label>品牌描述（AI 生成内容的知识依据）</label><textarea rows="3">LensCabin 是面向眼镜行业的全链路新零售品牌，提供专业验光配镜、近视镜、太阳镜、儿童防控镜片等产品与服务，覆盖线上商城与门店体验。</textarea></div>
+            <div class="form-group"><label>官网地址</label><input value="https://lenscabin.com"></div>
+            <div style="text-align:right;"><button class="btn btn-primary" onclick="alert('品牌信息已保存（预览）')">保存品牌信息</button></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="title">📦 商品数据（提示词模板中"模板名称/参考资料"的数据来源）</div><button class="btn btn-sm" onclick="alert('重新同步官网商品（预览）')">⟳ 同步商品</button></div>
+          <div class="card-body" style="padding:0;">
+            <table>
+              <thead><tr><th>商品</th><th>分类</th><th>价格</th><th>规格</th><th>是否参与 AI 生成</th></tr></thead>
+              <tbody>
+                <tr><td>TR90 轻量近视镜</td><td>近视镜</td><td>¥399</td><td>1.56 折射率 · 10g</td><td><span class="tag tag-green">已启用</span></td></tr>
+                <tr><td>UV400 偏光太阳镜</td><td>太阳镜</td><td>¥299</td><td>偏光 · UV400</td><td><span class="tag tag-green">已启用</span></td></tr>
+                <tr><td>儿童防控镜片</td><td>儿童镜</td><td>¥899</td><td>多点离焦 · 防控</td><td><span class="tag tag-green">已启用</span></td></tr>
+                <tr><td>商务钛架近视镜</td><td>近视镜</td><td>¥699</td><td>β钛 · 超轻</td><td><span class="tag tag-gray">未启用</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 提示词模板 -->
+      <div id="cfg-prompt" class="tab-panel" style="display:none;">
+        <div class="card">
+          <div class="card-head"><div class="title">📝 提示词模板</div><button class="btn btn-primary" onclick="openModal('promptModal')">+ 创建提示词</button></div>
+          <div class="card-body" style="padding:0;">
+            <table>
+              <thead><tr><th>提示词类型</th><th>模板名称</th><th>适用内容类型</th><th>创建时间</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr><td><span class="tag tag-orange">选题大纲</span></td><td><b>通用选题大纲</b></td><td>文章 / 图文 / 视频</td><td>2026-09-25</td><td><span class="link" onclick="alert('编辑模板（预览）')">编辑</span> · <span class="link danger" onclick="alert('删除模板（预览）')">删除</span></td></tr>
+                <tr><td><span class="tag tag-purple">文章</span></td><td><b>眼镜选购攻略文章</b></td><td>文章</td><td>2026-09-25</td><td><span class="link" onclick="alert('编辑模板（预览）')">编辑</span> · <span class="link danger" onclick="alert('删除模板（预览）')">删除</span></td></tr>
+                <tr><td><span class="tag tag-blue">图文</span></td><td><b>小红书种草图文</b></td><td>图文</td><td>2026-09-25</td><td><span class="link" onclick="alert('编辑模板（预览）')">编辑</span> · <span class="link danger" onclick="alert('删除模板（预览）')">删除</span></td></tr>
+                <tr><td><span class="tag tag-green">视频逐字稿</span></td><td><b>眼镜知识口播脚本</b></td><td>视频</td><td>2026-09-25</td><td><span class="link" onclick="alert('编辑模板（预览）')">编辑</span> · <span class="link danger" onclick="alert('删除模板（预览）')">删除</span></td></tr>
+                <tr><td><span class="tag tag-green">视频逐字稿</span></td><td><b>种草带货口播脚本</b></td><td>视频</td><td>2026-09-25</td><td><span class="link" onclick="alert('编辑模板（预览）')">编辑</span> · <span class="link danger" onclick="alert('删除模板（预览）')">删除</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 模型配置 -->
+      <div id="cfg-ai" class="tab-panel" style="display:none;">
+        <div class="card">
+          <div class="card-head"><div class="title">🤖 AI 模型配置</div></div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group"><label>默认内容生成模型</label><select><option>豆包 Doubao-Seed 系列（默认）</option><option>GPT 系列</option><option>Claude 系列</option></select></div>
+              <div class="form-group"><label>视频生成模型</label><select><option>Seedance 视频模型（默认）</option><option>备用模型</option></select></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>API Key</label><input type="password" value="sk-********************xY3k"></div>
+              <div class="form-group"><label>温度（创造力）</label><select><option>0.7（平衡）</option><option>0.3（稳定）</option><option>1.0（创意）</option></select></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>最大输出 Token</label><input value="4096"></div>
+              <div class="form-group"><label>超时时间（秒）</label><input value="120"></div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+              <button class="btn" onclick="alert('测试连接（预览）')">测试连接</button>
+              <button class="btn btn-primary" onclick="alert('AI 模型配置已保存（预览）')">保存配置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 成员 ================= -->
+    <div id="view-member" class="view">
+      <div class="page-head">
+        <h1>成员管理</h1>
+        <p>管理店铺团队成员的角色与权限</p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="title">👥 成员列表</div>
+          <button class="btn btn-primary" onclick="openModal('memberModal')">+ 邀请成员</button>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <table>
+            <thead><tr><th>成员</th><th>角色</th><th>手机号</th><th>状态</th><th>最近活跃</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr><td><b>管理员</b>（店主）</td><td><span class="tag tag-purple">管理员</span></td><td>138****8888</td><td><span class="tag tag-green">正常</span></td><td>刚刚</td><td><span class="link" onclick="alert('编辑成员（预览）')">编辑</span> · <span class="link danger" onclick="alert('禁用成员（预览）')">禁用</span></td></tr>
+              <tr><td><b>内容运营</b></td><td><span class="tag tag-blue">编辑</span></td><td>139****6666</td><td><span class="tag tag-green">正常</span></td><td>10 分钟前</td><td><span class="link" onclick="alert('编辑成员（预览）')">编辑</span> · <span class="link danger" onclick="alert('禁用成员（预览）')">禁用</span></td></tr>
+              <tr><td><b>门店导购</b></td><td><span class="tag tag-gray">运营</span></td><td>137****2222</td><td><span class="tag tag-red">已禁用</span></td><td>3 天前</td><td><span class="link" onclick="alert('编辑成员（预览）')">编辑</span> · <span class="link" style="color:#16a34a;" onclick="alert('启用成员（预览）')">启用</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="title">📋 角色权限说明</div></div>
+        <div class="card-body">
+          <div class="two-col">
+            <div style="background:#f9fafb;border:1px solid #e4e4e7;border-radius:8px;padding:14px;">
+              <div style="font-weight:600;margin-bottom:6px;">管理员</div>
+              <div style="font-size:12px;color:#71717a;line-height:1.8;">全部权限：配置修改 · 成员管理 · 内容审核发布 · 平台账号绑定 · 投放管理</div>
+            </div>
+            <div style="background:#f9fafb;border:1px solid #e4e4e7;border-radius:8px;padding:14px;">
+              <div style="font-weight:600;margin-bottom:6px;">编辑</div>
+              <div style="font-size:12px;color:#71717a;line-height:1.8;">内容创作 · 关键词管理 · 选题大纲 · 内容生成（不可发布、不可改配置）</div>
+            </div>
+            <div style="background:#f9fafb;border:1px solid #e4e4e7;border-radius:8px;padding:14px;">
+              <div style="font-weight:600;margin-bottom:6px;">运营</div>
+              <div style="font-size:12px;color:#71717a;line-height:1.8;">内容审核 · 发布任务执行 · 数据查看（不可改配置、不可管理成员）</div>
+            </div>
+            <div style="background:#f9fafb;border:1px solid #e4e4e7;border-radius:8px;padding:14px;">
+              <div style="font-weight:600;margin-bottom:6px;">访客</div>
+              <div style="font-size:12px;color:#71717a;line-height:1.8;">仅可查看监测数据与内容列表</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 分发 ================= -->
+    <div id="view-distribute" class="view">
+      <div class="page-head">
+        <h1>内容分发</h1>
+        <p>绑定平台账号，一键发布到微信公众号 / 微信小程序 / 抖音小程序等</p>
+      </div>
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab(this,'pub-account')">平台账号</div>
+        <div class="tab" onclick="switchTab(this,'pub-task')">发布任务</div>
+      </div>
+
+      <!-- 平台账号 -->
+      <div id="pub-account" class="tab-panel">
+        <div class="platform-grid">
+          <div class="platform-card">
+            <div class="p-info">
+              <div class="p-icon" style="background:#e8f5e9;color:#2e7d32;">微</div>
+              <div>
+                <div class="p-name">微信小程序</div>
+                <div class="p-desc">AppID: wx9f54c7127b829f57</div>
+              </div>
+            </div>
+            <div><span class="tag tag-green">已绑定</span> <span class="link" style="margin-left:8px;" onclick="openModal('wxMiniModal')">重新绑定</span></div>
+          </div>
+          <div class="platform-card">
+            <div class="p-info">
+              <div class="p-icon" style="background:#fff1f1;color:#e83e3e;">抖</div>
+              <div>
+                <div class="p-name">抖音小程序</div>
+                <div class="p-desc">未绑定 · 绑定后可发布抖音内容</div>
+              </div>
+            </div>
+            <div><button class="btn btn-primary btn-sm" onclick="openModal('dyMiniModal')">绑定</button></div>
+          </div>
+          <div class="platform-card">
+            <div class="p-info">
+              <div class="p-icon" style="background:#e8f4fd;color:#1e80ff;">公</div>
+              <div>
+                <div class="p-name">微信公众号</div>
+                <div class="p-desc">未绑定 · 绑定后可发布图文文章</div>
+              </div>
+            </div>
+            <div><button class="btn btn-primary btn-sm" onclick="openModal('wxGzhModal')">绑定</button></div>
+          </div>
+          <div class="platform-card">
+            <div class="p-info">
+              <div class="p-icon" style="background:#fef7e6;color:#ff6b35;">红</div>
+              <div>
+                <div class="p-name">小红书</div>
+                <div class="p-desc">未绑定 · 绑定后可发布图文笔记</div>
+              </div>
+            </div>
+            <div><button class="btn btn-primary btn-sm" onclick="openModal('xhsModal')">绑定</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 发布任务 -->
+      <div id="pub-task" class="tab-panel" style="display:none;">
+        <div class="card">
+          <div class="card-head">
+            <div class="title">📤 发布任务</div>
+            <button class="btn btn-primary" onclick="openModal('publishModal')">+ 新增发布</button>
+          </div>
+          <div class="card-body" style="padding:0;">
+            <table>
+              <thead><tr><th>内容标题</th><th>目标平台</th><th>内容类型</th><th>状态</th><th>计划发布时间</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><b>配近视镜前要弄清的几个基本参数</b></td>
+                  <td>微信公众号</td><td>图文</td>
+                  <td><span class="tag tag-orange">待发布</span></td><td>2026-10-01 10:00</td>
+                  <td><span class="link" onclick="alert('立即发布（预览）')">立即发布</span> · <span class="link danger" onclick="alert('取消发布（预览）')">取消</span></td>
+                </tr>
+                <tr>
+                  <td><b>不同用眼场景下近视镜的选择思路</b></td>
+                  <td>微信小程序</td><td>文章</td>
+                  <td><span class="tag tag-green">已发布</span></td><td>2026-09-28 09:00</td>
+                  <td><span class="link" onclick="alert('查看数据（预览）')">查看数据</span></td>
+                </tr>
+                <tr>
+                  <td><b>太阳镜 UV400 防晒指南</b></td>
+                  <td>抖音小程序</td><td>视频</td>
+                  <td><span class="tag tag-red">发布失败</span><span class="link" style="margin-left:6px;" onclick="alert('失败原因：抖音小程序未绑定（预览）')">查看原因</span></td>
+                  <td>2026-09-26 18:00</td>
+                  <td><span class="link" onclick="alert('重试发布（预览）')">重试</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 投放 ================= -->
+    <div id="view-advertise" class="view">
+      <div class="page-head">
+        <h1>广告投放</h1>
+        <p>管理投放计划，覆盖抖音、微信、小红书等渠道</p>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-card"><div style="font-size:13px;color:#71717a;">今日消耗</div><div class="num">¥1,286</div><div class="trend down">↓ 3.2% 较昨日</div></div>
+        <div class="stat-card"><div style="font-size:13px;color:#71717a;">总曝光</div><div class="num">45.2万</div><div class="trend up">↑ 23.1% 较上周</div></div>
+        <div class="stat-card"><div style="font-size:13px;color:#71717a;">总点击</div><div class="num">8,432</div><div class="trend up">↑ 5.4% 较上周</div></div>
+        <div class="stat-card"><div style="font-size:13px;color:#71717a;">转化率</div><div class="num">3.2%</div><div class="trend up">↑ 0.4% 较上周</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="title">🎯 投放计划</div>
+          <button class="btn btn-primary" onclick="openModal('adModal')">+ 新建投放</button>
+        </div>
+        <div class="card-body" style="padding:0;">
+          <table>
+            <thead><tr><th>计划名称</th><th>投放渠道</th><th>预算</th><th>目标人群</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><b>近视镜种草计划 A</b></td><td>抖音信息流</td><td>¥2,000/天</td><td>18-35 岁 · 近视人群</td>
+                <td><span class="tag tag-green">投放中</span></td>
+                <td><span class="link" onclick="alert('查看数据（预览）')">查看数据</span> · <span class="link danger" onclick="alert('暂停计划（预览）')">暂停</span></td>
+              </tr>
+              <tr>
+                <td><b>儿童镜开学季推广</b></td><td>微信朋友圈</td><td>¥1,500/天</td><td>25-40 岁 · 家长人群</td>
+                <td><span class="tag tag-green">投放中</span></td>
+                <td><span class="link" onclick="alert('查看数据（预览）')">查看数据</span> · <span class="link danger" onclick="alert('暂停计划（预览）')">暂停</span></td>
+              </tr>
+              <tr>
+                <td><b>太阳镜夏季营销</b></td><td>小红书信息流</td><td>¥1,000/天</td><td>20-35 岁 · 时尚人群</td>
+                <td><span class="tag tag-gray">已结束</span></td>
+                <td><span class="link" onclick="alert('复制计划（预览）')">复制</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：新建自动化任务 ================= -->
+<div class="modal-mask" id="autoModal">
+  <div class="modal">
+    <div class="modal-head"><h3>新建自动化任务</h3><button class="close" onclick="closeModal('autoModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>任务类型</label>
+        <select><option>定时生成内容</option><option>自动发布内容</option></select>
+      </div>
+      <div class="form-group"><label>任务名称</label><input placeholder="如：每日生成近视镜内容"></div>
+      <div class="form-row">
+        <div class="form-group"><label>触发频率</label><select><option>每天</option><option>每周</option><option>每月</option></select></div>
+        <div class="form-group"><label>触发时间</label><input type="time" value="09:00"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>关联关键词组</label><select><option>眼镜类</option><option>近视镜</option><option>太阳镜</option><option>儿童镜</option></select></div>
+        <div class="form-group"><label>内容类型</label><select><option>文章</option><option>图文</option><option>视频</option></select></div>
+      </div>
+      <div class="form-group"><label>目标平台（自动发布时）</label><select><option>微信公众号</option><option>微信小程序</option><option>抖音小程序</option><option>小红书</option></select></div>
+      <div class="form-group"><label>状态</label><select><option>立即启用</option><option>创建后暂停</option></select></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('autoModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('autoModal');alert('自动化任务已创建（预览）')">创建任务</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：创建提示词 ================= -->
+<div class="modal-mask" id="promptModal">
+  <div class="modal">
+    <div class="modal-head"><h3>创建提示词模板</h3><button class="close" onclick="closeModal('promptModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>提示词类型</label>
+        <select onchange="document.getElementById('promptTypeNote').textContent = this.value==='视频逐字稿' ? '已选择：视频逐字稿（口播脚本 / 种草带货 2 个内置模板）' : '已选择：' + this.value">
+          <option>选题大纲</option><option>文章</option><option>图文</option><option>视频逐字稿</option>
+        </select>
+        <div class="hint" id="promptTypeNote">已选择：选题大纲</div>
+      </div>
+      <div class="form-group"><label>模板名称</label>
+        <select>
+          <option>手动输入模板名称…</option>
+          <option>通用选题大纲</option>
+          <option>眼镜选购攻略文章</option>
+          <option>小红书种草图文</option>
+          <option>眼镜知识口播脚本</option>
+          <option>种草带货口播脚本</option>
+        </select>
+        <div class="hint">下拉数据来源：品牌网站（配置-品牌初始化）中启用的商品自动生成</div>
+      </div>
+      <div class="form-group"><label>提示词内容</label><textarea rows="6" placeholder="你是一名眼镜行业内容专家，请围绕关键词 {{keyword}} 生成一篇…"></textarea></div>
+      <div class="form-group"><label>参考资料</label>
+        <select><option>选择商品 / URL / 文档…</option><option>TR90 轻量近视镜（近视镜）</option><option>UV400 偏光太阳镜（太阳镜）</option><option>儿童防控镜片（儿童镜）</option><option>https://lenscabin.com（官网）</option></select>
+        <div class="hint">参考资料会注入到提示词中，作为 AI 生成的事实依据</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('promptModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('promptModal');alert('提示词模板已创建（预览）')">创建模板</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：邀请成员 ================= -->
+<div class="modal-mask" id="memberModal">
+  <div class="modal">
+    <div class="modal-head"><h3>邀请成员</h3><button class="close" onclick="closeModal('memberModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>成员姓名</label><input placeholder="请输入姓名"></div>
+      <div class="form-group"><label>手机号</label><input placeholder="用于登录与接收邀请短信"></div>
+      <div class="form-group"><label>角色</label>
+        <select><option>编辑</option><option>运营</option><option>访客</option></select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('memberModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('memberModal');alert('邀请已发送（预览）')">发送邀请</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：微信小程序绑定 ================= -->
+<div class="modal-mask" id="wxMiniModal">
+  <div class="modal">
+    <div class="modal-head"><h3>绑定微信小程序</h3><button class="close" onclick="closeModal('wxMiniModal')">×</button></div>
+    <div class="modal-body">
+      <div class="icon-note">
+        <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
+        <div class="step"><b>②</b> 开发 → 开发管理 → 复制 AppID / AppSecret</div>
+        <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
+      </div>
+      <div class="form-group"><label>AppID</label><input value="wx9f54c7127b829f57"></div>
+      <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
+      <div class="form-group"><label>小程序名称</label><input value="LensCabin 眼镜商城"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('wxMiniModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('wxMiniModal');alert('微信小程序绑定成功（预览）')">确认绑定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：抖音小程序绑定 ================= -->
+<div class="modal-mask" id="dyMiniModal">
+  <div class="modal">
+    <div class="modal-head"><h3>绑定抖音小程序</h3><button class="close" onclick="closeModal('dyMiniModal')">×</button></div>
+    <div class="modal-body">
+      <div class="icon-note">
+        <div class="step"><b>①</b> 登录抖音开放平台（developer.open-douyin.com）</div>
+        <div class="step"><b>②</b> 应用开发 → 复制 AppID / Client Secret</div>
+        <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
+      </div>
+      <div class="form-group"><label>AppID</label><input placeholder="请输入抖音小程序 AppID"></div>
+      <div class="form-group"><label>Client Secret</label><input type="password" placeholder="请输入 Client Secret"></div>
+      <div class="form-group"><label>小程序名称</label><input placeholder="请输入小程序名称"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('dyMiniModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('dyMiniModal');alert('抖音小程序绑定成功（预览）')">确认绑定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：公众号绑定 ================= -->
+<div class="modal-mask" id="wxGzhModal">
+  <div class="modal">
+    <div class="modal-head"><h3>绑定微信公众号</h3><button class="close" onclick="closeModal('wxGzhModal')">×</button></div>
+    <div class="modal-body">
+      <div class="icon-note">
+        <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
+        <div class="step"><b>②</b> 设置与开发 → 公众号开发信息 → 复制 AppID / AppSecret</div>
+      </div>
+      <div class="form-group"><label>AppID</label><input placeholder="请输入公众号 AppID"></div>
+      <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('wxGzhModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('wxGzhModal');alert('公众号绑定成功（预览）')">确认绑定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：小红书绑定 ================= -->
+<div class="modal-mask" id="xhsModal">
+  <div class="modal">
+    <div class="modal-head"><h3>绑定小红书账号</h3><button class="close" onclick="closeModal('xhsModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>小红书账号</label><input placeholder="请输入小红书账号名称"></div>
+      <div class="form-group"><label>Cookie / Token</label><input type="password" placeholder="粘贴授权凭证"></div>
+      <div class="hint">小红书开放平台能力有限，需使用授权凭证方式接入</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('xhsModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('xhsModal');alert('小红书绑定成功（预览）')">确认绑定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：新增发布 ================= -->
+<div class="modal-mask" id="publishModal">
+  <div class="modal">
+    <div class="modal-head"><h3>新增发布</h3><button class="close" onclick="closeModal('publishModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>选择内容</label>
+        <select><option>配近视镜前要弄清的几个基本参数（图文）</option><option>不同用眼场景下近视镜的选择思路（文章）</option><option>近视镜日常保养与存放的实用方法（文章）</option></select>
+      </div>
+      <div class="form-group"><label>目标平台（可多选）</label>
+        <select multiple size="4" style="height:auto;">
+          <option>微信公众号</option><option>微信小程序</option><option>抖音小程序</option><option>小红书</option>
+        </select>
+        <div class="hint">按住 Ctrl 可多选；未绑定账号的平台无法选择</div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>发布时间</label><input type="datetime-local" value="2026-10-01T10:00"></div>
+        <div class="form-group"><label>发布方式</label><select><option>定时发布</option><option>立即发布</option></select></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('publishModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('publishModal');alert('发布任务已创建（预览）')">创建发布</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 模态框：新建投放 ================= -->
+<div class="modal-mask" id="adModal">
+  <div class="modal">
+    <div class="modal-head"><h3>新建投放计划</h3><button class="close" onclick="closeModal('adModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>计划名称</label><input placeholder="如：近视镜种草计划 B"></div>
+      <div class="form-row">
+        <div class="form-group"><label>投放渠道</label><select><option>抖音信息流</option><option>微信朋友圈</option><option>小红书信息流</option></select></div>
+        <div class="form-group"><label>日预算（元）</label><input type="number" value="1000"></div>
+      </div>
+      <div class="form-group"><label>目标人群</label>
+        <select><option>18-35 岁 · 近视人群</option><option>25-40 岁 · 家长人群</option><option>20-35 岁 · 时尚人群</option></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>开始时间</label><input type="date" value="2026-10-01"></div>
+        <div class="form-group"><label>结束时间</label><input type="date" value="2026-10-31"></div>
+      </div>
+      <div class="form-group"><label>关联内容</label>
+        <select><option>自动选取（最近生成内容）</option><option>配近视镜前要弄清的几个基本参数</option><option>太阳镜 UV400 防晒指南</option></select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('adModal')">取消</button>
+      <button class="btn btn-primary" onclick="closeModal('adModal');alert('投放计划已创建（预览）')">创建计划</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// 侧边栏切换模块
+function showView(v){
+  document.querySelectorAll('.sidebar-item').forEach(function(i){ i.classList.remove('active'); });
+  var item = document.querySelector('.sidebar-item[data-view="' + v + '"]');
+  if(item){ item.classList.add('active'); }
+  document.querySelectorAll('.view').forEach(function(el){ el.classList.remove('active'); });
+  document.getElementById('view-' + v).classList.add('active');
+}
+document.querySelectorAll('.sidebar-item[data-view]').forEach(function(item){
+  item.addEventListener('click', function(){
+    var v = item.getAttribute('data-view');
+    showView(v);
+    try{ history.replaceState(null, '', '#' + v); }catch(e){}
+  });
+});
+// 支持从其它页面带 hash 跳转定位到指定模块（如 ai-modules-preview.html#config）
+window.addEventListener('DOMContentLoaded', function(){
+  var h = location.hash.replace('#','');
+  if(h && document.getElementById('view-' + h)){ showView(h); }
+});
+// Tab 切换
+function switchTab(el, panelId){
+  el.closest('.tabs').querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+  el.classList.add('active');
+  el.closest('.view').querySelectorAll('.tab-panel').forEach(function(p){ p.style.display = 'none'; });
+  document.getElementById(panelId).style.display = 'block';
+}
+// 模态框
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+// 点击遮罩关闭
+document.querySelectorAll('.modal-mask').forEach(function(m){
+  m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+</body>
+</html>

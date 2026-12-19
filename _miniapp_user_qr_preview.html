@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小程序「我的」页 - 头像右侧会员码 + 昵称三级逻辑（静态预览）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #e9e7e3; }
+  .phone { max-width: 390px; margin: 24px auto; background: #f8f7f5; min-height: 760px; border-radius: 28px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+
+  .user-header { position: relative; padding-top: 56px; padding-bottom: 16px; }
+  .user-bg { position: absolute; top:0; left:0; right:0; height: 200px;
+    background: linear-gradient(135deg, #1a1a1a 0%, #3a2f1a 50%, #b8902e 130%); }
+  .user-info { position: relative; display: flex; align-items: center; padding: 0 16px; }
+
+  .avatar-btn { display:flex; align-items:center; justify-content:center; width:60px; height:60px;
+    margin-right:16px; background:transparent; border:none; border-radius:50%; flex-shrink:0; }
+  .avatar { width:60px; height:60px; border-radius:50%; overflow:hidden; border:2px solid #fff;
+    background:#f0ede8; display:flex; align-items:center; justify-content:center; }
+  .avatar svg { width:36px; height:36px; }
+
+  .user-detail { flex:1; min-width:0; }
+  .nickname-input { font-size:18px; font-weight:600; color:#fff; height:22px; line-height:22px; display:block; }
+  .member-tag { display:inline-flex; align-items:center; gap:3px; margin-top:4px;
+    background:linear-gradient(135deg,#1a1a1a,#3a2f1a); padding:3px 8px; border-radius:50px; }
+  .member-icon { font-size:11px; }
+  .member-text { font-size:11px; font-weight:600; color:#d4af37; }
+
+  .qr-entry { display:flex; align-items:center; justify-content:center; width:28px; height:28px; margin-left:9px; margin-right:18px; flex-shrink:0; cursor:pointer; }
+  .qr-entry:hover { opacity:.8; }
+  .qr-box { position:relative; width:27px; height:27px; flex-shrink:0; }
+  .qr-find { position:absolute; width:9px; height:9px; background:#fff; border-radius:1px; }
+  .qr-find::before { content:''; position:absolute; top:1.5px; left:1.5px; right:1.5px; bottom:1.5px; background:transparent; border-radius:1px; }
+  .qr-find::after { content:''; position:absolute; top:3px; left:3px; right:3px; bottom:3px; background:#fff; border-radius:1px; }
+  .qr-find.tl { top:1.5px; left:1.5px; }
+  .qr-find.tr { top:1.5px; right:1.5px; }
+  .qr-find.bl { bottom:1.5px; left:1.5px; }
+  .qr-dot { position:absolute; width:3px; height:3px; background:#fff; border-radius:1px; }
+  .qr-dot.d1 { top:13px; left:14px; }
+  .qr-dot.d2 { top:13px; left:20px; }
+  .qr-dot.d3 { top:19px; left:14px; }
+  .qr-dot.d4 { top:20px; left:20px; }
+  .arrow { font-size:22px; color:rgba(255,255,255,.5); flex-shrink:0; margin-left:6px; }
+
+  .wallet-card { display:flex; align-items:center; margin:14px 16px; padding:20px 14px;
+    background:#fff; border:1px solid #d4af37; border-radius:14px; position:relative; z-index:10;
+    box-shadow:0 4px 18px rgba(184,144,46,.18); }
+  .wallet-item { flex:1; display:flex; flex-direction:column; align-items:center; }
+  .wallet-num { font-size:22px; font-weight:700; }
+  .cash { color:#1a1a1a; } .bonus { color:#b8902e; } .points { color:#1a1a1a; }
+  .wallet-label { font-size:11px; color:#999; margin-top:4px; }
+  .wallet-divider { width:1px; height:30px; background:#eee; }
+
+  .memberqr-card { margin:0 16px; background:#fff; border:1px solid #eee; border-radius:14px; overflow:hidden; }
+  .memberqr-head { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; }
+  .memberqr-title { font-size:15px; font-weight:600; color:#1a1a1a; }
+  .memberqr-sub { font-size:13px; color:#b8902e; }
+  .memberqr-body { padding:0 16px 18px; text-align:center; }
+  .memberqr-img { width:160px; height:160px; background:#fff; border:1px solid #eee; }
+  .memberqr-line { display:flex; justify-content:space-between; font-size:13px; color:#444; padding:6px 0; border-bottom:1px dashed #eee; }
+  .memberqr-line .k { color:#999; }
+  .memberqr-tip { font-size:12px; color:#999; margin-top:10px; display:block; }
+
+  .demo { max-width:390px; margin:10px auto 0; padding:14px 16px; background:#fff; border:1px solid #eee; border-radius:14px; }
+  .demo h4 { font-size:14px; color:#1a1a1a; margin-bottom:8px; }
+  .demo-btns { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+  .demo-btns button { flex:1; font-size:12px; padding:7px 4px; border:1px solid #d4af37; background:#fff; color:#b8902e; border-radius:8px; cursor:pointer; }
+  .demo-btns button.on { background:#b8902e; color:#fff; }
+  .demo-result { font-size:15px; }
+  .demo-result b { color:#1a1a1a; }
+  .tag { font-size:11px; color:#fff; background:#3a8a3a; padding:2px 8px; border-radius:20px; margin-left:6px; }
+  .src { font-size:11px; color:#999; margin-top:8px; line-height:1.6; }
+
+  .hint { max-width:390px; margin:14px auto 30px; padding:0 16px; color:#666; font-size:12px; line-height:1.7; }
+  .hint b { color:#b8902e; }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="user-header">
+      <div class="user-bg"></div>
+      <div class="user-info">
+        <button class="avatar-btn"><div class="avatar"><svg viewBox="0 0 24 24" fill="#cfc9bf"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg></div></button>
+        <div class="user-detail">
+          <span class="nickname-input" id="nick">张三</span>
+          <span class="member-tag"><span class="member-icon">👑</span><span class="member-text">黄金会员</span></span>
+        </div>
+        <!-- 头像右侧常驻：个人会员码入口 -->
+        <div class="qr-entry" id="qrEntry" title="点击出示会员码">
+          <div class="qr-box">
+            <div class="qr-find tl"></div>
+            <div class="qr-find tr"></div>
+            <div class="qr-find bl"></div>
+            <div class="qr-dot d1"></div>
+            <div class="qr-dot d2"></div>
+            <div class="qr-dot d3"></div>
+            <div class="qr-dot d4"></div>
+          </div>
+        </div>
+        <span class="arrow">›</span>
+      </div>
+    </div>
+
+    <div class="wallet-card">
+      <div class="wallet-item"><span class="wallet-num cash">¥1,280</span><span class="wallet-label">现金余额 ›</span></div>
+      <div class="wallet-divider"></div>
+      <div class="wallet-item"><span class="wallet-num bonus">¥320</span><span class="wallet-label">奖励金 ›</span></div>
+      <div class="wallet-divider"></div>
+      <div class="wallet-item"><span class="wallet-num points">1,560</span><span class="wallet-label">积分 ›</span></div>
+    </div>
+
+    <div class="memberqr-card" id="qrCard" style="display:none;">
+      <div class="memberqr-head">
+        <span class="memberqr-title">我的会员码</span>
+        <span class="memberqr-sub" id="qrToggle">收起</span>
+      </div>
+      <div class="memberqr-body">
+        <div class="memberqr-img"></div>
+        <div class="memberqr-line"><span class="k">会员姓名</span><span class="v">张三</span></div>
+        <div class="memberqr-line"><span class="k">手机号</span><span class="v">138****8888</span></div>
+        <div class="memberqr-line"><span class="k">积分</span><span class="v">1,560</span></div>
+        <span class="memberqr-tip">到店出示此码，店员扫码即可识别你</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo">
+    <h4>昵称三级逻辑演示（点击切换）</h4>
+    <div class="demo-btns">
+      <button class="on" id="b1" onclick="setScene(1)">① 有顾客姓名</button>
+      <button id="b2" onclick="setScene(2)">② 仅微信昵称</button>
+      <button id="b3" onclick="setScene(3)">③ 都无→生成</button>
+    </div>
+    <div class="demo-result">头部显示：<b id="dispName">张三</b><span class="tag" id="dispFrom">后台顾客姓名</span></div>
+    <div class="src" id="srcText">user.name=张三（后台录入） / user.nickname=微信用户小明 / phone=138****8888</div>
+  </div>
+
+  <div class="hint">
+    <b>静态预览说明：</b>本页仅用于确认「头像右侧常驻会员码入口」与「昵称三级取值」的视觉与交互，<b>不等于上线</b>。<br>
+    ★ <b>头像区</b>：预览用剪影占位，真实小程序显示 <code>user.avatar</code>（微信授权头像）。<br>
+    ★ <b>昵称逻辑</b>：<code>resolveDisplayName(u)</code> 优先级 = <b>① 后台顾客姓名(user.name)</b> → <b>② 微信昵称(user.nickname)</b> → <b>③ 系统生成(手机号尾号)</b>。<br>
+    改动点（均为增量，未触碰原核心逻辑）：<br>
+    ① 小程序 <code>user.js</code>：新增 <code>displayName</code> 字段 + <code>resolveDisplayName()</code> 三级解析，<code>onShow</code> 与改昵称后重算；<code>user.wxml</code> 昵称框改绑 <code>displayName</code>。<br>
+    ② 后端 <code>WechatMiniProgramService.login</code>：修复「登录时微信昵称覆盖顾客姓名」的逻辑（仅 name 为空才用昵称兜底），并在登录返回补 <code>name</code> 字段。<br>
+    <b>待你确认后</b>才会：commit → 重新部署 site-api（后端改动）→ 上传小程序 1.0.94 → 你到 mp 后台提审发布。
+  </div>
+
+  <script>
+    const card = document.getElementById('qrCard');
+    const entry = document.getElementById('qrEntry');
+    const toggle = document.getElementById('qrToggle');
+    function flip(){ card.style.display = card.style.display === 'none' ? 'block' : 'none'; toggle.textContent = card.style.display === 'none' ? '出示给店员' : '收起'; }
+    entry.addEventListener('click', flip);
+    toggle.addEventListener('click', flip);
+
+    // 昵称三级逻辑（与小程序 resolveDisplayName 一致）
+    const scenes = {
+      1: { name:'张三', nick:'微信用户小明', phone:'138****8888', from:'后台顾客姓名',
+           src:'user.name=张三（后台录入） / user.nickname=微信用户小明 / phone=138****8888' },
+      2: { name:'', nick:'微信用户小明', phone:'138****8888', from:'微信昵称',
+           src:'user.name=（空） / user.nickname=微信用户小明 / phone=138****8888' },
+      3: { name:'', nick:'', phone:'138****8888', from:'系统生成·手机号尾号',
+           src:'user.name=（空） / user.nickname=（空） / phone=138****8888' }
+    };
+    function resolve(s){
+      if (s.name && s.name.trim()) return { dn: s.name.trim(), from: s.from };
+      if (s.nick && s.nick.trim()) return { dn: s.nick.trim(), from: s.from };
+      var tail = (s.phone && String(s.phone).length >= 4) ? String(s.phone).slice(-4) : '';
+      return { dn: tail ? ('LensCabin会员' + tail) : 'LensCabin会员', from: s.from };
+    }
+    function setScene(n){
+      [1,2,3].forEach(i => document.getElementById('b'+i).classList.toggle('on', i===n));
+      const s = scenes[n]; const r = resolve(s);
+      document.getElementById('dispName').textContent = r.dn;
+      document.getElementById('dispFrom').textContent = r.from;
+      document.getElementById('nick').textContent = r.dn;
+      document.getElementById('srcText').textContent = s.src;
+    }
+  </script>
+</body>
+</html>

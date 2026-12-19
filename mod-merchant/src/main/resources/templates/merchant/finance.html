@@ -1,0 +1,132 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>财务对账 - 商家</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header('财务对账')}"></div>
+    <div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span>财务对账</span></h1>
+      </div>
+    </div>
+
+        <!-- 指标卡：口径为全量可见门店订单（不受表格 50 条展示窗口影响），替换原非标准统计卡片 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <!-- 订单收款明细 -->
+        <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;overflow:hidden">
+            <div class="card-header" style="background:#f8fafc">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-receipt" style="color:#4f46e5;margin-right:8px"></i>订单收款明细</h6>
+            </div>
+            <div class="card-body p-0">
+                <table class="table admin-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>订单号</th>
+                            <th>客户</th>
+                            <th>订单金额</th>
+                            <th>实收金额</th>
+                            <th>支付方式</th>
+                            <th>订单状态</th>
+                            <th>支付时间</th>
+                            <th>下单时间</th>
+                            <th style="width:96px">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="order : ${orders}">
+                            <td th:text="${order.orderNo}">ORD-001</td>
+                            <td th:text="${order.consumerName} ?: '-'">-</td>
+                            <td th:text="'¥' + ${order.totalAmount}">¥0.00</td>
+                            <td class="fw-bold text-success" th:text="'¥' + (${order.actualPayAmount} != null ? ${order.actualPayAmount} : '0.00')">¥0.00</td>
+                            <td th:text="${order.paymentMethod} ?: '-'">-</td>
+                            <td>
+                                <span class="badge" th:classappend="${order.status == 'COMPLETED'} ? 'bg-success' : (${order.status == 'PAID'} ? 'bg-primary' : (${order.status == 'REFUNDED'} ? 'bg-danger' : 'bg-warning'))"
+                                      th:text="${order.status == 'COMPLETED'} ? '已完成' : (${order.status == 'PAID'} ? '已支付' : (${order.status == 'REFUNDED'} ? '已退款' : '待支付'))">已完成</span>
+                            </td>
+                            <td th:text="${order.payTime} ?: '-'">-</td>
+                            <td th:text="${order.createdAt}">-</td>
+                            <td>
+                                <span class="row-actions">
+                                    <a class="row-act is-primary" th:href="@{/merchant/orders/{id}(id=${order.id})}" title="查看详情">
+                                        <i class="fas fa-eye"></i><span>详情</span>
+                                    </a>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(orders)}">
+                            <td colspan="9" class="text-center text-muted py-3">暂无订单数据</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 额度信息（保留作为参考） -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm" style="border-radius:10px;overflow:hidden">
+                    <div class="card-header" style="background:#f8fafc">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-image" style="color:#4f46e5;margin-right:8px"></i>AI试戴额度</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center g-3">
+                            <div class="col-4"><div class="text-muted small">累计采购</div><div class="fs-5 fw-bold" th:text="${tryon.totalPurchased}">0</div></div>
+                            <div class="col-4"><div class="text-muted small">已分销</div><div class="fs-5 fw-bold" th:text="${tryon.totalDistributed}">0</div></div>
+                            <div class="col-4"><div class="text-muted small">剩余</div><div class="fs-5 fw-bold text-success" th:text="${tryon.balance}">0</div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm" style="border-radius:10px;overflow:hidden">
+                    <div class="card-header" style="background:#f8fafc">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-microchip" style="color:#0ea5e9;margin-right:8px"></i>模型Token额度</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center g-3">
+                            <div class="col-4"><div class="text-muted small">累计采购</div><div class="fs-5 fw-bold" th:text="${quotaModel.totalPurchased}">0</div></div>
+                            <div class="col-4"><div class="text-muted small">已分销</div><div class="fs-5 fw-bold" th:text="${quotaModel.totalDistributed}">0</div></div>
+                            <div class="col-4"><div class="text-muted small">剩余</div><div class="fs-5 fw-bold text-success" th:text="${quotaModel.balance}">0</div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 门店额度分布 -->
+        <div class="card border-0 shadow-sm" style="border-radius:10px;overflow:hidden">
+            <div class="card-header" style="background:#f8fafc">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-store" style="color:#10b981;margin-right:8px"></i>门店额度分布</h6>
+            </div>
+            <div class="card-body p-0">
+                <table class="table admin-table mb-0">
+                    <thead><tr><th>门店</th><th>AI试戴剩余</th><th>模型Token剩余</th><th style="width:96px">操作</th></tr></thead>
+                    <tbody>
+                        <tr th:each="sq : ${storeQuotas}"><td th:text="${sq.storeName}">门店</td><td th:text="${sq.tryonBalance}">0</td><td th:text="${sq.modelBalance}">0</td>
+                            <td>
+                                <span class="row-actions">
+                                    <a class="row-act is-primary" th:if="${sq.storeId != null}" th:href="@{/merchant/stores/{id}(id=${sq.storeId})}" title="查看详情">
+                                        <i class="fas fa-eye"></i><span>详情</span>
+                                    </a>
+                                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td></tr>
+                        <tr th:if="${#lists.isEmpty(storeQuotas)}"><td colspan="4" class="text-center text-muted py-3">暂无门店数据</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d4ed8">
+<title>试镜舱 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=20261109a">
+</head>
+<body>
+<!-- 生产 login.html 增量移植（2026-11-09）：
+     唯二改动：① 登录成功默认落地页 todo.html → home.html（7 物理页新架构的工作台）；
+                ② 资源版本号升 v=20261109a。
+     DOM 结构、?ret= 白名单防开放重定向、登录逻辑、样式与生产版逐字一致，不重写。 -->
+<div class="login">
+  <div class="brand">
+    <div class="lg">
+      <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <circle cx="16" cy="26" r="8.5" stroke="#fff" stroke-width="2.6"/>
+        <circle cx="33" cy="26" r="8.5" stroke="#fff" stroke-width="2.6"/>
+        <path d="M24.5 25.5h.01M7.5 22.5 3 19M40.5 22.5 45 19" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="nm">试镜舱</div>
+    <div class="tag">店员端</div>
+  </div>
+
+  <div class="box">
+    <h1>登录</h1>
+    <div class="sub">用门店后台的员工账号登录（店员与店长同 App，权限随账号）</div>
+
+    <div id="err" class="err" style="display:none;margin-bottom:12px"></div>
+
+    <div class="fld">
+      <label for="u">账号</label>
+      <input id="u" autocomplete="username" placeholder="请输入员工账号"
+             autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>
+    <div class="fld">
+      <label for="p">密码</label>
+      <input id="p" type="password" autocomplete="current-password" placeholder="请输入密码">
+    </div>
+
+    <button class="btn" id="go" style="width:100%">登录</button>
+  </div>
+
+  <div class="foot">登录后进入工作台<br>待办、开单、单据、经营都在这里</div>
+</div>
+
+<script src="app-core.js?v=20261123a"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* 登录后回跳：401 时 app-core.js 会带 ?ret=<当前页> 跳过来，登录成功后回原页面。
+     ★ 只接受「同目录下的 .html 文件名」，不接受以 / 开头、带协议或 ../ 的地址，
+       否则就是一个开放重定向（?ret=https://evil.com 能把人带走）。 */
+  var RET = (function () {
+    var m = /[?&]ret=([^&#]+)/.exec(location.search);
+    if (!m) return 'home.html';
+    var v = '';
+    try { v = decodeURIComponent(m[1]); } catch (e) { return 'home.html'; }
+    if (!/^[A-Za-z0-9_.\-]+\.html(\?[^#]*)?(#.*)?$/.test(v)) return 'home.html';
+    return v;
+  })();
+
+  // 已有 token 直接进
+  if (AppToken.get()) { AppGo(RET); return; }
+
+  function showErr(msg) {
+    var e = $('err');
+    e.textContent = msg;
+    e.style.display = 'block';
+  }
+
+  function doLogin() {
+    var u = $('u').value.trim();
+    var p = $('p').value;
+    if (!u) { showErr('请输入账号'); $('u').focus(); return; }
+    if (!p) { showErr('请输入密码'); $('p').focus(); return; }
+    $('err').style.display = 'none';
+    $('go').disabled = true;
+    $('go').textContent = '登录中…';
+
+    AppApi.login(u, p).then(function (r) {
+      $('go').disabled = false;
+      $('go').textContent = '登录';
+      if (!r.success) { showErr(r.message || '登录失败'); return; }
+      // 登录成功直接进去，不拦任何人（沿用生产版决策：首次改密拦截会把店员堵在门外）
+      AppToken.set(r.token);
+      AppGo(RET);
+    });
+  }
+
+  $('go').addEventListener('click', doLogin);
+  $('p').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  $('u').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('p').focus(); });
+})();
+</script>
+</body>
+</html>

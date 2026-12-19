@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">Agent</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${agentName}">Agent</div>
+                    <div class="sp-sub" th:text="${agentDesc}">描述</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/mavis}"><i class="fas fa-arrow-left"></i> 数字员工中心</a>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="card">
+                        <div class="sp-sec"><i class="fas fa-play"></i> 下达任务</div>
+                        <div class="card-body">
+                            <form th:action="@{/admin/store/agent/execute}" method="post" id="agentForm">
+                                <input type="hidden" name="agentType" th:value="${agentType}">
+                                <div class="mb-3">
+                                    <label class="form-label">任务标题</label>
+                                    <input type="text" name="title" class="form-control" placeholder="给任务起个名字" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">输入内容</label>
+                                    <textarea name="inputContent" class="form-control" rows="9" th:placeholder="${placeholder}" required></textarea>
+                                </div>
+                                <div class="row align-items-end">
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">预估 Token</label>
+                                        <input type="number" name="estimatedTokens" class="form-control" value="1000">
+                                    </div>
+                                    <div class="col-md-8 mb-3" style="display:flex;align-items:center;gap:10px">
+                                        <button type="submit" class="btn btn-primary" style="height:40px"><i class="fas fa-play"></i> 立即执行</button>
+                                        <span style="font-size:12px;color:var(--sp-ink-3)">执行将消耗模型 Token 额度</span>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="card">
+                        <div class="sp-sec"><i class="fas fa-lightbulb"></i> 使用提示</div>
+                        <div class="card-body">
+                            <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--sp-ink-2);line-height:1.9">
+                                <li>输入越具体，产出越精准</li>
+                                <li>可以多次迭代优化结果</li>
+                                <li>输出会保存在 Agent 任务记录中</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                        <div class="sp-sec"><i class="fas fa-clock"></i> 最近任务</div>
+                        <div class="card-body">
+                            <div id="recentTasks" style="font-size:13px;color:var(--sp-ink-3)">加载中…</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    fetch('/admin/store/agent?type=' + document.querySelector('[name=agentType]').value)
+        .then(r => r.text())
+        .then(html => {
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var rows = doc.querySelectorAll('tbody tr');
+            var max = Math.min(5, rows.length);
+            var host = document.getElementById('recentTasks');
+            host.innerHTML = '';
+            if (!max) { host.textContent = '暂无任务'; return; }
+            for (var i = 0; i < max; i++) {
+                var cells = rows[i].querySelectorAll('td');
+                if (cells.length >= 5) {
+                    var row = document.createElement('div');
+                    row.style.cssText = 'padding:7px 0;border-bottom:1px solid var(--sp-line)';
+                    var title = document.createElement('div');
+                    title.style.cssText = 'font-weight:600;font-size:13px;color:var(--sp-ink)';
+                    title.textContent = cells[2].textContent;
+                    var st = document.createElement('span');
+                    st.className = 'badge-tag ' + (cells[4].textContent.trim() === 'COMPLETED' ? 'is-brand' : 'is-amber');
+                    st.style.marginTop = '3px';
+                    st.textContent = cells[4].textContent.trim();
+                    row.appendChild(title);
+                    row.appendChild(st);
+                    host.appendChild(row);
+                }
+            }
+        }).catch(function () {
+            document.getElementById('recentTasks').textContent = '任务列表加载失败';
+        });
+</script>
+</body>
+</html>
+

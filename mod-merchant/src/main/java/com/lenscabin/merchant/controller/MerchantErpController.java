@@ -1,0 +1,918 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.*;
+import com.lenscabin.common.repository.MerchantBomItemRepository;
+import com.lenscabin.common.repository.MerchantCustomerRepository;
+import com.lenscabin.common.repository.MerchantMaterialRepository;
+import com.lenscabin.common.repository.MerchantWorkOrderProcessRepository;
+import com.lenscabin.common.repository.MerchantWorkOrderRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.saas.service.ErpAiAgentService;
+import com.lenscabin.saas.service.MerchantErpService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Controller
+@RequestMapping("/merchant/erp")
+public class MerchantErpController {
+
+    private final MerchantErpService erpService;
+    private final MerchantWorkOrderRepository woRepo;
+    private final MerchantWorkOrderProcessRepository processRepo;
+    private final MerchantMaterialRepository materialRepo;
+    private final MerchantBomItemRepository bomRepo;
+    private final MerchantCustomerRepository customerRepo;
+    private final ErpAiAgentService aiAgent;
+    private final SpectacleOrderRepository orderRepo;
+    private final StoreRepository storeRepo;
+
+    public MerchantErpController(MerchantErpService erpService,
+                                  MerchantWorkOrderRepository woRepo,
+                                  MerchantWorkOrderProcessRepository processRepo,
+                                  MerchantMaterialRepository materialRepo,
+                                  MerchantBomItemRepository bomRepo,
+                                  MerchantCustomerRepository customerRepo,
+                                  ErpAiAgentService aiAgent,
+                                  SpectacleOrderRepository orderRepo,
+                                  StoreRepository storeRepo) {
+        this.erpService = erpService;
+        this.woRepo = woRepo;
+        this.processRepo = processRepo;
+        this.materialRepo = materialRepo;
+        this.bomRepo = bomRepo;
+        this.customerRepo = customerRepo;
+        this.aiAgent = aiAgent;
+        this.orderRepo = orderRepo;
+        this.storeRepo = storeRepo;
+    }
+
+    // ===== 物料库存 =====
+    @GetMapping("/materials")
+    public String materials(@RequestParam(required = false) String category, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantMaterial> allMaterials = erpService.getMaterials(fId, null);
+        List<MerchantMaterial> lowStockAlerts = erpService.getLowStockAlerts(fId);
+        model.addAttribute("materials", erpService.getMaterials(fId, category));
+        model.addAttribute("category", category);
+        model.addAttribute("lowStockAlerts", lowStockAlerts);
+        // 指标卡统计口径：全厂物料全量（不受分类筛选影响）
+        long totalStock = allMaterials.stream().mapToLong(MerchantMaterial::getCurrentStock).sum();
+        long normalCount = Math.max(0, allMaterials.size() - lowStockAlerts.size());
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("物料总数", allMaterials.size()),
+                ListStats.stat("库存总量", totalStock + " 件", "accent"),
+                ListStats.stat("库存正常", normalCount, "ok"),
+                ListStats.stat("低库存预警", lowStockAlerts.size(), "warn")
+        ));
+        model.addAttribute("pageTitle", "物料库存");
+        return "erp/materials";
+    }
+
+    @PostMapping("/materials/create")
+    public String createMaterial(MerchantMaterial m, RedirectAttributes ra) {
+        m.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.createMaterial(m);
+        ra.addFlashAttribute("success", "物料创建成功");
+        return "redirect:/merchant/erp/materials";
+    }
+
+    @GetMapping("/materials/{id}")
+    public String materialDetail(@PathVariable Long id, Model model) {
+        materialRepo.findById(id).ifPresent(m -> model.addAttribute("m", m));
+        model.addAttribute("txs", erpService.getTransactions(MerchantSessionUtils.currentFactoryId(), id));
+        model.addAttribute("pageTitle", "物料详情");
+        return "erp/material-detail";
+    }
+
+    @PostMapping("/materials/update")
+    public String updateMaterial(MerchantMaterial m, RedirectAttributes ra) {
+        materialRepo.findById(m.getId()).ifPresent(existing -> {
+            existing.setMaterialName(m.getMaterialName());
+            existing.setCategory(m.getCategory());
+            existing.setSpec(m.getSpec());
+            existing.setUnit(m.getUnit());
+            existing.setPurchasePrice(m.getPurchasePrice());
+            existing.setMinStock(m.getMinStock());
+            existing.setLocation(m.getLocation());
+            existing.setBarcode(m.getBarcode());
+            materialRepo.save(existing);
+        });
+        ra.addFlashAttribute("success", "物料已更新");
+        return "redirect:/merchant/erp/materials/" + m.getId();
+    }
+
+    // @PostMapping("/materials/tx") -- removed: txList is a view operation, GET only
+
+    @GetMapping("/materials/tx")
+    public String txList(Long materialId, Model model) {
+        List<MerchantMaterialTransaction> txs = erpService.getTransactions(MerchantSessionUtils.currentFactoryId(), materialId);
+        model.addAttribute("txs", txs);
+        // 指标卡统计口径：当前范围全量流水（非分页/非当前页）
+        long inboundCount = txs.stream().filter(t -> "INBOUND".equals(t.getType())).count();
+        long outboundCount = txs.stream().filter(t -> "OUTBOUND".equals(t.getType())).count();
+        int netQty = txs.stream().mapToInt(MerchantMaterialTransaction::getQuantity).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("流水总数", txs.size()),
+                ListStats.stat("入库笔数", inboundCount, "ok"),
+                ListStats.stat("出库笔数", outboundCount, "warn"),
+                ListStats.stat("净变动", (netQty > 0 ? "+" : "") + netQty, "accent")
+        ));
+        model.addAttribute("pageTitle", "物料流水");
+        return "erp/material-tx";
+    }
+
+    // ===== BOM =====
+    @GetMapping("/bom")
+    public String bomList(Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantBomItem> boms = erpService.getBoms(fId);
+        List<MerchantMaterial> materials = erpService.getMaterials(fId, null);
+        model.addAttribute("boms", boms);
+        model.addAttribute("materials", materials);
+        // 指标卡统计口径：全量 BOM 清单（本厂全部），不随任何筛选变化
+        long withProduct = boms.stream()
+                .filter(b -> b.getProductName() != null && !b.getProductName().isBlank()).count();
+        long totalQty = boms.stream().mapToLong(b -> b.getQuantity()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("BOM 总数", boms.size()),
+                ListStats.stat("已关联产品", withProduct, "ok"),
+                ListStats.stat("未关联产品", boms.size() - withProduct, "warn"),
+                ListStats.stat("可选物料", materials.size(), "accent"),
+                ListStats.stat("单套用量合计", totalQty + " 件", "accent")
+        ));
+        model.addAttribute("pageTitle", "BOM管理");
+        return "erp/bom";
+    }
+
+    @PostMapping("/bom/save")
+    public String saveBom(MerchantBomItem bom, RedirectAttributes ra) {
+        bom.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.saveBom(bom);
+        ra.addFlashAttribute("success", "BOM保存成功");
+        return "redirect:/merchant/erp/bom";
+    }
+
+    // ===== 工单 =====
+    @GetMapping("/work-orders")
+    public String workOrders(String status, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        // 指标卡统计口径：本厂全量工单（先统计再按 status 筛选，避免筛选后数字变小）
+        List<MerchantWorkOrder> allOrders = erpService.getWorkOrders(fId, null);
+        List<MerchantWorkOrder> orders = (status != null && !status.isBlank())
+                ? allOrders.stream().filter(o -> status.equals(o.getStatus())).collect(java.util.stream.Collectors.toList())
+                : allOrders;
+        long pending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long inProcess = allOrders.stream().filter(o -> "IN_PROCESS".equals(o.getStatus())).count();
+        long completed = allOrders.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        long urgent = allOrders.stream().filter(o -> "URGENT".equals(o.getPriority())).count();
+        model.addAttribute("orders", orders);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工单总数", allOrders.size()),
+                ListStats.stat("待排产", pending, "warn"),
+                ListStats.stat("生产中", inProcess, "accent"),
+                ListStats.stat("已完成", completed, "ok"),
+                ListStats.stat("紧急工单", urgent, "danger")
+        ));
+        model.addAttribute("status", status);
+        model.addAttribute("pageTitle", "工单管理");
+        return "erp/work-orders";
+    }
+
+    @GetMapping("/work-orders/create")
+    public String createWoForm(Model model) {
+        model.addAttribute("boms", erpService.getBoms(MerchantSessionUtils.currentFactoryId()));
+        model.addAttribute("pageTitle", "新建工单");
+        return "erp/work-order-form";
+    }
+
+    @PostMapping("/work-orders/create")
+    public String createWo(MerchantWorkOrder wo, RedirectAttributes ra) {
+        wo.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.createWorkOrder(wo);
+        ra.addFlashAttribute("success", "工单创建成功");
+        return "redirect:/merchant/erp/work-orders";
+    }
+
+    @GetMapping("/work-orders/{id}")
+    public String woDetail(@PathVariable Long id, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        model.addAttribute("order", woRepo.findById(id).orElse(null));
+        model.addAttribute("processes", erpService.getProcesses(id));
+        model.addAttribute("inspections", erpService.getInspections(fId, id));
+        model.addAttribute("pageTitle", "工单详情");
+        return "erp/work-order-detail";
+    }
+
+    @PostMapping("/work-orders/process/report")
+    public String reportProcess(Long processId, int qty, String worker, RedirectAttributes ra) {
+        MerchantWorkOrderProcess p = erpService.reportProcess(processId, qty, worker);
+        if (p != null) {
+            ra.addFlashAttribute("success", "工序报工成功");
+            return "redirect:/merchant/erp/work-orders/" + p.getWorkOrderId();
+        }
+        ra.addFlashAttribute("error", "报工失败");
+        return "redirect:/merchant/erp/work-orders";
+    }
+
+    // ===== 质检 =====
+    @GetMapping("/qc")
+    public String qcList(Long workOrderId, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantQualityInspection> all = erpService.getInspections(fId, null);
+        model.addAttribute("inspections", erpService.getInspections(fId, workOrderId));
+        model.addAttribute("orders", erpService.getWorkOrders(fId, null));
+        // 指标卡统计口径：全厂质检记录全量（不受工单筛选影响）
+        long passCount = all.stream().filter(q -> "PASS".equals(q.getResult())).count();
+        int totalQty = all.stream().mapToInt(MerchantQualityInspection::getTotalQty).sum();
+        int defectiveQty = all.stream().mapToInt(MerchantQualityInspection::getDefectiveQty).sum();
+        String defectRate = totalQty > 0 ? String.format("%.1f%%", defectiveQty * 100.0 / totalQty) : "0%";
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("质检总数", all.size()),
+                ListStats.stat("合格", passCount, "ok"),
+                ListStats.stat("不合格/返工", all.size() - passCount, "danger"),
+                ListStats.stat("平均不良率", defectRate, "warn")
+        ));
+        model.addAttribute("pageTitle", "品质管控");
+        return "erp/qc";
+    }
+
+    @PostMapping("/qc/create")
+    public String createQc(MerchantQualityInspection qc, RedirectAttributes ra) {
+        qc.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.createInspection(qc);
+        ra.addFlashAttribute("success", "质检记录已保存");
+        return "redirect:/merchant/erp/qc?workOrderId=" + qc.getWorkOrderId();
+    }
+
+    // ===== 计件工资 =====
+    @GetMapping("/wages")
+    public String wages(String month, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantPieceRateWage> all = erpService.getWages(fId, null);
+        model.addAttribute("wages", erpService.getWages(fId, month));
+        // 指标卡统计口径：全厂全部计件工资记录（不受月份筛选影响）
+        long draftCount = all.stream().filter(w -> "DRAFT".equals(w.getStatus())).count();
+        long confirmedCount = all.stream().filter(w -> "CONFIRMED".equals(w.getStatus())).count();
+        long paidCount = all.stream().filter(w -> "PAID".equals(w.getStatus())).count();
+        BigDecimal totalWage = all.stream()
+                .filter(w -> w.getTotalWage() != null)
+                .map(MerchantPieceRateWage::getTotalWage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工资记录总数", all.size()),
+                ListStats.stat("待确认", draftCount, "warn"),
+                ListStats.stat("已确认", confirmedCount, "accent"),
+                ListStats.stat("已发放", paidCount, "ok"),
+                ListStats.stat("工资总额", "¥" + totalWage, "accent")
+        ));
+        model.addAttribute("pageTitle", "计件工资");
+        return "erp/wages";
+    }
+
+    @PostMapping("/wages/calculate")
+    public String calcWages(String month, RedirectAttributes ra) {
+        var wages = erpService.calculateMonthlyWages(MerchantSessionUtils.currentFactoryId(), month);
+        ra.addFlashAttribute("success", "已计算 " + month + " 月工资, 共 " + wages.size() + " 条");
+        return "redirect:/merchant/erp/wages?month=" + month;
+    }
+
+    // ===== 客户详情 =====
+    @GetMapping("/customers/{id}")
+    public String customerDetail(@PathVariable Long id, Model model) {
+        customerRepo.findById(id).ifPresent(c -> model.addAttribute("c", c));
+        model.addAttribute("orders", erpService.getSalesOrders(MerchantSessionUtils.currentFactoryId(), null));
+        model.addAttribute("pageTitle", "客户详情");
+        return "erp/customer-detail";
+    }
+
+    @PostMapping("/customers/update")
+    public String updateCustomer(MerchantCustomer c, RedirectAttributes ra) {
+        erpService.getCustomers(MerchantSessionUtils.currentFactoryId()).stream()
+                .filter(cu -> cu.getId().equals(c.getId())).findFirst().ifPresent(existing -> {
+                    existing.setCustomerName(c.getCustomerName());
+                    existing.setContactPerson(c.getContactPerson());
+                    existing.setPhone(c.getPhone());
+                    existing.setSettlementPeriod(c.getSettlementPeriod());
+                    existing.setAddress(c.getAddress());
+                    existing.setRemark(c.getRemark());
+                    erpService.saveCustomer(existing);
+                });
+        ra.addFlashAttribute("success", "客户已更新");
+        return "redirect:/merchant/erp/customers/" + c.getId();
+    }
+
+    // ===== BOM编辑/删除 =====
+    @PostMapping("/bom/delete/{id}")
+    public String deleteBom(@PathVariable Long id, RedirectAttributes ra) {
+        bomRepo.deleteById(id);
+        ra.addFlashAttribute("success", "BOM已删除");
+        return "redirect:/merchant/erp/bom";
+    }
+
+    // ===== 看板 =====
+    @GetMapping("/kanban")
+    public String kanban(Model model) {
+        model.addAttribute("kanban", erpService.getWorkshopKanban(MerchantSessionUtils.currentFactoryId()));
+        model.addAttribute("pageTitle", "车间看板");
+        return "erp/kanban";
+    }
+
+    // ===== 财务 =====
+    @GetMapping("/finance")
+    public String finance(Model model) {
+        Map<String, Object> summary = erpService.getFinanceSummary(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("summary", summary);
+        // 指标卡统计口径：全厂财务汇总（全量数据）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("库存价值", "¥" + summary.get("totalInventoryValue"), "ok"),
+                ListStats.stat("物料种类", summary.get("totalMaterials")),
+                ListStats.stat("应收金额", "¥" + summary.get("totalReceivable"), "accent"),
+                ListStats.stat("应收笔数", summary.get("receivableCount")),
+                ListStats.stat("应付金额(估)", "¥" + summary.get("totalPayable"), "warn"),
+                ListStats.stat("工资总额", "¥" + summary.get("totalWages"), "warn"),
+                ListStats.stat("工单总数", summary.get("totalOrders"))
+        ));
+        model.addAttribute("pageTitle", "财务核算");
+        return "erp/finance";
+    }
+
+    // ===== 销售订单 =====
+    @GetMapping("/orders")
+    public String salesOrders(String status, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantSalesOrder> all = erpService.getSalesOrders(fId, null);
+        model.addAttribute("orders", erpService.getSalesOrders(fId, status));
+        model.addAttribute("status", status);
+        // 指标卡统计口径：全厂销售订单全量（不受状态筛选影响）
+        long quotingCount = all.stream().filter(o -> "QUOTING".equals(o.getStatus())).count();
+        long producingCount = all.stream().filter(o -> "IN_PRODUCTION".equals(o.getStatus())).count();
+        long completedCount = all.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        long cancelledCount = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("订单总数", all.size()),
+                ListStats.stat("报价中", quotingCount, "warn"),
+                ListStats.stat("生产中", producingCount, "accent"),
+                ListStats.stat("已完成", completedCount, "ok"),
+                ListStats.stat("已取消", cancelledCount, "danger")
+        ));
+        model.addAttribute("pageTitle", "销售订单");
+        return "erp/orders";
+    }
+
+    @PostMapping("/orders/create")
+    public String createSalesOrder(MerchantSalesOrder so, RedirectAttributes ra) {
+        so.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.createSalesOrder(so);
+        ra.addFlashAttribute("success", "订单创建成功，等待报价");
+        return "redirect:/merchant/erp/orders";
+    }
+
+    @PostMapping("/orders/review")
+    public String reviewOrder(Long orderId, Boolean approved, String reviewComment, RedirectAttributes ra) {
+        String reviewer = "管理员";
+        erpService.reviewOrder(orderId, approved != null && approved, reviewer, reviewComment);
+        ra.addFlashAttribute("success", "订单审核完成");
+        return "redirect:/merchant/erp/orders";
+    }
+
+    @PostMapping("/orders/ship")
+    public String shipOrder(Long orderId, int qty, RedirectAttributes ra) {
+        erpService.shipOrder(orderId, qty);
+        ra.addFlashAttribute("success", "发货成功");
+        return "redirect:/merchant/erp/orders";
+    }
+
+    // ===== 批次追溯 =====
+    @GetMapping("/trace")
+    public String trace(@RequestParam(required = false) String batchNo, Model model) {
+        if (batchNo != null && !batchNo.isBlank()) {
+            model.addAttribute("trace", erpService.traceByBatch(batchNo));
+        }
+        model.addAttribute("batchNos", erpService.getBatchNos(MerchantSessionUtils.currentFactoryId()));
+        model.addAttribute("batchNo", batchNo);
+        model.addAttribute("pageTitle", "批次追溯");
+        return "erp/trace";
+    }
+
+    // ===== 呆滞物料 =====
+    @GetMapping("/stagnant")
+    public String stagnant(@RequestParam(defaultValue = "30") int days, Model model) {
+        List<Map<String, Object>> items = erpService.getStagnantMaterials(MerchantSessionUtils.currentFactoryId(), days);
+        model.addAttribute("items", items);
+        model.addAttribute("days", days);
+        // 指标卡统计口径：当前呆滞阈值下的全量呆滞物料（非分页/非当前页）
+        BigDecimal totalValue = items.stream()
+                .map(i -> i.get("stockValue") instanceof BigDecimal b ? b : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<Long> dormantDays = items.stream()
+                .map(i -> i.get("dormantDays") instanceof Number n ? n.longValue() : 0L)
+                .toList();
+        long maxDays = dormantDays.stream().mapToLong(Long::longValue).max().orElse(0L);
+        long avgDays = Math.round(dormantDays.stream().mapToLong(Long::longValue).average().orElse(0));
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("呆滞物料", items.size(), "warn"),
+                ListStats.stat("呆滞金额", "¥" + totalValue, "accent"),
+                ListStats.stat("最长呆滞", maxDays + " 天", "danger"),
+                ListStats.stat("平均呆滞", avgDays + " 天")
+        ));
+        model.addAttribute("pageTitle", "呆滞物料");
+        return "erp/stagnant";
+    }
+
+    // ===== 外协管理 =====
+    @GetMapping("/outsource")
+    public String outsourceList(Model model) {
+        List<MerchantWorkOrderProcess> processes = erpService.getOutsourceProcesses(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("processes", processes);
+        model.addAttribute("orders", erpService.getWorkOrders(MerchantSessionUtils.currentFactoryId(), null));
+        model.addAttribute("processableProcesses", erpService.getProcessableProcesses(MerchantSessionUtils.currentFactoryId()));
+        // 指标卡统计口径：全厂外协工序全量
+        long outsourcedCount = processes.stream().filter(p -> "OUTSOURCED".equals(p.getStatus())).count();
+        long returnedCount = processes.stream().filter(p -> "COMPLETED".equals(p.getStatus())).count();
+        BigDecimal totalCost = processes.stream()
+                .map(p -> p.getOutsourceCost() != null ? p.getOutsourceCost() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("外协工序总数", processes.size()),
+                ListStats.stat("外协中", outsourcedCount, "warn"),
+                ListStats.stat("已回厂", returnedCount, "ok"),
+                ListStats.stat("外协费用合计", "¥" + totalCost, "accent")
+        ));
+        model.addAttribute("pageTitle", "外协管理");
+        return "erp/outsource";
+    }
+
+    @PostMapping("/outsource/set")
+    public String setOutsource(Long processId, String outsourcedTo, java.math.BigDecimal cost, RedirectAttributes ra) {
+        erpService.setOutsource(processId, outsourcedTo, cost);
+        ra.addFlashAttribute("success", "已设为外协");
+        return "redirect:/merchant/erp/outsource";
+    }
+
+    @PostMapping("/outsource/complete")
+    public String completeOutsource(Long processId, int qty, RedirectAttributes ra) {
+        erpService.completeOutsource(processId, qty);
+        ra.addFlashAttribute("success", "外协完工回厂");
+        return "redirect:/merchant/erp/outsource";
+    }
+
+    // ===== 客户档案 =====
+    @GetMapping("/customers")
+    public String customers(Model model) {
+        List<MerchantCustomer> customers = erpService.getCustomers(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("customers", customers);
+        // 指标卡统计口径：全量客户档案（本厂全部）
+        long activeCount = customers.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
+        int totalOrders = customers.stream().mapToInt(c -> c.getTotalOrders()).sum();
+        BigDecimal totalAmount = customers.stream()
+                .map(c -> c.getTotalAmount() != null ? c.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("客户总数", customers.size()),
+                ListStats.stat("正常合作", activeCount, "ok"),
+                ListStats.stat("停用/其他", customers.size() - activeCount, "warn"),
+                ListStats.stat("累计订单", totalOrders, "accent"),
+                ListStats.stat("累计金额", "¥" + totalAmount, "accent")
+        ));
+        model.addAttribute("pageTitle", "客户档案");
+        return "erp/customers";
+    }
+
+    @PostMapping("/customers/save")
+    public String saveCustomer(MerchantCustomer c, RedirectAttributes ra) {
+        c.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        erpService.saveCustomer(c);
+        ra.addFlashAttribute("success", "客户保存成功");
+        return "redirect:/merchant/erp/customers";
+    }
+
+    // ===== 返修单 =====
+    @PostMapping("/repair/create")
+    public String createRepair(Long factoryId, String customerName, String productName,
+                               int qty, String defectDesc, Long originalOrderId, RedirectAttributes ra) {
+        var so = erpService.createRepairOrder(
+                MerchantSessionUtils.currentFactoryId(), customerName, productName, qty, defectDesc, originalOrderId);
+        ra.addFlashAttribute("success", "返修单已创建，工单号: " + so.getWorkOrderNo());
+        return "redirect:/merchant/erp/orders?status=IN_PRODUCTION";
+    }
+
+    // ===== 月度盘点 =====
+    @GetMapping("/stocktake")
+    public String stocktake(Model model) {
+        model.addAttribute("items", erpService.prepareStocktake(MerchantSessionUtils.currentFactoryId()));
+        model.addAttribute("pageTitle", "月度盘点");
+        return "erp/stocktake";
+    }
+
+    @PostMapping("/stocktake/submit")
+    public String submitStocktake(@RequestParam String stocktakeJson, RedirectAttributes ra) {
+        // Parse simple format: materialId:actualQty,...
+        int count = 0;
+        for (String pair : stocktakeJson.split(",")) {
+            String[] parts = pair.split(":");
+            if (parts.length == 2) {
+                try {
+                    Long mid = Long.parseLong(parts[0]);
+                    int qty = Integer.parseInt(parts[1]);
+                    int currentStock = materialRepo.findById(mid).map(m -> m.getCurrentStock()).orElse(0);
+                    erpService.recordTransaction(MerchantSessionUtils.currentFactoryId(), mid,
+                            "STOCKTAKE", qty - currentStock, "盘点", "管理员", "月度盘点");
+                    count++;
+                } catch (Exception ignored) {}
+            }
+        }
+        ra.addFlashAttribute("success", "盘点完成，已更新 " + count + " 项");
+        return "redirect:/merchant/erp/stocktake";
+    }
+
+    // ===== 数据分析报表 =====
+    @GetMapping("/analytics")
+    public String analytics(Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        model.addAttribute("trend", erpService.getMonthlyProductionTrend(fId));
+        model.addAttribute("defect", erpService.getDefectStats(fId));
+        model.addAttribute("inventoryValue", erpService.getInventoryValue(fId));
+        model.addAttribute("pageTitle", "数据分析");
+        return "erp/analytics";
+    }
+
+    @GetMapping("/analytics/export")
+    @ResponseBody
+    public String exportCsv() {
+        return erpService.exportProductionCsv(MerchantSessionUtils.currentFactoryId());
+    }
+
+    // ===== 打印 =====
+    @GetMapping("/print/{orderId}")
+    @ResponseBody
+    public String printOrder(@PathVariable Long orderId,
+                             @RequestParam(required = false, defaultValue = "A4") String format) {
+        // 从SpectacleOrder获取订单数据
+        SpectacleOrder order = orderRepo.findById(orderId).orElse(null);
+        Map<String, String> data = new LinkedHashMap<>();
+        if (order != null) {
+            data.put("订单号", order.getOrderNo() != null ? order.getOrderNo() : "-");
+            data.put("客户姓名", order.getConsumerName() != null ? order.getConsumerName() : "-");
+            data.put("联系电话", order.getConsumerPhone() != null ? order.getConsumerPhone() : "-");
+            data.put("订单状态", order.getStatus() != null ? order.getStatus() : "-");
+            data.put("订单来源", order.getOrderSource() != null ? order.getOrderSource() : "-");
+            if (order.getFrameName() != null) data.put("镜架", order.getFrameName());
+            if (order.getLensName() != null) data.put("镜片", order.getLensName());
+            if (order.getFramePrice() != null) data.put("镜架价格", "¥" + order.getFramePrice());
+            if (order.getLensPrice() != null) data.put("镜片价格", "¥" + order.getLensPrice());
+            if (order.getProcessingFee() != null) data.put("加工费", "¥" + order.getProcessingFee());
+            data.put("订单金额", "¥" + (order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO));
+            if (order.getActualPayAmount() != null) data.put("实付金额", "¥" + order.getActualPayAmount());
+            if (order.getPaymentMethod() != null) data.put("支付方式", order.getPaymentMethod());
+            if (order.getPayTime() != null) data.put("支付时间", order.getPayTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+            if (order.getCreatedAt() != null) data.put("下单时间", order.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+            // 验光处置单信息
+            if (order.getRightSph() != null || order.getLeftSph() != null) {
+                data.put("右眼(SPH/CYL/AXIS)", 
+                    (order.getRightSph() != null ? order.getRightSph() : "-") + " / " +
+                    (order.getRightCyl() != null ? order.getRightCyl() : "-") + " / " +
+                    (order.getRightAxis() != null ? order.getRightAxis() : "-"));
+                data.put("左眼(SPH/CYL/AXIS)", 
+                    (order.getLeftSph() != null ? order.getLeftSph() : "-") + " / " +
+                    (order.getLeftCyl() != null ? order.getLeftCyl() : "-") + " / " +
+                    (order.getLeftAxis() != null ? order.getLeftAxis() : "-"));
+                if (order.getLeftPd() != null) data.put("瞳距(PD)", order.getLeftPd().toString());
+            }
+            // 门店信息
+            if (order.getStoreId() != null) {
+                Store store = storeRepo.findById(order.getStoreId()).orElse(null);
+                if (store != null) {
+                    data.put("门店", store.getStoreName() != null ? store.getStoreName() : "-");
+                }
+            }
+            if (order.getNotes() != null && !order.getNotes().isEmpty()) data.put("备注", order.getNotes());
+        }
+
+        // 根据格式设置参数
+        int pageWidth;
+        String fontSize;
+        String padding;
+        String titleSize;
+        String borderStyle;
+        String formatName;
+
+        switch (format.toUpperCase()) {
+            case "58" -> {
+                pageWidth = 58;
+                fontSize = "10px";
+                padding = "5px";
+                titleSize = "14px";
+                borderStyle = "border-bottom: 1px dashed #333";
+                formatName = "58mm小票";
+            }
+            case "80" -> {
+                pageWidth = 80;
+                fontSize = "12px";
+                padding = "8px";
+                titleSize = "16px";
+                borderStyle = "border-bottom: 1px solid #333";
+                formatName = "80mm小票";
+            }
+            default -> {
+                pageWidth = 210;
+                fontSize = "14px";
+                padding = "20px";
+                titleSize = "20px";
+                borderStyle = "border: 1px solid #333";
+                formatName = "A4";
+            }
+        }
+
+        StringBuilder html = new StringBuilder();
+        html.append("<!DOCTYPE html><html><head><meta charset='UTF-8'>");
+        html.append("<script src='https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js'></script>");
+        html.append("<style>");
+        html.append("*{box-sizing:border-box;margin:0;padding:0}");
+        html.append("html{background:#f5f5f5;min-height:100%}");
+        html.append("body{font-family:'Helvetica Neue',Arial,'Microsoft YaHei',sans-serif;font-size:").append(fontSize).append(";padding:").append(padding).append(";width:").append(pageWidth).append("mm;min-height:100vh;margin:0 auto;background:#fff;border:1px solid #ddd;box-shadow:0 0 10px rgba(0,0,0,0.1);color:#000;line-height:1.4}");
+        html.append(".receipt-header{text-align:center;margin-bottom:12px;padding-bottom:10px;border-bottom:2px solid #000}");
+        html.append(".store-name{font-size:").append(titleSize).append(";font-weight:bold;letter-spacing:1px}");
+        html.append(".store-name-en{font-size:").append(fontSize).append(";color:#333;font-weight:normal;letter-spacing:0.5px}");
+        html.append(".store-info{font-size:").append(fontSize).append(";color:#555;margin-top:6px;line-height:1.5}");
+        html.append(".receipt-title{text-align:center;font-size:").append(fontSize).append(";font-weight:bold;margin:10px 0;padding:6px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;letter-spacing:2px}");
+        html.append(".order-meta{display:flex;justify-content:space-between;margin:8px 0;font-size:").append(fontSize).append("}");
+        html.append(".order-meta .label{color:#555}");
+        html.append(".order-meta .value{font-weight:bold}");
+        html.append(".items-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:").append(fontSize).append("}");
+        html.append(".items-table th{border-bottom:1px solid #000;padding:6px 4px;text-align:left;font-weight:bold}");
+        html.append(".items-table td{padding:5px 4px;border-bottom:1px dotted #ccc}");
+        html.append(".items-table .qty{text-align:center;width:12%}");
+        html.append(".items-table .price{text-align:right;width:18%}");
+        html.append(".items-table .subtotal{text-align:right;width:18%;font-weight:bold}");
+        html.append(".items-table .item-name{font-weight:bold}");
+        html.append(".items-table .item-name-en{font-size:").append(fontSize).append(";color:#666;font-weight:normal}");
+        html.append(".totals{margin:10px 0;font-size:").append(fontSize).append("}");
+        html.append(".total-row{display:flex;justify-content:space-between;padding:3px 0}");
+        html.append(".total-row.grand{border-top:2px solid #000;border-bottom:2px solid #000;padding:8px 0;font-size:").append(titleSize).append(";font-weight:bold}");
+        html.append(".total-row .label{color:#333}");
+        html.append(".total-row .value{font-weight:bold}");
+        html.append(".payment-info{margin:10px 0;padding:8px 0;border-top:1px dashed #000;font-size:").append(fontSize).append("}");
+        html.append(".payment-row{display:flex;justify-content:space-between;padding:2px 0}");
+        html.append(".footer{text-align:center;margin-top:12px;padding-top:10px;border-top:2px solid #000;font-size:").append(fontSize).append("}");
+        html.append(".footer .thanks{font-weight:bold;margin-bottom:4px}");
+        html.append(".footer .thanks-en{color:#555;margin-bottom:6px}");
+        html.append(".footer .policy{font-size:").append(fontSize).append(";color:#666;line-height:1.5}");
+        html.append(".barcode{text-align:center;margin:10px 0;font-family:'Courier New',monospace;letter-spacing:2px}");
+        html.append(".no-print{display:block}");
+        html.append("@media print{html{background:#fff}body{margin:0;padding:5mm;border:none;box-shadow:none;min-height:auto}.no-print{display:none}@page{size:").append(pageWidth).append("mm auto;margin:0}}");
+        html.append("</style>");
+        html.append("</head><body>");
+
+        // 工厂店头部
+        html.append("<div class='receipt-header'>");
+        html.append("<div class='store-name'>LensCabin 眼镜</div>");
+        html.append("<div class='store-name-en'>LensCabin Eyewear</div>");
+        html.append("<div class='store-info'>");
+        html.append("Demo门店-旗舰店<br>");
+        html.append("Demo Flagship Store<br>");
+        html.append("电话 Tel: 400-888-8888<br>");
+        html.append("地址 Address: 上海市浦东新区");
+        html.append("</div>");
+        html.append("</div>");
+
+        // 收据标题
+        html.append("<div class='receipt-title'>销售收据 / SALES RECEIPT</div>");
+
+        // 订单元信息
+        html.append("<div class='order-meta'>");
+        html.append("<span><span class='label'>订单号 Order#:</span> <span class='value'>").append(data.getOrDefault("订单号", "-")).append("</span></span>");
+        html.append("<span><span class='label'>日期 Date:</span> <span class='value'>").append(data.getOrDefault("下单时间", "-")).append("</span></span>");
+        html.append("</div>");
+        html.append("<div class='order-meta'>");
+        html.append("<span><span class='label'>收银员 Cashier:</span> <span class='value'>Admin</span></span>");
+        html.append("<span><span class='label'>门店 Store:</span> <span class='value'>").append(data.getOrDefault("门店", "-")).append("</span></span>");
+        html.append("</div>");
+
+        // 商品明细
+        html.append("<table class='items-table'>");
+        html.append("<thead><tr><th>商品 Item</th><th class='qty'>数量 Qty</th><th class='price'>单价 Price</th><th class='subtotal'>小计 Amount</th></tr></thead>");
+        html.append("<tbody>");
+
+        // 镜架
+        if (data.containsKey("镜架")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>").append(data.get("镜架")).append("</div><div class='item-name-en'>Frame</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.getOrDefault("镜架价格", "-")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.getOrDefault("镜架价格", "-")).append("</td>");
+            html.append("</tr>");
+        }
+
+        // 镜片
+        if (data.containsKey("镜片")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>").append(data.get("镜片")).append("</div><div class='item-name-en'>Lens</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.getOrDefault("镜片价格", "-")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.getOrDefault("镜片价格", "-")).append("</td>");
+            html.append("</tr>");
+        }
+
+        // 加工费
+        if (data.containsKey("加工费")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>加工费</div><div class='item-name-en'>Processing Fee</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.get("加工费")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.get("加工费")).append("</td>");
+            html.append("</tr>");
+        }
+
+        html.append("</tbody></table>");
+
+        // 金额汇总
+        html.append("<div class='totals'>");
+        html.append("<div class='total-row'><span class='label'>小计 Subtotal</span><span class='value'>").append(data.getOrDefault("订单金额", "-")).append("</span></div>");
+        html.append("<div class='total-row'><span class='label'>折扣 Discount</span><span class='value'>¥0.00</span></div>");
+        html.append("<div class='total-row'><span class='label'>税费 Tax</span><span class='value'>¥0.00</span></div>");
+        html.append("<div class='total-row grand'><span class='label'>总计 TOTAL</span><span class='value'>").append(data.getOrDefault("实付金额", data.getOrDefault("订单金额", "-"))).append("</span></div>");
+        html.append("</div>");
+
+        // 支付信息
+        html.append("<div class='payment-info'>");
+        html.append("<div class='payment-row'><span>支付方式 Payment:</span><span>").append(data.getOrDefault("支付方式", "现金 Cash")).append("</span></div>");
+        html.append("<div class='payment-row'><span>支付时间 Paid:</span><span>").append(data.getOrDefault("支付时间", "-")).append("</span></div>");
+        html.append("<div class='payment-row'><span>订单状态 Status:</span><span>").append(data.getOrDefault("订单状态", "-")).append("</span></div>");
+        html.append("</div>");
+
+        // 客户信息
+        html.append("<div class='payment-info'>");
+        html.append("<div class='payment-row'><span>客户 Customer:</span><span>").append(data.getOrDefault("客户姓名", "-")).append("</span></div>");
+        html.append("<div class='payment-row'><span>电话 Phone:</span><span>").append(data.getOrDefault("联系电话", "-")).append("</span></div>");
+        html.append("</div>");
+
+        // 条形码
+        html.append("<div class='barcode'>");
+        html.append("<svg id='barcode'></svg>");
+        html.append("<div style='font-family:monospace;letter-spacing:2px;margin-top:4px;font-size:").append(fontSize).append("'>").append(data.getOrDefault("订单号", "000000")).append("</div>");
+        html.append("</div>");
+
+        // 底部
+        html.append("<div class='footer'>");
+        html.append("<div class='thanks'>感谢您的惠顾！</div>");
+        html.append("<div class='thanks-en'>Thank you for your purchase!</div>");
+        html.append("<div class='policy'>");
+        html.append("退换货政策：7天内凭此收据可退换<br>");
+        html.append("Return Policy: 7-day return with this receipt<br>");
+        html.append("客服热线 Hotline: 400-888-8888<br>");
+        html.append("官网 Website: www.lenscabin.com");
+        html.append("</div>");
+        html.append("</div>");
+
+        // 打印按钮（非打印时显示）
+        html.append("<div style='text-align:center;margin-top:20px' class='no-print'>");
+        html.append("<button onclick='window.print()' style='padding:10px 30px;font-size:14px;cursor:pointer;background:#000;color:#fff;border:none;border-radius:4px'>打印 Print</button>");
+        html.append("</div>");
+
+        // 生成条形码的JavaScript
+        html.append("<script>");
+        html.append("window.onload = function() {");
+        html.append("  var orderNo = '").append(data.getOrDefault("订单号", "000000")).append("';");
+        html.append("  JsBarcode('#barcode', orderNo, {");
+        html.append("    format: 'CODE128',");
+        html.append("    width: 2,");
+        html.append("    height: 50,");
+        html.append("    displayValue: false,");
+        html.append("    margin: 0");
+        html.append("  });");
+        html.append("};");
+        html.append("</script>");
+
+        html.append("</body></html>");
+        return html.toString();
+    }
+
+    // ===== AI 智能分析 =====
+    @GetMapping("/agent")
+    public String aiAgent(Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        model.addAttribute("schedule", aiAgent.suggestSchedule(fId));
+        model.addAttribute("quality", aiAgent.analyzeQuality(fId));
+        model.addAttribute("replenish", aiAgent.suggestReplenishment(fId));
+        model.addAttribute("summary", aiAgent.generateProductionSummary(fId));
+        model.addAttribute("pageTitle", "AI智能分析");
+        return "erp/agent";
+    }
+
+    @GetMapping("/agent/price-suggest")
+    @ResponseBody
+    public Map<String, Object> priceSuggest(String productName) {
+        return aiAgent.suggestPrice(MerchantSessionUtils.currentFactoryId(), productName);
+    }
+
+    // ===== 智能库存助手（对话式） =====
+    @PostMapping("/agent/inventory-chat")
+    @ResponseBody
+    public Map<String, Object> inventoryChat(@RequestBody Map<String, Object> body,
+                                              jakarta.servlet.http.HttpSession httpSession) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        String message = (String) body.getOrDefault("message", "");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> session = (Map<String, Object>) httpSession.getAttribute("inventoryChat");
+        if (session == null) {
+            session = new java.util.LinkedHashMap<>();
+        }
+        Map<String, Object> result = aiAgent.processInventoryChat(fId, message, session);
+        httpSession.setAttribute("inventoryChat", session);
+
+        // 用户确认 https://www.readclub.com
+        if ("确认".equals(message.trim()) && Boolean.TRUE.equals(result.get("ready"))) {
+            String op = (String) session.get("operation");
+            Long matId = (Long) session.get("materialId");
+            int qty = (int) session.get("qty");
+            try {
+                if (matId != null && matId > 0) {
+                    erpService.recordTransaction(fId, matId, op, qty, null, "AI助手", "AI智能" + op);
+                } else if (matId != null && matId == -1L && "STOCKTAKE".equals(op)) {
+                    for (MerchantMaterial m : erpService.getMaterials(fId, null)) {
+                        erpService.recordTransaction(fId, m.getId(), "STOCKTAKE", 0, "AI盘点", "AI助手", "AI智能盘点");
+                    }
+                }
+                result.put("reply", "✅ 操作已完成！" + (matId != null && matId > 0 ?
+                        "物料已" + ("INBOUND".equals(op) ? "入库" : "出库") : "盘点已记录"));
+                result.put("done", true);
+                httpSession.removeAttribute("inventoryChat");
+            } catch (Exception e) {
+                result.put("reply", "❌ 操作失败: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    // ===== 库存操作单据审核 =====
+    @GetMapping("/inv-ops")
+    public String inventoryOps(@RequestParam(defaultValue = "PENDING") String status, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantInventoryOp> all = erpService.getPendingOps(fId, null);
+        model.addAttribute("ops", erpService.getPendingOps(fId, status));
+        model.addAttribute("status", status);
+        // 指标卡统计口径：全厂库存单据全量（不受状态筛选影响）
+        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long approvedCount = all.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
+        long rejectedCount = all.stream().filter(o -> "REJECTED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("单据总数", all.size()),
+                ListStats.stat("待审核", pendingCount, "warn"),
+                ListStats.stat("已通过", approvedCount, "ok"),
+                ListStats.stat("已驳回", rejectedCount, "danger")
+        ));
+        model.addAttribute("pageTitle", "库存单据审核");
+        return "erp/inv-ops";
+    }
+
+    @PostMapping("/inv-ops/approve/{id}")
+    public String approveOp(@PathVariable Long id, String remark, RedirectAttributes ra) {
+        erpService.approveOp(id, "管理员", remark);
+        ra.addFlashAttribute("success", "单据已审核通过，库存已更新");
+        return "redirect:/merchant/erp/inv-ops";
+    }
+
+    @PostMapping("/inv-ops/reject/{id}")
+    public String rejectOp(@PathVariable Long id, String remark, RedirectAttributes ra) {
+        erpService.rejectOp(id, "管理员", remark);
+        ra.addFlashAttribute("success", "单据已驳回");
+        return "redirect:/merchant/erp/inv-ops";
+    }
+
+    // ===== 文件上传 =====
+    @PostMapping("/upload")
+    @ResponseBody
+    public Map<String, Object> uploadFile(@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        Map<String, Object> r = new java.util.LinkedHashMap<>();
+        if (file.isEmpty()) { r.put("success", false); r.put("message", "文件为空"); return r; }
+        try {
+            String dateDir = java.time.LocalDate.now().toString().replace("-", "");
+            String ext = "";
+            String origName = file.getOriginalFilename();
+            if (origName != null && origName.contains(".")) ext = origName.substring(origName.lastIndexOf("."));
+            String filename = java.util.UUID.randomUUID().toString().substring(0, 12) + ext;
+            java.nio.file.Path saveDir = java.nio.file.Paths.get("/data/lenscabin/uploads", dateDir);
+            java.nio.file.Files.createDirectories(saveDir);
+            java.nio.file.Path target = saveDir.resolve(filename);
+            file.transferTo(target.toFile());
+            String url = "/uploads/" + dateDir + "/" + filename;
+            r.put("success", true); r.put("url", url); r.put("message", "上传成功");
+        } catch (Exception e) {
+            r.put("success", false); r.put("message", "上传失败: " + e.getMessage());
+        }
+        return r;
+    }
+}

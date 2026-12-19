@@ -1,0 +1,74 @@
+<!-- 列表页标准块（2026-12-17）：未在 mod-admin 找到渲染本模板的 Controller（/admin/store/products 已重定向到 /admin/store/frames），
+     仅完成 HTML 侧改造；指标卡片段待 Controller 注入 stats 后生效 -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>商品列表 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('商品列表')}"></div>
+        <div class="admin-content pv2">
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><h6 class="mb-0 fw-bold"><i class="fas fa-list me-2"></i>门店商品</h6></div>
+                    <a th:href="@{/admin/store/products/create}" class="btn btn-success btn-sm"><i class="fas fa-plus me-1"></i>发布商品</a>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>图</th><th>名称</th><th>价格</th><th>原价</th><th>状态</th><th>时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="p : ${products}">
+                                <td>
+                                    <img th:if="${p.mainImage != null and !p.mainImage.isEmpty()}" th:src="${p.mainImage}" style="width:48px;height:48px;object-fit:cover;border-radius:6px" alt="商品图">
+                                    <span th:if="${p.mainImage == null or p.mainImage.isEmpty()}" class="text-muted"><i class="fas fa-image fa-2x"></i></span>
+                                </td>
+                                <td th:text="${p.name}">-</td>
+                                <td class="fw-bold" th:text="|¥${p.price}|">-</td>
+                                <td class="text-muted" th:text="${p.originalPrice != null ? '¥' + p.originalPrice : '-'}">-</td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${p.status == 'ACTIVE' ? 'is-brand' : ''}" th:text="${p.status == 'ACTIVE' ? '上架' : '下架'}">-</span>
+                                </td>
+                                <td class="small text-muted" th:text="${#temporals.format(p.createdAt, 'MM-dd HH:mm')}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(products)}"><td colspan="7" class="text-center text-muted py-4">暂无商品</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body></html>
+

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="${pageTitle + ' - LensCabin'}">试镜舱设备</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">试镜舱设备</div>
+                    <div class="sp-sub">设备扫码后进入试镜舱：/tryon/kiosk?sn=TC-XXX</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/tryon/records}"><i class="fas fa-clock-rotate-left"></i> 试戴记录</a>
+                    <a class="btn" th:href="@{/admin/store/tryon/dashboard}"><i class="fas fa-chart-pie"></i> 看板</a>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#regModal"><i class="fas fa-plus"></i> 注册设备</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">设备列表</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(devices)} 台|">共 0 台</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>SN</th><th>名称</th><th>门店</th><th>型号</th><th>状态</th><th class="num">累计试戴</th><th>在线</th><th>最后心跳</th><th style="width:180px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="d : ${devices}">
+                            <td><a th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}" style="font-family:ui-monospace,monospace;font-size:12px;color:var(--sp-brand-deep);text-decoration:none" th:text="${d.deviceSn}">TC-ABC</a></td>
+                            <td style="font-weight:600" th:text="${d.deviceName}">名称</td>
+                            <td>
+                                <span th:each="s : ${stores}" th:if="${s.id == d.storeId}" th:text="${s.storeName}">门店</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${d.model != null ? d.model : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${d.status == 'ONLINE'}">在线</span>
+                                <span class="badge-tag" th:if="${d.status == 'ERROR'}" style="color:var(--sp-danger)">故障</span>
+                                <span class="badge-tag" th:if="${d.status != 'ONLINE' and d.status != 'ERROR'}">离线</span>
+                            </td>
+                            <td class="num" th:text="${d.totalTryonCount}">0</td>
+                            <td>
+                                <span th:if="${d.lastHeartbeat != null and d.lastHeartbeat.isAfter(T(java.time.LocalDateTime).now().minusMinutes(2))}" style="font-size:12px;color:var(--sp-brand-deep)"><i class="fas fa-circle" style="font-size:7px"></i> 在线</span>
+                                <span th:if="${d.lastHeartbeat == null or !d.lastHeartbeat.isAfter(T(java.time.LocalDateTime).now().minusMinutes(2))}" style="font-size:12px;color:var(--sp-ink-3)"><i class="fas fa-circle" style="font-size:7px"></i> 离线</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${d.lastHeartbeat != null ? #temporals.format(d.lastHeartbeat, 'MM-dd HH:mm') : '—'}">—</td>
+                            <td>
+                                <span class="so-actions">
+                                    <a th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}" class="so-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <div class="btn-group">
+                                        <button class="btn btn-sm" th:attr="onclick=|showQR('${d.deviceSn}')|"><i class="fas fa-qrcode"></i></button>
+                                        <a class="btn btn-sm" th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}">详情</a>
+                                        <a class="btn btn-sm" th:href="@{/tryon/kiosk(sn=${d.deviceSn})}" target="_blank">启动</a>
+                                    </div>
+                                    <form th:action="@{/admin/store/tryon/delete/{id}(id=${d.id})}" method="post" style="display:inline" onsubmit="return confirm('确认删除该设备？')">
+                                        <button class="btn btn-sm" style="color:var(--sp-danger)"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(devices)}">
+                    <div class="e-title">还没有试镜舱</div>
+                    <div class="e-desc">注册设备后会生成 SN 与二维码，张贴在设备旁即可扫码试戴</div>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#regModal" style="margin-top:12px"><i class="fas fa-plus"></i> 注册设备</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="regModal">
+    <div class="modal" style="max-width:520px">
+        <form th:action="@{/admin/store/tryon/register}" method="post">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+                <span style="font-weight:650">注册新设备</span>
+                <button type="button" class="btn btn-sm" data-bs-dismiss="modal">&times;</button>
+            </div>
+            <div style="padding:16px 18px">
+                <div class="mb-3">
+                    <label class="form-label">所属门店</label>
+                    <select name="storeId" class="form-select">
+                        <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}">门店</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">设备名称</label>
+                    <input type="text" name="deviceName" class="form-control" placeholder="如：1 号试镜舱" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">型号</label>
+                    <input type="text" name="model" class="form-control" placeholder="V1.0">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">摆放位置</label>
+                    <input type="text" name="location" class="form-control" placeholder="门店入口左侧">
+                </div>
+                <div class="sp-hint">注册后自动生成 SN、设备密钥与试镜二维码</div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--sp-line)">
+                <button type="button" class="btn" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">注册</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay" id="qrModal">
+    <div class="modal" style="max-width:380px">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+            <span style="font-weight:650">设备二维码</span>
+            <button type="button" class="btn btn-sm" data-bs-dismiss="modal">&times;</button>
+        </div>
+        <div style="padding:18px;text-align:center">
+            <div id="qrCode" style="display:inline-block;padding:18px;border:1px dashed var(--sp-line-2);border-radius:10px;background:#fff;min-width:200px"></div>
+            <p style="font-size:12px;color:var(--sp-ink-3);margin-top:10px" id="qrUrl"></p>
+            <p style="font-size:12px;color:var(--sp-ink-2)"><i class="fas fa-circle-info" style="color:var(--sp-brand)"></i> 截图打印后张贴在试镜舱旁</p>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function showQR(sn) {
+    var url = window.location.origin + '/tryon/kiosk?sn=' + sn;
+    document.getElementById('qrUrl').textContent = url;
+    document.getElementById('qrCode').innerHTML = '<i class="fas fa-qrcode" style="font-size:40px;color:var(--sp-brand-deep)"></i>'
+        + '<div style="font-weight:700;margin-top:8px">' + sn + '</div>'
+        + '<div style="font-size:11px;color:#888">扫码进入试镜舱</div>';
+    document.getElementById('qrModal').classList.add('show');
+}
+</script>
+</body>
+</html>
+

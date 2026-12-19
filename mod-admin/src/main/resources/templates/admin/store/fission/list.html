@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">裂变营销</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body><style>
+        .fs-table th:nth-child(1){width:auto}
+        .fs-table th:nth-child(2){width:112px}
+        .fs-table th:nth-child(3){width:92px}
+        .fs-table th:nth-child(4){width:84px}
+        .fs-table th:nth-child(5){width:92px}
+        .fs-table th:nth-child(6){width:150px}
+        .fs-table th:nth-child(7){width:128px}
+        .fr-table th:nth-child(1){width:64px}
+        .fr-table th:nth-child(2){width:92px}
+        .fr-table th:nth-child(3){width:104px}
+        .fr-table th:nth-child(4){width:92px}
+        .fr-table th:nth-child(5){width:104px}
+        .fr-table th:nth-child(6){width:64px}
+        .fr-table th:nth-child(7){width:92px}
+        .fr-table th:nth-child(8){width:150px}
+    </style>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('裂变营销')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">裂变营销</div>
+                    <div class="sp-sub">老客带新客的二级分销奖励，按订单成单后结算</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/fission/create}"><i class="fas fa-plus"></i> 新建裂变活动</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-pill-group">
+                <a class="sp-pill" th:classappend="${tab != 'orders' ? 'active' : ''}" th:href="@{/admin/store/fission}">裂变活动 <span th:text="${'(' + #lists.size(plans) + ')'}">(0)</span></a>
+                <a class="sp-pill" th:classappend="${tab == 'orders' ? 'active' : ''}" th:href="@{/admin/store/fission(tab='orders')}">裂变订单 / 奖励 <span th:text="${'(' + #lists.size(rewards) + ')'}">(0)</span></a>
+            </div>
+
+            <!-- 裂变活动 -->
+            <div th:if="${tab != 'orders'}">
+                <div class="card" th:if="${not #lists.isEmpty(plans)}">
+                    <div class="table-wrap">
+                        <table class="sp-table fs-table">
+                            <thead><tr>
+                                <th>活动名称</th><th>奖励类型</th><th class="text-end">奖励值</th><th class="text-end">层级</th><th>状态</th><th>创建时间</th><th style="width:150px">操作</th>
+                            </tr></thead>
+                            <tbody>
+                            <tr th:each="p : ${plans}">
+                                <td>
+                                    <div style="font-weight:650" th:text="${p.title}">-</div>
+                                    <div style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="|活动 #${p.id}|"></div>
+                                </td>
+                                <td>
+                                    <span th:if="${p.rewardType == 'PERCENTAGE' or p.rewardType == 'PERCENT'}" class="badge-tag is-brand">按比例</span>
+                                    <span th:if="${p.rewardType == 'FIXED' or p.rewardType == 'FIXED_AMOUNT'}" class="badge-tag is-blue">固定金额</span>
+                                    <span th:if="${p.rewardType == 'BLIND_BOX'}" class="badge-tag is-amber">盲盒</span>
+                                    <span th:if="${p.rewardType != 'PERCENTAGE' and p.rewardType != 'PERCENT' and p.rewardType != 'FIXED' and p.rewardType != 'FIXED_AMOUNT' and p.rewardType != 'BLIND_BOX'}" class="badge-tag" th:text="${p.rewardType}">-</span>
+                                </td>
+                                <td class="sp-money num" style="text-align:right">
+                                    <span th:if="${p.rewardType == 'FIXED'}" th:text="'¥' + ${#numbers.formatDecimal(p.rewardValue != null ? p.rewardValue : 0, 1, 'COMMA', 2, 'POINT')}">-</span>
+                                    <span th:unless="${p.rewardType == 'FIXED'}" th:text="${p.rewardValue}">-</span>
+                                    <span th:if="${p.rewardType == 'PERCENTAGE'}" style="color:var(--sp-ink-3)">%</span>
+                                    <span th:if="${p.rewardType == 'FIXED'}" style="color:var(--sp-ink-3)">元</span>
+                                </td>
+                                <td class="num text-end" th:text="|${p.maxLevels} 级|">-</td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${p.status == 'ACTIVE' ? 'is-brand' : ''}"
+                                          th:text="${p.status == 'ACTIVE'} ? '进行中' : '已停用'">-</span>
+                                </td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${p.createdAt != null ? #temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        <form method="post" th:action="@{/admin/store/fission/toggle/{id}(id=${p.id})}" style="margin:0">
+                                            <button type="submit" class="btn btn-sm" th:classappend="${p.status == 'ACTIVE' ? 'btn-secondary' : 'btn-outline-primary'}" th:text="${p.status == 'ACTIVE'} ? '停用' : '启用'">启停</button>
+                                        </form>
+                                    </span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card" th:if="${#lists.isEmpty(plans)}">
+                    <div class="sp-empty">
+                        <div class="e-ico"><i class="fas fa-share-nodes"></i></div>
+                        <div class="e-title">还没有裂变活动</div>
+                        <div class="e-desc">建议从一级 10% 返佣起步，跑通再加二级，避免奖励穿底</div>
+                        <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/fission/create}"><i class="fas fa-plus"></i> 新建裂变活动</a></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 奖励记录 -->
+            <div th:if="${tab == 'orders'}">
+                <div class="card" th:if="${not #lists.isEmpty(rewards)}">
+                    <div class="table-wrap">
+                        <table class="sp-table fr-table">
+                            <thead><tr>
+                                <th>ID</th><th>活动</th><th>推广人</th><th>订单</th><th class="text-end">奖励金额</th><th class="text-end">层级</th><th>状态</th><th>时间</th><th style="width:96px">操作</th>
+                            </tr></thead>
+                            <tbody>
+                            <tr th:each="r : ${rewards}">
+                                <td class="num" th:text="${r.id}">-</td>
+                                <td class="num" th:text="|#${r.planId}|">-</td>
+                                <td class="num" th:text="|#${r.promoterId}|">-</td>
+                                <td class="num" th:text="${r.orderId ?: '—'}">-</td>
+                                <td class="sp-money num" style="text-align:right;color:var(--sp-brand-deep)" th:text="'¥' + ${#numbers.formatDecimal(r.rewardAmount != null ? r.rewardAmount : 0, 1, 'COMMA', 2, 'POINT')}">-</td>
+                                <td style="text-align:right">
+                                    <span class="badge-tag" th:classappend="${r.level != null and r.level == 1} ? 'is-brand' : ''" th:text="${'L' + r.level}">-</span>
+                                </td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${r.status == 'PAID' ? 'is-brand' : (r.status == 'SETTLED' ? 'is-blue' : 'is-amber')}"
+                                          th:text="${r.status == 'PAID' ? '已发放' : (r.status == 'SETTLED' ? '已结算' : '待结算')}">-</span>
+                                </td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card" th:if="${#lists.isEmpty(rewards)}">
+                    <div class="sp-empty">
+                        <div class="e-ico"><i class="fas fa-star"></i></div>
+                        <div class="e-title">还没有裂变奖励记录</div>
+                        <div class="e-desc">推广人分享链接后产生的订单才会记奖励，未被分享的订单不计入</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>

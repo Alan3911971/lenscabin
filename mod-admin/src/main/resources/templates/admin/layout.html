@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:replace="${title}">LensCabin Admin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <!-- 双主题视觉层（2026-10-23）：白天白 / 夜间深色，按时间自动切换。删掉这两行即整站回滚到原皮肤 -->
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <!-- 门店后台设计规范层（2026-12-06）：对齐《宜必购平台运营 App 设计规范 v1.0》，必须最后加载 -->
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <!-- SaaS 后台 V2（2026-12-13）：侧栏分组皮肤 + 作战台版面层，必须排在 store-spec 之后。
+         ?v= 是给浏览器/WebView 的缓存戳，改这两份 CSS 时要同步改版本号，否则用户看到旧样式。
+         删除这两行即整站回滚到旧版侧栏与旧版面（无需回滚 jar）。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261215a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页视觉一致性守卫层（2026-12-14 像素君）：当前门店列表页已全量规范（badge 全为 badge-tag），
+         本层仅兜底未来误用的裸 badge，并锁死 badge-tag 几何。必须最后加载。?v= 缓存戳改文件时同步递增。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-consistency.css(v='20261214a')}">
+    <!-- 列表页标准块层（2026-12-17 像素君）：.so-actions / .so-act / .so-more-menu 操作列样式。
+         此前这套规则只内联在门店订单列表页里，其它页面用不了 —— 提到公共层统一提供。
+         必须排在 list-consistency.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/溢出翻转/外部关闭/ESC关闭。
+         此前 openSoMenu 只定义在 store/orders/list.html，其余页面点了⋯没反应。 -->
+    <script th:src="@{/static/admin/list-standard.js(v='20261218a')}"></script>
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+</head>
+<body>
+<div th:fragment="sidebar">
+    <div class="admin-sidebar">
+        <div class="brand fw-bold p-3"><i class="fas fa-glasses me-2"></i>LensCabin</div>
+        <nav class="mt-2">
+
+            <!-- ===== 1. SAAS (role==SAAS_ADMIN) =====
+                 2026-12-13：15 条扁平 nav-link 收进 6 个 menu-group（折叠交互）。
+                 路由、图标、权限 th:if 一律未动；改前 15 条 / 改后 15 条，集合比对零增减。
+                 菜单项保留 .nav-link 类，本文件底部的高亮脚本无需改动即可继续工作。 -->
+            <th:block th:if="${session.session_user != null and session.session_user.role == 'SAAS_ADMIN'}">
+                <div class="menu-group" data-group="overview">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">总览</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/dashboard}"><i class="fas fa-tachometer-alt me-2"></i>控制台</a>
+                        <!-- 2026-12-18 像素君：平台级订单与外呼管理补入口。
+                             这两页 Controller/视图齐备且做过列表标准块改造，但此前侧栏无入口、
+                             又被 AdminAuthInterceptor 的「默认拒绝」分支拦成 403，用户从任何路径都进不去。
+                             已同步把 /admin/orders 与 /admin/voice 加入 SAAS_ADMIN 白名单。 -->
+                        <a class="nav-link" th:href="@{/admin/orders}"><i class="fas fa-receipt me-2"></i>平台订单</a>
+                        <a class="nav-link" th:href="@{/admin/voice}"><i class="fas fa-phone-volume me-2"></i>外呼管理</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="merchants">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">商家与门店</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/saas/factories}"><i class="fas fa-industry me-2"></i>商家管理</a>
+                        <a class="nav-link" th:href="@{/admin/proc-factories}"><i class="fas fa-wrench me-2"></i>加工厂</a>
+                    </div>
+                </div>
+                <!-- 2026-12-15：开店申请归入门店后台（路由 /admin/store/apply，模板 admin/store/apply-list.html）。
+                     平台管理员需在此审批开店，故在 SaaS 层单列一个分组；
+                     门店角色的同一入口在「店铺与内容」分组内，两边各按角色只出现一次。 -->
+                <div class="menu-group" data-group="saas-apply">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-store me-2"></i>开店申请</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/store/apply}"><i class="fas fa-file-signature me-2"></i>开店申请</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="quota">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">额度与计费</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/quota/tryon}"><i class="fas fa-image me-2"></i>额度管理</a>
+                        <a class="nav-link" th:href="@{/admin/quota/purchases}"><i class="fas fa-shopping-cart me-2"></i>采购记录</a>
+                        <a class="nav-link" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-2"></i>手动充值</a>
+                        <a class="nav-link" th:href="@{/admin/purchase-records}"><i class="fas fa-receipt me-2"></i>购买记录</a>
+                        <a class="nav-link" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-2"></i>AI积分</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="site">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">站点与内容</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/sites}"><i class="fas fa-globe me-2"></i>站点管理</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="model">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">模型与支付</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/volc-accounts}"><i class="fas fa-fire me-2"></i>模型配置</a>
+                        <a class="nav-link" th:href="@{/admin/wechat-pay}"><i class="fab fa-weixin me-2"></i>微信支付配置</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="system">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">系统</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/users}"><i class="fas fa-users me-2"></i>用户管理</a>
+                        <a class="nav-link" th:href="@{/admin/saas/config}"><i class="fas fa-cog me-2"></i>系统配置</a>
+                        <a class="nav-link" th:href="@{/admin/saas/logs}"><i class="fas fa-history me-2"></i>操作日志</a>
+                    </div>
+                </div>
+            </th:block>
+
+            <!-- ===== 2. 商家 (FACTORY_ADMIN or STORE_ADMIN) ===== -->
+            <th:block th:if="${session.session_user != null and (session.session_user.role == 'FACTORY_ADMIN' or session.session_user.role == 'STORE_ADMIN') and session.session_user.storeId == null}">
+                <div class="sidebar-section-title text-muted fw-bold text-uppercase">商家管理</div>
+                <a class="nav-link" th:href="@{/admin/dashboard}"><i class="fas fa-tachometer-alt me-2"></i>控制台</a>
+                <!-- 2026-10-23 移除死链：/admin/store/stores（门店分配）、/admin/store/production（生产管理）
+                     无 Controller 映射也无模板，2026-09-08 进仓起必 404（见踩坑日志坑 22） -->
+            </th:block>
+
+            <!-- ===== 门店后台菜单 (GUIDE/STORE_STAFF/MANAGER...) =====
+                 2026-12-14 像素君：12 个扁平分区重组为 9 个可折叠组（menu-group + data-group），
+                 与平台后台同构并共享同一套分组色相语言。
+                 href / th:if / badge / 文案 / 图标逐字保留，只改结构与 class。 -->
+            <th:block th:if="${session.session_user != null and (session.session_user.role == 'GUIDE' or session.session_user.role == 'STORE_STAFF' or session.session_user.role == 'MANAGER' or session.session_user.role == 'CUSTOMER' or session.session_user.role == 'USER' or (session.session_user.role == 'FACTORY_ADMIN' and session.session_user.storeId != null))}">
+                <a class="nav-link" href="/admin/store/report/dashboard"><i class="fas fa-chart-pie me-2"></i>控制数据大屏</a>
+
+                <div class="menu-group" data-group="store-trade">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-credit-card me-2"></i>交易管理</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/orders"><i class="fas fa-box me-2"></i>商品订单</a>
+                        <a class="nav-link" href="/admin/store/promotion/group-manage"><i class="fas fa-users me-2"></i>拼团订单</a>
+                        <a class="nav-link" href="/admin/store/orders"><i class="fas fa-bolt me-2"></i>秒杀订单</a>
+                        <a class="nav-link" href="/admin/store/fission?tab=orders"><i class="fas fa-star me-2"></i>裂变订单</a>
+                        <a class="nav-link" href="/admin/store/reviews"><i class="fas fa-comment-dots me-2"></i>评论管理</a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/refunds"><i class="fas fa-reply me-2"></i>退款管理</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-guide">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-user-tie me-2"></i>导购与 AI</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/guide"><i class="fas fa-user-friends me-2"></i>导购管理<span class="badge badge-success ms-1">AI</span></a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/guide-order/"><i class="fas fa-clipboard-list me-2"></i>导购订单<span class="badge badge-success ms-1">AI</span></a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/guide-report/"><i class="fas fa-chart-bar me-2"></i>导购业绩报表<span class="badge badge-success ms-1">AI</span></a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/tryon/records"><i class="fas fa-eye me-2"></i>试戴会话管理</a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/tryon/dashboard"><i class="fas fa-chart-line me-2"></i>试戴数据看板</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-goods">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-glasses me-2"></i>商品与库存</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/frames"><i class="fas fa-list me-2"></i>商品列表</a>
+                        <a class="nav-link" href="/admin/store/frames/create"><i class="fas fa-plus-circle me-2"></i>发布商品</a>
+                        <a class="nav-link" href="/admin/store/categories"><i class="fas fa-tags me-2"></i>商品分类</a>
+                        <a class="nav-link" href="/admin/store/stock" title="进销存管理 · 库存 / 入库 / 出库 / 盘点"><i class="fas fa-exchange-alt me-2"></i>进销存管理<span class="badge badge-success ms-1">库存</span></a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-shop">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-store-alt me-2"></i>店铺与内容</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/apply"><i class="fas fa-store me-2"></i>开店申请</a>
+                        <a class="nav-link" href="/admin/store/shop-design/templates"><i class="fas fa-th-large me-2"></i>工厂店模板</a>
+                        <a class="nav-link" href="/admin/store/decoration"><i class="fas fa-paint-roller me-2"></i>页面装修</a>
+                        <a class="nav-link" href="/admin/store/shop-design/images"><i class="fas fa-images me-2"></i>图片空间</a>
+                        <a class="nav-link" href="/admin/store/shop-design/brand"><i class="fas fa-copyright me-2"></i>品牌管理</a>
+                        <a class="nav-link" href="/admin/store/wechat"><i class="fas fa-cog me-2"></i>工厂店配置</a>
+                        <a class="nav-link" href="/admin/store/content"><i class="fas fa-list-alt me-2"></i>内容列表<span class="badge badge-success ms-1">AI</span></a>
+                        <a class="nav-link" href="/admin/store/video"><i class="fas fa-play-circle me-2"></i>视频列表<span class="badge badge-success ms-1">AI</span></a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-marketing">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-bullhorn me-2"></i>营销</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/promotion/coupons"><i class="fas fa-ticket-alt me-2"></i>优惠券</a>
+                        <a class="nav-link" href="/admin/store/flash-sale"><i class="fas fa-bolt me-2"></i>秒杀</a>
+                        <a class="nav-link" href="/admin/store/group-buy"><i class="fas fa-users me-2"></i>拼团</a>
+                        <a class="nav-link" href="/admin/store/promotion/group-manage"><i class="fas fa-users me-2"></i>拼团管理</a>
+                        <a class="nav-link" href="/admin/store/orders"><i class="fas fa-shopping-bag me-2"></i>订单</a>
+                        <a class="nav-link" href="/admin/store/fission"><i class="fas fa-share-alt me-2"></i>297裂变</a>
+                        <a class="nav-link" href="/admin/store/promotion"><i class="fas fa-glasses me-2"></i>多副折扣</a>
+                        <a class="nav-link" href="/admin/store/market/price-zone"><i class="fas fa-tags me-2"></i>价格专区</a>
+                        <a class="nav-link" href="/admin/store/market/face-recommend"><i class="fas fa-smile me-2"></i>脸型推荐</a>
+                        <a class="nav-link" href="/admin/store/market/package"><i class="fas fa-box-open me-2"></i>配镜套餐</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-finance">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-coins me-2"></i>财务</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/finance/overview"><i class="fas fa-chart-pie me-2"></i>财务概览</a>
+                        <a class="nav-link" href="/admin/store/finance/statement"><i class="fas fa-file-invoice me-2"></i>对账单</a>
+                        <a class="nav-link" href="/admin/store/finance/withdraw"><i class="fas fa-wallet me-2"></i>提现管理</a>
+                        <a class="nav-link" href="/admin/store/finance/guide-commission"><i class="fas fa-hand-holding-usd me-2"></i>导购佣金结算</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-agent">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-robot me-2"></i>数字员工与触达</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/agent"><i class="fas fa-network-wired me-2"></i>Agent状态<span class="badge badge-success ms-1">N+8</span></a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/customer-service"><i class="fas fa-headset me-2"></i>客服工作台</a>
+                        <a class="nav-link" href="/admin/store/wechat"><i class="fab fa-weixin me-2"></i>微信</a>
+                        <a class="nav-link" href="/admin/store/voice"><i class="fas fa-phone-alt me-2"></i>外呼</a>
+                        <a class="nav-link" href="/admin/store/publish"><i class="fas fa-share-alt me-2"></i>分发管理</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="store-system">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label"><i class="fas fa-cogs me-2"></i>系统与物流</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" href="/admin/store/staff"><i class="fas fa-user-shield me-2"></i>角色管理</a>
+                        <a class="nav-link sidebar-sub" th:if="${session.session_user != null and session.session_user.role == 'MANAGER'}" href="/admin/store/permissions"><i class="fas fa-lock me-2"></i>店员权限</a>
+                        <a class="nav-link sidebar-sub" href="/admin/store/logs"><i class="fas fa-history me-2"></i>系统日志</a>
+                        <a class="nav-link" href="/admin/store/shipping"><i class="fas fa-shipping-fast me-2"></i>运费设置</a>
+                        <a class="nav-link" href="/admin/store/shipping"><i class="fas fa-map-marker-alt me-2"></i>配送区域</a>
+                    </div>
+                </div>
+            </th:block>            <a class="nav-link" th:href="@{/}" target="_blank"><i class="fas fa-external-link-alt me-2"></i>查看前台</a>
+            <a class="nav-link text-danger" th:href="@{/admin/logout}"><i class="fas fa-sign-out-alt me-2"></i>退出</a>
+        </nav>
+    </div>
+    <!-- ===== 当前页高亮 =====
+         原先只写在 layout :: scripts 里，但 SaaS 有 61 个模板漏引 scripts，
+         这些页面侧栏点哪项都不会高亮。挪到 sidebar 片段本身，跟侧栏一起走。
+         window.__lcSidebarHighlight 保证幂等，同时引 sidebar 和 scripts 的页面不会重复跑。 -->
+    <script th:inline="none">
+    (function () {
+        function highlight() {
+            if (window.__lcSidebarHighlight) { return; }
+            if (!document.querySelector('.admin-sidebar')) { return; }
+            window.__lcSidebarHighlight = true;
+            // 先剥掉 ;jsessionid=xxx：首次访问无 cookie 时 Tomcat 会做 URL 重写把 sessionId
+            // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
+            function stripSid(u) { return (u || '').replace(/;jsessionid=[^\/?#]*/gi, ''); }
+            var path = stripSid(location.pathname).replace(/\/+$/, '') || '/';
+            var best = null, bestLen = -1;
+            document.querySelectorAll('.admin-sidebar nav a.nav-link').forEach(function (a) {
+                var href;
+                try { href = stripSid(new URL(a.getAttribute('href'), location.origin).pathname).replace(/\/+$/, ''); } catch (e) { return; }
+                if (!href || href === '/' || href === '/admin') { return; }
+                if (path === href || path.indexOf(href + '/') === 0) {
+                    if (href.length > bestLen) { bestLen = href.length; best = a; }
+                }
+            });
+            if (best) { best.classList.add('active'); }
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', highlight);
+        } else {
+            highlight();
+        }
+    })();
+    </script>
+    <!-- ===== 菜单分组折叠（2026-12-13） =====
+         只在 SaaS 角色的 .menu-group 上生效；门店角色的旧分区标题不受影响。
+         状态存 localStorage，键按 data-group 区分；当前页所在组强制展开，
+         避免「上次收起的那组正好是当前页 → 页面在动、菜单里找不到自己」。
+         __lcMenuV2 保证幂等：同时引 sidebar 与 scripts 的页面不会重复绑定。 -->
+    <script th:inline="none">
+    (function () {
+        if (window.__lcMenuV2) { return; }
+        if (!document.querySelector('.admin-sidebar')) { return; }
+        window.__lcMenuV2 = true;
+        var KEY = 'lc.admin.menu.collapsed';
+        var saved = {};
+        try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+
+        function sync(btn, closed) {
+            btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+        }
+        function remember(id, closed) {
+            saved[id] = closed;
+            try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+        }
+        function wire() {
+            var groups = document.querySelectorAll('.admin-sidebar .menu-group');
+            for (var i = 0; i < groups.length; i++) {
+                (function (g) {
+                    var btn = g.querySelector('.menu-toggle');
+                    if (!btn) { return; }
+                    var id = g.getAttribute('data-group') || ('g' + i);
+                    var hasActive = !!g.querySelector('.nav-link.active');
+                    var closed = hasActive ? false : saved[id] === true;
+                    if (closed) { g.classList.add('closed'); }
+                    sync(btn, closed);
+                    btn.addEventListener('click', function () {
+                        var nowClosed = !g.classList.contains('closed');
+                        g.classList.toggle('closed', nowClosed);
+                        sync(btn, nowClosed);
+                        remember(id, nowClosed);
+                    });
+                })(groups[i]);
+            }
+        }
+        if (document.readyState === 'loading') {
+            // 排在 highlight 之后注册，回调顺序有保证：先点亮当前项，再决定哪组展开
+            document.addEventListener('DOMContentLoaded', wire);
+        } else {
+            wire();
+        }
+    })();
+    </script>
+</div>
+
+<div th:fragment="header(pageTitle)">
+    <div class="admin-header">
+        <h5 class="mb-0 fw-bold" th:text="${pageTitle}">页面标题</h5>
+        <div class="d-flex align-items-center gap-3">
+            <a th:if="${session.session_user != null and session.session_user.role != 'SAAS_ADMIN'}" href="/admin/store/notify"
+               style="position:relative;color:var(--text-secondary);text-decoration:none;font-size:18px;padding:4px 8px" title="消息通知">
+                <i class="fas fa-bell"></i>
+                <span id="notifyBadge" class="badge bg-danger rounded-pill"
+                      style="display:none;position:absolute;top:-2px;right:-2px;font-size:9px;padding:2px 5px">0</span>
+            </a>
+            <!-- 主题切换钮由 static/admin/theme-switch.js 注入（自动/白天/夜间三态），此处不再放旧钮 -->
+            <span style="font-size:12.5px;color:var(--sp-ink-3);display:inline-flex;align-items:center;gap:6px"><i class="fas fa-user"></i>管理员</span>
+        </div>
+    </div>
+</div>
+
+<div th:fragment="scripts">
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('[data-bs-toggle="modal"]').forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                var target = document.querySelector(this.getAttribute('data-bs-target'));
+                if (target) {
+                    target.style.display='flex'; target.classList.add('show');
+                    target.style.opacity='1'; target.style.pointerEvents='auto';
+                }
+            });
+        });
+        document.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var modal = this.closest('.modal,.modal-overlay');
+                if (modal) {
+                    modal.classList.remove('show'); modal.style.display='none';
+                    modal.style.opacity='0'; modal.style.pointerEvents='none';
+                }
+            });
+        });
+        document.querySelectorAll('[data-bs-toggle="tab"]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var target = document.querySelector(this.getAttribute('data-bs-target'));
+                if (target) {
+                    document.querySelectorAll('.tab-pane').forEach(function(p){p.style.display='none';});
+                    document.querySelectorAll('[data-bs-toggle="tab"]').forEach(function(t){t.classList.remove('active');});
+                    this.classList.add('active'); target.style.display='block';
+                }
+            });
+        });
+        document.querySelectorAll('.tab-pane').forEach(function(pane,i){if(i>0)pane.style.display='none';});
+    });
+    /* 主题切换已由 static/admin/theme-switch.js 统一接管（html[data-theme] + 自动/白天/夜间）。
+       旧的 body.dark-mode + toggleDarkMode() 已移除：新主题只认 data-theme，旧钮点了不会变色。 */
+    (function(){
+        function pollNotify(){
+            var badge=document.getElementById('notifyBadge');
+            if(!badge)return;
+            fetch('/admin/store/notify/api/unread-count',{headers:{'Accept':'application/json'}})
+                .then(function(r){return r.json();})
+                .then(function(res){
+                    if(res.success){var n=res.count||0;badge.textContent=n;badge.style.display=n>0?'inline-block':'none';}
+                }).catch(function(){});
+        }
+        pollNotify();setInterval(pollNotify,30000);
+    })();
+    /* 当前页高亮已挪进 layout :: sidebar 片段本身（SaaS 有 61 个模板漏引 scripts，
+       原先这些页面侧栏点哪项都不会高亮）。逻辑不变：按 pathname 最长前缀匹配，
+       避免 /admin/store/orders 把 /admin/store/orders/xxx 之外的同前缀页也点亮。 */
+    </script>
+</div>
+</body>
+</html>

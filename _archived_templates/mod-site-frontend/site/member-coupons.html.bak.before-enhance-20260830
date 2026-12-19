@@ -1,0 +1,51 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的卡券 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-ticket-alt"></i> 我的卡券</h2>
+    <p class="order-subtitle">查看你的优惠券</p>
+    <div th:if="${memberId == null}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+        <div>未找到门店会员档案，请到店建档后再查看卡券</div>
+        <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+    </div>
+    <div th:unless="${memberId == null}">
+        <div id="cpList" class="order-list"></div>
+        <div id="cpEmpty" class="empty-state d-none">
+            <div class="empty-icon"><i class="fas fa-ticket-alt"></i></div>
+            <div>还没有卡券</div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+var CP_MEMBER_ID = /*[[${memberId}]]*/ null;
+function cpStatus(cls, label){
+    return '<span class="order-status ' + cls + '">' + label + '</span>';
+}
+(function(){
+    if(CP_MEMBER_ID == null) return;
+    fetch("/api/v1/coupons?memberId=" + CP_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success || !d.list || !d.list.length){
+                document.getElementById("cpEmpty").classList.remove("d-none");
+                return;
+            }
+            var box = document.getElementById("cpList");
+            box.innerHTML = d.list.map(function(c){
+                var st = c.status === "AVAILABLE" ? ["s-PAID", "可用"] : (c.status === "USED" ? ["s-SHIPPED", "已使用"] : ["s-CANCELLED", "已过期"]);
+                var rule = c.couponType === "CASH" ? "\u00a5" + c.discountAmount + " " + ("满" + (c.thresholdAmount||0) + "减") : (c.discountRate != null ? c.discountRate + "折" : "-");
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + (c.title || "") + '</b>' + cpStatus(st[0], st[1]) + '</div>'
+                    + '<div style="font-size:15px;font-weight:600;color:var(--accent)">' + rule + '</div>'
+                    + '<div class="small text-muted">' + (c.startTime || "") + ' ~ ' + (c.endTime || "") + '</div></div>'
+                    + '<div class="small text-muted">' + ("领券时间") + ': ' + (c.claimedAt || "-") + '</div></div>';
+            }).join("");
+        });
+})();
+</script>
+</body>
+</html>

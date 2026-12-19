@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|验光单 #${prescription.id} - LensCabin|">验光处置单</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .rx-table th { font-size: 12px; color: var(--sp-ink-3); font-weight: 600; }
+        .rx-table td { font-size: 13px; }
+        .rx-table td:first-child { font-weight: 650; color: var(--sp-ink); }
+        .rx-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('验光处置单详情')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="|验光处置单 #${prescription.id}|">验光处置单</div>
+                    <div class="sp-sub">
+                        <span th:text="${prescription.memberName != null ? prescription.memberName : '未登记患者'}">患者</span>
+                        <span style="margin:0 6px;color:var(--sp-line-2)">·</span>
+                        <span th:text="${prescription.createdAt != null ? #temporals.format(prescription.createdAt, 'yyyy-MM-dd') : '—'}">—</span>
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/prescription/list}"><i class="fas fa-arrow-left"></i> 验光单列表</a>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body" style="display:flex;flex-wrap:wrap;gap:22px;font-size:13px;color:var(--sp-ink-2)">
+                    <div>患者 <strong style="color:var(--sp-ink)" th:text="${prescription.memberName != null ? prescription.memberName : '—'}">—</strong></div>
+                    <div>电话 <strong style="color:var(--sp-ink)" th:text="${prescription.memberPhone != null ? prescription.memberPhone : '—'}">—</strong></div>
+                    <div>验光师 <strong style="color:var(--sp-ink)" th:text="${prescription.staffName != null ? prescription.staffName : '—'}">—</strong></div>
+                    <div>日期 <strong style="color:var(--sp-ink)" th:text="${prescription.createdAt != null ? #temporals.format(prescription.createdAt, 'yyyy-MM-dd') : '—'}">—</strong></div>
+                    <div>状态
+                        <span class="badge-tag is-brand" th:if="${prescription.status == 'ACTIVE'}">有效</span>
+                        <span class="badge-tag" th:if="${prescription.status != 'ACTIVE'}">已过期</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="sp-sec"><i class="fas fa-eye"></i> 屈光参数</div>
+                <div class="table-wrap">
+                    <table class="sp-table rx-table">
+                        <thead>
+                        <tr><th style="width:18%">参数</th><th style="width:22%">右眼 (R)</th><th style="width:22%">左眼 (L)</th><th>说明</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr><td>SPH 球镜</td>
+                            <td class="rx-val" th:text="${prescription.sphRight != null ? prescription.sphRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.sphLeft != null ? prescription.sphLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">近视负值 / 远视正值</td></tr>
+                        <tr><td>CYL 柱镜</td>
+                            <td class="rx-val" th:text="${prescription.cylRight != null ? prescription.cylRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.cylLeft != null ? prescription.cylLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">散光度数</td></tr>
+                        <tr><td>AXIS 轴位</td>
+                            <td class="rx-val" th:text="${prescription.axisRight != null ? prescription.axisRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.axisLeft != null ? prescription.axisLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">0–180°</td></tr>
+                        <tr><td>PD 瞳距</td>
+                            <td class="rx-val" th:text="${prescription.pdRight != null ? prescription.pdRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.pdLeft != null ? prescription.pdLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">双眼合计 <strong th:text="${prescription.pdTotal != null ? prescription.pdTotal : '—'}">—</strong> mm</td></tr>
+                        <tr><td>PH 瞳高</td>
+                            <td class="rx-val" th:text="${prescription.phRight != null ? prescription.phRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.phLeft != null ? prescription.phLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">渐进片必填</td></tr>
+                        <tr><td>ADD 下加光</td>
+                            <td class="rx-val" th:text="${prescription.addRight != null ? prescription.addRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.addLeft != null ? prescription.addLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">渐进片必填</td></tr>
+                        <tr><td>VA 矫正视力</td>
+                            <td class="rx-val" th:text="${prescription.vaRight != null ? prescription.vaRight : '—'}">—</td>
+                            <td class="rx-val" th:text="${prescription.vaLeft != null ? prescription.vaLeft : '—'}">—</td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">小数记录法</td></tr>
+                        <tr><td>棱镜</td>
+                            <td class="rx-val">
+                                <span th:if="${prescription.prismRight != null and prescription.prismRight.compareTo(BigDecimal.ZERO) != 0}"
+                                      th:text="${prescription.prismRight} + ' ' + (prescription.prismBaseRight == 1 ? 'BU' : (prescription.prismBaseRight == 2 ? 'BD' : (prescription.prismBaseRight == 3 ? 'BI' : (prescription.prismBaseRight == 4 ? 'BO' : ''))))}">0</span>
+                                <span th:unless="${prescription.prismRight != null and prescription.prismRight.compareTo(BigDecimal.ZERO) != 0}">—</span>
+                            </td>
+                            <td class="rx-val">
+                                <span th:if="${prescription.prismLeft != null and prescription.prismLeft.compareTo(BigDecimal.ZERO) != 0}"
+                                      th:text="${prescription.prismLeft} + ' ' + (prescription.prismBaseLeft == 1 ? 'BU' : (prescription.prismBaseLeft == 2 ? 'BD' : (prescription.prismBaseLeft == 3 ? 'BI' : (prescription.prismBaseLeft == 4 ? 'BO' : ''))))}">0</span>
+                                <span th:unless="${prescription.prismLeft != null and prescription.prismLeft.compareTo(BigDecimal.ZERO) != 0}">—</span>
+                            </td>
+                            <td style="color:var(--sp-ink-3);font-size:12px">斜视矫正用；底向 BU/BD/BI/BO</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:20px;padding:14px 16px;border-top:1px solid var(--sp-line)">
+                    <div>
+                        <span style="font-size:12px;color:var(--sp-ink-3)">处置单类型</span>
+                        <div style="margin-top:4px">
+                            <span class="badge-tag is-blue"
+                                  th:text="${prescription.prescType == 'SINGLE' ? '单光' : (prescription.prescType == 'PROGRESSIVE' ? '渐进多焦点' : (prescription.prescType == 'ANTI_FATIGUE' ? '抗疲劳' : (prescription.prescType == 'DML' ? '离焦防控' : prescription.prescType)))}">单光</span>
+                        </div>
+                    </div>
+                    <div th:if="${prescription.notes != null and !prescription.notes.isEmpty()}" style="flex:1;min-width:240px">
+                        <span style="font-size:12px;color:var(--sp-ink-3)">备注</span>
+                        <div style="margin-top:4px;font-size:13px;color:var(--sp-ink-2)" th:text="${prescription.notes}">—</div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

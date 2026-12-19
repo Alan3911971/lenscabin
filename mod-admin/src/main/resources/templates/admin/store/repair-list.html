@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">售后维修</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">售后维修</div>
+                    <div class="sp-sub">镜架调整、镜片更换、鼻托与螺丝等售后处理</div>
+                </div>
+                <div class="sp-actions">
+                    <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('show')"><i class="fas fa-plus"></i> 新建维修单</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">维修单</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(repairs)} 单|">共 0 单</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:56px">ID</th><th>类型</th><th>客户</th><th>问题</th><th>方案</th><th class="num">费用</th><th>状态</th><th style="width:210px">处理</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${repairs}">
+                            <td style="color:var(--sp-ink-3);font-size:12px" th:text="${r.id}">1</td>
+                            <td><span class="badge-tag" th:text="${r.repairType}">FRAME</span></td>
+                            <td style="font-weight:600" th:text="${r.customerName}">客户</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2);max-width:220px" th:text="${r.problemDesc}">问题</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2);max-width:220px" th:text="${r.solutionDesc != null and !r.solutionDesc.isEmpty() ? r.solutionDesc : '—'}">—</td>
+                            <td class="num" th:text="|¥${r.repairCost}|">¥0</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${r.status == 'COMPLETED'}">已完成</span>
+                                <span class="badge-tag is-amber" th:if="${r.status != 'COMPLETED'}" th:text="${r.status}">RECEIVED</span>
+                            </td>
+                            <td>
+                                <form th:if="${r.status != 'COMPLETED'}" method="post" th:action="@{/admin/store/service/repair/status/{id}(id=${r.id})}" style="display:flex;gap:6px">
+                                    <input type="hidden" name="status" value="COMPLETED">
+                                    <input type="text" name="solutionDesc" placeholder="处理方案" class="form-control" style="min-width:110px">
+                                    <button class="btn btn-sm btn-primary">完成</button>
+                                </form>
+                                <span th:if="${r.status == 'COMPLETED'}" style="font-size:12px;color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(repairs)}">
+                    <div class="e-title">暂无维修单</div>
+                    <div class="e-desc">顾客送修后在这里登记与处理</div>
+                    <button class="btn btn-primary" style="margin-top:12px" onclick="document.getElementById('addModal').classList.add('show')"><i class="fas fa-plus"></i> 新建维修单</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="addModal">
+    <div class="modal" style="max-width:520px">
+        <form th:action="@{/admin/store/service/repair/save}" method="post">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+                <span style="font-weight:650">新建维修单</span>
+                <button type="button" class="btn btn-sm" onclick="document.getElementById('addModal').classList.remove('show')">&times;</button>
+            </div>
+            <div style="padding:16px 18px">
+                <div class="mb-3">
+                    <label class="form-label">维修类型</label>
+                    <select name="repairType" class="form-select">
+                        <option value="FRAME_ADJUST">镜架调整</option>
+                        <option value="LENS_REPLACE">镜片更换</option>
+                        <option value="NOSE_PAD">鼻托更换</option>
+                        <option value="SCREW">螺丝更换</option>
+                        <option value="CLEANING">清洁保养</option>
+                        <option value="OTHER">其他</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">客户姓名</label>
+                        <input type="text" name="customerName" class="form-control" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">电话</label>
+                        <input type="text" name="customerPhone" class="form-control" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">问题描述</label>
+                    <textarea name="problemDesc" class="form-control" rows="3" required></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">维修费用（元）</label>
+                    <input type="number" name="repairCost" class="form-control" step="0.01" value="0">
+                </div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--sp-line)">
+                <button type="button" class="btn" onclick="document.getElementById('addModal').classList.remove('show')">取消</button>
+                <button type="submit" class="btn btn-primary">保存</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

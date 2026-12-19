@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>定时发布 - 静态预览</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            color: #09090b;
+            padding: 24px 28px;
+        }
+
+        /* 原始样式（来自 pipeline.html） */
+        .detail-panel {
+            background: #fff;
+            border: 1px solid #e4e4e7;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 16px;
+        }
+
+        .detail-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            color: #09090b;
+        }
+
+        .detail-section {
+            margin-bottom: 16px;
+        }
+
+        .detail-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #71717a;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .detail-content {
+            background: #f4f4f5;
+            border-radius: 8px;
+            padding: 14px 16px;
+            font-size: 14px;
+            line-height: 1.7;
+            color: #374151;
+        }
+
+        /* 定时发布区域 */
+        .schedule-box {
+            background: #fef9c3;
+            border: 1px solid #fde047;
+            border-radius: 10px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+
+        .schedule-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #854d0e;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .schedule-options {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .schedule-option {
+            padding: 8px 16px;
+            border: 1px solid #e4e4e7;
+            border-radius: 20px;
+            font-size: 13px;
+            cursor: pointer;
+            background: #fff;
+            color: #374151;
+            transition: all 0.15s;
+        }
+
+        .schedule-option:hover {
+            border-color: #a1a1aa;
+            background: #f4f4f5;
+        }
+
+        .schedule-option.selected {
+            background: #7c3aed;
+            color: #fff;
+            border-color: #7c3aed;
+        }
+
+        .datetime-input {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-top: 12px;
+            padding: 12px;
+            background: #fff;
+            border: 1px solid #e4e4e7;
+            border-radius: 8px;
+        }
+
+        .datetime-input input {
+            padding: 10px 14px;
+            border: 1px solid #d4d4d8;
+            border-radius: 6px;
+            font-size: 14px;
+            flex: 1;
+        }
+
+        .datetime-input input:focus {
+            outline: none;
+            border-color: #7c3aed;
+            box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
+        }
+
+        /* 按钮组 */
+        .btn-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid #e4e4e7;
+        }
+
+        .btn {
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .btn-approve {
+            background: #16a34a;
+            color: #fff;
+        }
+
+        .btn-approve:hover {
+            background: #15803d;
+        }
+
+        .btn-reject {
+            background: #ef4444;
+            color: #fff;
+        }
+
+        .btn-reject:hover {
+            background: #dc2626;
+        }
+
+        /* 快捷时间选择 */
+        .quick-times {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .quick-time {
+            padding: 6px 12px;
+            background: #fff;
+            border: 1px solid #e4e4e7;
+            border-radius: 16px;
+            font-size: 12px;
+            cursor: pointer;
+            color: #374151;
+        }
+
+        .quick-time:hover {
+            background: #f4f4f5;
+            border-color: #a1a1aa;
+        }
+
+        .quick-time.selected {
+            background: #7c3aed;
+            color: #fff;
+            border-color: #7c3aed;
+        }
+
+        /* 提示信息 */
+        .tip {
+            font-size: 12px;
+            color: #71717a;
+            margin-top: 8px;
+        }
+
+        /* 状态显示 */
+        .schedule-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px;
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+
+        .schedule-status .icon {
+            font-size: 18px;
+        }
+
+        .schedule-status .text {
+            font-size: 13px;
+            color: #166534;
+        }
+
+        /* 预览说明 */
+        .preview-note {
+            background: #e0e7ff;
+            border: 1px solid #a5b4fc;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #3730a3;
+        }
+    </style>
+</head>
+<body>
+    <div class="preview-note">
+        📝 预览说明：这是定时发布功能的静态原型，实际交互效果需要根据项目整体样式调整
+    </div>
+
+    <h2 style="margin:0 0 20px 0;">定时发布功能预览</h2>
+
+    <div class="detail-panel">
+        <div class="detail-title">📋 步骤 5 · 发布建议</div>
+
+        <!-- 已设置定时状态（可选显示） -->
+        <div class="schedule-status" id="scheduleStatus" style="display: none;">
+            <span class="icon">⏰</span>
+            <span class="text" id="scheduleStatusText">已设为 2026-10-15 14:30 发布</span>
+        </div>
+
+        <div class="detail-section">
+            <div class="detail-label">正文内容</div>
+            <div class="detail-content">
+                <p>【眼镜护理小技巧】戴眼镜的朋友注意啦！镜片起雾真的很烦人，尤其是进出空调房的时候。</p>
+                <p>教你一个小妙招：用洗洁精和水按1:3比例混合，涂在镜片上，然后用眼镜布擦干。这样处理后的镜片可以持续防雾一整天！</p>
+                <p>#眼镜护理 #生活小技巧 #防雾</p>
+            </div>
+        </div>
+
+        <!-- 定时发布区域 -->
+        <div class="schedule-box">
+            <div class="schedule-title">⏰ 发布时机</div>
+
+            <div class="schedule-options">
+                <div class="schedule-option selected" onclick="selectSchedule('now', this)">🚀 立即发布</div>
+                <div class="schedule-option" onclick="selectSchedule('today', this)">📅 今天稍后</div>
+                <div class="schedule-option" onclick="selectSchedule('tomorrow', this)">📆 明天</div>
+                <div class="schedule-option" onclick="selectSchedule('custom', this)">🕐 自定义时间</div>
+            </div>
+
+            <!-- 快捷时间选择（选中"今天稍后"时显示） -->
+            <div class="quick-times" id="todayTimes" style="display: none;">
+                <div class="quick-time" onclick="selectTime('09:00', this)">09:00</div>
+                <div class="quick-time" onclick="selectTime('12:00', this)">12:00</div>
+                <div class="quick-time" onclick="selectTime('18:00', this)">18:00</div>
+                <div class="quick-time" onclick="selectTime('20:00', this)">20:00</div>
+                <div class="quick-time" onclick="selectTime('21:00', this)">21:00</div>
+            </div>
+
+            <!-- 快捷时间选择（选中"明天"时显示） -->
+            <div class="quick-times" id="tomorrowTimes" style="display: none;">
+                <div class="quick-time" onclick="selectTime('09:00', this)">明天 09:00</div>
+                <div class="quick-time" onclick="selectTime('12:00', this)">明天 12:00</div>
+                <div class="quick-time" onclick="selectTime('18:00', this)">明天 18:00</div>
+            </div>
+
+            <!-- 自定义时间输入（选中"自定义时间"时显示） -->
+            <div class="datetime-input" id="customTimeInput" style="display: none;">
+                <input type="datetime-local" id="customDatetime" min="" onchange="onCustomTimeChange(this.value)">
+            </div>
+
+            <div class="tip" id="scheduleTip">✈️ 发布后将自动分发到已绑定的平台账号</div>
+        </div>
+
+        <!-- 按钮组 -->
+        <div class="btn-group">
+            <button class="btn btn-approve" onclick="doApprove()">✅ 审核通过发布</button>
+            <button class="btn btn-reject" onclick="doReject()">❌ 驳回</button>
+        </div>
+    </div>
+
+    <div style="margin-top: 24px; padding: 16px; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px;">
+        <h3 style="margin: 0 0 12px 0; font-size: 16px;">交互说明</h3>
+        <ul style="margin: 0; padding-left: 20px; color: #374151; line-height: 1.8;">
+            <li><strong>立即发布</strong>：点击后立即执行发布</li>
+            <li><strong>今天稍后</strong>：显示快捷时间按钮，选择后设定今天指定时间发布</li>
+            <li><strong>明天</strong>：显示明天快捷时间按钮</li>
+            <li><strong>自定义时间</strong>：弹出日期时间选择器</li>
+            <li><strong>审核通过发布</strong>：根据选择的时间立即执行或设置定时</li>
+            <li><strong>驳回</strong>：返回上一步修改</li>
+        </ul>
+    </div>
+
+    <script>
+        // 模拟选中状态
+        let currentSchedule = 'now';
+        let selectedTime = null;
+
+        function selectSchedule(type, el) {
+            // 移除所有选中状态
+            document.querySelectorAll('.schedule-option').forEach(o => o.classList.remove('selected'));
+            el.classList.add('selected');
+            currentSchedule = type;
+
+            // 隐藏所有快捷时间
+            document.getElementById('todayTimes').style.display = 'none';
+            document.getElementById('tomorrowTimes').style.display = 'none';
+            document.getElementById('customTimeInput').style.display = 'none';
+
+            // 显示对应的选择器
+            switch(type) {
+                case 'today':
+                    document.getElementById('todayTimes').style.display = 'flex';
+                    document.getElementById('scheduleTip').textContent = '⏰ 将在今天指定时间自动发布';
+                    break;
+                case 'tomorrow':
+                    document.getElementById('tomorrowTimes').style.display = 'flex';
+                    document.getElementById('scheduleTip').textContent = '⏰ 将在明天指定时间自动发布';
+                    break;
+                case 'custom':
+                    document.getElementById('customTimeInput').style.display = 'flex';
+                    document.getElementById('scheduleTip').textContent = '⏰ 将在指定时间自动发布';
+                    // 设置最小时间为当前时间
+                    const now = new Date();
+                    const minTime = now.toISOString().slice(0, 16);
+                    document.getElementById('customDatetime').min = minTime;
+                    break;
+                default:
+                    document.getElementById('scheduleTip').textContent = '✈️ 发布后将自动分发到已绑定的平台账号';
+            }
+        }
+
+        function selectTime(time, el) {
+            // 移除同级选中状态
+            el.parentElement.querySelectorAll('.quick-time').forEach(t => t.classList.remove('selected'));
+            el.classList.add('selected');
+
+            const now = new Date();
+            let targetDate;
+
+            if (currentSchedule === 'today') {
+                targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), ...time.split(':').map(Number), 0);
+            } else if (currentSchedule === 'tomorrow') {
+                targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, ...time.split(':').map(Number), 0);
+            }
+
+            if (targetDate && targetDate > now) {
+                selectedTime = targetDate.toISOString().slice(0, 16);
+                document.getElementById('scheduleTip').textContent = '⏰ 已设定 ' + formatTime(targetDate) + ' 发布';
+            }
+        }
+
+        function onCustomTimeChange(value) {
+            selectedTime = value;
+            const date = new Date(value);
+            document.getElementById('scheduleTip').textContent = '⏰ 已设定 ' + formatTime(date) + ' 发布';
+        }
+
+        function formatTime(date) {
+            const month = date.getMonth() + 1;
+            const day = date.getDate();
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+            return `${month}月${day}日 ${hours}:${minutes}`;
+        }
+
+        function doApprove() {
+            let message = '立即发布';
+            if (currentSchedule === 'now') {
+                message = '立即发布';
+            } else if (selectedTime) {
+                message = '定时发布: ' + selectedTime;
+            } else if (currentSchedule === 'today') {
+                message = '请先选择具体时间';
+                alert(message);
+                return;
+            } else if (currentSchedule === 'tomorrow') {
+                message = '请先选择具体时间';
+                alert(message);
+                return;
+            }
+            alert('审核通过，' + message);
+        }
+
+        function doReject() {
+            alert('驳回内容，返回上一步修改');
+        }
+    </script>
+</body>
+</html>

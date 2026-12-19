@@ -1,0 +1,138 @@
+﻿<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的处方 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container" style="min-height:60vh;padding:40px 24px;display:flex;gap:24px">
+    <aside class="member-sidebar" style="width:180px;flex-shrink:0">
+        <a th:href="@{/member}" class="member-nav-item">会员中心首页</a>
+        <a th:href="@{/member-center/prescriptions}" class="member-nav-item active">我的处方</a>
+        <a th:href="@{/member-center/points}" class="member-nav-item">我的积分</a>
+        <a th:href="@{/member-center/coupons}" class="member-nav-item">我的卡券</a>
+        <a th:href="@{/member-center/aftersale}" class="member-nav-item">售后服务</a>
+        <a th:href="@{/member-center/wallet}" class="member-nav-item">我的钱包</a>
+        <a th:href="@{/favorites}" class="member-nav-item">我的收藏</a>
+        <a th:href="@{/order/list}" class="member-nav-item">我的订单</a>
+    </aside>
+    <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><h2><i class="fas fa-file-medical"></i> 我的处方</h2><p class="order-subtitle">查看归档处方、手动录入</p></div>
+            <button class="btn-primary" onclick="rxShowForm()"><i class="fas fa-plus"></i> 录入处方</button>
+        </div>
+        <div th:if="${memberId == null}" class="empty-state" style="margin-top:24px">
+            <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+            <div>未找到门店会员档案，请到店建档后再查看处方</div>
+            <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+        </div>
+        <div th:unless="${memberId == null}" style="margin-top:16px">
+            <div id="rxList" class="order-list"></div>
+            <div id="rxEmpty" class="empty-state d-none">
+                <div class="empty-icon"><i class="fas fa-file-medical"></i></div>
+                <div>还没有处方记录，点击「录入处方」手动添加</div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<style>
+.member-nav-item{display:block;padding:10px 14px;border-radius:8px;font-size:14px;color:var(--text-secondary);text-decoration:none;margin-bottom:4px;transition:all .15s}
+.member-nav-item:hover{background:var(--bg-hover);color:var(--text)}
+.member-nav-item.active{background:var(--accent);color:#fff;font-weight:600}
+.rx-expire{display:inline-block;padding:2px 10px;border-radius:50px;font-size:12px;background:#fff3e0;color:#e65100;margin-left:8px}
+.rx-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999}
+.rx-modal{background:#fff;border-radius:16px;max-width:520px;width:92%;padding:24px;box-shadow:0 12px 48px rgba(0,0,0,.2);max-height:85vh;overflow-y:auto}
+.rx-form-row{display:flex;gap:12px;margin-bottom:12px}
+.rx-form-row>div{flex:1}
+.rx-form-row label{display:block;font-size:13px;margin-bottom:4px;font-weight:500}
+.rx-form-row input,.rx-form-row select{width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px}
+</style>
+<script>
+var RX_MEMBER_ID = /*[[${memberId}]]*/ null;
+function rxIsExpired(dateStr){
+    if(!dateStr) return false;
+    var d = new Date(dateStr); if(isNaN(d)) return false;
+    var months = (Date.now() - d.getTime()) / (1000*60*60*24*30);
+    return months >= 24;
+}
+(function(){
+    if(RX_MEMBER_ID == null) return;
+    fetch("/api/v1/prescription/list?memberId=" + RX_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success || !d.list || !d.list.length){
+                document.getElementById("rxEmpty").classList.remove("d-none");
+                return;
+            }
+            var box = document.getElementById("rxList");
+            box.innerHTML = d.list.map(function(p){
+                var expired = rxIsExpired(p.createdAt);
+                var expireTag = expired ? '<span class="rx-expire"><i class="fas fa-exclamation-triangle"></i> \u5df2\u8fc7\u671f\uff0c\u5efa\u8bae\u91cd\u65b0\u9a8c\u5149</span>' : '';
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + (p.memberName||"") + '</b><span class="order-status s-ACTIVE">' + (p.status||"ACTIVE") + '</span>' + expireTag + '<span class="small text-muted">' + (p.createdAt||"") + '</span></div>'
+                    + '<div style="font-size:14px;color:var(--text)">\u53f3\u773c <b>' + (p.sphRight||"-") + '</b> / \u5de6\u773c <b>' + (p.sphLeft||"-") + '</b> &nbsp; <span class="small text-muted">\u6563\u5149 ' + (p.cylRight||"-") + '/' + (p.cylLeft||"-") + '</span></div>'
+                    + '<div class="small text-muted">PD: ' + (p.pdTotal||"-") + ' mm \u00b7 \u7c7b\u578b: ' + (p.prescType||"") + '</div></div>'
+                    + '<div class="order-actions"><button class="btn-outline" onclick="rxDetail(\'' + p.id + '\')">\u8be6\u60c5</button></div></div>';
+            }).join("");
+        }).catch(function(){ document.getElementById("rxEmpty").classList.remove("d-none"); });
+})();
+function rxDetail(id){
+    fetch("/api/v1/prescription/" + id + "?memberId=" + RX_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success){ alert((d&&d.error)||"\u83b7\u53d6\u5904\u65b9\u5931\u8d25"); return; }
+            var p = d.prescription;
+            var rows = [
+                ["\u59d3\u540d",p.memberName||"-"],["\u624b\u673a\u53f7",p.memberPhone||"-"],
+                ["\u53f3\u773c SPH",p.sphRight,"\u5de6\u773c SPH",p.sphLeft],
+                ["\u53f3\u773c CYL",p.cylRight,"\u5de6\u773c CYL",p.cylLeft],
+                ["\u53f3\u773c AXIS",p.axisRight,"\u5de6\u773c AXIS",p.axisLeft],
+                ["PD",p.pdTotal||"-","\u7c7b\u578b",p.prescType||"-"],
+                ["\u72b6\u6001",p.status||"-","\u65f6\u95f4",p.createdAt||"-"]
+            ];
+            var html = rows.map(function(r){
+                var s = '<div style="font-size:14px;padding:6px 0"><b>' + r[0] + '</b>: ' + r[1] + '</div>';
+                if(r.length>2){ s += '<div style="font-size:14px;padding:6px 0"><b>' + r[2] + '</b>: ' + r[3] + '</div>'; }
+                return s;
+            }).join("");
+            var el = document.createElement("div");
+            el.className = "rx-modal-overlay";
+            el.innerHTML = '<div class="rx-modal"><h3 style="margin-bottom:12px">\u5904\u65b9\u8be6\u60c5</h3>' + html + '<div style="text-align:right;margin-top:16px"><button onclick="this.closest(\'.rx-modal-overlay\').remove()" style="padding:8px 24px;border-radius:50px;border:1px solid #ddd;background:#fff;cursor:pointer">\u5173\u95ed</button></div></div>';
+            el.addEventListener("click",function(e){ if(e.target===el){ el.remove(); } });
+            document.body.appendChild(el);
+        });
+}
+function rxShowForm(){
+    var el = document.createElement("div");
+    el.className = "rx-modal-overlay";
+    el.innerHTML = '<div class="rx-modal"><h3 style="margin-bottom:16px">\u5f55\u5165\u5904\u65b9</h3>'
+        + '<div class="rx-form-row"><div><label>\u53f3\u773c\u7403\u955c SPH</label><input type="number" step="0.25" id="rxSphR" placeholder="-2.00"></div>'
+        + '<div><label>\u5de6\u773c\u7403\u955c SPH</label><input type="number" step="0.25" id="rxSphL" placeholder="-2.50"></div></div>'
+        + '<div class="rx-form-row"><div><label>\u53f3\u773c\u6563\u5149 CYL</label><input type="number" step="0.25" id="rxCylR" placeholder="-0.75"></div>'
+        + '<div><label>\u5de6\u773c\u6563\u5149 CYL</label><input type="number" step="0.25" id="rxCylL" placeholder="-1.00"></div></div>'
+        + '<div class="rx-form-row"><div><label>\u53f3\u773a\u8f74 AXIS</label><input type="number" id="rxAxisR" placeholder="180"></div>'
+        + '<div><label>\u5de6\u773a\u8f74 AXIS</label><input type="number" id="rxAxisL" placeholder="175"></div></div>'
+        + '<div class="rx-form-row"><div><label>\u77b3\u8ddd PD(mm)</label><input type="number" step="0.5" id="rxPd" placeholder="62"></div>'
+        + '<div><label>\u5904\u65b9\u7c7b\u578b</label><select id="rxType"><option value="SINGLE">\u5355\u5149</option><option value="PROGRESSIVE">\u6e10\u8fdb</option><option value="ANTI_FATIGUE">\u9632\u7d27\u52b3</option></select></div></div>'
+        + '<div style="text-align:right;margin-top:16px"><button onclick="this.closest(\'.rx-modal-overlay\').remove()" style="padding:8px 16px;border-radius:50px;border:1px solid #ddd;background:#fff;cursor:pointer;margin-right:8px">\u53d6\u6d88</button>'
+        + '<button onclick="rxSubmitForm()" style="padding:8px 24px;border-radius:50px;border:none;background:var(--accent);color:#fff;cursor:pointer">\u63d0\u4ea4</button></div></div>';
+    el.addEventListener("click",function(e){ if(e.target===el){ el.remove(); } });
+    document.body.appendChild(el);
+}
+function rxSubmitForm(){
+    var body = { memberId:RX_MEMBER_ID, sphRight:document.getElementById("rxSphR").value||null, sphLeft:document.getElementById("rxSphL").value||null,
+        cylRight:document.getElementById("rxCylR").value||null, cylLeft:document.getElementById("rxCylL").value||null,
+        axisRight:document.getElementById("rxAxisR").value||null, axisLeft:document.getElementById("rxAxisL").value||null,
+        pdTotal:document.getElementById("rxPd").value||null, prescType:document.getElementById("rxType").value };
+    fetch("/api/v1/prescription/create", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(d && d.success){
+                alert("\u5904\u65b9\u5f55\u5165\u6210\u529f");
+                document.querySelector(".rx-modal-overlay").remove();
+                location.reload();
+            } else { alert((d&&d.error)||"\u5f55\u5165\u5931\u8d25\uff0c\u8bf7\u5230\u5e97\u5904\u7406"); }
+        }).catch(function(){ alert("\u63a5\u53e3\u5c1a\u672a\u5f00\u653e\uff0c\u8bf7\u5230\u5e97\u5904\u7406"); });
+}
+</script>
+</body>
+</html>

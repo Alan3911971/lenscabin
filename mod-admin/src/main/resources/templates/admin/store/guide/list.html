@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>导购管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('导购管理')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购管理</div>
+                    <div class="sp-sub">导购档案、试戴设备绑定与业绩缓存</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/guide/add}"><i class="fas fa-plus"></i> 新增导购</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card" style="margin-top:16px">
+                <div class="sp-toolbar">
+                    <span style="font-weight:650;font-size:13px">导购列表</span>
+                    <span class="sp-count ms-auto" th:text="|共 ${#lists.size(guides)} 人|">共 0 人</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead>
+                        <tr>
+                            <th>导购</th>
+                            <th>类型</th>
+                            <th>绑定设备</th>
+                            <th class="num">累计销售</th>
+                            <th class="num">累计订单</th>
+                            <th class="num">转化率</th>
+                            <th>状态</th>
+                            <th style="width:120px">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="g : ${guides}">
+                            <td>
+                                <div style="font-weight:600" th:text="${g.notes}" th:if="${g.notes != null and !g.notes.isEmpty()}">导购</div>
+                                <div style="font-weight:600" th:if="${g.notes == null or g.notes.isEmpty()}" th:text="|店员 #${g.staffId}|">导购</div>
+                            </td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${g.guideType == 'MANAGER'}">店长导购</span>
+                                <span class="badge-tag is-blue" th:if="${g.guideType == 'SENIOR'}">资深导购</span>
+                                <span class="badge-tag" th:if="${g.guideType != 'MANAGER' and g.guideType != 'SENIOR'}">普通导购</span>
+                            </td>
+                            <td>
+                                <span th:if="${g.tryonDeviceId != null}" style="font-size:12px;color:var(--sp-brand-deep)"><i class="fas fa-link"></i> 已绑定</span>
+                                <span th:if="${g.tryonDeviceId == null}" style="font-size:12px;color:var(--sp-ink-3)">未绑定</span>
+                            </td>
+                            <td class="num sp-money" th:text="|¥${g.totalSales}|">¥0</td>
+                            <td class="num" th:text="${g.totalOrders}">0</td>
+                            <td class="num" th:text="${(g.tryonConversionRate != null ? g.tryonConversionRate : 0) + '%'}">0%</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${g.status == 'ACTIVE'}">启用</span>
+                                <span class="badge-tag is-amber" th:if="${g.status != 'ACTIVE'}">停用</span>
+                            </td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/guide/detail/{id}(id=${g.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <div class="btn-group">
+                                        <a class="btn btn-sm" th:href="@{/admin/store/guide/detail/{id}(id=${g.id})}">详情</a>
+                                        <a class="btn btn-sm" th:href="@{/admin/store/guide/edit/{id}(id=${g.id})}">编辑</a>
+                                    </div>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(guides)}">
+                    <div class="e-ico"><i class="fas fa-user-tie"></i></div>
+                    <div class="e-title">还没有导购</div>
+                    <div class="e-desc">新增导购后可绑定试戴机并统计业绩</div>
+                    <a class="btn btn-primary" th:href="@{/admin/store/guide/add}" style="margin-top:12px"><i class="fas fa-plus"></i> 新增导购</a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

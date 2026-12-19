@@ -1,0 +1,2089 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|${pageTitle} - LensCabin|">商品管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">  
+  <style th:fragment="pageStyle">
+
+
+    .scope-tag{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500;}
+
+
+    .scope-both{background:#e3f2fd;color:#1565c0;}
+
+
+    .scope-shop{background:#fff3e0;color:#e65100;}
+
+
+    .scope-mall{background:#f3e5f5;color:#6a1b9a;}
+
+
+    .stock-warning{color:#e65100;font-weight:bold;}
+
+
+    .stock-out{color:#c62828;font-weight:bold;}
+
+
+    .drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1040;display:none;align-items:center;justify-content:flex-end;}
+
+
+    .drawer{background:var(--surface);width:680px;max-width:95vw;height:100vh;overflow-y:auto;padding:0;display:flex;flex-direction:column;}
+
+
+    .drawer-header{background:var(--gilt-dark,#a07d3a);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:1;}
+
+
+    .drawer-body{padding:24px;flex:1;overflow-y:auto;}
+
+
+    .form-section{margin-bottom:24px;border-bottom:1px solid #eee;padding-bottom:20px;}
+
+
+    .form-section:last-child{border-bottom:none;margin-bottom:0;}
+
+
+    .form-section h6{font-size:13px;font-weight:600;color:var(--gilt-dark,#a07d3a);margin-bottom:12px;padding-bottom:6px;border-bottom:2px solid var(--gilt,#c8a96a);display:flex;align-items:center;gap:6px;}
+
+
+    .img-preview-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+
+
+    .img-preview-grid img{width:80px;height:80px;object-fit:cover;border-radius:8px;border:1px solid #eee;}
+
+
+    .img-preview-grid .img-placeholder{width:80px;height:80px;border:2px dashed #ccc;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#999;font-size:12px;text-align:center;cursor:pointer;}
+
+
+    .cat-tree-item{padding:6px 12px;cursor:pointer;border-radius:4px;display:flex;align-items:center;gap:6px;}
+
+
+    .cat-tree-item:hover{background:#f5f0e8;}
+
+
+    .delivery-option{padding:8px 12px;border:1px solid #e0d8c8;border-radius:8px;margin-bottom:8px;cursor:pointer;transition:all .2s;}
+
+
+    .delivery-option:hover{border-color:var(--gilt,#c8a96a);}
+
+
+    .tag-chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;background:#f0ebe3;color:#666;margin:2px;cursor:pointer;}
+
+
+    .tag-chip.selected{background:var(--gilt,#c8a96a);color:#fff;}
+
+
+    .submit-bar{background:var(--surface);border-top:1px solid #eee;padding:16px 24px;display:flex;gap:12px;justify-content:flex-end;position:sticky;bottom:0;}
+
+
+    .inline-alert{background:#fff3e0;border:1px solid #ffcc80;color:#e65100;padding:8px 12px;border-radius:6px;font-size:12px;margin-top:8px;}
+
+
+  
+</style>
+</head>
+
+
+<body>
+
+
+
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+
+
+<div class="merchant-main">
+
+
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+
+
+  <div class="merchant-content pv2">
+
+    <!-- 页头：标题 + 摘要 + 主操作 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title">
+          <span th:text="${pageTitle}">商品管理</span>
+          <span class="pv2-count" th:text="'共 ' + ${totalCount} + ' 个'">共 0 个</span>
+        </h1>
+        <p class="pv2-sub">
+          在售 <b th:text="${onSaleCount}">0</b> · 下架 <b th:text="${offSaleCount}">0</b> · 分类 <b th:text="${categoryCount}">0</b> 个 · 库存合计 <b th:text="${totalStock}">0</b>
+        </p>
+      </div>
+      <div class="pv2-head-actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/products/export(type=${selectedType}, status=${status}, keyword=${keyword}, scope=${scope}, categoryId=${categoryId})}"><i class="fas fa-download me-1"></i>导出Excel</a>
+        <button class="btn btn-outline-secondary btn-sm" onclick="openCategoryDrawer()"><i class="fas fa-tags me-1"></i>分类管理</button>
+        <button class="btn btn-primary btn-sm" onclick="openAddDrawer()"><i class="fas fa-plus me-1"></i>新增商品</button>
+      </div>
+    </div>
+
+    <!-- 指标条带 -->
+    <div class="pv2-stats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">商品总数</span>
+        <span class="pv2-stat-val" th:text="${totalCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">上架商品</span>
+        <span class="pv2-stat-val" th:text="${onSaleCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">下架商品</span>
+        <span class="pv2-stat-val" th:text="${offSaleCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">库存总量</span>
+        <span class="pv2-stat-val" th:text="${totalStock}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">库存预警</span>
+        <span class="pv2-stat-val is-accent" th:text="${lowStockCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">商品分类</span>
+        <span class="pv2-stat-val" th:text="${categoryCount}">0</span>
+      </div>
+    </div>
+
+    <!-- 筛选栏 -->
+
+
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd">
+        <span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span>
+        <a th:href="@{/merchant/products}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-undo me-1"></i>重置全部</a>
+      </div>
+      <div class="pv2-panel-bd">
+
+
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/products}">
+
+
+          <div class="col-md-2">
+
+
+            <label class="form-label small">商品归属</label>
+
+
+            <select name="scope" class="form-select form-select-sm">
+
+
+              <option value="">全部</option>
+
+
+              <option value="both" th:selected="${scope == 'both'}">通用商品</option>
+
+
+              <option value="shop_only" th:selected="${scope == 'shop_only'}">仅店内商品</option>
+
+
+              <option value="mall_only" th:selected="${scope == 'mall_only'}">仅商城商品</option>
+
+
+            </select>
+
+
+          </div>
+
+
+          <div class="col-md-2">
+
+
+            <label class="form-label small">商品分类</label>
+
+
+            <select name="categoryId" id="categorySelect" class="form-select form-select-sm" onchange="onCategoryChange(this.value)">
+
+
+              <option value="">全部</option>
+
+
+              <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}" th:selected="${categoryId == c.id}">-</option>
+
+
+            </select>
+
+
+          </div>
+
+
+          <div class="col-md-2">
+
+
+            <label class="form-label small">上下架</label>
+
+
+            <select name="status" class="form-select form-select-sm">
+
+
+              <option value="">全部</option>
+
+
+              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">上架</option>
+
+
+              <option value="INACTIVE" th:selected="${status == 'INACTIVE'}">下架</option>
+
+
+            </select>
+
+
+          </div>
+
+
+          <div class="col-md-3">
+
+
+            <label class="form-label small">搜索</label>
+
+
+            <div class="input-group input-group-sm">
+
+
+              <input type="text" name="keyword" class="form-control" placeholder="名称/编码/关键词">
+
+
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+
+
+            </div>
+
+
+          </div>
+
+
+          <div class="col-md-3 text-end">
+
+
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter me-1"></i>筛选</button>
+
+
+            <a th:href="@{/merchant/products}" class="btn btn-outline-secondary btn-sm">重置</a>
+
+
+          </div>
+
+
+        </form>
+
+
+      </div>
+
+
+    </div>
+
+
+
+
+
+
+
+
+
+
+    <!-- 列表 -->
+    <div class="pv2-panel">
+      <div class="pv2-panel-hd">
+        <span class="pv2-panel-title"><i class="fas fa-box"></i>商品列表</span>
+        <span class="pv2-panel-meta" th:text="'共 ' + ${totalCount} + ' 条，第 ' + ${currentPage} + ' / ' + ${totalPages} + ' 页'">共 0 条</span>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+
+
+        <div class="table-responsive">
+
+
+          <table class="table table-hover admin-table mb-0">
+
+
+            <thead>
+
+
+              <tr>
+
+
+                <th style="width:40px"></th>
+
+
+                <th>商品信息</th>
+
+
+                <th>归属</th>
+
+
+                <th>品牌</th>
+
+
+                <th>分类</th>
+
+
+                
+
+
+                <th>推荐</th>
+
+
+
+
+                <th>售价 / 结算价 / 毛利</th>
+
+
+                <th>库存</th>
+
+
+                <th>状态</th>
+
+
+                <th>操作</th>
+
+
+              </tr>
+
+
+            </thead>
+
+
+            <tbody>
+
+
+              <tr th:each="p : ${products}">
+
+
+                <td>
+
+
+                  <img th:if="${p.mainImage}" th:src="${p.mainImage}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;">
+
+
+                </td>
+
+
+                <td>
+
+
+                  <div class="fw-bold" th:text="${p.name}">-</div>
+
+
+                  <div class="small text-muted font-monospace" th:text="${p.productCode}">-</div>
+
+
+                </td>
+
+
+                <td>
+
+
+                  <span th:if="${p.goodsScope == 'both'}" class="scope-tag scope-both">通用</span>
+
+
+                  <span th:if="${p.goodsScope == 'shop_only'}" class="scope-tag scope-shop">仅店内</span>
+
+
+                  <span th:if="${p.goodsScope == 'mall_only'}" class="scope-tag scope-mall">仅商城</span>
+
+
+                  <span th:if="${p.goodsScope == null or p.goodsScope == ''}" class="scope-tag scope-both">通用</span>
+
+
+                </td>
+
+
+                <td class="small" th:text="${p.brand}">-</td>
+
+
+                <td class="small" th:text="${p.categoryName}">-</td>
+
+
+
+                <td>
+                  <span th:if="${p.isRecommend != null and p.isRecommend == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">精品</span>
+                  <span th:if="${p.isNew != null and p.isNew == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">新品</span>
+                  <span th:if="${p.isHot != null and p.isHot == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">热销</span>
+                  <span th:if="${(p.isRecommend == null or p.isRecommend == 0) and (p.isNew == null or p.isNew == 0) and (p.isHot == null or p.isHot == 0)}" class="text-muted small" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击设置推荐类型">未设置</span>
+                </td>
+
+
+                <td>
+
+
+                  <div class="fw-bold text-danger" th:text="'¥' + ${p.retailPrice}">¥0</div>
+
+
+                  <div class="small text-muted text-decoration-line-through" th:if="${p.marketPrice != null and p.marketPrice > p.retailPrice}" th:text="'¥' + ${p.marketPrice}">¥0</div>
+
+
+                  <!-- 2026-12-03：店主视角 —— 这里的「结算价」是总部给你的拿货价，售价减它就是你能赚的差额 -->
+                  <div class="small text-secondary" th:if="${p.supplyPrice != null}" th:text="'结算价 ¥' + ${p.supplyPrice}">结算价 ¥0</div>
+
+                  <div class="small text-success fw-semibold"
+                       th:if="${p.supplyPrice != null and p.retailPrice != null}"
+                       th:text="'毛利 ¥' + ${p.retailPrice - p.supplyPrice}">毛利 ¥0</div>
+
+
+                </td>
+
+
+                <td>
+
+
+                  <span th:if="${p.stock != null and p.stock > 0 and (p.safetyStock == null or p.stock > p.safetyStock)}" th:text="${p.stock}">0</span>
+
+
+                  <span th:if="${p.stock != null and p.stock > 0 and p.safetyStock != null and p.stock <= p.safetyStock}" class="stock-warning" th:text="${p.stock} + ' 件'">0 件</span>
+
+
+                  <span th:if="${p.stock == null or p.stock <= 0}" class="stock-out">缺货</span>
+
+
+                </td>
+
+
+                <td>
+
+
+                  <span th:if="${p.status == 'ACTIVE'}" class="badge bg-success" style="color:#fff">上架</span>
+
+
+                  <span th:if="${p.status != 'ACTIVE'}" class="badge bg-secondary" style="color:#fff">下架</span>
+
+
+                </td>
+
+
+                <td>
+
+
+                  <button class="row-act" th:onclick="'openEditDrawer(' + ${p.id} + ')'"><i class="fas fa-edit"></i></button>
+
+
+                  <a th:href="@{/merchant/products/detail/{id}(id=${p.id})}" class="row-act"><i class="fas fa-chart-bar"></i></a>
+
+
+                </td>
+
+
+              </tr>
+
+
+              <tr th:if="${#lists.isEmpty(products)}">
+
+
+                <td colspan="8" class="text-center text-muted py-5">
+
+
+                  <i class="fas fa-box-open fa-2x mb-2"></i><br>暂无商品，点击上方"新增商品"添加
+
+
+                </td>
+
+
+              </tr>
+
+
+            </tbody>
+
+
+          </table>
+
+
+        </div>
+
+
+        <div class="card-footer d-flex justify-content-end align-items-center" th:if="${totalPages > 1}">
+          <span class="small text-muted me-3" th:text="'第 ' + ${currentPage} + ' / ' + ${totalPages} + ' 页'">第 1 / 1 页</span>
+          <div class="d-flex align-items-center gap-2 me-3">
+            <span class="small text-muted">每页显示：</span>
+            <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+              <option value="10" th:selected="${size == 10}">10条</option>
+              <option value="20" th:selected="${size == 20}">20条</option>
+              <option value="50" th:selected="${size == 50}">50条</option>
+              <option value="100" th:selected="${size == 100}">100条</option>
+              <option value="200" th:selected="${size == 200}">200条</option>
+              <option value="500" th:selected="${size == 500}">500条</option>
+              <option value="1000" th:selected="${size == 1000}">1000条</option>
+            </select>
+          </div>
+          <nav>
+            <ul class="pagination pagination-sm mb-0">
+              <li class="page-item" th:classappend="${currentPage <= 1} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage - 1},size=${size},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">上一页</a></li>
+              <li class="page-item" th:classappend="${currentPage >= totalPages} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage + 1},size=${size},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">下一页</a></li>
+            </ul>
+          </nav>
+        </div>
+        <script>
+        function changePageSize(size) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('size', size);
+          url.searchParams.set('page', '1');
+          window.location.href = url.toString();
+        }
+        </script>
+
+
+      </div>
+
+
+    </div>
+
+
+
+
+
+  </div>
+
+
+</div>
+
+
+<!-- 商品抽屉表单 -->
+
+
+<div id="productDrawer" class="drawer-overlay">
+
+
+  <div class="drawer">
+
+
+    <div class="drawer-header">
+
+
+      <h5><i class="fas fa-plus me-2" id="drawerIcon"></i><span id="drawerTitle">新增商品</span></h5>
+
+
+      <button type="button" class="btn-close btn-close-white" onclick="closeDrawer()"></button>
+
+
+    </div>
+
+
+    <div class="drawer-body">
+
+
+      <form id="productForm">
+
+
+        <input type="hidden" name="id" id="productId">
+
+
+        <input type="hidden" name="mainImage" id="mainImage">
+
+
+        <input type="hidden" name="images" id="images">
+
+
+
+
+
+        <!-- 基本信息 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-info-circle"></i>基本信息</h6>
+
+
+          <div class="row g-3">
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">商品图片 <span class="text-danger">*</span></label>
+
+
+              <div class="img-preview-grid" id="imgPreviewGrid">
+
+
+                <div class="img-placeholder" onclick="document.getElementById('imgInput').click()">
+
+
+                  <div><i class="fas fa-plus"></i><br>上传图片</div>
+
+
+                </div>
+
+
+              </div>
+
+
+              <input type="file" id="imgInput" accept="image/*" multiple style="display:none" onchange="handleImgUpload(this)">
+
+
+              <div class="form-text small">第一张设为主图，支持多图（至少上传1张）</div>
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品归属 <span class="text-danger">*</span></label>
+
+
+              <select name="goodsScope" id="goodsScopeSelect" class="form-select form-select-sm" required onchange="onScopeChange()">
+
+
+                <option value="both">店内+商城通用（默认）</option>
+
+
+                <option value="shop_only">仅店内商品</option>
+
+
+                <option value="mall_only">仅商城商品</option>
+
+
+              </select>
+
+
+              <div class="inline-alert" id="scopeAlert" style="display:none">
+
+
+                <i class="fas fa-exclamation-triangle me-1"></i><span id="scopeAlertText"></span>
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品分类 <span class="text-danger">*</span></label>
+
+
+              <select name="categoryId" id="categorySelect" class="form-select form-select-sm" required>
+
+
+                <option value="">请选择分类</option>
+
+
+                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}">-</option>
+
+
+              </select>
+
+
+            </div>
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">商品名称 <span class="text-danger">*</span></label>
+
+
+              <input type="text" name="name" id="nameInput" class="form-control form-control-sm" placeholder="不超过60字" maxlength="60" required>
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品编码</label>
+
+
+              <input type="text" name="productCode" id="productCodeInput" class="form-control form-control-sm" placeholder="系统自动生成，支持手动修改">
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品品牌</label>
+
+
+              <input type="text" name="brand" id="brandInput" class="form-control form-control-sm" placeholder="选填">
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品重量（kg）</label>
+
+
+              <input type="number" name="weight" step="0.001" class="form-control form-control-sm" placeholder="用于运费计算">
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">商品条码</label>
+
+
+              <input type="text" name="barcode" class="form-control form-control-sm" placeholder="扫码枪识别">
+
+
+            </div>
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">搜索关键词</label>
+
+
+              <input type="text" name="keywords" class="form-control form-control-sm" placeholder="空格分隔多关键词，用于C端搜索">
+
+
+            </div>
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">商品描述</label>
+
+
+              
+              <div class="mb-1 d-flex gap-2 align-items-center">
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="insertDescImage()"><i class="fas fa-image me-1"></i>插入图片</button>
+                <span class="text-muted" style="font-size:12px">支持 Ctrl+V 直接粘贴图片</span>
+              </div>
+              <textarea name="description" id="descriptionInput" class="form-control form-control-sm" rows="4" placeholder="简短介绍商品，可直接粘贴图片"></textarea>
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">是否上架</label>
+
+
+              <select name="status" class="form-select form-select-sm">
+
+
+                <option value="ACTIVE">上架</option>
+
+
+                <option value="INACTIVE" selected>下架（默认）</option>
+
+
+              </select>
+
+
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small">是否加工</label>
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="needProcessing" name="needProcessing" value="true" checked>
+                <label class="form-check-label" for="needProcessing">需要加工（选中=需要，取消=不需要）</label>
+              </div>
+            </div>
+
+
+          </div>
+
+
+        </div>
+
+
+
+
+
+        <!-- 销售设置 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-shopping-cart"></i>销售设置</h6>
+
+
+          <div class="row g-3">
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">是否限购</label>
+
+
+              <select name="isLimitBuy" class="form-select form-select-sm" onchange="toggleLimitNum(this)">
+
+
+                <option value="false">不限购</option>
+
+
+                <option value="true">限购</option>
+
+
+              </select>
+
+
+            </div>
+
+
+            <div class="col-md-6" id="limitNumWrapper" style="display:none">
+
+
+              <label class="form-label small">限购数量</label>
+
+
+              <input type="number" name="limitNum" class="form-control form-control-sm" min="1" placeholder="每人限购件数">
+
+
+            </div>
+
+
+          </div>
+
+
+        </div>
+
+
+        <!-- 商品规格 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-cubes"></i>商品规格</h6>
+
+
+          <div class="row g-3">
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">一口价 <span class="text-danger">*</span></label>
+
+
+              <div class="input-group input-group-sm">
+
+
+                <span class="input-group-text">¥</span>
+
+
+                <input type="number" name="price" id="priceInput" step="0.01" min="0" class="form-control" required>
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">库存 <span class="text-danger">*</span></label>
+
+
+              <input type="number" name="stock" id="stockInput" min="0" class="form-control form-control-sm" required>
+
+
+            </div>
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">市场价（划线价）</label>
+
+
+              <div class="input-group input-group-sm">
+
+
+                <span class="input-group-text">¥</span>
+
+
+                <input type="number" name="originalPrice" step="0.01" class="form-control form-control-sm" placeholder="选填">
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">结算价（你的拿货成本）</label>
+
+
+              <div class="input-group input-group-sm">
+
+
+                <span class="input-group-text">¥</span>
+
+
+                <input type="number" name="costPrice" step="0.01" class="form-control form-control-sm" placeholder="总部给你的结算价">
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">镜片类型</label>
+
+
+              <select name="productType" class="form-select form-select-sm">
+
+
+                <option value="">请选择</option>
+
+
+                <option value="FRAME">镜架</option>
+
+
+                <option value="LENS">镜片</option>
+
+
+                <option value="FINISHED">成镜</option>
+
+
+                <option value="CARE">护理液</option>
+
+
+                <option value="SERVICE">服务</option>
+
+
+              </select>
+
+
+            </div>
+
+
+            <div class="col-md-4">
+
+
+              <label class="form-label small">折射率</label>
+
+
+              <select name="lensRefractiveIndex" class="form-select form-select-sm">
+
+
+                <option value="">请选择</option>
+
+
+                <option>1.56</option><option>1.60</option><option>1.67</option><option>1.74</option>
+
+
+              </select>
+
+
+            </div>
+
+
+          </div>
+
+
+        </div>
+
+
+
+
+
+        <!-- 物流配送 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-truck"></i>物流配送</h6>
+
+
+          <div class="delivery-option" onclick="toggleDelivery(this, 'express')">
+
+
+            <input type="checkbox" name="supportExpress" value="true" id="supportExpress"><b>快递发货</b>
+
+
+          </div>
+
+
+          <div class="ms-4 mb-2" id="expressOptions" style="display:none">
+
+
+            <div class="form-check mb-1">
+
+
+              <input class="form-check-input" type="radio" name="expressType" value="fixed" id="expressFixed" checked>
+
+
+              <label class="form-check-label" for="expressFixed">固定运费</label>
+
+
+              <input type="number" name="fixedFreight" class="form-control form-control-sm d-inline-block" style="width:100px" placeholder="请输入">
+
+
+            </div>
+
+
+            <div class="form-check">
+
+
+              <input class="form-check-input" type="radio" name="expressType" value="template" id="expressTemplate">
+
+
+              <label class="form-check-label" for="expressTemplate">运费模板</label>
+
+
+            </div>
+
+
+          </div>
+
+
+          <div class="delivery-option" onclick="toggleDelivery(this, 'pickup')">
+
+
+            <input type="checkbox" name="supportPickup" value="true" id="supportPickup"><b>到店自提</b>
+
+
+          </div>
+
+
+          <div class="delivery-option" onclick="toggleDelivery(this, 'local')">
+
+
+            <input type="checkbox" name="supportLocalDelivery" value="true" id="supportLocalDelivery"><b>同城配送</b>
+
+
+          </div>
+
+
+        </div>
+
+
+
+
+
+        <!-- 商品详情 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-file-alt"></i>商品详情</h6>
+
+
+          <div class="row g-3">
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">商品详情（富文本）</label>
+
+
+              <textarea name="detailContent" id="detailContent" class="form-control form-control-sm" rows="6" placeholder="支持图片、文字"></textarea>
+
+
+              <div class="mt-1">
+
+
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="insertDetailImg()"><i class="fas fa-image"></i> 插入图片</button>
+
+
+              </div>
+
+
+            </div>
+
+
+          </div>
+
+
+        </div>
+
+
+
+
+
+        <!-- 高级信息 -->
+
+
+        <div class="form-section">
+
+
+          <h6><i class="fas fa-star"></i>高级信息</h6>
+
+
+          <div class="row g-3">
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">加入推荐</label>
+
+
+              <div>
+
+
+                <span class="tag-chip" data-tag="精品" onclick="toggleTag(this)">精品</span>
+
+
+                <span class="tag-chip" data-tag="新品" onclick="toggleTag(this)">新品</span>
+
+
+                <span class="tag-chip" data-tag="热销" onclick="toggleTag(this)">热销</span>
+
+
+                <input type="hidden" name="recommendTags" id="recommendTags">
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-12">
+
+
+              <label class="form-label small">服务说明</label>
+
+
+              <div>
+
+
+                <span class="tag-chip" data-tag="7天无理由" onclick="toggleTag(this)">7天无理由</span>
+
+
+                <span class="tag-chip" data-tag="24小时发货" onclick="toggleTag(this)">24小时发货</span>
+
+
+                <span class="tag-chip" data-tag="正品保证" onclick="toggleTag(this)">正品保证</span>
+
+
+                <span class="tag-chip" data-tag="验光服务" onclick="toggleTag(this)">验光服务</span>
+
+
+                <input type="hidden" name="serviceTags" id="serviceTags">
+
+
+              </div>
+
+
+            </div>
+
+
+            <div class="col-md-6">
+
+
+              <label class="form-label small">显示销量（虚拟）</label>
+
+
+              <input type="number" name="virtualSales" class="form-control form-control-sm" min="0" value="0" placeholder="非真实数据">
+
+
+            </div>
+
+
+          </div>
+
+
+        </div>
+
+
+      </form>
+
+
+    </div>
+
+
+    <div class="submit-bar">
+
+
+      <button type="button" class="btn btn-secondary" onclick="closeDrawer()">取消</button>
+
+
+      <button type="button" class="btn btn-primary" onclick="submitProduct()"><i class="fas fa-check me-1"></i>保存商品</button>
+
+
+    </div>
+
+
+  </div>
+
+
+</div>
+
+
+<!-- 分类管理抽屉 -->
+
+
+<div id="categoryDrawer" class="drawer-overlay">
+
+
+  <div class="drawer">
+
+
+    <div class="drawer-header">
+
+
+      <h5><i class="fas fa-tags me-2"></i>商品分类管理</h5>
+
+
+      <button type="button" class="btn-close btn-close-white" onclick="closeCategoryDrawer()"></button>
+
+
+    </div>
+
+
+    <div class="drawer-body">
+
+
+      <div class="mb-3">
+
+
+        <button class="btn btn-primary btn-sm" onclick="showAddCategory()"><i class="fas fa-plus me-1"></i>新增分类</button>
+
+
+      </div>
+
+
+      <div id="categoryTree"></div>
+
+
+    </div>
+
+
+    <div class="submit-bar">
+
+
+      <button type="button" class="btn btn-secondary" onclick="closeCategoryDrawer()">关闭</button>
+
+
+    </div>
+
+
+  </div>
+
+
+</div>
+
+
+
+
+
+<div th:replace="~{layout :: scripts}"></div>
+
+
+<!-- 安全说明：后端 MerchantProductController.escapeForScriptContext 已把 < > & 转成 JSON unicode 转义。
+     本处位于 script 的 RAWTEXT 上下文，请勿改成 th:text —— HTML 实体在该上下文不会被解码，会破坏 JSON。 -->
+<script type="application/json" id="catData" th:utext="${categoriesJson}">[]</script>
+
+
+<script>
+
+
+var allCategories = JSON.parse(document.getElementById("catData").textContent);
+
+
+var uploadedImages = [];
+
+
+
+
+
+function openAddDrawer() {
+
+
+  document.getElementById('productDrawer').style.display = 'flex';
+
+
+  document.getElementById('drawerTitle').textContent = '新增商品';
+
+
+  document.getElementById('drawerIcon').className = 'fas fa-plus me-2';
+
+
+  document.getElementById('productForm').reset();
+
+
+  document.getElementById('productId').value = '';
+  document.getElementById('needProcessing').checked = true;
+
+
+  document.getElementById('imgPreviewGrid').innerHTML = '<div class="img-placeholder" onclick="document.getElementById(\'imgInput\').click()"><div><i class="fas fa-plus"></i><br>上传图片</div></div>';
+
+
+  document.getElementById('scopeAlert').style.display = 'none';
+
+
+  uploadedImages = [];
+
+
+}
+
+
+
+
+
+function openEditDrawer(id) {
+
+
+  document.getElementById('productDrawer').style.display = 'flex';
+
+
+  document.getElementById('drawerTitle').textContent = '编辑商品';
+
+
+  document.getElementById('drawerIcon').className = 'fas fa-edit me-2';
+
+
+  fetch('/merchant/products/' + id + '/json')
+
+
+    .then(r => r.json())
+
+
+    .then(function(p) {
+
+
+      document.getElementById('productId').value = p.id;
+
+
+      document.getElementById('nameInput').value = p.name || '';
+
+
+      document.getElementById('priceInput').value = p.price || '0';
+
+
+      var descEl = document.getElementById('descriptionInput');
+
+
+      if (descEl) descEl.value = p.description || '';
+
+
+      document.getElementById('stockInput').value = p.stock || '0';
+
+
+      document.getElementById('goodsScopeSelect').value = p.goodsScope || 'both';
+      document.getElementById('needProcessing').checked = p.needProcessing !== false;
+
+
+      onScopeChange();
+
+
+      var imgs = p.images ? (typeof p.images === 'string' ? JSON.parse(p.images) : p.images) : [];
+
+
+      uploadedImages = imgs;
+
+
+      renderImgPreview(imgs);
+
+
+    })
+
+
+    .catch(function(e) { alert('加载失败：' + e.message); });
+
+
+}
+
+
+
+
+
+function closeDrawer() { document.getElementById('productDrawer').style.display = 'none'; }
+
+
+
+
+
+function onScopeChange() {
+
+
+  var v = document.getElementById('goodsScopeSelect').value;
+
+
+  var alert = document.getElementById('scopeAlert');
+
+
+  var text = document.getElementById('scopeAlertText');
+
+
+  if (v === 'shop_only') { text.textContent = '该商品仅用于门店开单，不会在C端商城展示'; alert.style.display = 'block'; }
+
+
+  else if (v === 'mall_only') { text.textContent = '该商品仅在C端商城展示，门店开单不可选'; alert.style.display = 'block'; }
+
+
+  else { alert.style.display = 'none'; }
+
+
+}
+
+
+
+
+
+function handleImgUpload(input) {
+
+
+  var files = input.files;
+
+
+  if (!files.length) return;
+
+
+  var formData = new FormData();
+
+
+  for (var i = 0; i < files.length; i++) formData.append('file', files[i]);
+
+
+  fetch('/merchant/media/upload', {method:'POST', body: formData})
+
+
+    .then(r => r.json())
+
+
+    .then(function(d) {
+
+
+      if (d.urls && d.urls.length) {
+        d.urls.forEach(function(u) { uploadedImages.push(u); });
+        renderImgPreview(uploadedImages);
+        if (uploadedImages.length === 1) document.getElementById('mainImage').value = d.urls[0];
+      } else if (d.url) {
+        uploadedImages.push(d.url);
+        renderImgPreview(uploadedImages);
+        if (uploadedImages.length === 1) document.getElementById('mainImage').value = d.url;
+      } else { alert('上传失败'); }
+
+
+    }).catch(function(e) { alert('上传失败：' + e.message); });
+
+
+  input.value = '';
+
+
+}
+
+
+
+
+
+function renderImgPreview(urls) {
+
+
+  var grid = document.getElementById('imgPreviewGrid');
+
+
+  var html = '';
+
+
+  urls.forEach(function(url, i) {
+
+
+    html += '<div style="position:relative;"><img src="' + url + '" style="width:80px;height:80px;object-fit:cover;border-radius:8px;border:1px solid #eee;"><button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0" style="padding:0 4px;font-size:10px;" onclick="removeImg(' + i + ')">x</button></div>';
+
+
+  });
+
+
+  html += '<div class="img-placeholder" onclick="document.getElementById(\'imgInput\').click()"><div><i class="fas fa-plus"></i><br>上传图片</div></div>';
+
+
+  grid.innerHTML = html;
+
+
+}
+
+
+
+
+
+function removeImg(idx) {
+
+
+  uploadedImages.splice(idx, 1);
+
+
+  renderImgPreview(uploadedImages);
+
+
+  document.getElementById('images').value = JSON.stringify(uploadedImages);
+
+
+  if (uploadedImages.length > 0) document.getElementById('mainImage').value = uploadedImages[0];
+
+
+  else document.getElementById('mainImage').value = '';
+
+
+}
+
+
+
+
+
+function toggleLimitNum(select) {
+
+
+  document.getElementById('limitNumWrapper').style.display = select.value === 'true' ? 'block' : 'none';
+
+
+}
+
+
+
+
+
+function toggleDelivery(el, type) {
+
+
+  el.classList.toggle('active');
+
+
+  var checkbox = el.querySelector('input[type="checkbox"]');
+
+
+  checkbox.checked = !checkbox.checked;
+
+
+  if (type === 'express') document.getElementById('expressOptions').style.display = checkbox.checked ? 'block' : 'none';
+
+
+}
+
+
+
+
+
+function toggleTag(el) {
+  el.classList.toggle('selected');
+  
+  // 直接修改样式，确保选中状态可见
+  if (el.classList.contains('selected')) {
+    el.style.background = '#0E7A6B';
+    el.style.color = '#fff';
+    el.style.fontWeight = 'bold';
+  } else {
+    el.style.background = '#f0ebe3';
+    el.style.color = '#666';
+    el.style.fontWeight = 'normal';
+  }
+  
+  // 只收集当前父级元素内的标签
+  var parent = el.parentElement;
+  var selected = [];
+  parent.querySelectorAll('.tag-chip.selected').forEach(function(c){ 
+    selected.push(c.dataset.tag); 
+  });
+  
+  // 找到当前区域的 hidden 字段
+  var hiddenField = parent.querySelector('input[type="hidden"]');
+  if (hiddenField) {
+    hiddenField.value = selected.join(',');
+  }
+}
+
+
+
+
+
+function insertDetailImg() {
+
+
+  var input = document.createElement('input');
+
+
+  input.type = 'file'; input.accept = 'image/*';
+
+
+  input.onchange = function() {
+
+
+    var fd = new FormData(); fd.append('file', this.files[0]);
+
+
+    fetch('/merchant/media/upload', {method:'POST', body: fd})
+
+
+      .then(r => r.json())
+
+
+      .then(function(d) { if (d.url) document.getElementById('detailContent').value += '\n<img src="' + d.url + '">'; })
+
+
+      .catch(function(e) { alert('上传失败'); });
+
+
+  };
+
+
+  input.click();
+
+
+}
+
+
+
+
+
+function submitProduct() {
+
+
+  var name = document.getElementById('nameInput').value.trim();
+
+
+  var price = parseFloat(document.getElementById('priceInput').value);
+
+
+  var stock = parseInt(document.getElementById('stockInput').value);
+
+
+  if (!name) { alert('请填写商品名称'); return; }
+
+
+  if (isNaN(price) || price < 0) { alert('请填写正确的价格'); return; }
+
+
+  if (isNaN(stock) || stock < 0) { alert('请填写正确的库存'); return; }
+
+
+  document.getElementById('images').value = JSON.stringify(uploadedImages);
+
+
+  if (uploadedImages.length > 0) document.getElementById('mainImage').value = uploadedImages[0];
+
+
+  var formData = new FormData(document.getElementById('productForm'));
+  if (!document.getElementById('needProcessing').checked) { formData.set('needProcessing', 'false'); }
+
+
+  fetch('/merchant/products/ajax-save', {method:'POST', body: formData})
+
+
+    .then(r => r.json())
+
+
+    .then(function(d) {
+
+
+      if (d.success) { alert('保存成功'); closeDrawer(); location.reload(); }
+
+
+      else { alert('保存失败：' + (d.error || '未知错误')); }
+
+
+    }).catch(function(e) { alert('请求失败：' + e.message); });
+
+
+}
+
+
+
+
+
+function onCategoryChange(categoryId) {
+  if (!categoryId) return;
+  fetch('/merchant/products/category/' + categoryId + '/json')
+    .then(r => r.json())
+    .then(function(d) {
+      if (d.success) {
+        document.getElementById('needProcessing').checked = d.needProcessing !== false;
+      }
+    })
+    .catch(function() {});
+}
+
+function openCategoryDrawer() {
+
+
+  document.getElementById('categoryDrawer').style.display = 'flex';
+
+
+  renderCategoryTree(allCategories, 0);
+
+
+}
+
+
+function closeCategoryDrawer() { document.getElementById('categoryDrawer').style.display = 'none'; }
+
+
+
+
+
+function renderCategoryTree(cats, level) {
+
+
+  if (!cats || !cats.length) return '<div class="text-muted small p-2">暂无分类，点击"新增分类"添加</div>';
+
+
+  var html = '';
+
+
+  cats.forEach(function(c) {
+
+
+    html += '<div class="cat-tree-item" style="padding-left:' + (level*20+12) + 'px">';
+
+
+    html += '<i class="fas fa-folder text-warning me-1"></i>';
+
+
+    html += '<span class="flex-fill">' + (c.name||'-') + '</span>';
+
+
+    html += '<button class="btn btn-sm btn-link text-primary" onclick="editCategory(' + c.id + ', \'' + (c.name||'') + '\')">编辑</button>';
+
+
+    html += '<button class="btn btn-sm btn-link text-danger" onclick="deleteCategory(' + c.id + ')">删除</button>';
+
+
+    html += '</div>';
+
+
+    if (c.children && c.children.length) html += renderCategoryTree(c.children, level+1);
+
+
+  });
+
+
+  return html;
+
+
+}
+
+
+
+
+
+function showAddCategory(parentId) {
+
+
+  var name = prompt('请输入分类名称：');
+
+
+  if (!name || !name.trim()) return;
+
+
+  var needProcessing = confirm('该分类下的商品是否需要加工？\n点击确定=需要加工（默认）\n点击取消=不需要加工');
+  var params = new URLSearchParams({name: name.trim(), parentId: parentId||'', needProcessing: needProcessing ? 'true' : 'false'});
+
+
+  fetch('/merchant/products/category/save', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:params})
+
+
+    .then(r => r.json())
+
+
+    .then(function(d) { if (d.success) { alert('添加成功'); location.reload(); } else alert('添加失败：' + (d.error||'未知错误')); })
+
+
+    .catch(function(e) { alert('请求失败' + e.message); });
+
+
+}
+
+
+
+
+
+function editCategory(id, currentName, currentNeedProcessing) {
+
+
+  var name = prompt('请输入新的分类名称：', currentName);
+
+
+  if (!name || !name.trim() || name === currentName) return;
+
+
+  var needProcessing = confirm('该分类下的商品是否需要加工？\n点击确定=需要加工\n点击取消=不需要加工');
+  var params = new URLSearchParams({id: id, name: name.trim(), needProcessing: needProcessing ? 'true' : 'false'});
+
+
+  fetch('/merchant/products/category/save', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:params})
+
+
+    .then(r => r.json())
+
+
+    .then(function(d) { if (d.success) { alert('修改成功'); location.reload(); } else alert('修改失败：' + (d.error||'未知错误')); })
+
+
+    .catch(function(e) { alert('请求失败' + e.message); });
+
+
+}
+
+
+
+
+
+function deleteCategory(id) {
+
+
+  if (!confirm('确认删除该分类？')) return;
+
+
+  fetch('/merchant/products/category/' + id + '/delete', {method:'POST'})
+
+
+    .then(r => r.json())
+
+
+    .then(function(d) { if (d.success) { alert('删除成功'); location.reload(); } else alert('删除失败：' + (d.error||'未知错误')); })
+
+
+    .catch(function(e) { alert('请求失败' + e.message); });
+
+
+}
+
+
+</script>
+
+
+
+
+
+
+<!-- ===== AI 商品录入助手（浮窗） ===== -->
+<style>
+#aibFab{position:fixed;right:24px;bottom:24px;z-index:1050;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;box-shadow:0 4px 16px rgba(99,102,241,.45);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+#aibFab:hover{transform:scale(1.06);}
+#aibPanel{position:fixed;right:24px;bottom:92px;z-index:1050;width:400px;max-width:calc(100vw - 32px);height:540px;max-height:calc(100vh - 150px);background:var(--surface);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.2);display:none;flex-direction:column;overflow:hidden;}
+#aibPanel.open{display:flex;}
+.aib-head{padding:12px 16px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:600;display:flex;justify-content:space-between;align-items:center;font-size:14px;}
+.aib-msgs{flex:1;overflow-y:auto;padding:12px;background:#f8f9fb;}
+.aib-msg{margin-bottom:10px;display:flex;flex-direction:column;}
+.aib-msg.user{align-items:flex-end;}
+.aib-msg .bubble{max-width:84%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.aib-msg.user .bubble{background:#6366f1;color:#fff;border-bottom-right-radius:4px;}
+.aib-msg.bot .bubble{background:var(--surface);color:#1a1b1c;border:1px solid #e5e7eb;border-bottom-left-radius:4px;}
+.aib-msg .img{max-width:180px;border-radius:8px;margin-top:4px;border:1px solid #e5e7eb;}
+.aib-input{display:flex;gap:8px;padding:10px;border-top:1px solid #eef0f3;background:var(--surface);align-items:flex-end;}
+.aib-input textarea{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;resize:none;height:38px;line-height:1.4;}
+.aib-input button{border:none;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;}
+.aib-send{background:#6366f1;color:#fff;}
+.aib-up{background:#f3f4f6;color:#374151;}
+.aib-draft{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:12.5px;}
+.aib-draft h6{margin:0 0 6px;color:#92400e;font-size:13px;}
+.aib-go-btn{background:#f59e0b;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;width:100%;font-weight:600;}
+.aib-go-btn:hover{background:#d97706;}
+.aib-loading{display:inline-flex;align-items:center;gap:6px;color:#6b7280;font-size:12.5px;}
+.aib-loading .sp{width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#6366f1;border-radius:50%;animation:aibSpin .8s linear infinite;}
+@keyframes aibSpin{to{transform:rotate(360deg);}}
+</style>
+<button id="aibFab" title="AI 商品录入助手"><i class="fas fa-robot"></i></button>
+<div id="aibPanel">
+  <div class="aib-head"><span><i class="fas fa-robot me-1"></i>AI 商品录入助手</span><button type="button" onclick="aibToggle(false)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;">&times;</button></div>
+  <div class="aib-msgs" id="aibMsgs"></div>
+  <div class="aib-input">
+    <button type="button" class="aib-up" onclick="document.getElementById('aibFile').click()" title="上传图片"><i class="fas fa-image"></i></button>
+    <textarea id="aibInput" placeholder="输入商品描述，或上传商品图片，AI 自动录入…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();aibSend();}"></textarea>
+    <button type="button" class="aib-send" onclick="aibSend()"><i class="fas fa-paper-plane"></i></button>
+    <input type="file" id="aibFile" accept="image/*" style="display:none;" onchange="aibFileChosen(this)">
+  </div>
+</div>
+<script>
+var aibDraftData = null;
+function aibToggle(open){
+  var p = document.getElementById('aibPanel');
+  if(open){ p.classList.add('open'); document.getElementById('aibInput').focus(); }
+  else p.classList.remove('open');
+}
+document.getElementById('aibFab').addEventListener('click', function(){
+  var p = document.getElementById('aibPanel');
+  if(p.classList.contains('open')){ p.classList.remove('open'); return; }
+  aibToggle(true);
+  if(document.querySelectorAll('#aibMsgs .aib-msg').length === 0){
+    aibMsg('bot', '你好，我是 AI 商品录入助手 📦\n\n你可以：\n1. 上传商品图片（镜架/镜片/包装），我自动识别品牌、型号、颜色、材质、规格\n2. 输入商品文字描述，我整理成上架信息\n\n我会生成批量上架草稿，你审核确认后再上架。');
+  }
+});
+function aibMsg(role, html){
+  var box = document.getElementById('aibMsgs');
+  var div = document.createElement('div');
+  div.className = 'aib-msg ' + role;
+  div.innerHTML = '<div class="bubble">' + html + '</div>';
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+function aibLoading(){ return aibMsg('bot','<span class="aib-loading"><span class="sp"></span> AI 思考中…</span>'); }
+function aibFileChosen(input){
+  var f = input.files[0]; if(!f) return;
+  var fd = new FormData(); fd.append('file', f);
+  aibMsg('user','<img class="img" src="' + URL.createObjectURL(f) + '">');
+  var loading = aibLoading();
+  fetch('/merchant/api/ai/upload', {method:'POST', body:fd}).then(function(r){return r.json();}).then(function(d){
+    if(d.success){ aibCall('', [d.data.url]); }
+    else{ loading.remove(); aibMsg('bot','上传失败：' + d.message); }
+  }).catch(function(e){ loading.remove(); aibMsg('bot','上传异常，请重试'); });
+  input.value = '';
+}
+function aibSend(){
+  var input = document.getElementById('aibInput');
+  var text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  aibMsg('user', text.replace(/</g,'&lt;'));
+  aibCall(text, []);
+}
+function aibCall(text, imageUrls){
+  var loading = aibLoading();
+  var body = {agentType:'PRODUCT_IMPORT', userInput:text, imageUrls:imageUrls||[]};
+  fetch('/merchant/api/ai/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(res){
+    loading.remove();
+    if(!res.success){ aibMsg('bot','出错了：' + (res.message||res.errorMessage||'未知错误')); return; }
+    var html = (res.message||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    aibMsg('bot', html);
+    if(res.draftType && res.draftId){
+      aibMsg('bot', '<div class="aib-draft"><h6><i class="fas fa-file-invoice me-1"></i>已生成草稿 #' + res.draftId + '</h6><div>可到「数字员工中心 → AI 草稿箱」查看并审核。</div><button type="button" class="aib-go-btn" onclick="window.location.href=&quot;/merchant/ai/drafts&quot;"><i class="fas fa-external-link-alt me-1"></i>去草稿箱处理</button></div>');
+    }
+    if(res.suggestions && res.suggestions.length){
+      aibMsg('bot', res.suggestions.map(function(x){return '• ' + x;}).join('<br>'));
+    }
+  }).catch(function(e){ loading.remove(); aibMsg('bot','网络异常，请重试'); });
+}
+</script>
+
+<script>
+/* 商品描述：插入图片（按钮选择 / Ctrl+V 粘贴） */
+function insertDescImage() {
+  var input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = function() {
+    if (!this.files || !this.files.length) return;
+    var fd = new FormData();
+    fd.append('file', this.files[0]);
+    fetch('/merchant/media/upload', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d.url) insertDescHtml('<img src="' + d.url + '" alt="商品图片" style="max-width:100%;border-radius:8px;margin:8px 0">');
+        else alert('图片上传失败');
+      }).catch(function(e) { alert('图片上传失败：' + e.message); });
+  };
+  input.click();
+}
+
+function insertDescHtml(html) {
+  var ta = document.getElementById('descriptionInput');
+  if (!ta) return;
+  var start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+  var end = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+  var prefix = '';
+  if (ta.value.length > 0 && ta.value.charAt(end - 1) !== '\n') prefix = '\n';
+  ta.value = ta.value.slice(0, start) + prefix + html + '\n' + ta.value.slice(end);
+}
+
+function bindDescPaste() {
+  var ta = document.getElementById('descriptionInput');
+  if (!ta) return;
+  ta.addEventListener('paste', function(e) {
+    var items = (e.clipboardData || {}).items || [];
+    var imgItem = null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image') === 0) { imgItem = items[i]; break; }
+    }
+    if (!imgItem) return;
+    e.preventDefault();
+    var file = imgItem.getAsFile();
+    if (!file) return;
+    var fd = new FormData();
+    fd.append('file', file);
+    fetch('/merchant/media/upload', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d.url) insertDescHtml('<img src="' + d.url + '" alt="商品图片" style="max-width:100%;border-radius:8px;margin:8px 0">');
+        else alert('图片上传失败');
+      }).catch(function(err) { alert('图片上传失败：' + err.message); });
+  });
+}
+if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', bindDescPaste); }
+else { bindDescPaste(); }
+</script>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 给所有推荐相关元素绑定点击事件
+    document.querySelectorAll('[data-product-id]').forEach(el => {
+        if (el.classList.contains('tag-chip') || el.textContent.trim() === '未设置') {
+            el.addEventListener('click', function() {
+                const productId = this.dataset.productId;
+                const currentText = this.textContent.trim();
+                
+                // 循环切换：未设置 -> 精品 -> 新品 -> 热销 -> 未设置
+                let nextField;
+                let nextValue;
+                if (currentText === '未设置') {
+                    nextField = 'isRecommend';
+                    nextValue = 1;
+                } else if (currentText === '精品') {
+                    nextField = 'isNew';
+                    nextValue = 1;
+                } else if (currentText === '新品') {
+                    nextField = 'isHot';
+                    nextValue = 1;
+                } else if (currentText === '热销') {
+                    nextField = 'isRecommend';
+                    nextValue = 0;
+                } else {
+                    return;
+                }
+                
+                fetch(`/merchant/products/toggle-recommend`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `productId=${productId}&field=${nextField}&value=${nextValue}`
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        // 刷新当前页面
+                        location.reload();
+                    } else {
+                        alert('操作失败：' + data.error);
+                    }
+                })
+                .catch(err => {
+                    alert('网络错误：' + err);
+                });
+            });
+        }
+    });
+});
+</script>
+
+</body>
+
+
+</html>
+
+
+
+
+
+
+
+
+
+
+

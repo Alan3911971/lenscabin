@@ -1,0 +1,128 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家|">库存管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2">
+        <div class="pv2-head">
+          <div class="pv2-head-titles">
+            <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+          </div>
+        </div>
+
+        <!-- 指标卡：口径为全部门店库存，不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <!-- 低库存预警横幅 -->
+        <div th:if="${!lowStockAlerts.isEmpty()}" class="alert alert-danger">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <strong>库存预警!</strong> 以下商品库存不足:
+            <span th:each="a : ${lowStockAlerts}" class="d-block ms-3 small">
+                <span th:text="${a.storeName}">门店</span> -
+                <span th:text="${a.frameName}">镜架</span> -
+                <strong class="text-danger" th:text="${a.quantity + '件'}">0</strong>
+            </span>
+        </div>
+
+        <!-- 筛选 -->
+        <div class="pv2-panel pv2-filters">
+          <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+            <div class="pv2-panel-bd">
+                <form class="row g-2 align-items-end" method="get">
+                    <div class="col-auto">
+                        <label class="form-label small">门店</label>
+                        <select name="storeId" class="form-select form-select-sm" style="width:auto;">
+                            <option value="">全部门店</option>
+                            <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"
+                                th:selected="${storeId == s.id}"></option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small">低库存阈值</label>
+                        <select name="lowStock" class="form-select form-select-sm" style="width:auto;">
+                            <option value="0">全部</option>
+                            <option value="5" th:selected="${lowStock == 5}">≤5</option>
+                            <option value="10" th:selected="${lowStock == 10}">≤10</option>
+                            <option value="20" th:selected="${lowStock == 20}">≤20</option>
+                        </select>
+                    </div>
+                    <div class="col-auto pt-3">
+                        <button class="btn btn-sm btn-primary"><i class="fas fa-filter me-1"></i>筛选</button>
+                    </div>
+                    <div class="col-auto pt-3">
+                        <a th:href="@{/merchant/inventory/logs}" class="btn btn-sm btn-outline-info">
+                            <i class="fas fa-history me-1"></i>库存日志
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 库存表 -->
+        <div class="pv2-panel">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-cubes me-2"></i>全部门店库存</h6>
+                <span class="badge bg-secondary" th:text="${#lists.size(inventories)}">0</span>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div th:if="${#lists.isEmpty(inventories)}" class="text-center py-5 text-muted">
+                    <i class="fas fa-cubes fa-3x mb-3 d-block"></i>
+                    <span>暂无库存数据</span>
+                </div>
+                <table class="table table-hover mb-0" th:unless="${#lists.isEmpty(inventories)}">
+                    <thead class="table-light">
+                        <tr>
+                            <th>门店</th>
+                            <th>镜架</th>
+                            <th>库存</th>
+                            <th>状态</th>
+                            <th style="width:96px">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="inv : ${inventories}">
+                            <td th:text="${inv.storeId}">门店ID</td>
+                            <td th:text="${inv.frameName}">镜架名称</td>
+                            <td>
+                                <strong th:classappend="${inv.quantity <= 5 ? 'text-danger' : inv.quantity <= 10 ? 'text-warning' : 'text-success'}"
+                                    th:text="${inv.quantity}">0</strong>
+                            </td>
+                            <td>
+                                <span th:if="${inv.quantity <= 0}" class="badge bg-danger">缺货</span>
+                                <span th:if="${inv.quantity > 0 and inv.quantity <= 5}" class="badge bg-warning">偏低</span>
+                                <span th:if="${inv.quantity > 5 and inv.quantity <= 10}" class="badge bg-info">正常</span>
+                                <span th:if="${inv.quantity > 10}" class="badge bg-success">充足</span>
+                            </td>
+                            <td>
+                                <span class="row-actions">
+                                    <span class="row-readonly" title="库存记录为只读，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 镜架汇总 -->
+        <div th:if="${!totalByFrame.isEmpty()}" class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-chart-pie me-2"></i>镜架库存汇总</h6>
+            </div>
+            <div class="card-body">
+                <div th:each="e : ${totalByFrame}" class="d-flex justify-content-between border-bottom py-1">
+                    <span th:text="${e.key}">镜架</span>
+                    <span class="fw-bold" th:text="${e.value + '件'}">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

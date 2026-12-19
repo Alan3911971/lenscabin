@@ -1,0 +1,253 @@
+================================================================================
+LensCabin 系统 全景架构图 v10.0（现状校准版）
+================================================================================
+
+ LensCabin 整体项目
+ ├── AI 试戴机全栈研发（机器系统功能）
+ └── 更多功能模块（门店后台全链路 12 大模块）
+
+系统: SaaS(我们) -> 商家(原"工厂",唯一客户) -> 门店(终端) -> 消费者
+编制: 2026-07-30 (v10.1 更新)
+版本说明: v9.0 基础上新增门店后台全链路(12 大模块)+ 生产部署
+基准: Z:\workspace-java\lenscabin-platform（唯一权威）+ NAS 192.168.31.228 + 121.229.160.2 生产环境
+
+图例: ✅ 已实现并部署  🟡 部分实现  🔲 规划中
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第一卷：商业模式与收入
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+收入全部来自商家（唯一客户）：
+  ① 系统销售 — 年费/按门店数收费
+  ② API额度批发 — 火山图生图按次 + 模型API按token
+  ③ 增值服务 — 数据分析Pro/装修模板/高级打印
+
+额度流转：我们采购 -> 加价批发给商家 -> 商家加价分销给门店 -> 门店消耗
+✅ 批发/分销/消耗扣减链路已落地（lc_wholesale_* / lc_store_quota_* 表）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第二卷：账号体系
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ SaaS超管（SAAS_ADMIN）— 开通商家、额度批发、系统配置
+✅ 商家管理员 — ERP+MES 生产管理/数据收集/门店额度分配
+✅ 门店店长/店员/验光师 — 配镜开单/验光/库存/会员/营销/马维斯
+✅ 消费者 — 注册登录/下单/试戴/评价/种草广场
+
+认证实现:
+  🟡 无 Spring Security。Session + UserSession(AuthService) 三端各自拦截器:
+     AdminAuthInterceptor / FactoryAuthInterceptor / MerchantAuthInterceptor
+     密码用 spring-security-crypto BCrypt 哈希
+  🟡 门店后台与 SaaS 后台同一个 mod-admin.jar:8089，靠角色区分菜单
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第三卷：部署形态
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+一、生产环境（121.229.160.2 宝塔面板）
+  服务目录 /opt/lenscabin
+  全部服务绑定 127.0.0.1（规矩#26），nginx 反代 + HTTPS 对外
+  SSH: 端口 5366
+
+  域名路由（2026-07-30 v10.1 更新）:
+    lenscabin.com (HTTPS ✅)
+      ├── /           → :8080  mod-site-frontend  消费者商城
+      ├── /api/       → :8081  mod-site-api       REST API
+      ├── /admin/     → :8089  mod-admin          商家管理+门店后台（共用登录）
+      └── /merchant/  → :8090  mod-merchant       商家后台(ERP)
+    saas.lenscabin.com (HTTPS ✅)
+      └── /           → :8089  mod-admin          SaaS后台（独立登录）
+
+    登录分流（AdminHomeController.login）：
+      SiteUser(ADMIN) → SAAS_ADMIN(仅saas域名) → SaaS全局总览
+      SiteUser(ADMIN) → FACTORY_ADMIN(lenscabin.com/admin) → 商家管理
+      StoreStaff      → STORE_MANAGER/STAFF → 门店管理（管理本店）
+
+  四服务状态: ✅ store / ✅ api / ✅ saas / ✅ merchant
+  部署链路: NAS → mvn package -Pprod → scp → /opt/lenscabin
+
+二、AI 网关 & 飞书接入（NAS 192.168.31.228 Docker）
+  cc-connect（Docker）以 ccuser(uid=1026)非 root 运行
+  OmniRoute v3.8.46 :20128 (priority-fallback 42 模型)
+  日志中心: :20131
+  MCP 工具 80 个: codegraph(43) + firecrawl(22) + superpowers(2) + omniroute(13)
+
+三、开发环境（本机 192.168.31.207 Windows 11 Git Bash）
+  Claude Code + Codex CLI + Kimi CLI
+  MCP 工具（97）: OmniRoute 25 + Firecrawl 26 + CodeGraph 42 + Superpowers 2 + Codex 2
+  NAS 连接: SSH + SMB（Z: 盘）
+  Node.js v26.3.0
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第四卷：代码模块实况
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Maven reactor 7 模块（根 pom <modules>）:
+  mod-common / mod-saas-core / mod-site-api / mod-site-frontend
+  mod-admin / mod-data-init / mod-merchant
+
+可执行应用:
+  mod-site-frontend  :8080  消费者商城
+  mod-site-api       :8081  REST API (10 Controller)
+  mod-admin          :8089  SaaS管理+门店后台 (34+ Controller)
+  mod-merchant       :8090  商家后台 ERP
+
+数据库: 70 张 lc_ 表（2026-07-30 最新）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第五卷：门店后台 12 大模块（v10.0 新增）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+模块定位：面向眼镜行业的全链路新零售一体化管理平台
+架构：「总部 + 门店」二级管理
+四大 AI 能力：AI 试戴设备 / AI 开单助手 / 内容生成 Agent / 流程自动化 Agent
+五统一：交易统一 / 库存统一 / 会员统一 / 财务统一 / 数据统一
+
+1. 📊 控制数据大屏
+   DashboardService + dashboard.html 重写
+   8 指标卡片(商家/门店/订单/营收/会员/商品/图生图/模型Token)
+   Chart.js 柱状图(月度订单趋势) + 饼图(额度消耗)
+
+2. 💳 交易管理
+   SpectacleOrder +orderType 字段(GOODS/GROUP_BUY/FLASH_SALE/FISSION)
+   +channelType(门店/线上/渠道) +orderSource(试戴转化/直接到店)
+   OrderStatisticsService(按类型/渠道/来源统计)
+
+3. 🧑‍💼 门店导购管理(AI 试戴机 + AI 开单助手)
+   ⚠️ 试戴机能力边界：仅输出顾客基础信息 + 最终确认款式
+   3.1 导购管理 - GuideProfile + StoreGuideController + 3 模板
+   3.2 导购订单 - AiOrderService(173 行,16 参数解析) + StoreGuideOrderController(9 端点) + 4 模板
+       来源双轨: 试戴转化 / 直接到店
+       AI 开单流程: 指令→商品确认→配镜参数→价格→备注→生成
+       支付闭环: 盲盒参与→扫码聚合支付 / 会员双账户余额
+   3.3 导购业绩 - GuideReportService + StoreGuideReportController + 3 模板
+
+4. 👓 商品管理(二级库存)
+   PurchaseOrder(采购入库) + TransferOrder(调拨) + Stocktake(盘点)
+   InventoryService(入库/出库/盘点/AI 自动入库/库存预警) + 5 模板
+
+5. 🏪 店铺装修
+   ShopTemplate(模板) + ImageAsset(图库) + ShopDesignController + 3 模板
+
+6. 📁 内容 & 🎬 种草短视频
+   ContentItem(AI 生成→审核→视频→多平台) + ContentController2 + 2 模板
+
+7. 🎉 营销中心
+   7.1 优惠券 - Coupon + CouponRecord + CouponService + 2 模板
+   7.2 秒杀 - FlashSale + FlashSaleService(库存锁定/超卖拦截) + 2 模板
+   7.3 拼团 - GroupBuy + GroupBuyOrder + GroupBuyService(阶梯) + 2 模板
+   7.4 297 裂变 - FissionPlan + FissionRelation + FissionReward + FissionService + 3 模板
+   7.5 盲盒营销(支付前置式)
+       6 类奖品: 折扣/免单/裂变任务/分天消费余额/实物/权益券
+       概率抽奖 + 保底 + 全渠道开盒 + 核销统计
+       5 Entity + BlindBoxService + MemberWalletService + 6 模板
+
+8. 💰 财务管理
+   Settlement(对账) + Withdrawal(提现) + Commission(佣金)
+   FinanceService(营收聚合/佣金计算/提现审批) + 4 模板
+
+9. 🤖 马维斯虚拟办公室
+   AgentWorkflow(n+8 流程) + MavisOfficeController2 + 2 模板
+
+10. ⚙️ 系统设置
+    ShippingZone(运费模板) + ShippingController + 2 模板
+
+✅ 全部 12 模块编译通过(mod-common + mod-saas-core + mod-admin BUILD SUCCESS)
+✅ 已部署到生产 121.229.160.2 (JAR 57M, 14 个新端点全部 302)
+📊 数据库: 70 张 lc_ 表
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第六卷：AI 能力现状 & MCP 工具链
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+一、AI 服务（应用层）
+  ✅ AiAgentService（mod-saas-core）— 6种场景合一
+  ✅ AiOrderService — AI 对话式开单(16 参数解析)
+  ✅ BlindBoxService — 盲盒概率抽奖
+  ✅ HuoshanTryonService — 火山图生图试戴
+
+二、AI 网关（OmniRoute v3.8.46）
+  地址: http://192.168.31.228:20128/v1
+  组合: priority-fallback（42模型阶梯降级）
+
+三、MCP 工具链（80 个工具，4/4 全通）
+  codegraph(43) + firecrawl(22) + superpowers(2) + omniroute(13)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第七卷：数据表分组（70张，lc_ 前缀）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SaaS/额度: lc_factory / lc_wholesale_quota_* / lc_quota_* / lc_merchant_*
+门店运营: lc_spectacle_order / lc_prescription / lc_store / lc_store_*
+产品/订单: lc_product / lc_category / lc_order / lc_order_item / lc_cart_item
+AI/试戴: lc_tryon_record / lc_tryon_device / lc_ai_call_log
+社交: lc_social_like / lc_social_comment
+导购: lc_guide_profile
+营销: lc_coupon / lc_coupon_record / lc_flash_sale / lc_group_buy / lc_group_buy_order
+     lc_blind_box / lc_blind_box_prize / lc_blind_box_record
+裂变: lc_fission_plan / lc_fission_relation / lc_fission_reward
+财务: lc_settlement / lc_withdrawal / lc_commission
+库存: lc_purchase_order / lc_transfer_order / lc_stocktake
+钱包: lc_member_wallet / lc_wallet_transaction
+店铺: lc_shop_template / lc_image_asset
+内容: lc_content_item
+马维斯: lc_agent_workflow
+物流: lc_shipping_zone
+
+
+================================================================================
+v10.1 | 2026-07-30 | 门店后台全链路 + 域名路由 + 登录分流
+上一版: v9.0(2026-07-29) — 架构基准
+================================================================================
+
+================================================================================
+v10.0 补充卷: 试戴机额度流转知识图谱 (2026-07-30)
+================================================================================
+
+一、三层额度流（SaaS→商家→门店）
+
+  SaaS 软件公司（我们 LensCabin）
+    │ 向火山引擎/模型供应商采购额度（内部台账，QuotaPurchase 表）
+    │ 批发价卖给商家
+    ▼
+  商家（mod-merchant:8090 /merchant/*）
+    │ 充值付费给 SaaS → WholesaleQuotaTryon.balance 增加
+    │ 给门店分配额度（storeRecharge）
+    │   → 扣 WholesaleQuotaTryon.balance
+    │   → 加 StoreQuotaTryon.balance
+    │   → 写 QuotaConsumption 流水（source=MERCHANT_RECHARGE）
+    ▼
+  门店试戴消耗（mod-site-api:8081 /api/v1/device/*）
+    │ 前置检查: StoreQuotaTryon.balance >= 1?
+    │   → 不够: 返回"余额不足，请联系商家充值"（不调火山）
+    │   → 够了: 先扣额度 → 再调火山 SeedEdit 3.0
+    │ → 写 QuotaConsumption 流水（source=DEVICE）
+    │ → 写 TryonRecord 试戴记录
+    ▼
+  火山引擎（LensCabin 企业账户统一承担）
+
+二、OmniRoute 位置
+  OmniRoute 只负责模型路由（priority-fallback 42模型阶梯降级）
+  不需要同步额度到 SaaS 表，只要组合模型对上即可
+  地址: http://192.168.31.228:20128/v1 或 http://lingdie.com:20128/v1
+
+三、试戴→导购→开单→生产（两条并行路径）
+
+  试戴完成 → lc_tryon_record（guideId=设备绑定导购）
+  → 导购工作台（mod-admin:8089）看到"待跟进"
+  → POST /admin/store/guide-order/from-tryon/{tryonRecordId}
+  → AiOrderService.startFromTryon（读镜框→预填订单→16参数引导）
+  → 配镜单（lc_spectacle_order）
+  → 业绩归导购
+
+  路径A: 门店自制作+代发快递
+    试戴→开单→付款→门店配镜→快递发货
+  路径B: 商家批量下单+工厂生产
+    多门店订单汇总→批量下单到商家后台(mod-merchant:8090)→工厂生产→出货

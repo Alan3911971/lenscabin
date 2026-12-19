@@ -1,0 +1,784 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|会员数据 - 商家|">会员数据</title></head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div class="merchant-header" th:replace="~{layout :: header('会员数据')}"></div><div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="'会员数据'">页面</h1>
+    <div class="text-muted small mt-1">门店全部会员档案（线上 / 试戴舱 / 手动 / 线下各渠道），与是否参加活动无关；
+      渠道筛选只是视图过滤，不改变全量口径。参加知遇会员等活动的客人另见 <a th:href="@{/merchant/fission/members}">入会会员</a>。</div>
+    <!-- 2026-12-02：会员归属总店，二级店只看「在本店消费过的总店会员」 -->
+    <div class="text-warning small mt-1" th:if="${memberScopeNote != null}" th:text="${memberScopeNote}"></div>
+  </div>
+</div>
+
+<div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores}"><i class="fas fa-arrow-left me-1"></i>返回门店列表</a>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="text-muted small" th:if="${isFactoryAdmin}">总部视角 — 当前查看门店：<span class="fw-bold" th:text="${store.storeName}"></span></div>
+        <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}/customers/export(id=${store.id}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}"><i class="fas fa-download me-1"></i>导出Excel</a>
+        <!-- 2026-12-02：会员归属总店，二级店不新建会员档案，只在总店视角给这个按钮 -->
+        <button class="btn btn-sm btn-primary" type="button" th:if="${memberScopeNote == null}" data-bs-toggle="modal" data-bs-target="#addMemberModal"><i class="fas fa-user-plus me-1"></i>添加会员</button>
+    </div>
+</div>
+
+<!-- 会员统计卡片 -->
+<div class="pv2-stats">
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">会员总数</span>
+    <span class="pv2-stat-val" th:text="${totalMembers}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">今日新增</span>
+    <span class="pv2-stat-val is-ok" th:text="${todayNew}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">本周新增</span>
+    <span class="pv2-stat-val" th:text="${weekNew}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">本月新增</span>
+    <span class="pv2-stat-val" th:text="${monthNew}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">试戴总次数</span>
+    <span class="pv2-stat-val" th:text="${totalTryonCount}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">有试戴会员</span>
+    <span class="pv2-stat-val is-accent" th:text="${membersWithTryon}">0</span>
+  </div>
+</div>
+
+<!-- 渠道筛选-->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2 d-flex align-items-center gap-3 flex-wrap">
+        <span class="text-muted small"><i class="fas fa-filter me-1"></i>渠道筛选：</span>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id})}" th:classappend="${selectedChannel == null} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">全部</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, channel='ONLINE')}" th:classappend="${selectedChannel == 'ONLINE'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">线上</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, channel='TRYON')}" th:classappend="${selectedChannel == 'TRYON'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">试戴舱</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, channel='MANUAL')}" th:classappend="${selectedChannel == 'MANUAL'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">手动添加</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, channel='OFFLINE')}" th:classappend="${selectedChannel == 'OFFLINE'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">线下</a>
+    </div>
+</div>
+
+<!-- 试戴来源筛选-->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2 d-flex align-items-center gap-3 flex-wrap">
+        <span class="text-muted small"><i class="fas fa-vr-cardboard me-1"></i>试戴来源：</span>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id})}" th:classappend="${selectedTryonSource == null} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">全部</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, tryonSource='ONLINE')}" th:classappend="${selectedTryonSource == 'ONLINE'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">线上试戴</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, tryonSource='DEVICE')}" th:classappend="${selectedTryonSource == 'DEVICE'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">AI试戴机试戴</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, tryonSource='KIOSK')}" th:classappend="${selectedTryonSource == 'KIOSK'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">试戴舱</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, tryonSource='MOBILE')}" th:classappend="${selectedTryonSource == 'MOBILE'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">手机试戴</a>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${store.id}, tryonSource='PC')}" th:classappend="${selectedTryonSource == 'PC'} ? 'btn btn-sm btn-dark' : 'btn btn-sm btn-outline-secondary'">电脑试戴</a>
+    </div>
+</div>
+
+<div class="pv2-panel">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-users me-2 text-primary"></i><span class="fw-bold">全渠道会员</span> <span class="badge bg-light text-muted" th:text="${#lists.size(customerRows)} + ' 人'"></span></span>
+    </div>
+    <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr>
+                    <th>#</th><th>会员</th><th>手机号</th><th>渠道</th><th>试戴来源</th><th>试戴次数</th><th>最近试戴</th><th>最后到店</th><th>操作</th>
+                </tr></thead>
+                <tbody>
+                    <tr th:each="row, st : ${customerRows}">
+                        <td class="text-muted" th:text="${st.index + 1}"></td>
+                        <td><span th:classappend="${row.nameSource == 'REAL'} ? 'fw-bold' : 'text-muted'" th:text="${row.name}"></span><span class="badge bg-light text-secondary border ms-1 fw-normal" th:if="${row.nameSource == 'WECHAT'}">微信昵称</span><div class="text-muted small" th:if="${row.userId != null}" th:text="|ID: ${row.userId}|"></div></td>
+                        <td th:text="${row.phone}"></td>
+                        <td><span th:classappend="'badge ' + (${row.channel} == 'ONLINE' ? 'bg-primary text-white' : (${row.channel} == 'TRYON' ? 'bg-warning text-dark' : (${row.channel} == 'OFFLINE' ? 'bg-secondary text-white' : 'bg-success text-white')))" th:text="${row.channelName}"></span></td>
+                        <td>
+                            <span th:if="${row.tryonSource == 'ONLINE'}" class="badge bg-info text-white">线上试戴</span>
+                            <span th:if="${row.tryonSource == 'DEVICE'}" class="badge bg-danger text-white">AI试戴机</span>
+                            <span th:if="${row.tryonSource == 'KIOSK'}" class="badge bg-warning text-dark">试戴舱</span>
+                            <span th:if="${row.tryonSource == 'MOBILE'}" class="badge bg-primary text-white">手机试戴</span>
+                            <span th:if="${row.tryonSource == 'PC'}" class="badge bg-secondary text-white">电脑试戴</span>
+                            <span th:if="${row.tryonSource == null}" class="text-muted small">-</span>
+                        </td>
+                        <td><span class="badge bg-primary text-white" th:text="${row.tryonCount} + ' 次'"></span></td>
+                        <td th:text="${row.lastTryon != null} ? ${#temporals.format(row.lastTryon, 'yyyy-MM-dd HH:mm')} : '-'"></td>
+                        <td th:text="${row.lastVisitAt != null} ? ${#temporals.format(row.lastVisitAt, 'yyyy-MM-dd HH:mm')} : '-'"></td>
+                        <td>
+                            <a class="row-act" th:href="@{/merchant/stores/{id}/customers/{mid}(id=${store.id}, mid=${row.memberId})}"><i class="fas fa-address-card me-1"></i>档案</a>
+                            <!--/* 2026-12-02 业务口径：不再后台开单，顾客直接在小程序下单购买。此按钮隐藏，后端开单接口保留。 */-->
+                            <!--/*
+                            <button class="row-act" type="button" th:data-bs-target="${'#orderModal' + row.memberId}" data-bs-toggle="modal" th:data-name="${row.name}" th:data-phone="${row.phone}"><i class="fas fa-cash-register me-1"></i>开单</button>
+                            */-->
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(customerRows)}"><td colspan="9" class="text-center text-muted py-5">
+                        <i class="fas fa-inbox fa-2x mb-2 d-block"></i>暂无会员数据
+                    </td></tr>
+                </tbody>
+            </table>
+            <!-- 分页控件 -->
+            <div class="d-flex justify-content-end align-items-center mt-3 p-2 bg-light rounded">
+                <span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${totalPages} + ' 页'">-</span>
+                <div class="d-flex align-items-center gap-2 me-3">
+                    <span class="small text-muted">每页显示：</span>
+                    <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+                        <option value="10" th:selected="${size == 10}">10条</option>
+                        <option value="20" th:selected="${size == 20}">20条</option>
+                        <option value="50" th:selected="${size == 50}">50条</option>
+                        <option value="100" th:selected="${size == 100}">100条</option>
+                        <option value="200" th:selected="${size == 200}">200条</option>
+                        <option value="500" th:selected="${size == 500}">500条</option>
+                        <option value="1000" th:selected="${size == 1000}">1000条</option>
+                    </select>
+                </div>
+                <nav>
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item" th:classappend="${page == 1} ? 'disabled'">
+                            <a class="page-link" th:href="@{/merchant/stores/{id}/customers(id=${store.id}, page=${page - 1}, size=${size}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}">上一页</a>
+                        </li>
+                        <li class="page-item active" th:if="${page > 1}">
+                            <a class="page-link" th:href="@{/merchant/stores/{id}/customers(id=${store.id}, page=${page - 1}, size=${size}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}" th:text="${page - 1}">1</a>
+                        </li>
+                        <li class="page-item active">
+                            <span class="page-link" th:text="${page}">1</span>
+                        </li>
+                        <li class="page-item" th:if="${page < totalPages}">
+                            <a class="page-link" th:href="@{/merchant/stores/{id}/customers(id=${store.id}, page=${page + 1}, size=${size}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}" th:text="${page + 1}">2</a>
+                        </li>
+                        <li class="page-item" th:classappend="${page == totalPages} ? 'disabled'">
+                            <a class="page-link" th:href="@{/merchant/stores/{id}/customers(id=${store.id}, page=${page + 1}, size=${size}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}">下一页</a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+            <script>
+            function changePageSize(size) {
+                var url = new URL(window.location.href);
+                url.searchParams.set('size', size);
+                url.searchParams.set('page', '1');
+                window.location.href = url.toString();
+            }
+            </script>
+        </div>
+    </div>
+</div>
+</div></div>
+
+<!-- 添加会员弹窗 -->
+<div class="modal-overlay" id="addMemberModal" style="display:none;">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form th:action="@{/merchant/stores/{id}/members/add(id=${store.id})}" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-user-plus me-2"></i>添加会员</h5>
+                    <button type="button" class="btn-close" onclick="this.closest('.modal-overlay').style.display='none'"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">姓名 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">手机号</label>
+                        <input type="text" class="form-control" name="phone">
+                    </div>
+                    <div class="form-text text-muted">手动添加的会员渠道为「手动添加」</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" onclick="this.closest('.modal-overlay').style.display='none'">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 开单弹窗 -->
+<div th:each="row, st : ${customerRows}">
+    <div class="modal fade modal-overlay" th:id="'orderModal' + ${row.memberId}" style="display:none;">
+        <div class="modal-dialog modal-lg" style="max-width:800px;">
+            <div class="modal-content" style="max-width:800px;">
+                <form th:action="@{/merchant/stores/{id}/members/{memberId}/order(id=${store.id}, memberId=${row.memberId})}" method="post">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="fas fa-cash-register me-2"></i>开单 - <span th:text="${row.name}"></span></h5>
+                        <button type="button" class="btn-close" onclick="this.closest('.modal-overlay').style.display='none'"></button>
+                    </div>
+                    <div class="modal-body" style="max-height:75vh;overflow-y:auto;">
+
+                        <!-- 第一段：顾客信息 + 开单员 + 日期 -->
+                        <div class="card border-0 bg-light mb-3">
+                            <div class="card-body py-2">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-md-3">
+                                        <label class="form-label small text-muted mb-0">顾客</label>
+                                        <div class="fw-bold" th:text="${row.name}">-</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small text-muted mb-0">手机号</label>
+                                        <div class="small" th:text="${row.phone} ?: '-'">-</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small text-muted mb-0">开单员：</label>
+                                        <div class="small fw-bold" th:text="${session.merchantUser}">-</div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small text-muted mb-0">开单日期</label>
+                                        <div class="small" th:text="${#dates.format(#dates.createNow(), 'yyyy-MM-dd')}">-</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 第二段：已选商品列表 -->
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h6 class="mb-0"><i class="fas fa-shopping-cart me-1 text-primary"></i>已选商品</h6>
+                                <span class="badge bg-primary" th:id="'selCount' + ${row.memberId}">0</span>
+                            </div>
+                            <div class="table-responsive" style="min-height:60px;">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width:40px"></th>
+                                            <th>商品名称</th>
+                                            <th style="width:90px">单价</th>
+                                            <th style="width:80px">数量</th>
+                                            <th style="width:90px">小计</th>
+                                            <th style="width:80px">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody th:id="'selItems' + ${row.memberId}">
+                                        <tr><td colspan="6" class="text-center text-muted py-3">请从下方搜索并选择商品</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 第三段：商品搜索 + 多选 -->
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-body py-2">
+                                <div class="input-group input-group-sm mb-2">
+                                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                    <input type="text" class="form-control" placeholder="搜索商品名称/编码..." th:onkeyup="'searchProducts(' + ${row.memberId} + ', this.value)'">
+                                </div>
+                                <div th:id="'searchResults' + ${row.memberId}" style="max-height:200px;overflow-y:auto;">
+                                    <div class="text-center text-muted small py-2">输入关键词搜索商品</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 费用汇总 -->
+                        <div class="row g-2 mt-2">
+                            <div class="col-md-3">
+                                <label class="form-label small">加工费</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" name="processingFee" value="0" th:oninput="'calcTotal(' + ${row.memberId} + ')'">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">验光费</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" name="optometryFee" value="0">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">优惠抵扣</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" name="discountAmount" value="0" th:oninput="'calcTotal(' + ${row.memberId} + ')'">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">押金</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm" name="depositAmount" value="0">
+                            </div>
+                        </div>
+                        <div class="row g-2 mt-2">
+                            <div class="col-md-3">
+                                <label class="form-label small">支付方式</label>
+                                <select class="form-select form-select-sm" name="paymentMethod">
+                                    <option value="WECHAT">微信</option>
+                                    <option value="ALIPAY">支付宝</option>
+                                    <option value="CASH">现金</option>
+                                    <option value="CARD">银行卡</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">取镜方式</label>
+                                <select class="form-select form-select-sm" name="deliveryMode">
+                                    <option value="SELF_PICKUP">到店自提</option>
+                                    <option value="EXPRESS">代发快递</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">加工方式</label>
+                                <select class="form-select form-select-sm" name="processMode">
+                                    <option value="STORE_MADE">门店自制</option>
+                                    <option value="FACTORY_MADE">总部ERP生产</option>
+                                    <option value="NONE">成品直接销售</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">急单</label>
+                                <select class="form-select form-select-sm" name="urgent">
+                                    <option value="NORMAL">否</option>
+                                    <option value="URGENT">是</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small">备注</label>
+                                <input type="text" class="form-control form-control-sm" name="notes" placeholder="备注信息">
+                            </div>
+                        </div>
+                        <!-- 隐藏字段：商品JSON -->
+                        <input type="hidden" name="itemsJson" th:id="'itemsJson' + ${row.memberId}">
+                        <!-- 合计 -->
+                        <div class="d-flex justify-content-end align-items-center mt-2 gap-3">
+                            <span class="text-muted small">合计：</span>
+                            <span class="fw-bold fs-5 text-danger" th:id="'orderTotal' + ${row.memberId}">¥0.00</span>
+                        </div>
+
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" onclick="this.closest('.modal-overlay').style.display='none'">取消</button>
+                        <button type="button" class="btn btn-primary" th:onclick="'submitOrder(' + ${row.memberId} + ')'"><i class="fas fa-check me-1"></i>确认开单</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 收款弹窗 -->
+<div class="modal-overlay" id="paymentModal" style="display:none;">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="max-width:420px;">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title"><i class="fas fa-qrcode me-2"></i>扫码收款</h5>
+        <button type="button" class="btn-close btn-close-white" onclick="document.getElementById('paymentModal').style.display='none'"></button>
+      </div>
+      <div class="modal-body text-center">
+        <input type="hidden" id="payOrderId">
+        <input type="hidden" id="payAmount">
+        <input type="hidden" id="payPlatform" value="WECHAT">
+        <div class="mb-2">
+          <span class="text-muted small">订单号：</span><span class="fw-bold small font-monospace" id="payOrderNo">-</span>
+        </div>
+        <div class="mb-2">
+          <span class="text-muted small">顾客：</span><span class="fw-bold" id="payMemberName">-</span>
+        </div>
+        <div class="mb-3">
+          <span class="text-muted small">应收金额：</span><span class="fw-bold fs-4 text-danger" id="payAmountDisplay">¥0.00</span>
+        </div>
+        <div class="btn-group mb-3" role="group">
+          <button type="button" class="btn btn-dark platform-btn" id="btnWechat" onclick="switchPlatform('WECHAT')"><i class="fab fa-weixin me-1"></i>微信支付</button>
+          <button type="button" class="btn btn-outline-secondary platform-btn" id="btnAlipay" onclick="switchPlatform('ALIPAY')"><i class="fab fa-alipay me-1"></i>支付宝</button>
+        </div>
+        <div id="qrCodeArea"></div>
+        <div class="alert alert-info small mt-2 mb-0">
+          <i class="fas fa-info-circle me-1"></i>请让顾客扫描上方二维码完成支付，支付完成后点击下方按钮确认
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('paymentModal').style.display='none'">稍后收款</button>
+        <button type="button" class="btn btn-success" id="confirmPayBtn" onclick="confirmPayment()"><i class="fas fa-check me-1"></i>确认已收款</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 交付方式弹窗 -->
+<div class="modal-overlay" id="deliveryModal" style="display:none;">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="max-width:480px;">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="fas fa-check-circle me-2"></i>收款成功！请选择交付方式</h5>
+        <button type="button" class="btn-close btn-close-white" onclick="document.getElementById('deliveryModal').style.display='none'"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="deliverOrderId">
+        <div id="deliveryOptions">
+          <p class="text-muted small mb-3">根据商品属性，系统将自动判断是否需要加工？</p>
+          <div class="d-grid gap-3">
+            <button class="btn btn-outline-primary btn-lg" onclick="selectDelivery('SELF_PICKUP')">
+              <i class="fas fa-store fa-2x d-block mb-2"></i>
+              <span class="fw-bold">到店自提</span>
+              <small class="d-block text-muted">顾客到店自取</small>
+            </button>
+            <button class="btn btn-outline-success btn-lg" onclick="document.getElementById('expressFields').style.display='block'">
+              <i class="fas fa-truck fa-2x d-block mb-2"></i>
+              <span class="fw-bold">快递发货</span>
+              <small class="d-block text-muted">填写收件信息后发货</small>
+            </button>
+          </div>
+          <div id="expressFields" style="display:none;">
+            <hr>
+            <div class="row g-2">
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="expressCompanyInput" placeholder="快递公司"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="expressNoInput" placeholder="快递单号"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="receiverNameInput" placeholder="收件人"></div>
+              <div class="col-6"><input type="text" class="form-control form-control-sm" id="receiverPhoneInput" placeholder="收件电话"></div>
+              <div class="col-12"><input type="text" class="form-control form-control-sm" id="receiverAddressInput" placeholder="收件地址"></div>
+            </div>
+            <button class="btn btn-success btn-sm w-100 mt-2" onclick="selectDelivery('EXPRESS')"><i class="fas fa-check me-1"></i>确认发货</button>
+          </div>
+        </div>
+        <div id="deliveryConfirm" style="display:none;">
+          <div class="text-center py-4">
+            <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+            <h5 id="deliveryResultMsg"></h5>
+            <p class="text-muted small" id="deliveryDetail"></p>
+            <div class="alert alert-info small mt-3">
+              <i class="fas fa-cogs me-1"></i>系统已根据商品属性自动设置加工状态。需要加工的商品已进入加工流程，无需加工的商品已标记为待取货。
+            </div>
+            <div class="d-grid gap-2 mt-3">
+              <button class="btn btn-success" onclick="showCustomerPrintDialog()"><i class="fas fa-print me-1"></i>打印订单小票</button>
+              <button class="btn btn-primary" onclick="document.getElementById('deliveryModal').style.display='none'; location.href='/merchant/orders';"><i class="fas fa-list me-1"></i>查看订单</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script th:inline="none">
+// ===== 会员详情 =====
+function showCustomerDetail(customerId, name) {
+  if (!customerId) { alert("会员ID为空"); return; }
+  window.location.href = "/merchant/erp/customers/" + customerId;
+}
+// ===== 商品搜索 =====
+var searchTimers = {};
+function searchProducts(memberId, keyword) {
+  clearTimeout(searchTimers[memberId]);
+  if (!keyword || keyword.trim().length < 1) {
+    document.getElementById('searchResults' + memberId).innerHTML = '<div class="text-center text-muted small py-2">输入关键词搜索商品</div>';
+    return;
+  }
+  searchTimers[memberId] = setTimeout(function() {
+    fetch('/merchant/products/search-json?keyword=' + encodeURIComponent(keyword))
+      .then(function(r) { return r.json(); })
+      .then(function(products) {
+        var el = document.getElementById('searchResults' + memberId);
+        if (!products || products.length === 0) {
+          el.innerHTML = '<div class="text-center text-muted small py-2">未找到匹配商品</div>';
+          return;
+        }
+        var html = '';
+        products.forEach(function(p) {
+          var safeName = p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          html += '<div class="d-flex align-items-center justify-content-between p-1 border-bottom">' +
+            '<div class="small"><img src="' + (p.mainImage||'') + '" style="width:28px;height:28px;border-radius:4px;object-fit:cover;"> ' +
+            '<span class="fw-bold">' + safeName + '</span> <span class="text-muted">¥' + p.price + '</span></div>' +
+            '<button type="button" class="btn btn-sm btn-outline-primary" data-mid="' + memberId + '" data-pid="' + p.id + '" data-pname="' + safeName + '" data-price="' + p.price + '" onclick="addProductFromBtn(this)"><i class="fas fa-plus"></i></button>' +
+            '</div>';
+        });
+        el.innerHTML = html;
+      })
+      .catch(function(e) { document.getElementById('searchResults' + memberId).innerHTML = '<div class="text-danger small">搜索失败</div>'; });
+  }, 300);
+}
+
+// ===== 已选商品管理=====
+var selectedItems = {};
+function addProductFromBtn(btn) {
+  var mid = parseInt(btn.getAttribute('data-mid'));
+  var pid = parseInt(btn.getAttribute('data-pid'));
+  var pname = btn.getAttribute('data-pname');
+  var price = parseFloat(btn.getAttribute('data-price'));
+  addProduct(mid, pid, pname, price);
+}
+
+function addProduct(memberId, productId, productName, price) {
+  if (!selectedItems[memberId]) selectedItems[memberId] = [];
+  var existing = selectedItems[memberId].find(function(i){ return i.id === productId; });
+  if (existing) {
+    existing.qty++;
+  } else {
+    selectedItems[memberId].push({ id: productId, name: productName, price: price, qty: 1 });
+  }
+  renderSelected(memberId);
+  calcTotal(memberId);
+}
+
+function changeQtyFromBtn(btn) {
+  var mid = parseInt(btn.getAttribute('data-mid'));
+  var pid = parseInt(btn.getAttribute('data-pid'));
+  var delta = parseInt(btn.getAttribute('data-delta'));
+  changeQty(mid, pid, delta);
+}
+
+function removeProductFromBtn(btn) {
+  var mid = parseInt(btn.getAttribute('data-mid'));
+  var pid = parseInt(btn.getAttribute('data-pid'));
+  removeProduct(mid, pid);
+}
+
+function removeProduct(memberId, productId) {
+  if (!selectedItems[memberId]) return;
+  selectedItems[memberId] = selectedItems[memberId].filter(function(i){ return i.id !== productId; });
+  renderSelected(memberId);
+  calcTotal(memberId);
+}
+
+function changeQty(memberId, productId, delta) {
+  if (!selectedItems[memberId]) return;
+  var item = selectedItems[memberId].find(function(i){ return i.id === productId; });
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty < 1) item.qty = 1;
+  renderSelected(memberId);
+  calcTotal(memberId);
+}
+
+function renderSelected(memberId) {
+  var items = selectedItems[memberId] || [];
+  var tbody = document.getElementById('selItems' + memberId);
+  var countEl = document.getElementById('selCount' + memberId);
+  if (countEl) countEl.textContent = items.length;
+  if (items.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">请从下方搜索并选择商品</td></tr>';
+    return;
+  }
+  var html = '';
+  items.forEach(function(item) {
+    var subtotal = (item.price * item.qty).toFixed(2);
+    var safeName = item.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    html += '<tr><td class="text-center"><i class="fas fa-box text-muted"></i></td>' +
+      '<td class="small">' + safeName + '</td>' +
+      '<td>¥' + item.price.toFixed(2) + '</td>' +
+      '<td><div class="input-group input-group-sm" style="width:80px"><button class="btn btn-outline-secondary btn-sm" type="button" data-mid="' + memberId + '" data-pid="' + item.id + '" data-delta="-1" onclick="changeQtyFromBtn(this)">-</button>' +
+      '<input type="text" class="form-control form-control-sm text-center" value="' + item.qty + '" readonly style="width:30px">' +
+      '<button class="btn btn-outline-secondary btn-sm" type="button" data-mid="' + memberId + '" data-pid="' + item.id + '" data-delta="1" onclick="changeQtyFromBtn(this)">+</button></div></td>' +
+      '<td class="fw-bold">¥' + subtotal + '</td>' +
+      '<td><button type="button" class="btn btn-sm btn-outline-danger" data-mid="' + memberId + '" data-pid="' + item.id + '" onclick="removeProductFromBtn(this)"><i class="fas fa-times"></i></button></td></tr>';
+  });
+  tbody.innerHTML = html;
+}
+
+function calcTotal(memberId) {
+  var items = selectedItems[memberId] || [];
+  var goodsTotal = 0;
+  items.forEach(function(i) { goodsTotal += i.price * i.qty; });
+  var form = document.querySelector('#orderModal' + memberId + ' form');
+  var processingFee = parseFloat(form.querySelector('[name=processingFee]').value) || 0;
+  var discount = parseFloat(form.querySelector('[name=discountAmount]').value) || 0;
+  var total = goodsTotal + processingFee - discount;
+  var el = document.getElementById('orderTotal' + memberId);
+  if (el) el.textContent = '¥' + total.toFixed(2);
+  return total;
+}
+
+// ===== 提交开单=====
+function submitOrder(memberId) {
+  var items = selectedItems[memberId] || [];
+  if (items.length === 0) { alert('请先选择商品'); return; }
+  var form = document.querySelector('#orderModal' + memberId + ' form');
+  var total = calcTotal(memberId);
+  var params = new URLSearchParams({
+    itemsJson: JSON.stringify(items.map(function(i){ return {id:i.id, name:i.name, price:i.price, qty:i.qty}; })),
+    processingFee: form.querySelector('[name=processingFee]').value || 0,
+    optometryFee: form.querySelector('[name=optometryFee]').value || 0,
+    discountAmount: form.querySelector('[name=discountAmount]').value || 0,
+    depositAmount: form.querySelector('[name=depositAmount]').value || 0,
+    paymentMethod: form.querySelector('[name=paymentMethod]').value,
+    processMode: form.querySelector('[name=processMode]').value,
+    deliveryMode: form.querySelector('[name=deliveryMode]').value,
+    urgent: form.querySelector('[name=urgent]').value,
+    notes: form.querySelector('[name=notes]').value || ''
+  });
+  fetch(form.action + '-ajax', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.success) {
+        // 关闭开单弹窗，打开收款弹窗
+        document.getElementById('orderModal' + memberId).style.display = 'none';
+        openPaymentModal(d.orderId, d.orderNo, d.totalAmount, d.memberName || '', memberId);
+      } else {
+        alert('开单失败：' + (d.error || '未知错误'));
+      }
+    })
+    .catch(function(e) { alert('请求失败：' + e.message); });
+}
+
+// ===== 收款弹窗 =====
+function openPaymentModal(orderId, orderNo, amount, memberName, memberId) {
+  var modal = document.getElementById('paymentModal');
+  document.getElementById('payOrderId').value = orderId;
+  document.getElementById('payOrderNo').textContent = orderNo;
+  document.getElementById('payAmount').value = amount;
+  document.getElementById('payAmountDisplay').textContent = '¥' + parseFloat(amount).toFixed(2);
+  document.getElementById('payMemberName').textContent = memberName || '-';
+  document.getElementById('payPlatform').value = 'WECHAT';
+  generateQRCode('WECHAT', amount, orderNo);
+  modal.style.display = 'flex';
+  selectedItems[memberId] = [];
+}
+
+function switchPlatform(platform) {
+  document.getElementById('payPlatform').value = platform;
+  var orderId = document.getElementById('payOrderId').value;
+  var amount = document.getElementById('payAmount').value;
+  var orderNo = document.getElementById('payOrderNo').textContent;
+  generateQRCode(platform, amount, orderNo);
+  document.querySelectorAll('.platform-btn').forEach(function(b) { b.classList.remove('btn-dark'); b.classList.add('btn-outline-secondary'); });
+  var btn = platform === 'WECHAT' ? document.getElementById('btnWechat') : document.getElementById('btnAlipay');
+  btn.classList.add('btn-dark'); btn.classList.remove('btn-outline-secondary');
+}
+
+function generateQRCode(platform, amount, orderNo) {
+  var qrEl = document.getElementById('qrCodeArea');
+  qrEl.innerHTML = '<div style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin fa-2x text-muted"></i><br><span class="small text-muted">正在生成收款码...</span></div>';
+  var params = new URLSearchParams({orderNo: orderNo, amount: amount, platform: platform});
+  fetch('/merchant/wechat/pay/qrcode', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.success && d.codeUrl) {
+        qrEl.innerHTML = '<div id="qrCodeImg" style="display:flex;justify-content:center;align-items:center;padding:10px 0;"></div>' +
+          '<div style="text-align:center;margin-top:8px;font-size:12px;color:#999;">扫码支付 ¥' + parseFloat(amount).toFixed(2) + '</div>' +
+          '<div style="text-align:center;font-size:10px;color:#ccc;margin-top:4px;">订单号：' + orderNo + '</div>';
+        new QRCode(document.getElementById('qrCodeImg'), {text: d.codeUrl, width: 180, height: 180, colorDark : platform === 'WECHAT' ? '#07c160' : '#1677ff', colorLight : '#ffffff'});
+        // 确保生成的二维码居中，隐藏canvas只显示img
+        setTimeout(function(){
+          var qrCanvas = document.querySelector('#qrCodeImg canvas');
+          if (qrCanvas) { qrCanvas.style.display = 'none'; }
+          var qrImg = document.querySelector('#qrCodeImg img');
+          if (qrImg) { qrImg.style.display = 'block'; qrImg.style.margin = '0 auto'; }
+        }, 100);
+      } else {
+        qrEl.innerHTML = '<div class="text-center text-danger small py-3"><i class="fas fa-exclamation-triangle me-1"></i>' + (d.error || '二维码生成失败') + '</div>';
+      }
+    })
+    .catch(function(e) {
+      qrEl.innerHTML = '<div class="text-center text-danger small py-3">请求失败：' + e.message + '</div>';
+    });
+}
+
+function confirmPayment() {
+  var orderId = document.getElementById('payOrderId').value;
+  var amount = document.getElementById('payAmount').value;
+  var platform = document.getElementById('payPlatform').value;
+  var btn = document.getElementById('confirmPayBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>确认中...';
+  // 获取storeId from URL or session - use storeId=1 for now
+  var params = new URLSearchParams({amount: amount, platform: platform});
+  // Find storeId from the form action
+  var storeId = 1;
+  var form = document.querySelector('form[action*="stores"]');
+  if (form) {
+    var m = form.getAttribute('action').match(/stores\/(\d+)/);
+    if (m) storeId = m[1];
+  }
+  fetch('/merchant/stores/' + storeId + '/orders/' + orderId + '/collect', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-check me-1"></i>确认已收款';
+      if (d.success) {
+        document.getElementById('paymentModal').style.display = 'none';
+        openDeliveryModal(orderId);
+      } else {
+        alert('收款失败：' + (d.error || '未知错误'));
+      }
+    })
+    .catch(function(e) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-check me-1"></i>确认已收款'; alert('请求失败：' + e.message); });
+}
+
+// ===== 交付方式弹窗（自提/发货）=====
+function openDeliveryModal(orderId) {
+  var modal = document.getElementById('deliveryModal');
+  document.getElementById('deliverOrderId').value = orderId;
+  document.getElementById('deliveryModal').style.display = 'flex';
+}
+
+function selectDelivery(mode) {
+  var orderId = document.getElementById('deliverOrderId').value;
+  var storeId = 1;
+  var form = document.querySelector('form[action*="stores"]');
+  if (form) { var m = form.getAttribute('action').match(/stores\/(\d+)/); if (m) storeId = m[1]; }
+  var params = new URLSearchParams({deliveryMode: mode});
+  if (mode === 'EXPRESS') {
+    params.set('expressCompany', document.getElementById('expressCompanyInput').value || '');
+    params.set('expressNo', document.getElementById('expressNoInput').value || '');
+    params.set('receiverName', document.getElementById('receiverNameInput').value || '');
+    params.set('receiverPhone', document.getElementById('receiverPhoneInput').value || '');
+    params.set('receiverAddress', document.getElementById('receiverAddressInput').value || '');
+  }
+  fetch('/merchant/stores/' + storeId + '/orders/' + orderId + '/deliver', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.success) {
+        var msg = document.getElementById('deliveryResultMsg');
+        var detail = document.getElementById('deliveryDetail');
+        if (mode === 'EXPRESS') {
+          msg.innerHTML = '<i class="fas fa-check-circle text-success me-2"></i>已设置为快递发货';
+        } else {
+          msg.innerHTML = '<i class="fas fa-check-circle text-success me-2"></i>已设置为到店自提';
+        }
+        detail.innerHTML = d.message;
+        document.getElementById('deliveryOptions').style.display = 'none';
+        document.getElementById('deliveryConfirm').style.display = 'block';
+      } else {
+        alert('操作失败：' + (d.error || '未知错误'));
+      }
+    })
+    .catch(function(e) { alert('请求失败：' + e.message); });
+}
+
+// ===== 打印功能 =====
+function showCustomerPrintDialog() {
+  var orderId = document.getElementById('deliverOrderId').value;
+  if (!orderId) { alert('订单ID为空'); return; }
+  window.currentPrintOrderId = orderId;
+  var modal = new bootstrap.Modal(document.getElementById('customerPrintFormatModal'));
+  modal.show();
+}
+
+function doCustomerPrint() {
+  var format = document.querySelector('input[name="customerPrintFormat"]:checked').value;
+  if (window.currentPrintOrderId) {
+    window.open('/merchant/erp/print/' + window.currentPrintOrderId + '?format=' + format, '_blank');
+  }
+  var modal = bootstrap.Modal.getInstance(document.getElementById('customerPrintFormatModal'));
+  modal.hide();
+}
+</script>
+
+<!-- 打印格式选择模态框 -->
+<div class="modal fade" id="customerPrintFormatModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-print me-2"></i>选择打印格式</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex flex-column gap-3">
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="customerPrintFormat" value="A4" class="me-3" checked>
+            <div>
+              <div class="fw-bold">A4纸</div>
+              <div class="text-muted small">标准A4格式，适合激光打印机</div>
+            </div>
+          </label>
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="customerPrintFormat" value="80" class="me-3">
+            <div>
+              <div class="fw-bold">80mm小票</div>
+              <div class="text-muted small">宽幅热敏小票，字体适中</div>
+            </div>
+          </label>
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="customerPrintFormat" value="58" class="me-3">
+            <div>
+              <div class="fw-bold">58mm小票</div>
+              <div class="text-muted small">窄幅热敏小票，字体紧凑</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" onclick="doCustomerPrint()"><i class="fas fa-print me-1"></i>打印预览</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>
+

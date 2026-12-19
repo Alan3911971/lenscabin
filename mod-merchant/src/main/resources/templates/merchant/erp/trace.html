@@ -1,0 +1,68 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造跳过说明：本页为批次追溯查询结果详情页（按批次展示全链路明细），
+     非标准列表页，不适用指标卡 / 操作列，按任务约定跳过。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>批次追溯</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<form class="row g-2"><div class="col-auto">
+<select name="batchNo" class="form-select form-select-sm">
+<option value="">选择批次</option>
+<option th:each="b : ${batchNos}" th:value="${b}" th:text="${b}" th:selected="${batchNo == b}"></option>
+</select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">追溯</button></div>
+</form></div></div>
+
+<div th:if="${trace != null}">
+<div class="row g-3">
+<div class="col-12"><div class="pv2-panel">
+<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold">批次: <span th:text="${batchNo}">BATCH</span></h6></div>
+<div class="pv2-panel-bd is-flush">
+<h6>物料清单</h6>
+<div th:if="${trace.materials.isEmpty()}" class="text-muted small">无</div>
+<div th:each="m : ${trace.materials}" class="border-bottom py-1" th:text="${m.materialName}">物料</div>
+
+<h6 class="mt-3">物料流水</h6>
+<div th:if="${trace.transactions.isEmpty()}" class="text-muted small">无</div>
+<table class="table table-sm" th:unless="${trace.transactions.isEmpty()}">
+<thead><tr><th>类型</th><th>数量</th><th>操作前</th><th>操作后</th><th>关联单号</th><th>时间</th></tr></thead>
+<tbody>
+<tr th:each="tx : ${trace.transactions}">
+<td><span th:text="${tx.type}">INBOUND</span></td>
+<td th:text="${tx.quantity}">0</td>
+<td th:text="${tx.beforeQuantity}">0</td>
+<td th:text="${tx.afterQuantity}">0</td>
+<td th:text="${tx.referenceNo ?: '-'}">-</td>
+<td th:text="${#temporals.format(tx.createdAt, 'MM-dd HH:mm')}">时间</td>
+</tr></tbody></table>
+
+<h6 class="mt-3">质检记录</h6>
+<div th:if="${trace.inspections.isEmpty()}" class="text-muted small">无</div>
+<table class="table table-sm" th:unless="${trace.inspections.isEmpty()}">
+<thead><tr><th>质检单号</th><th>类型</th><th>结果</th><th>不良</th></tr></thead>
+<tbody>
+<tr th:each="qc : ${trace.inspections}">
+<td th:text="${qc.inspectionNo}">QC</td>
+<td th:text="${qc.inspectionType}">FINAL</td>
+<td th:text="${qc.result}">PASS</td>
+<td th:text="${qc.defectiveQty}">0</td>
+</tr></tbody></table>
+</div></div></div>
+</div></div>
+<div th:if="${trace == null}" class="text-center py-5 text-muted">
+<i class="fas fa-search fa-3x mb-3 d-block"></i><span>选择批次号查看全链路追溯</span></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

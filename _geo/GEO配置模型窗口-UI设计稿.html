@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GEO 配置模型窗口 · UI 设计稿</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%237c3aed'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='Arial'>G</text></svg>">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root { --bg:#f5f5f7; --card:#fff; --line:#e4e4e7; --ink:#09090b; --sub:#71717a; --mut:#a1a1aa; --acc:#7c3aed; --acc-soft:#ede9fe; --ok:#16a34a; --ok-soft:#dcfce7; --warn:#d97706; --warn-soft:#fef3c7; }
+  body { background:var(--bg); color:var(--ink); font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif; }
+  @media (max-width:900px){ .snav{ display:none; } .demo-tag{ display:none; } .cfg-btn{ min-height:44px; } .tb-btn{ min-height:38px; } }
+  /* ===== 设计稿工具条 ===== */
+  .topbar { position:sticky; top:0; z-index:50; display:flex; align-items:center; gap:14px; padding:10px 20px; background:#18181b; color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  .topbar .t1 { font-size:14px; font-weight:600; letter-spacing:.3px; }
+  .topbar .t2 { font-size:12px; color:#a1a1aa; }
+  .topbar .sp { flex:1; }
+  .tb-btn { padding:6px 14px; border-radius:8px; border:1px solid #3f3f46; background:#27272a; color:#e4e4e7; font-size:13px; cursor:pointer; transition:.15s; }
+  .tb-btn:hover { background:#3f3f46; }
+  .tb-btn.on { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  /* ===== 视图容器 ===== */
+  .view { display:none; }
+  .view.on { display:block; }
+  .stage { max-width:1280px; margin:0 auto; padding:24px 20px 60px; }
+  /* ===== 视图A：巡检页 ===== */
+  .shell { display:flex; background:var(--card); border:1px solid var(--line); border-radius:12px; min-height:640px; overflow:hidden; }
+  .snav { width:64px; background:#fff; border-right:1px solid var(--line); padding:10px 0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .snav .n { width:52px; padding:9px 0; border-radius:8px; text-align:center; font-size:11px; color:var(--sub); cursor:default; }
+  .snav .n.on { background:var(--acc-soft); color:var(--acc); font-weight:600; }
+  .snav .n .ic { display:block; font-size:16px; line-height:1.3; }
+  .main { flex:1; background:var(--bg); padding:18px 22px; }
+  .crumbs { font-size:18px; font-weight:700; margin-bottom:4px; }
+  .crumbs small { font-size:12px; color:var(--mut); font-weight:400; margin-left:8px; }
+  .gtabs { display:flex; gap:4px; margin:14px 0 16px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:10px; width:max-content; }
+  .gtabs a { display:block; padding:6px 16px; border-radius:7px; font-size:13px; color:var(--sub); text-decoration:none; cursor:pointer; }
+  .gtabs a.on { background:var(--acc-soft); color:var(--acc); font-weight:600; }
+  .projbar { display:flex; align-items:center; gap:10px; margin-bottom:16px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px; }
+  .projbar b { font-size:14px; }
+  .projbar .meta { font-size:12px; color:var(--sub); }
+  .projbar .tag { font-size:11px; padding:2px 8px; border-radius:20px; background:var(--ok-soft); color:var(--ok); }
+  .projbar .edit { margin-left:auto; font-size:12px; color:var(--acc); cursor:pointer; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  @media (max-width:980px){ .grid2{ grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .card h3 { font-size:15px; font-weight:600; margin-bottom:4px; display:flex; align-items:center; gap:8px; }
+  .card .sub { font-size:12px; color:var(--sub); margin-bottom:12px; line-height:1.6; }
+  /* 模型区改造 */
+  .mdl-box { border:1.5px dashed var(--acc); background:linear-gradient(180deg,#faf9ff,#fff); border-radius:10px; padding:14px; position:relative; }
+  .mdl-box .badge { display:inline-block; font-size:11px; font-weight:600; color:var(--acc); background:var(--acc-soft); padding:2px 10px; border-radius:20px; margin-bottom:10px; }
+  .mdl-row { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; background:#fff; }
+  .mdl-row .chk { width:16px; height:16px; border:1.5px solid #c4b5fd; border-radius:4px; background:var(--acc-soft); display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--acc); }
+  .mdl-row .nm { font-size:13px; font-weight:500; }
+  .mdl-row .st { font-size:11px; color:var(--mut); margin-left:auto; }
+  .mdl-row.off .chk { background:#fff; border-color:#d4d4d8; }
+  .mdl-row.off { opacity:.55; }
+  .cfg-btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:4px; padding:11px; border:none; border-radius:9px; background:var(--acc); color:#fff; font-size:14px; font-weight:600; cursor:pointer; }
+  .cfg-btn:hover { background:#6d28d9; }
+  .cfg-btn svg { width:17px; height:17px; }
+  .hint { display:flex; gap:8px; margin-top:10px; font-size:12px; color:var(--warn); background:var(--warn-soft); border-radius:8px; padding:8px 10px; line-height:1.5; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:10px; }
+  colgroup col.c1{width:12%} colgroup col.c2{width:12%} colgroup col.c3{width:8%}
+  colgroup col.c4{width:12%} colgroup col.c5{width:10%} colgroup col.c6{width:14%} colgroup col.c7{width:14%} colgroup col.c8{width:10%} colgroup col.c9{width:8%}
+  th { font-size:12px; color:var(--sub); text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); font-weight:500; white-space:nowrap; }
+  td { font-size:12.5px; padding:8px 6px; border-bottom:1px solid #f0f0f2; color:var(--ink); }
+  td .ok { color:var(--ok); }
+  td .bad { color:#dc2626; }
+  td .d { color:var(--acc); cursor:pointer; font-size:12px; }
+  /* ===== 视图B：弹窗 ===== */
+  .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal { width:520px; max-width:100%; background:#fff; border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.25); overflow:hidden; animation:pop .22s ease; }
+  @keyframes pop { from{ transform:translateY(14px) scale(.98); opacity:0; } to{ transform:none; opacity:1; } }
+  .m-head { display:flex; align-items:center; gap:10px; padding:16px 20px; border-bottom:1px solid var(--line); }
+  .m-head h2 { font-size:16px; font-weight:700; }
+  .m-head .x { margin-left:auto; width:30px; height:30px; border:none; background:#f4f4f5; border-radius:8px; cursor:pointer; font-size:14px; color:var(--sub); }
+  .m-body { padding:20px; max-height:66vh; overflow:auto; }
+  .qr-wrap { display:flex; gap:18px; align-items:center; background:linear-gradient(180deg,#faf9ff,#f5f3ff); border:1px solid #e4e0f5; border-radius:12px; padding:16px; margin-bottom:14px; }
+  .qr { width:132px; height:132px; flex:none; background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .qr svg { width:100%; height:100%; display:block; }
+  .qr-txt { font-size:12.5px; color:var(--sub); line-height:1.7; }
+  .qr-txt b { color:var(--ink); font-size:13px; }
+  .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+  .steps .s { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fff; }
+  .steps .n { width:20px; height:20px; border-radius:50%; background:var(--acc); color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-bottom:6px; }
+  .steps .t { font-size:12px; font-weight:600; margin-bottom:2px; }
+  .steps .d { font-size:11px; color:var(--mut); line-height:1.5; }
+  .m-actions { display:flex; gap:10px; justify-content:flex-end; padding:14px 20px; border-top:1px solid var(--line); background:#fafafa; }
+  .btn { padding:8px 18px; border-radius:8px; border:1px solid var(--line); background:#fff; font-size:13px; cursor:pointer; }
+  .btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  /* 已开通态 */
+  .bound-list { margin-bottom:12px; }
+  .bound-row { display:flex; align-items:center; gap:12px; border:1px solid var(--line); border-radius:10px; padding:11px 14px; margin-bottom:8px; background:#fff; }
+  .bound-row .lg { width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px; font-weight:700; flex:none; }
+  .bound-row .inf { flex:1; min-width:0; }
+  .bound-row .inf b { font-size:13.5px; display:block; }
+  .bound-row .inf span { font-size:12px; color:var(--sub); }
+  .bound-row .key { font-size:11.5px; color:var(--mut); background:#f4f4f5; border-radius:6px; padding:3px 8px; font-family:Consolas,monospace; }
+  .bound-row .del { border:none; background:none; color:#dc2626; cursor:pointer; font-size:12px; }
+  .bound-row .ok-badge { font-size:11px; color:var(--ok); background:var(--ok-soft); padding:2px 8px; border-radius:20px; }
+  .link-add { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--acc); cursor:pointer; margin-top:2px; }
+  /* ===== 视图C：注册页 ===== */
+  .reg-stage { max-width:520px; margin:0 auto; padding:30px 16px 60px; }
+  .reg-card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 30px rgba(0,0,0,.06); overflow:hidden; }
+  .reg-hero { background:linear-gradient(135deg,#7c3aed,#a855f7); padding:26px 24px; color:#fff; }
+  .reg-hero .logo { font-size:15px; font-weight:700; opacity:.9; margin-bottom:8px; }
+  .reg-hero h1 { font-size:21px; font-weight:700; margin-bottom:6px; }
+  .reg-hero p { font-size:12.5px; opacity:.9; line-height:1.6; }
+  .reg-form { padding:22px 24px 24px; }
+  .fld { margin-bottom:16px; }
+  .fld label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
+  .fld label em { font-style:normal; color:#dc2626; }
+  .fld input, .fld select { width:100%; padding:10px 12px; border:1px solid #d4d4d8; border-radius:9px; font-size:14px; background:#fff; }
+  .fld input:focus, .fld select:focus { outline:2px solid var(--acc-soft); border-color:var(--acc); }
+  .fld .tip { font-size:11.5px; color:var(--mut); margin-top:5px; line-height:1.5; }
+  .mdl-pick { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .mdl-pick .m { border:1.5px solid var(--line); border-radius:9px; padding:10px 12px; cursor:pointer; display:flex; gap:9px; align-items:center; }
+  .mdl-pick .m.on { border-color:var(--acc); background:var(--acc-soft); }
+  .mdl-pick .m .lg { width:28px; height:28px; border-radius:7px; color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; flex:none; }
+  .mdl-pick .m b { font-size:13px; display:block; line-height:1.2; }
+  .mdl-pick .m span { font-size:10.5px; color:var(--mut); }
+  .submit { width:100%; padding:12px; border:none; border-radius:10px; background:var(--acc); color:#fff; font-size:15px; font-weight:600; cursor:pointer; margin-top:6px; }
+  .submit:hover { background:#6d28d9; }
+  .reg-sec { margin-top:14px; text-align:center; font-size:11.5px; color:var(--mut); line-height:1.7; }
+  .pay-box { display:flex; gap:16px; align-items:flex-start; background:#fafafa; border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .pay-qr { width:118px; text-align:center; flex:none; }
+  .pay-qr svg { width:108px; height:108px; display:block; border-radius:8px; background:#fff; border:1px solid var(--line); padding:6px; box-sizing:border-box; }
+  .pay-qr span { font-size:11px; color:var(--sub); margin-top:6px; display:block; }
+  .pay-info { flex:1; min-width:0; }
+  .pay-amt { font-size:13px; color:var(--ink); margin-bottom:8px; }
+  .pay-amt b { color:#d97706; font-size:19px; margin-left:2px; }
+  .pay-steps { margin:0 0 8px; padding-left:18px; font-size:12px; color:var(--sub); line-height:1.9; }
+  /* 注册成功态 */
+  .ok-panel { text-align:center; padding:34px 24px; }
+  .ok-panel .ic { width:58px; height:58px; border-radius:50%; background:var(--ok-soft); color:var(--ok); display:flex; align-items:center; justify-content:center; margin:0 auto 14px; }
+  .ok-panel h2 { font-size:18px; margin-bottom:6px; }
+  .ok-panel p { font-size:13px; color:var(--sub); line-height:1.7; margin-bottom:18px; }
+  .switcher { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .demo-tag { position:fixed; right:16px; bottom:14px; font-size:11px; color:#a1a1aa; background:#fff; border:1px solid var(--line); border-radius:20px; padding:4px 12px; z-index:200; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  /* 视图D：SaaS 后台 · 模型配置 */
+  .saas-stage { width:100%; min-height:100%; background:#f4f5f7; display:flex; flex-direction:column; }
+  .saas-top { height:52px; background:#1c1c28; color:#fff; display:flex; align-items:center; padding:0 24px; gap:14px; flex:none; }
+  .saas-top b { font-size:15px; }
+  .saas-top span { margin-left:auto; font-size:12px; opacity:.75; }
+  .saas-body { display:flex; flex:1; min-height:0; }
+  .saas-menu { width:176px; background:#fff; border-right:1px solid var(--line); padding:16px 10px; flex:none; }
+  .saas-menu div { padding:9px 12px; font-size:13px; color:var(--sub); border-radius:8px; cursor:pointer; margin-bottom:4px; }
+  .saas-menu div.on { background:var(--acc); color:#fff; font-weight:600; }
+  .saas-main { flex:1; padding:22px 26px; min-width:0; }
+  .saas-main .crumbs { margin-bottom:14px; }
+  .sup-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:22px; max-width:780px; }
+  .sup-head { font-size:16px; font-weight:700; margin-bottom:4px; }
+  .sup-sub { font-size:12px; color:var(--sub); margin-bottom:16px; line-height:1.6; }
+  .sup-opt { display:flex; gap:12px; border:1px solid var(--line); border-radius:10px; padding:14px; cursor:pointer; margin-bottom:12px; align-items:flex-start; }
+  .sup-opt.on { border-color:var(--acc); background:#f5f3ff; }
+  .radio { width:16px; height:16px; border:2px solid #cbd5e1; border-radius:50%; flex:none; margin-top:2px; box-sizing:border-box; }
+  .sup-opt.on .radio { border:5px solid var(--acc); }
+  .sup-info { flex:1; min-width:0; }
+  .sup-info b { font-size:14px; }
+  .sup-info em { font-style:normal; font-size:10px; color:#fff; background:var(--acc); border-radius:9px; padding:1px 7px; margin-left:6px; vertical-align:1px; }
+  .sup-info span { display:block; font-size:12px; color:var(--sub); margin-top:3px; line-height:1.6; }
+  .sup-fields { margin-top:10px; display:flex; gap:14px; flex-wrap:wrap; }
+  .sup-fields div { font-size:11.5px; color:var(--mut); }
+  .sup-fields input { margin-top:4px; display:block; width:230px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font-size:12px; background:#fafafa; color:var(--ink); box-sizing:border-box; }
+  /* 聚合模型列表（视图D 智云卡片） */
+  .sup-models { margin-top:12px; border-top:1px dashed var(--line); padding-top:10px; }
+  .sup-mh { font-size:12.5px; font-weight:600; color:var(--ink); display:flex; justify-content:space-between; align-items:center; }
+  .sup-mh small { font-weight:400; color:var(--mut); font-size:11px; }
+  .sup-mrow { display:flex; align-items:center; gap:10px; margin-top:7px; font-size:12.5px; }
+  .sup-mrow b { color:var(--ink); font-weight:600; width:88px; }
+  .sup-mrow span { color:var(--sub); flex:1; font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+  .sup-mrow em { font-style:normal; color:var(--mut); font-family:ui-monospace,Consolas,monospace; font-size:11.5px; }
+  .sup-mrm { border:1px solid #fecaca; background:#fff; color:#dc2626; border-radius:6px; padding:3px 9px; font-size:11.5px; cursor:pointer; }
+  .sup-madd { margin-top:9px; width:100%; border:1px dashed #cbd5e1; background:#fff; color:var(--sub); border-radius:6px; padding:6px 0; font-size:12px; cursor:pointer; }
+  .sup-madd:hover { border-color:var(--acc); color:var(--acc); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="t1">GEO 配置模型窗口 · UI 设计稿</span>
+  <span class="t2">巡检模型可配置（DeepSeek / MiniMax / 阿里千问 / 豆包 / Kimi / 智谱等通用模型）：门店扫码选模型充值 token，自动建账号、量合并总账号</span>
+  <span class="sp"></span>
+  <button class="tb-btn on" data-v="vA">巡检页改造</button>
+  <button class="tb-btn" data-v="vB">配置模型窗口</button>
+  <button class="tb-btn" data-v="vC">客户注册页</button>
+</div>
+
+<!-- 视图D（SaaS后台·模型配置）已从顶部Tab移除，内容保留在本文件，需预览时在URL加 #vD 查看 -->
+
+<!-- ============ 视图A：巡检页改造 ============ -->
+<div class="view on" id="vA">
+  <div class="stage">
+    <div class="shell">
+      <div class="snav">
+        <div class="n"><span class="ic">🧠</span>创作</div>
+        <div class="n"><span class="ic">📊</span>监测</div>
+        <div class="n"><span class="ic">⚙</span>自动化</div>
+        <div class="n"><span class="ic">🔧</span>配置</div>
+        <div class="n"><span class="ic">🏠</span>成员</div>
+        <div class="n"><span class="ic">📦</span>分发</div>
+        <div class="n"><span class="ic">📢</span>投放</div>
+        <div class="n on"><span class="ic">🎯</span>GEO</div>
+      </div>
+      <div class="main">
+        <div class="crumbs">GEO 第六步 · 效果巡检 <small>拿问句去问大模型，看品牌有没有被提到、被推荐。串行执行，按实际 token 计费。</small></div>
+        <div class="gtabs">
+          <a onclick="toast('演示：总览页')">总览</a><a onclick="toast('演示：体检页')">体检</a><a onclick="toast('演示：问句页')">问句</a><a onclick="toast('演示：信源页')">信源</a><a onclick="toast('演示：知识页')">知识</a><a class="on" onclick="toast('演示：巡检页')">巡检</a><a onclick="toast('演示：线索页')">线索</a>
+        </div>
+        <div class="projbar">
+          <b>试镜仓</b><span class="meta">编号 GEO202610VERIFY1 · 套餐档位 B</span><span class="tag">RUNNING</span>
+          <span class="edit" onclick="toast('演示：编辑项目')">编辑</span>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h3>巡检模型</h3>
+            <div class="sub">模型来源：智云（聚合）渠道（DeepSeek / MiniMax / 阿里千问 / 豆包 / Kimi / 智谱等通用模型）。客户扫码注册充值后，所购多个模型额度合并、共享调用，巡检用客户自有模型跑，不再消耗平台后台模型。</div>
+            <div class="mdl-box">
+              <span class="badge">新增 · 配置模型</span>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">DeepSeek</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">MiniMax</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">阿里千问</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">豆包</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">Kimi</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <div class="mdl-row off"><span class="chk"></span><span class="nm">智谱</span><span class="st">未注册 · 平台模型隐藏</span></div>
+              <button class="cfg-btn" onclick="openModal()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+                配置模型（模型二维码注册）
+              </button>
+              <div class="hint">当前门店未配置自有模型，巡检暂不可用。客户扫描模型二维码注册后，巡检自动切换为客户自有模型，平台后台模型隐藏。</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>巡检批次</h3>
+            <div class="sub">点「明细」看每条问句的实际回答 · 串行执行</div>
+            <table>
+              <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"><col class="c9"></colgroup>
+              <thead><tr><th>轮次</th><th>模型</th><th>采样</th><th>消耗token</th><th>状态</th><th>开始</th><th>结束</th><th>扣费流水</th><th>明细</th></tr></thead>
+              <tbody>
+                <tr><td>第9轮</td><td>minimax</td><td>3</td><td>1,451</td><td class="ok">DONE</td><td>2026-10-20 14:41:48</td><td>14:42:41</td><td>#154</td><td class="d">明细</td></tr>
+                <tr><td>第8轮</td><td>minimax</td><td>3</td><td>1,484</td><td class="ok">DONE</td><td>2026-10-16 13:18:38</td><td>13:19:30</td><td>#153</td><td class="d">明细</td></tr>
+                <tr><td>第7轮</td><td>minimax</td><td>3</td><td>2,911</td><td class="bad">FAILED</td><td>2026-10-16 13:05:39</td><td>13:07:26</td><td>#152</td><td class="d">明细</td></tr>
+                <tr><td>第5轮</td><td>minimax</td><td>3</td><td>2,657</td><td class="ok">DONE</td><td>2026-10-15 13:18:04</td><td>13:20</td><td>#151</td><td class="d">明细</td></tr>
+              </tbody>
+            </table>
+            <div style="font-size:11.5px;color:var(--mut);margin-top:10px;line-height:1.6;">口径：提及率/推荐率为 API 口径采样值，不等同于用户在 App 中真实所见。调用失败不扣费。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 视图B：配置模型窗口（弹窗） ============ -->
+<div class="view" id="vB">
+  <div class="stage">
+    <div class="backdrop" style="position:static;background:none;padding:0;min-height:560px;">
+      <div class="modal">
+        <div class="m-head">
+          <h2 id="modalTitle">配置巡检模型</h2>
+          <button class="x" onclick="toast('演示：关闭')">✕</button>
+        </div>
+        <div class="m-body" id="modalBody">
+          <!-- 未开通态 -->
+          <div id="stateNew">
+            <div class="qr-wrap">
+              <div class="qr">
+                <svg viewBox="0 0 29 29" shape-rendering="crispEdges">
+                  <rect width="29" height="29" fill="#fff"/>
+                  <rect x="0" y="0" width="7" height="7" fill="#111"/><rect x="22" y="0" width="7" height="7" fill="#111"/><rect x="0" y="22" width="7" height="7" fill="#111"/>
+                  <rect x="2" y="2" width="3" height="3" fill="#fff"/>
+                  <rect x="24" y="2" width="3" height="3" fill="#fff"/>
+                  <rect x="2" y="24" width="3" height="3" fill="#fff"/>
+                  <rect x="10" y="0" width="1" height="2" fill="#111"/><rect x="13" y="1" width="2" height="1" fill="#111"/><rect x="17" y="0" width="2" height="2" fill="#111"/>
+                  <rect x="9" y="4" width="2" height="1" fill="#111"/><rect x="14" y="3" width="1" height="2" fill="#111"/><rect x="18" y="4" width="1" height="1" fill="#111"/>
+                  <rect x="0" y="9" width="2" height="1" fill="#111"/><rect x="3" y="8" width="1" height="2" fill="#111"/><rect x="6" y="10" width="2" height="1" fill="#111"/><rect x="1" y="13" width="2" height="2" fill="#111"/><rect x="5" y="12" width="1" height="1" fill="#111"/><rect x="8" y="14" width="2" height="1" fill="#111"/>
+                  <rect x="12" y="8" width="1" height="1" fill="#111"/><rect x="15" y="9" width="2" height="2" fill="#111"/><rect x="11" y="12" width="2" height="1" fill="#111"/><rect x="16" y="13" width="1" height="2" fill="#111"/><rect x="19" y="12" width="2" height="1" fill="#111"/>
+                  <rect x="22" y="9" width="1" height="2" fill="#111"/><rect x="25" y="8" width="2" height="1" fill="#111"/><rect x="27" y="12" width="2" height="2" fill="#111"/><rect x="23" y="15" width="1" height="1" fill="#111"/><rect x="26" y="17" width="1" height="2" fill="#111"/>
+                  <rect x="9" y="18" width="2" height="1" fill="#111"/><rect x="13" y="17" width="1" height="2" fill="#111"/><rect x="17" y="19" width="2" height="1" fill="#111"/><rect x="10" y="22" width="1" height="1" fill="#111"/><rect x="14" y="23" width="2" height="1" fill="#111"/><rect x="18" y="22" width="1" height="2" fill="#111"/>
+                  <rect x="22" y="19" width="2" height="1" fill="#111"/><rect x="25" y="22" width="2" height="1" fill="#111"/><rect x="27" y="25" width="2" height="2" fill="#111"/><rect x="0" y="26" width="2" height="1" fill="#111"/><rect x="3" y="27" width="1" height="1" fill="#111"/><rect x="6" y="26" width="2" height="1" fill="#111"/><rect x="11" y="27" width="2" height="1" fill="#111"/><rect x="16" y="26" width="1" height="1" fill="#111"/><rect x="20" y="27" width="2" height="1" fill="#111"/>
+                </svg>
+              </div>
+              <div class="qr-txt">
+                <b>扫码注册，用你自己的模型巡检</b><br>
+                客户扫描上方模型二维码，进入 GEO 模型开通页，选模型（可多选）、充值 token 即开通（DeepSeek / MiniMax / 阿里千问 / 豆包 / Kimi / 智谱任选），自动开通门店账号，所购多个模型额度合并调用。<br>
+                <b>这里注册的模型 key 只有用于对模型 GEO 训练使用</b>。开通后本门店巡检将使用客户自有模型，<b>不再消耗平台后台模型</b>。
+              </div>
+            </div>
+            <div class="steps">
+              <div class="s"><div class="n">1</div><div class="t">扫码</div><div class="d">客户微信扫码打开开通页</div></div>
+              <div class="s"><div class="n">2</div><div class="t">付款</div><div class="d">选模型、扫码付款充值 token</div></div>
+              <div class="s"><div class="n">3</div><div class="t">生效</div><div class="d">自动开通门店账号，量合并总账号</div></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--sub);background:#fafafa;border:1px solid var(--line);border-radius:9px;padding:9px 12px;">
+              <span>注册页地址：</span><span style="font-family:Consolas,monospace;color:var(--acc);font-size:11.5px;word-break:break-all;">https://sj.lenscabin.com/geo/register?ch=LC2026&amp;store=demo</span>
+            </div>
+          </div>
+          <!-- 已开通态 -->
+          <div id="stateBound" style="display:none;">
+            <div class="qr-txt" style="margin-bottom:12px;">
+              <b>本门店已开通自有模型</b> —— 巡检将优先使用以下客户模型，平台后台模型已隐藏：
+            </div>
+            <div class="bound-list">
+              <div class="bound-row">
+                <div class="lg" style="background:#1e1e2e;">DS</div>
+                <div class="inf"><b>DeepSeek Chat</b><span>deepseek-chat · 状态正常</span></div>
+                <span class="key">sk-****c3f2</span>
+                <span class="ok-badge">已绑定</span>
+                <button class="del" onclick="toast('演示：删除')">删除</button>
+              </div>
+              <div class="bound-row">
+                <div class="lg" style="background:#7c3aed;">QW</div>
+                <div class="inf"><b>通义千问</b><span>qwen-plus · 状态正常</span></div>
+                <span class="key">sk-****9a71</span>
+                <span class="ok-badge">已绑定</span>
+                <button class="del" onclick="toast('演示：删除')">删除</button>
+              </div>
+            </div>
+            <span class="link-add" onclick="toast('演示：引导重新扫码')">+ 新增模型（模型二维码）</span>
+            <div class="hint">这里注册的模型 key 只有用于对模型 GEO 训练使用；加密存储、列表脱敏显示，巡检失败会自动标记异常，不会静默扣费。</div>
+          </div>
+        </div>
+        <div class="m-actions">
+          <button class="btn" id="btnToggleState" onclick="toggleState()">切换：模拟已开通</button>
+          <button class="btn primary" onclick="toast('演示：保存')">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 视图C：客户注册页（扫码落地） ============ -->
+<div class="view" id="vC">
+  <div class="reg-stage">
+    <div class="reg-card">
+      <div class="reg-hero">
+        <div class="logo">LensCabin · GEO 生成式引擎优化</div>
+        <h1>开通 GEO 巡检模型</h1>
+        <p>选模型、扫码充值 token 即开通，无需自己准备 Key；<b>这里注册的模型 key 只有用于对模型 GEO 训练使用</b>。</p>
+      </div>
+      <div class="reg-form" id="regForm">
+        <div class="fld">
+          <label>品牌 / 门店名称 <em>*</em></label>
+          <input placeholder="如：试镜仓体验店" value="试镜仓体验店（河西）">
+        </div>
+        <div class="fld">
+          <label>选择模型 <em>*</em> <span style="color:var(--mut);font-size:11px;font-weight:400;">可多选，购买多个模型额度合并在一起调用</span></label>
+          <div class="mdl-pick">
+            <div class="m on" onclick="pickMdl(this,'DeepSeek')"><span class="lg" style="background:#1e1e2e;">DS</span><span><b>DeepSeek</b><span>deepseek-chat · ¥98 起</span></span></div>
+            <div class="m" onclick="pickMdl(this,'MiniMax')"><span class="lg" style="background:#0f766e;">MM</span><span><b>MiniMax</b><span>minimax-text · ¥98 起</span></span></div>
+            <div class="m" onclick="pickMdl(this,'阿里千问')"><span class="lg" style="background:#7c3aed;">QW</span><span><b>阿里千问</b><span>qwen-plus · ¥98 起</span></span></div>
+            <div class="m" onclick="pickMdl(this,'豆包')"><span class="lg" style="background:#16a34a;">DB</span><span><b>豆包</b><span>doubao-pro · ¥98 起</span></span></div>
+            <div class="m" onclick="pickMdl(this,'Kimi')"><span class="lg" style="background:#0ea5e9;">KI</span><span><b>Kimi</b><span>kimi-k2 · ¥98 起</span></span></div>
+            <div class="m" onclick="pickMdl(this,'智谱')"><span class="lg" style="background:#9333ea;">ZP</span><span><b>智谱</b><span>glm-4-plus · ¥98 起</span></span></div>
+          </div>
+        </div>
+        <div class="pay-box">
+          <div class="pay-qr">
+            <svg viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg"><rect width="108" height="108" fill="#fff"/><g fill="#111"><rect x="14" y="14" width="22" height="22"/><rect x="40" y="14" width="6" height="6"/><rect x="50" y="14" width="6" height="6"/><rect x="60" y="14" width="6" height="6"/><rect x="72" y="14" width="22" height="22"/><rect x="14" y="40" width="6" height="6"/><rect x="24" y="40" width="6" height="6"/><rect x="34" y="40" width="6" height="6"/><rect x="44" y="40" width="6" height="6"/><rect x="60" y="40" width="6" height="6"/><rect x="70" y="40" width="6" height="6"/><rect x="80" y="40" width="6" height="6"/><rect x="90" y="40" width="6" height="6"/><rect x="14" y="50" width="6" height="6"/><rect x="30" y="50" width="6" height="6"/><rect x="48" y="50" width="6" height="6"/><rect x="58" y="50" width="6" height="6"/><rect x="72" y="50" width="6" height="6"/><rect x="86" y="50" width="6" height="6"/><rect x="14" y="60" width="6" height="6"/><rect x="24" y="60" width="6" height="6"/><rect x="38" y="60" width="6" height="6"/><rect x="52" y="60" width="6" height="6"/><rect x="66" y="60" width="6" height="6"/><rect x="80" y="60" width="6" height="6"/><rect x="14" y="72" width="22" height="22"/><rect x="40" y="72" width="6" height="6"/><rect x="56" y="72" width="6" height="6"/><rect x="72" y="72" width="6" height="6"/><rect x="84" y="72" width="6" height="6"/><rect x="94" y="72" width="6" height="6"/><rect x="40" y="84" width="6" height="6"/><rect x="50" y="84" width="6" height="6"/><rect x="64" y="84" width="6" height="6"/><rect x="78" y="84" width="6" height="6"/><rect x="88" y="84" width="6" height="6"/><rect x="22" y="30" width="6" height="6"/><rect x="48" y="30" width="6" height="6"/><rect x="66" y="30" width="6" height="6"/><rect x="86" y="30" width="6" height="6"/><rect x="30" y="22" width="6" height="6"/><rect x="58" y="26" width="6" height="6"/><rect x="78" y="22" width="6" height="6"/></g></svg>
+            <span>商户收款码（示例）</span>
+          </div>
+          <div class="pay-info">
+            <div class="pay-amt">充值金额<b>¥98</b></div>
+            <ol class="pay-steps">
+              <li>选择上方模型（可多选，额度合并调用）</li>
+              <li>微信 / 支付宝扫码付款充值 token</li>
+              <li>自动开通门店账号，量合并总账号</li>
+            </ol>
+            <div class="tip">这里注册的模型 key 只有用于对模型 GEO 训练使用；加密存储、列表脱敏显示，不会明文展示。</div>
+          </div>
+        </div>
+        <button class="submit" onclick="regOk()">我已付款 · 确认开通</button>
+        <div class="reg-sec">开通即表示同意《GEO 模型服务协议》<br>未配置前，巡检暂不可用</div>
+      </div>
+      <div class="ok-panel" id="regOkPanel" style="display:none;">
+        <div class="ic">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+        <h2>开通成功</h2>
+        <p>试镜仓体验店（河西）已绑定 DeepSeek 模型。<br>回到商户后台「GEO 巡检」页，模型将自动切换为你的自有模型，平台后台模型隐藏。</p>
+        <button class="btn primary" onclick="toast('演示：返回巡检页')">返回巡检页</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 视图D：SaaS 后台 · 模型配置 ============ -->
+<div class="view" id="vD">
+  <div class="saas-stage">
+    <div class="saas-top">
+      <b>LensCabin SaaS 后台</b>
+      <span>平台管理员</span>
+    </div>
+    <div class="saas-body">
+      <div class="saas-menu">
+        <div onclick="toast('演示：门店管理')">门店管理</div>
+        <div onclick="toast('演示：订单')">订单</div>
+        <div class="on" onclick="toast('演示：模型配置')">模型配置</div>
+        <div onclick="toast('演示：系统设置')">系统设置</div>
+      </div>
+      <div class="saas-main">
+        <div class="crumbs">模型配置 <small>门店扫码注册后，由所选供应商提供模型与 token 额度</small></div>
+        <div class="sup-card">
+          <div class="sup-head">巡检模型 · 供应商配置</div>
+          <div class="sup-sub">选择巡检模型供应商（支持多渠道并存，当前使用智云（聚合）模型），保存后门店注册页按所选商家展示模型与充值价格。</div>
+          <div class="sup-opt on" onclick="pickSup(this,'智云（聚合）模型')">
+            <span class="radio"></span>
+            <div class="sup-info">
+              <b>智云（聚合）模型 <em>当前使用</em></b>
+              <span>token.telecomjs.com · 厂商开户总账号</span>
+              <span>门店注册选模型充值 token → 自动建门店账号 → 量合并至总账号</span>
+              <div class="sup-fields">
+                <div>Base URL<input value="https://api.telecomjs.com/v1" disabled></div>
+              </div>
+              <div class="sup-models">
+                <div class="sup-mh">聚合模型列表 <small>每模型独立 API Key，多模型额度合并调用</small></div>
+                <div class="sup-mrow"><b>DeepSeek</b><span>deepseek-chat</span><em>sk-****S6Sz</em><button class="sup-mrm" onclick="toast('演示：移除 DeepSeek')">移除</button></div>
+                <div class="sup-mrow"><b>MiniMax</b><span>MiniMax-M2.7</span><em>sk-****162</em><button class="sup-mrm" onclick="toast('演示：移除 MiniMax')">移除</button></div>
+                <div class="sup-mrow"><b>阿里千问</b><span>qwen-max</span><em>sk-****apbq</em><button class="sup-mrm" onclick="toast('演示：移除阿里千问')">移除</button></div>
+                <div class="sup-mrow"><b>豆包</b><span>doubao-pro-32k</span><em>sk-****p9pC</em><button class="sup-mrm" onclick="toast('演示：移除豆包')">移除</button></div>
+                <div class="sup-mrow"><b>Kimi</b><span>kimi-k2</span><em>sk-****SHks</em><button class="sup-mrm" onclick="toast('演示：移除 Kimi')">移除</button></div>
+                <div class="sup-mrow"><b>智谱</b><span>glm-4-plus</span><em>sk-****bLO1</em><button class="sup-mrm" onclick="toast('演示：移除智谱')">移除</button></div>
+                <button class="sup-madd" onclick="toast('演示：添加模型')">＋ 添加模型</button>
+              </div>
+            </div>
+          </div>
+          <div class="sup-opt" onclick="pickSup(this,'火山引擎')">
+            <span class="radio"></span>
+            <div class="sup-info">
+              <b>火山引擎</b>
+              <span>火山方舟大模型，按接入点计费</span>
+              <div class="sup-fields">
+                <div>接入点 ID<input placeholder="ep-xxxx" disabled></div>
+                <div>API Key<input placeholder="sk-…" disabled></div>
+              </div>
+            </div>
+          </div>
+          <div class="sup-opt" onclick="pickSup(this,'阿里千问模型')">
+            <span class="radio"></span>
+            <div class="sup-info">
+              <b>阿里千问模型</b>
+              <span>通义千问（阿里云百炼），OpenAI 兼容接口</span>
+              <div class="sup-fields">
+                <div>API Key<input placeholder="sk-…" disabled></div>
+                <div>Base URL<input value="https://dashscope.aliyuncs.com/compatible-mode/v1" disabled></div>
+              </div>
+            </div>
+          </div>
+          <div class="sup-opt" onclick="pickSup(this,'百度模型')">
+            <span class="radio"></span>
+            <div class="sup-info">
+              <b>百度模型</b>
+              <span>文心一言（百度千帆），OpenAI 兼容接口</span>
+              <div class="sup-fields">
+                <div>API Key<input placeholder="sk-…" disabled></div>
+                <div>Base URL<input value="https://qianfan.baidubce.com/v2" disabled></div>
+              </div>
+            </div>
+          </div>
+          <button class="submit" style="max-width:220px;" onclick="toast('演示：配置已保存')">保存配置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="demo-tag">设计稿 · 可交互演示（点击顶部按钮切换视图）</div>
+
+<script>
+  var stateBound = false;
+  function $(id){ return document.getElementById(id); }
+  function show(which){
+    ['vA','vB','vC','vD'].forEach(function(v){ $(v).classList.toggle('on', v===which); });
+    document.querySelectorAll('.tb-btn').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-v')===which); });
+  }
+  document.querySelectorAll('.tb-btn').forEach(function(b){
+    b.addEventListener('click', function(){ show(this.getAttribute('data-v')); });
+  });
+  function hashView(){
+    var h = location.hash.replace('#','');
+    if (h && ['vA','vB','vC','vD'].indexOf(h) >= 0) show(h);
+  }
+  window.addEventListener('hashchange', hashView);
+  hashView();
+  function openModal(){ show('vB'); }
+  function toggleState(){
+    stateBound = !stateBound;
+    $('stateNew').style.display = stateBound ? 'none' : '';
+    $('stateBound').style.display = stateBound ? '' : 'none';
+    $('btnToggleState').textContent = stateBound ? '切换：模拟未开通' : '切换：模拟已开通';
+    $('modalTitle').textContent = stateBound ? '配置巡检模型 · 已开通' : '配置巡检模型';
+  }
+  function pickMdl(el, name){
+    el.classList.toggle('on');
+    var n = document.querySelectorAll('.mdl-pick .m.on').length;
+    toast('已' + (el.classList.contains('on') ? '选' : '取消') + '：' + name + '（已选 ' + n + ' 个模型，额度合并调用）');
+  }
+  function pickSup(el, name){
+    document.querySelectorAll('.sup-opt').forEach(function(x){ x.classList.remove('on'); });
+    el.classList.add('on');
+    toast('已选择：' + name);
+  }
+  function regOk(){ $('regForm').style.display='none'; $('regOkPanel').style.display=''; }
+  function toast(msg){
+    var t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;top:22px;transform:translateX(-50%);background:#18181b;color:#fff;font-size:13px;padding:9px 18px;border-radius:9px;z-index:999;box-shadow:0 6px 20px rgba(0,0,0,.25);';
+    document.body.appendChild(t);
+    setTimeout(function(){ t.remove(); }, 1600);
+  }
+</script>
+</body>
+</html>

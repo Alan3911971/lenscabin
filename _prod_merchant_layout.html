@@ -1,0 +1,377 @@
+
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:replace="${title}">LensCabin Merchant</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <!-- 双主题视觉层（2026-10-23）：白天白 / 夜间深色，按时间自动切换。删掉这两行即整站回滚到原皮肤 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+</head>
+<body>
+<!-- ===== 侧边栏 fragment ===== -->
+<div th:fragment="sidebar">
+    <div class="admin-sidebar" id="adminSidebar">
+        <div class="brand">
+            <i class="fas fa-industry"></i>
+            <span>LensCabin</span>
+            <small>MERCHANT</small>
+            <button class="menu-toggle btn-icon" id="sidebarToggle" type="button" title="折叠/展开">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+        </div>
+        <nav>
+            <!-- 门店后台 + 商家后台：店长/店员/配镜师/导购/商家管理员都能看到完整业务菜单 -->
+            <div th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE'}">
+                <div class="menu-group">
+                    <a class="nav-link nav-link-top" th:href="@{/merchant/stores/{id}/fullscreen(id=${session.storeId})}" title="全渠道运营控制大屏">
+                        <i class="fas fa-expand me-2"></i><span>全渠道运营控制大屏</span>
+                    </a>
+                </div>
+                
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-credit-card me-2"></i>交易管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/orders}"><i class="fas fa-box me-2"></i><span>订单管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/processing}"><i class="fas fa-cogs me-2"></i><span>加工管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/comments}"><i class="fas fa-comments me-2"></i><span>评论管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/refunds}"><i class="fas fa-undo me-2"></i><span>退款管理</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-users me-2"></i>会员管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/stores/{id}/customers(id=${session.storeId})}"><i class="fas fa-user-friends me-2"></i><span>会员数据</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-user-tie me-2"></i>导购管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/guide-orders}"><i class="fas fa-file-invoice me-2"></i><span>导购开单</span></a>
+                        <a class="nav-link" th:href="@{/merchant/guide-report}"><i class="fas fa-chart-line me-2"></i><span>导购业绩报表</span></a>
+                        <a class="nav-link" th:href="@{/merchant/guide-settlements}"><i class="fas fa-coins me-2"></i><span>导购佣金结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-eye me-2"></i>试戴管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/tryon-sessions}"><i class="fas fa-history me-2"></i><span>试戴会话管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/tryon-stats}"><i class="fas fa-chart-bar me-2"></i><span>试戴记录统计</span></a>
+                        <a class="nav-link" th:href="@{/merchant/tryon-media}"><i class="fas fa-photo-video me-2"></i><span>试戴屏保媒体</span></a>
+                        <a class="nav-link" th:href="@{/merchant/face-recommends}"><i class="fas fa-smile me-2"></i><span>脸型推荐</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-box-open me-2"></i>商品管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/products}"><i class="fas fa-list me-2"></i><span>商品列表</span></a>
+                        <a class="nav-link" th:href="@{/merchant/optical-packages}"><i class="fas fa-glasses me-2"></i><span>配镜套餐</span></a>
+                        <a class="nav-link" th:href="@{/merchant/brands}"><i class="fas fa-copyright me-2"></i><span>品牌管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/categories}"><i class="fas fa-tags me-2"></i><span>分类管理</span></a>
+                        <div class="menu-sub-header" style="padding:6px 16px 2px;font-size:10px;color:rgba(255,255,255,.35);letter-spacing:1px;text-transform:uppercase">进销存管理</div>
+                        <a class="nav-link" th:href="@{/merchant/inventory/inbounds}"><i class="fas fa-truck me-2"></i><span>入库管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/inventory/outbounds}"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/inventory/stocktakes}"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/inventory/overview}"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
+                        <a class="nav-link" th:href="@{/merchant/inventory/transfers(direction='inbound')}"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-paint-brush me-2"></i>店铺装修</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/shop-templates}"><i class="fas fa-th-large me-2"></i><span>店铺模板</span></a>
+                        <a class="nav-link" th:href="@{/merchant/decorations}"><i class="fas fa-paint-roller me-2"></i><span>页面装修</span></a>
+                        <a class="nav-link" th:href="@{/merchant/media}"><i class="fas fa-images me-2"></i><span>图片空间</span></a>
+                        <a class="nav-link" th:href="@{/merchant/store-config}"><i class="fas fa-sliders-h me-2"></i><span>店铺配置</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-bullhorn me-2"></i>营销管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/marketing}"><i class="fas fa-chart-pie me-2"></i><span>营销概览</span></a>
+                        <a class="nav-link" th:href="@{/merchant/marketing/coupons}"><i class="fas fa-ticket-alt me-2"></i><span>优惠券</span></a>
+                        <a class="nav-link" th:href="@{/merchant/marketing/coupon-records}"><i class="fas fa-receipt me-2"></i><span>优惠券记录</span></a>
+                        <a class="nav-link" th:href="@{/merchant/marketing/flash-sales}"><i class="fas fa-bolt me-2"></i><span>秒杀活动</span></a>
+                        <a class="nav-link" th:href="@{/merchant/marketing/group-buys}"><i class="fas fa-layer-group me-2"></i><span>拼团活动</span></a>
+                        <a class="nav-link" th:href="@{/merchant/marketing/group-instances}"><i class="fas fa-cog me-2"></i><span>拼团管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/fission-orders}"><i class="fas fa-share-alt me-2"></i><span>裂变</span></a>
+                        <a class="nav-link" th:href="@{/merchant/multi-discounts}"><i class="fas fa-percent me-2"></i><span>多副折扣</span></a>
+                        <a class="nav-link" th:href="@{/merchant/price-zones}"><i class="fas fa-money-bill-wave me-2"></i><span>价格专区</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>财务管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/finance}"><i class="fas fa-chart-pie me-2"></i><span>财务概览</span></a>
+                        <a class="nav-link" th:href="@{/merchant/payments}"><i class="fas fa-cash-register me-2"></i><span>收费管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/reconciliation}"><i class="fas fa-balance-scale me-2"></i><span>财务对账</span></a>
+                        <a class="nav-link" th:href="@{/merchant/settlements}"><i class="fas fa-file-invoice me-2"></i><span>对账单</span></a>
+                        <a class="nav-link" th:href="@{/merchant/withdrawals}"><i class="fas fa-hand-holding-usd me-2"></i><span>提现管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/profit-settlements}"><i class="fas fa-gift me-2"></i><span>297分红结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-robot me-2"></i>数字员工中心</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/ai/pipeline}"><i class="fas fa-robot me-2"></i><span>AI 数字员工中心</span></a>
+                        <a class="nav-link" th:href="@{/merchant/wx-binding}"><i class="fas fa-weixin me-2"></i><span>员工微信绑定</span></a>
+                    </div>
+                </div>
+            </div>
+            <!-- 商家后台特有：额度管理、门店采购、生产ERP -->
+            <div th:if="${session.merchantRole == 'FACTORY_ADMIN' or session.merchantRole == null}">
+                
+                <div class="menu-group">
+                    <a class="nav-link" th:href="@{/merchant/board/fullscreen}"><i class="fas fa-desktop me-2"></i><span>商家数据大屏</span></a>
+                </div>
+                <div class="menu-group">
+                    <a class="nav-link" th:href="@{/merchant/warehouse/outbound}"><i class="fas fa-truck-loading me-2"></i><span>总仓出库</span></a>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>额度管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/purchases}"><i class="fas fa-shopping-cart me-2"></i><span>采购记录</span></a>
+                        <a class="nav-link" th:href="@{/merchant/quota/store-pricing}"><i class="fas fa-tags me-2"></i><span>门店定价</span></a>
+                        <a class="nav-link" th:href="@{/merchant/quota/store-purchases}"><i class="fas fa-file-invoice me-2"></i><span>门店购买</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-truck me-2"></i>门店采购</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/store-purchases-new}"><i class="fas fa-truck me-2"></i><span>采购看板</span></a>
+                        <a class="nav-link" th:href="@{/merchant/store-purchase-payments-new}"><i class="fas fa-money-check-alt me-2"></i><span>付款管理</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-cogs me-2"></i>生产ERP</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/production}"><i class="fas fa-cogs me-2"></i><span>生产管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-2"></i><span>工单管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/materials}"><i class="fas fa-cubes me-2"></i><span>物料库存</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/bom}"><i class="fas fa-project-diagram me-2"></i><span>BOM配方</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/kanban}"><i class="fas fa-columns me-2"></i><span>看板</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/qc}"><i class="fas fa-check-double me-2"></i><span>质检</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/customers}"><i class="fas fa-users me-2"></i><span>客户管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/wages}"><i class="fas fa-money-bill me-2"></i><span>计件工资</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/analytics}"><i class="fas fa-chart-bar me-2"></i><span>数据分析</span></a>
+                        <a class="nav-link" th:href="@{/merchant/erp/agent}"><i class="fas fa-robot me-2"></i><span>AI助手</span></a>
+                    </div>
+                </div>
+            </div>
+            <!-- 通用：系统设置（门店后台和商家后台都可见） -->
+            <div th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE' or session.merchantRole == 'FACTORY_ADMIN'}">
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-cog me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/recharge}"><i class="fas fa-coins me-2"></i><span>模型充值</span></a>
+                        <!--
+                          2026-10-18：员工管理与门店管理合并为一个入口（用户要求）。
+                          旧地址 /merchant/staff 仍可访问（老书签/历史链接不断），
+                          但侧边栏只保留一个入口，避免两处入口指向同一个页面。
+                        -->
+                        <a class="nav-link" th:href="@{/merchant/stores}"><i class="fas fa-store me-2"></i><span>门店与员工</span></a>
+                        <a class="nav-link" th:href="@{/merchant/roles}"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/devices}"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/dict-config}"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" th:href="@{/merchant/sys-logs}"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" th:href="@{/merchant/monitor}"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
+                    </div>
+                </div>
+            </div>
+            <hr class="border-secondary mx-3" style="border-color:rgba(200,169,106,.15) !important;">
+            <a class="nav-link text-danger" th:href="@{/merchant/logout}"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
+        </nav>
+    </div>
+</div>
+<!-- ===== Header fragment (强化版) ===== -->
+<div th:fragment="header(pageTitle)">
+    <div class="admin-header">
+        <span class="page-title" th:text="${pageTitle}">页面标题</span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="store-switch" th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE'}" style="cursor: default;" title="当前账号只能查看本门店数据">
+                <i class="fas fa-store"></i>
+                <span th:text="${session.storeName != null ? session.storeName : (session.storeId != null ? '门店 ' + session.storeId : '当前门店')}">当前门店</span>
+            </div>
+            <div class="store-switch" th:if="${session.merchantRole == 'FACTORY_ADMIN'}">
+                <i class="fas fa-store"></i>
+                <span>全部门店</span>
+                <i class="fas fa-chevron-down" style="font-size:10px; opacity:.5;"></i>
+            </div>
+            <div class="global-search">
+                <i class="fas fa-search"></i>
+                <input type="text" placeholder="搜索订单号 / 客户 / 商品 SKU..." id="globalSearchInput">
+                <span class="badge bg-secondary small" style="opacity:.6">/</span>
+            </div>
+            <button class="icon-btn" type="button" title="全屏" onclick="toggleFullScreen()"><i class="fas fa-expand"></i></button>
+            <button class="icon-btn" type="button" title="通知">
+                <i class="fas fa-bell"></i>
+                <span class="badge-counter">3</span>
+            </button>
+            <div class="user-menu" id="userMenu">
+                <div class="user-avatar" th:text="${#strings.substring(session.merchantUser ?: 'M', 0, 1).toUpperCase()}">M</div>
+                <div class="user-info">
+                    <div class="user-name" th:text="${session.merchantUser}">用户名</div>
+                    <div class="user-role" th:text="${session.merchantRole == 'FACTORY_ADMIN' ? '商家管理员' : (session.merchantRole == 'MANAGER' ? '店长' : (session.merchantRole == 'STAFF' ? '店员' : (session.merchantRole == 'OPTICIAN' ? '验光师' : (session.merchantRole == 'GUIDE' ? '导购' : '未登录'))))}">角色</div>
+                </div>
+                <i class="fas fa-chevron-down" style="font-size:10px; color:var(--muted);"></i>
+                <div class="user-menu-dropdown">
+                    <a class="user-menu-item" th:href="@{/merchant/logout}"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- ===== Scripts fragment ===== -->
+<div th:fragment="scripts">
+    <script th:inline="none">
+    document.addEventListener("DOMContentLoaded", function() {
+        // Modal 开关
+        document.querySelectorAll("[data-bs-toggle=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function(e) {
+                e.preventDefault();
+                var target = document.querySelector(this.getAttribute("data-bs-target"));
+                if (target) { target.style.display = "flex"; target.classList.add("show"); }
+            });
+        });
+        document.querySelectorAll("[data-bs-dismiss=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function() {
+                var modal = this.closest(".modal, .modal-overlay");
+                if (modal) { modal.classList.remove("show"); modal.style.display = "none"; }
+            });
+        });
+        // 侧边栏一级/二级折叠
+        document.querySelectorAll(".menu-toggle").forEach(function(btn) {
+            if (btn.id === "sidebarToggle") return;
+            btn.addEventListener("click", function(e) {
+                e.stopPropagation();
+                this.parentElement.classList.toggle("open");
+            });
+        });
+        // 侧边栏全折叠按钮
+        var sb = document.getElementById("adminSidebar");
+        var sbToggle = document.getElementById("sidebarToggle");
+        if (sbToggle) {
+            sbToggle.addEventListener("click", function(e) {
+                e.stopPropagation();
+                sb.classList.toggle("collapsed");
+                var collapsed = sb.classList.contains("collapsed");
+                localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
+                this.querySelector("i").className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left";
+            });
+        }
+        // 恢复折叠状态
+        if (sb && localStorage.getItem("sidebarCollapsed") === "1") {
+            sb.classList.add("collapsed");
+            if (sbToggle) sbToggle.querySelector("i").className = "fas fa-chevron-right";
+        }
+        // 自动展开当前页面所在分组并高亮当前链接
+        var path = location.pathname;
+        document.querySelectorAll(".menu-group").forEach(function(group) {
+            var matched = false, active = null;
+            group.querySelectorAll("a.nav-link").forEach(function(a) {
+                var href = a.getAttribute("href");
+                if (!href || href === "#" || href.indexOf("#") === 0) { return; }
+                try {
+                    var p = new URL(href, location.origin).pathname;
+                    if (p && path.indexOf(p) === 0) { matched = true; }
+                    if (p && p === path) { active = a; }
+                } catch (e) {}
+            });
+            if (matched) { group.classList.add("open"); }
+            if (active) { active.classList.add("active"); }
+        });
+        // 全局快捷键: / 聚焦搜索, Esc 关闭 modal/drawer
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+                e.preventDefault();
+                var inp = document.getElementById("globalSearchInput");
+                if (inp) inp.focus();
+            }
+            if (e.key === "Escape") {
+                document.querySelectorAll(".modal.show, .drawer-overlay.show").forEach(function(el) { el.classList.remove("show"); });
+            }
+        });
+        // 用户菜单点击：展开/收起下拉
+        var um = document.getElementById("userMenu");
+        if (um) {
+            um.addEventListener("click", function(e) {
+                e.stopPropagation();
+                um.classList.toggle("open");
+            });
+            document.addEventListener("click", function(e) {
+                if (!um.contains(e.target)) { um.classList.remove("open"); }
+            });
+        }
+        // 全屏切换
+        window.toggleFullScreen = function() {
+            if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); }
+            else { document.exitFullscreen(); }
+        };
+        // 全局搜索功能：搜索当前页面表格数据
+        var searchInput = document.getElementById("globalSearchInput");
+        if (searchInput) {
+            searchInput.addEventListener("input", function() {
+                var keyword = this.value.trim().toLowerCase();
+                var tables = document.querySelectorAll(".table-responsive table tbody");
+                tables.forEach(function(tbody) {
+                    var rows = tbody.querySelectorAll("tr");
+                    var visibleCount = 0;
+                    rows.forEach(function(row) {
+                        if (row.querySelector("td[colspan]")) {
+                            // 空数据行，始终显示
+                            row.style.display = "";
+                            return;
+                        }
+                        var text = row.textContent.toLowerCase();
+                        if (keyword === "" || text.indexOf(keyword) !== -1) {
+                            row.style.display = "";
+                            visibleCount++;
+                        } else {
+                            row.style.display = "none";
+                        }
+                    });
+                    // 显示/隐藏空数据提示
+                    var emptyRow = tbody.querySelector("tr td[colspan]");
+                    if (emptyRow) {
+                        if (keyword !== "" && visibleCount === 0) {
+                            emptyRow.parentElement.style.display = "";
+                            emptyRow.textContent = "未找到匹配的数据";
+                        } else {
+                            emptyRow.parentElement.style.display = "none";
+                        }
+                    }
+                });
+            });
+            // 按Enter键清除搜索
+            searchInput.addEventListener("keydown", function(e) {
+                if (e.key === "Escape") {
+                    this.value = "";
+                    this.dispatchEvent(new Event("input"));
+                }
+            });
+        }
+        // 开发中占位提示
+        document.querySelectorAll("a[data-dev]").forEach(function(a) {
+            a.addEventListener("click", function(e) {
+                e.preventDefault();
+                alert("该功能开发中，敬请期待");
+            });
+        });
+    });
+    </script>
+    <script th:src="@{/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
+</div>
+</body>
+</html>
+
+

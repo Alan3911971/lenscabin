@@ -1,0 +1,284 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>手动充值 - LensCabin SaaS</title>
+    <style>
+        /* 本页专属：门店选择器与积分数值控件，主体排版沿用 sp-* 规范 */
+        .rc-picker { max-height: 268px; overflow: auto; border: 1px solid var(--sp-line-2); border-radius: 10px; background: var(--sp-card); }
+        /* 主内容与侧栏：左宽右窄，窄屏自动堆叠（不用 sp-grid-2，避免覆盖其响应式） */
+        .rc-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+        @media (max-width: 1080px) { .rc-layout { grid-template-columns: minmax(0, 1fr); } }
+        .rc-store {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--sp-line);
+            transition: background .12s;
+        }
+        .rc-store:last-child { border-bottom: none; }
+        .rc-store:hover { background: var(--sp-brand-soft); }
+        .rc-store.active { background: var(--sp-brand-soft); box-shadow: inset 3px 0 0 var(--sp-brand); }
+        .rc-store .rc-name { font-size: 13px; font-weight: 600; color: var(--sp-ink); }
+        .rc-store .rc-meta { font-size: 11px; color: var(--sp-ink-3); margin-top: 2px; }
+        .rc-store .rc-bal { font-size: 13px; font-weight: 700; color: var(--sp-brand-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .rc-store .rc-bal.low { color: var(--sp-danger); }
+        .rc-store .rc-bal small { font-size: 10.5px; font-weight: 600; color: var(--sp-ink-3); margin-left: 3px; }
+        .rc-search {
+            width: 100%; padding: 8px 11px; font-size: 13px;
+            border: 1px solid var(--sp-line-2); border-radius: 8px;
+            background: var(--sp-card); color: var(--sp-ink); box-sizing: border-box;
+        }
+        .rc-search:focus { outline: none; border-color: var(--sp-brand); box-shadow: 0 0 0 3px rgba(14,122,107,.12); }
+        .rc-num {
+            width: 100%; padding: 12px 14px; font-size: 26px; font-weight: 750;
+            font-variant-numeric: tabular-nums; letter-spacing: -.5px;
+            border: 1px solid var(--sp-line-2); border-radius: 10px;
+            background: var(--sp-card); color: var(--sp-ink); box-sizing: border-box;
+        }
+        .rc-num:focus { outline: none; border-color: var(--sp-brand); box-shadow: 0 0 0 3px rgba(14,122,107,.12); }
+        .rc-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+        .rc-chip {
+            padding: 5px 11px; font-size: 12px; font-weight: 600;
+            border: 1px solid var(--sp-line-2); border-radius: 999px;
+            background: var(--sp-card); color: var(--sp-ink-2); cursor: pointer; transition: all .12s;
+        }
+        .rc-chip:hover { border-color: var(--sp-brand); color: var(--sp-brand-deep); }
+        .rc-chip.set { background: var(--sp-brand-soft); border-color: var(--sp-brand); color: var(--sp-brand-deep); }
+        .rc-label { display: block; font-size: 12.5px; font-weight: 650; color: var(--sp-ink); margin-bottom: 6px; }
+        .rc-label .req { color: var(--sp-danger); margin-right: 2px; }
+        .rc-hint { font-size: 11.5px; color: var(--sp-ink-3); margin-top: 6px; }
+        .rc-total {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 14px 16px; border-radius: 10px;
+            background: var(--sp-brand-soft); border: 1px solid #CFE7E1;
+        }
+        .rc-total .t-label { font-size: 12.5px; font-weight: 650; color: var(--sp-brand-deep); }
+        .rc-total .t-value { font-size: 24px; font-weight: 750; color: var(--sp-brand-deep); font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+        .rc-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--sp-line); }
+        .rc-rule { padding: 14px 18px 16px; }
+        .rc-rule li { font-size: 12px; color: var(--sp-ink-2); line-height: 1.9; }
+        .rc-rule b { color: var(--sp-ink); font-weight: 700; }
+        html[data-theme="dark"] .rc-total { background: rgba(14,122,107,.14); border-color: rgba(14,122,107,.4); }
+        @media (max-width: 992px) { .rc-foot { flex-direction: column-reverse; } .rc-foot .btn { width: 100%; justify-content: center; } }
+    </style></head><body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('手动充值')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">手动充值</div>
+                    <div class="sp-sub">给门店充值 AI 积分，提交即入账，店主与员工按动作消耗的即为这里的积分</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-1"></i>AI 积分台账</a>
+                    <a class="btn" th:href="@{/admin/quota/purchases}"><i class="fas fa-list me-1"></i>采购记录</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-note mb-3">
+                <i class="fas fa-circle-info me-1"></i>旧「次数 / Token」额度已停用，不再产生消耗；此处充值只进 AI 积分账户。
+            </div>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label"><i class="fas fa-bolt me-1"></i>当前积分余额</div>
+                    <div class="k-value" id="statBalance" th:text="${currentCreditBalance}">0</div>
+                    <div class="k-foot">门店可立即使用</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label"><i class="fas fa-arrow-down me-1"></i>累计充值</div>
+                    <div class="k-value" id="statRecharged" th:text="${currentCreditRecharged}">0</div>
+                    <div class="k-foot">历史入账积分</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label"><i class="fas fa-arrow-up me-1"></i>累计消耗</div>
+                    <div class="k-value" id="statConsumed" th:text="${currentCreditConsumed}">0</div>
+                    <div class="k-foot">按动作扣减</div>
+                </div>
+                <div class="sp-kpi">
+                    <div class="k-label"><i class="fas fa-store me-1"></i>当前充值门店</div>
+                    <div class="k-value" style="font-size:19px;line-height:1.4;" id="statTarget" th:text="${currentTargetName != null and currentTargetName != '' ? currentTargetName : '请选择'}">请选择</div>
+                    <div class="k-foot">门店 AI 积分账户</div>
+                </div>
+            </div>
+
+            <form method="post" th:action="@{/admin/quota/recharge/credit}" id="rechargeForm">
+                <div class="rc-layout">
+                    <div class="card">
+                        <!-- ① 选门店 -->
+                        <div class="sx"><span class="sx-n">1</span><span class="sx-t">选择充值门店</span><span class="sx-d">积分记在门店账户</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <input type="hidden" name="storeId" id="storeId" th:value="${selectedStoreId}">
+                            <input type="search" class="rc-search" id="storeSearch" placeholder="搜索门店名称…" oninput="filterStores(this.value)">
+                            <div class="rc-picker mt-2" id="storeList">
+                                <div class="rc-store" th:each="sb : ${storeBalances}"
+                                     th:data-sid="${sb.storeId}"
+                                     th:data-name="${sb.storeName}"
+                                     th:classappend="${selectedStoreId != null and sb.storeId == selectedStoreId ? 'active' : ''}">
+                                    <div style="min-width:0">
+                                        <div class="rc-name" th:text="${sb.storeName}">门店</div>
+                                        <div class="rc-meta" th:text="'ID:' + ${sb.storeId}">ID:0</div>
+                                    </div>
+                                    <div class="rc-bal" th:classappend="${sb.creditBalance != null and sb.creditBalance < 5 ? 'low' : ''}">
+                                        <span th:text="${sb.creditBalance}">0</span><small>分</small>
+                                    </div>
+                                </div>
+                                <div class="sp-empty" th:if="${#lists.isEmpty(storeBalances)}">暂无门店</div>
+                            </div>
+                            <div class="rc-hint">共 <span id="storeCount" th:text="${#lists.size(storeBalances)}">0</span> 家门店，点击选中即可充值</div>
+                        </div>
+
+                        <!-- ② 充积分 -->
+                        <div class="sx"><span class="sx-n">2</span><span class="sx-t">填写充值积分</span><span class="sx-d">可点档位快速填入</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <label class="rc-label" for="credits"><span class="req">*</span>充值积分</label>
+                            <input type="number" name="credits" id="credits" class="rc-num" min="1" max="100000" value="100" step="1" required>
+                            <div class="rc-chips">
+                                <span class="rc-chip set" data-set="50">50</span>
+                                <span class="rc-chip" data-set="100">100</span>
+                                <span class="rc-chip" data-set="300">300</span>
+                                <span class="rc-chip" data-set="1000">1000</span>
+                                <span class="rc-chip" data-set="5000">5000</span>
+                            </div>
+                            <div class="rc-hint">单次上限 100000 积分；积分长期有效，不清零</div>
+
+                            <div class="mt-3">
+                                <label class="rc-label" for="remark">备注</label>
+                                <input type="text" name="remark" id="remark" class="form-control" placeholder="选填，如：线下收款 / 补偿赠送">
+                            </div>
+                        </div>
+
+                        <!-- ③ 确认 -->
+                        <div class="sx"><span class="sx-n">3</span><span class="sx-t">确认到账</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <div class="rc-total">
+                                <div>
+                                    <div class="t-label">预计金额</div>
+                                    <div class="rc-hint" style="margin-top:2px">参考单价 <span th:text="${creditPrice}">0.099</span> 元/分</div>
+                                </div>
+                                <div class="t-value" id="amountView">¥9.90</div>
+                            </div>
+                        </div>
+                        <div class="rc-foot">
+                            <a class="btn" th:href="@{/admin/quota/recharge}">取消</a>
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-bolt me-1"></i>确认充值（即时到账）</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="card" style="margin-bottom:14px">
+                            <div class="sx is-aux"><span class="sx-n">i</span><span class="sx-t">积分如何消耗</span><span class="sx-line"></span></div>
+                            <div class="rc-rule" style="padding-top:0">
+                                <ul style="margin:0;padding-left:18px">
+                                    <li>AI 对话 / 简报：<b>1 分</b></li>
+                                    <li>拍照识别建档：<b>2 分</b></li>
+                                    <li>经营诊断：<b>3 分</b></li>
+                                    <li>内容生成 / 营销方案：<b>5 分</b></li>
+                                    <li>AI 试戴：<b>1 分</b>（已并入积分，不再单独按次）</li>
+                                    <li>调用失败自动退还，不扣分</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="sx is-aux"><span class="sx-n">i</span><span class="sx-t">余额速览</span><span class="sx-line"></span></div>
+                            <div class="card-body" style="padding:0 18px 4px">
+                                <div class="sp-count" id="balCount" th:text="${#lists.size(storeBalances)} + ' 家门店'">0 家门店</div>
+                            </div>
+                            <div class="rc-picker" style="border:none;border-radius:0;max-height:300px" id="balList">
+                                <div class="rc-store" th:each="sb : ${storeBalances}"
+                                     th:data-sid="${sb.storeId}"
+                                     th:data-name="${sb.storeName}"
+                                     th:classappend="${selectedStoreId != null and sb.storeId == selectedStoreId ? 'active' : ''}">
+                                    <div style="min-width:0">
+                                        <div class="rc-name" th:text="${sb.storeName}">门店</div>
+                                        <div class="rc-meta" th:text="'ID:' + ${sb.storeId}">ID:0</div>
+                                    </div>
+                                    <div class="rc-bal" th:classappend="${sb.creditBalance != null and sb.creditBalance < 5 ? 'low' : ''}">
+                                        <span th:text="${sb.creditBalance}">0</span><small>分</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div><script th:src="@{/static/admin/js/bootstrap.bundle.min.js}"></script>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+var CREDIT_PRICE = /*[[${creditPrice}]]*/ '0.099';
+
+function calc() {
+    var n = parseInt(document.getElementById('credits').value, 10) || 0;
+    var p = parseFloat(CREDIT_PRICE) || 0;
+    document.getElementById('amountView').textContent = '¥' + (n * p).toFixed(2);
+}
+
+/* 选中门店：两个列表同步高亮，KPI 卡显示门店名 */
+function selectStore(sid, name) {
+    document.getElementById('storeId').value = sid;
+    document.getElementById('statTarget').textContent = name;
+    document.querySelectorAll('.rc-store').forEach(function (el) {
+        el.classList.toggle('active', el.getAttribute('data-sid') === String(sid));
+    });
+}
+
+/* 门店搜索：按名称过滤主列表 */
+function filterStores(kw) {
+    kw = (kw || '').trim().toLowerCase();
+    var shown = 0;
+    document.querySelectorAll('#storeList .rc-store').forEach(function (el) {
+        var hit = !kw || (el.getAttribute('data-name') || '').toLowerCase().indexOf(kw) >= 0;
+        el.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+    });
+    document.getElementById('storeCount').textContent = shown;
+}
+
+function syncChips() {
+    var v = String(document.getElementById('credits').value);
+    document.querySelectorAll('.rc-chip').forEach(function (c) {
+        c.classList.toggle('set', c.getAttribute('data-set') === v);
+    });
+}
+
+function init() {
+    document.getElementById('credits').addEventListener('input', function () {
+        syncChips();
+        calc();
+    });
+
+    /* 档位按钮：设置绝对值而非累加，避免误点多次叠加 */
+    document.querySelectorAll('.rc-chip').forEach(function (c) {
+        c.addEventListener('click', function () {
+            document.getElementById('credits').value = c.getAttribute('data-set');
+            syncChips();
+            calc();
+        });
+    });
+
+    /* 门店列表点击选中（主列表与速览列表都可点） */
+    document.querySelectorAll('.rc-store').forEach(function (el) {
+        el.addEventListener('click', function () {
+            selectStore(el.getAttribute('data-sid'), el.getAttribute('data-name'));
+        });
+    });
+
+    calc();
+    syncChips();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body></html>

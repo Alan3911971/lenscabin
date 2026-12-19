@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <title th:text="${job != null ? '改加工单 - LensCabin' : '新建加工单 - LensCabin'}">新建加工单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        :root{--tc:#0f766e;--tc2:#0d9488;--bg:#f1f5f4;--line:#e3e9e7;--ink:#111827;--mut:#6b7280}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);padding-bottom:90px}
+        .hd{background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:8px}
+        .hd .nm{font-size:17px;font-weight:700;flex:1;min-width:0;overflow:hidden}
+        .hd .nm small{display:block;font-size:11px;opacity:.85;font-weight:400}
+        .hd a{color:#fff;font-size:12px;text-decoration:none;opacity:.92;border:1px solid rgba(255,255,255,.5);padding:4px 10px;border-radius:14px;white-space:nowrap;flex:0 0 auto}
+        .wrap{max-width:720px;margin:0 auto;padding:12px}
+        .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+        .card h3{margin:0 0 10px;font-size:14px;color:#111827;display:flex;align-items:center;gap:6px}
+        .card h3 i{color:var(--tc)}
+        .fld{margin-bottom:10px}
+        .fld label{display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
+        .fld input,.fld select,.fld textarea{border:1px solid var(--line);border-radius:8px;padding:10px;font-size:15px;width:100%;outline:none;background:#fff;font-family:inherit}
+        .fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--tc2);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+        .two{display:flex;gap:8px}
+        .two .fld{flex:1;min-width:0}
+        .eye{display:grid;grid-template-columns:34px repeat(5,1fr);gap:6px;align-items:end;margin-bottom:8px}
+        .eye .lb{font-size:12px;font-weight:700;color:var(--tc);padding-bottom:10px}
+        .eye .fld{margin:0}
+        .eye .fld label{font-size:10px;text-align:center}
+        .eye .fld input{padding:9px 4px;text-align:center;font-size:15px}
+        .ocr{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:12px;text-align:center}
+        .ocr .shot{display:inline-flex;align-items:center;gap:8px;background:var(--tc);color:#fff;border:none;border-radius:10px;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer}
+        .ocr .tip{font-size:12px;color:var(--mut);margin-top:8px;line-height:1.6}
+        .ocr img{max-width:100%;border-radius:10px;margin-top:10px;display:none}
+        .ocr .st{font-size:12px;margin-top:8px;min-height:18px}
+        .ocr .st.ok{color:#0f766e}
+        .ocr .st.err{color:#b91c1c}
+        .ocr details{margin-top:8px;text-align:left}
+        .ocr summary{font-size:12px;color:var(--mut);cursor:pointer}
+        .ocr pre{white-space:pre-wrap;font-size:11px;color:#475569;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;max-height:180px;overflow:auto}
+        .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;max-width:720px;margin:0 auto}
+        .bar .save{flex:1;border:none;border-radius:10px;padding:13px;background:var(--tc);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+        .bar .back{border:1px solid var(--line);border-radius:10px;padding:13px 18px;background:#fff;color:#374151;font-size:15px;text-decoration:none;white-space:nowrap}
+        .flash{border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+        .flash.err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+        /* 手机窄屏：左右眼 5 个度数框在 360px 上每格只剩 50px，收一下内边距字号 */
+        @media (max-width:420px){
+            .hd{padding:12px;gap:6px}
+            .hd .nm{font-size:15px}
+            .hd .nm small{display:none}
+            .hd a{font-size:11px;padding:3px 8px}
+            .wrap{padding:10px}
+            .card{padding:12px}
+            .eye{grid-template-columns:34px repeat(5,1fr);gap:4px}
+            .eye .fld input{padding:8px 2px;font-size:14px}
+            .eye .fld label{font-size:9px;letter-spacing:-.2px}
+            .bar{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+        }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+
+<div class="hd">
+    <div class="nm">
+        <span th:text="${job != null ? '改加工单' : '新建加工单'}">新建加工单</span>
+        <small th:text="${job != null ? job.jobNo : '平台外的店送来的活，厂里自己录'}">平台外的店送来的活</small>
+    </div>
+    <a th:href="@{/merchant/factory/jobs}">返回</a>
+</div>
+
+<div class="wrap">
+
+    <div class="flash err" th:if="${err}" th:text="${err}"></div>
+
+    <div class="card">
+        <h3><i class="fas fa-camera"></i> 拍照识别（可选）</h3>
+        <div class="ocr">
+            <input type="file" id="shot" accept="image/*" capture="environment" style="display:none">
+            <button type="button" class="shot" onclick="document.getElementById('shot').click()">
+                <i class="fas fa-camera-retro"></i> 拍加工单 / 验光单
+            </button>
+            <div class="tip">拍门店送来的手写单、验光单或镜片包装。识别结果只是帮你把度数填进来，<b>保存前必须自己核一遍</b>。</div>
+            <img id="prev" alt="照片">
+            <div id="st" class="st"></div>
+            <details id="rawbox" style="display:none">
+                <summary>看模型读到的原文</summary>
+                <pre id="raw"></pre>
+            </details>
+        </div>
+    </div>
+
+    <form method="post" th:action="@{/merchant/factory/jobs/save}" id="f">
+        <input type="hidden" name="id" th:if="${job != null}" th:value="${job.id}">
+        <input type="hidden" name="ocrImageUrl" id="ocrImageUrl" th:value="${job != null ? job.ocrImageUrl : ''}">
+        <input type="hidden" name="ocrText" id="ocrText" th:value="${job != null ? job.ocrText : ''}">
+
+        <div class="card">
+            <h3><i class="fas fa-store"></i> 哪家店 / 给谁配</h3>
+            <div class="fld">
+                <label>外协门店</label>
+                <select name="extStoreId" required>
+                    <option value="">选择一家店</option>
+                    <option th:each="s : ${stores}" th:value="${s.id}"
+                            th:selected="${(job != null and job.extStoreId == s.id) or (job == null and presetStoreId != null and presetStoreId == s.id)}"
+                            th:text="${s.status == 'DISABLED' ? s.storeName + '（已停用）' : s.storeName}">店名</option>
+                </select>
+            </div>
+            <div class="two">
+                <div class="fld">
+                    <label>顾客</label>
+                    <input type="text" name="customerName" id="customerName" maxlength="50"
+                           th:value="${job != null ? job.customerName : ''}" placeholder="可留空">
+                </div>
+                <div class="fld">
+                    <label>手机号</label>
+                    <input type="tel" name="customerPhone" id="customerPhone" maxlength="30"
+                           th:value="${job != null ? job.customerPhone : ''}" placeholder="可留空">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3><i class="fas fa-glasses"></i> 镜架镜片</h3>
+            <div class="two">
+                <div class="fld">
+                    <label>镜架（型号+颜色）</label>
+                    <input type="text" name="frameDesc" id="frameDesc" maxlength="120"
+                           th:value="${job != null ? job.frameDesc : ''}" placeholder="如 1807 C7-1">
+                </div>
+                <div class="fld" style="max-width:90px">
+                    <label>副数</label>
+                    <input type="number" name="qty" id="qty" min="1" max="99"
+                           th:value="${job != null ? job.qty : 1}">
+                </div>
+            </div>
+            <div class="fld">
+                <label>镜片</label>
+                <input type="text" name="lensDesc" id="lensDesc" maxlength="120"
+                       th:value="${job != null ? job.lensDesc : ''}" placeholder="如 1.60 非球面 加硬">
+            </div>
+        </div>
+
+        <div class="card">
+            <h3><i class="fas fa-eye"></i> 度数（验光处置单）</h3>
+            <div class="eye">
+                <div class="lb">右 R</div>
+                <div class="fld"><label>球镜</label><input type="text" name="rSph" id="rSph" th:value="${job != null ? job.rSph : ''}" placeholder="-2.50"></div>
+                <div class="fld"><label>柱镜</label><input type="text" name="rCyl" id="rCyl" th:value="${job != null ? job.rCyl : ''}" placeholder="-0.75"></div>
+                <div class="fld"><label>轴位</label><input type="text" name="rAxis" id="rAxis" th:value="${job != null ? job.rAxis : ''}" placeholder="180"></div>
+                <div class="fld"><label>下加</label><input type="text" name="rAdd" id="rAdd" th:value="${job != null ? job.rAdd : ''}" placeholder="—"></div>
+                <div class="fld"><label>瞳距</label><input type="text" name="rPd" id="rPd" th:value="${job != null ? job.rPd : ''}" placeholder="31.5"></div>
+            </div>
+            <div class="eye">
+                <div class="lb">左 L</div>
+                <div class="fld"><label>球镜</label><input type="text" name="lSph" id="lSph" th:value="${job != null ? job.lSph : ''}" placeholder="-2.25"></div>
+                <div class="fld"><label>柱镜</label><input type="text" name="lCyl" id="lCyl" th:value="${job != null ? job.lCyl : ''}" placeholder="-0.50"></div>
+                <div class="fld"><label>轴位</label><input type="text" name="lAxis" id="lAxis" th:value="${job != null ? job.lAxis : ''}" placeholder="175"></div>
+                <div class="fld"><label>下加</label><input type="text" name="lAdd" id="lAdd" th:value="${job != null ? job.lAdd : ''}" placeholder="—"></div>
+                <div class="fld"><label>瞳距</label><input type="text" name="lPd" id="lPd" th:value="${job != null ? job.lPd : ''}" placeholder="32.0"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3><i class="fas fa-pen"></i> 备注</h3>
+            <div class="fld">
+                <label>给车间的交代</label>
+                <input type="text" name="remark" id="remark" maxlength="255"
+                       th:value="${job != null ? job.remark : ''}" placeholder="如：右片加硬，镜腿调紧">
+            </div>
+        </div>
+
+        <div class="bar">
+            <a th:href="@{/merchant/factory/jobs}" class="back">返回</a>
+            <button type="submit" class="save">保存</button>
+        </div>
+    </form>
+
+</div>
+
+<script>
+(function () {
+    var st = document.getElementById('st');
+    var prev = document.getElementById('prev');
+    var rawBox = document.getElementById('rawbox');
+    var rawEl = document.getElementById('raw');
+
+    function say(msg, cls) { st.textContent = msg || ''; st.className = 'st' + (cls ? ' ' + cls : ''); }
+
+    function fill(id, v) {
+        if (v === null || v === undefined || v === '') return;
+        var el = document.getElementById(id);
+        if (el) el.value = v;
+    }
+
+    function fillEye(p, o) {
+        if (!o) return;
+        fill(p + 'Sph', o.sph); fill(p + 'Cyl', o.cyl); fill(p + 'Axis', o.axis);
+        fill(p + 'Add', o.add); fill(p + 'Pd', o.pd);
+    }
+
+    function applyFields(f) {
+        if (!f) return;
+        fill('customerName', f.customerName);
+        fill('customerPhone', f.customerPhone);
+        fill('frameDesc', f.frame);
+        fill('lensDesc', f.lens);
+        fill('qty', f.qty);
+        fillEye('r', f.right);
+        fillEye('l', f.left);
+    }
+
+    document.getElementById('shot').addEventListener('change', async function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        prev.src = URL.createObjectURL(file);
+        prev.style.display = 'block';
+        rawBox.style.display = 'none';
+        say('上传中…');
+
+        try {
+            var fd = new FormData();
+            fd.append('file', file);
+            var up = await fetch('/merchant/factory/ocr/upload', { method: 'POST', body: fd }).then(function (r) { return r.json(); });
+            if (!up.success) { say(up.message || '上传失败', 'err'); return; }
+
+            document.getElementById('ocrImageUrl').value = up.url;
+            say('识别中，稍等几秒…');
+
+            var r = await fetch('/merchant/factory/ocr/recognize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ imageUrl: up.url })
+            }).then(function (x) { return x.json(); });
+
+            if (!r.success) { say(r.message || '识别失败', 'err'); return; }
+
+            document.getElementById('ocrText').value = r.raw || '';
+            rawEl.textContent = r.raw || '';
+            rawBox.style.display = 'block';
+
+            if (r.fields) {
+                applyFields(r.fields);
+                var extra = r.fields.note ? ' · 模型备注：' + r.fields.note : '';
+                say((r.message || '已识别，请核对后保存') + extra, 'ok');
+            } else {
+                say(r.message || '没读出来，请人工录入', 'err');
+            }
+        } catch (err) {
+            say('失败了：' + (err && err.message ? err.message : err), 'err');
+        }
+    });
+})();
+</script>
+
+</body>
+</html>

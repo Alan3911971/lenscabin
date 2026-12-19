@@ -1,0 +1,323 @@
+package com.lenscabin.api.controller;
+
+import com.lenscabin.common.entity.*;
+import com.lenscabin.common.repository.*;
+import com.lenscabin.saas.service.FaceAnalyzerService;
+import com.lenscabin.saas.service.FrameRecommenderService;
+import com.lenscabin.saas.service.HuoshanTryonService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/api/v1/device")
+public class TryonDeviceApiController {
+
+    private final TryonDeviceRepository deviceRepo;
+    private final TryonRecordRepository recordRepo;
+    private final CustomerProfileRepository customerRepo;
+    private final StoreRepository storeRepo;
+    private final StoreQuotaTryonRepository tryonQuotaRepo;
+    private final QuotaConsumptionRepository consumptionRepo;
+    private final FaceAnalyzerService faceAnalyzer;
+    private final FrameRecommenderService frameRecommender;
+    private final FrameRepository frameRepo;
+    private final HuoshanTryonService huoshanTryon;
+
+    public TryonDeviceApiController(TryonDeviceRepository deviceRepo,
+                                     TryonRecordRepository recordRepo,
+                                     CustomerProfileRepository customerRepo,
+                                     StoreRepository storeRepo,
+                                     StoreQuotaTryonRepository tryonQuotaRepo,
+                                     QuotaConsumptionRepository consumptionRepo,
+                                     FaceAnalyzerService faceAnalyzer,
+                                     FrameRecommenderService frameRecommender,
+                                     FrameRepository frameRepo,
+                                     HuoshanTryonService huoshanTryon) {
+        this.deviceRepo = deviceRepo;
+        this.recordRepo = recordRepo;
+        this.customerRepo = customerRepo;
+        this.storeRepo = storeRepo;
+        this.tryonQuotaRepo = tryonQuotaRepo;
+        this.consumptionRepo = consumptionRepo;
+        this.faceAnalyzer = faceAnalyzer;
+        this.frameRecommender = frameRecommender;
+        this.frameRepo = frameRepo;
+        this.huoshanTryon = huoshanTryon;
+    }
+
+    @PostMapping("/activate")
+    public ResponseEntity<Map<String, Object>> activate(@RequestBody Map<String, String> body) {
+        String deviceSn = body.get("deviceSn");
+        String deviceKey = body.get("deviceKey");
+        if (deviceSn == null || deviceKey == null)
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing"));
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+        if (!device.getDeviceKey().equals(deviceKey))
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "invalid key"));
+        device.setStatus("ONLINE");
+        device.setLastHeartbeat(LocalDateTime.now());
+        deviceRepo.save(device);
+        Store store = storeRepo.findById(device.getStoreId()).orElse(null);
+        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true); r.put("message", "activated");
+        r.put("storeId", device.getStoreId());
+        r.put("storeName", store != null ? store.getStoreName() : "");
+        r.put("tryonQuota", quota != null ? quota.getBalance() : 0);
+        r.put("deviceName", device.getDeviceName());
+        return ResponseEntity.ok(r);
+    }
+
+    @PostMapping("/heartbeat")
+    public ResponseEntity<Map<String, Object>> heartbeat(@RequestBody Map<String, String> body) {
+        String deviceSn = body.get("deviceSn");
+        if (deviceSn == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn"));
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "not found"));
+        device.setLastHeartbeat(LocalDateTime.now());
+        if (!"ONLINE".equals(device.getStatus())) device.setStatus("ONLINE");
+        deviceRepo.save(device);
+        return ResponseEntity.ok(Map.of("success", true, "serverTime", LocalDateTime.now().toString()));
+    }
+
+    @PostMapping("/bind")
+    public ResponseEntity<Map<String, Object>> bind(@RequestBody Map<String, String> body) {
+        String deviceSn = body.get("deviceSn");
+        String openid = body.get("openid");
+        String unionId = body.get("unionId");
+        if (deviceSn == null || openid == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing"));
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+        CustomerProfile customer = null;
+        if (unionId != null) customer = customerRepo.findByUnionId(unionId).orElse(null);
+        if (customer == null) customer = customerRepo.findByOpenid(openid).orElse(null);
+        if (customer == null) {
+            customer = new CustomerProfile();
+            customer.setOpenid(openid);
+            customer.setUnionId(unionId);
+            customer.setLastVisitAt(LocalDateTime.now());
+            customer = customerRepo.save(customer);
+        }
+        customer.setLastVisitAt(LocalDateTime.now());
+        customerRepo.save(customer);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true); r.put("customerId", customer.getId());
+        r.put("storeId", device.getStoreId()); r.put("deviceSn", deviceSn);
+        return ResponseEntity.ok(r);
+    }
+
+    @PostMapping("/tryon")
+    public ResponseEntity<Map<String, Object>> reportTryon(@RequestBody Map<String, Object> body) {
+        String deviceSn = (String) body.get("deviceSn");
+        Number fidNum = body.get("frameId") instanceof Number ? (Number) body.get("frameId") : null;
+        Long frameId = fidNum != null ? fidNum.longValue() : null;
+        String frameName = (String) body.get("frameName");
+        String frameImage = (String) body.get("frameImage");
+        String userPhoto = (String) body.get("userPhoto");
+        String faceData = (String) body.get("faceData");
+        Number cidNum = body.get("customerId") instanceof Number ? (Number) body.get("customerId") : null;
+        Long customerId = cidNum != null ? cidNum.longValue() : null;
+
+        if (deviceSn == null || userPhoto == null)
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn or userPhoto"));
+
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null)
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+
+        // 获取镜架图片和详情
+        String frameImageUrl = frameImage;
+        String frameColor = null;
+        String frameMaterial = null;
+        Frame frame = frameId != null ? frameRepo.findById(frameId).orElse(null) : null;
+        if (frame != null) {
+            if (frameImageUrl == null || frameImageUrl.isEmpty()) frameImageUrl = frame.getMainImage();
+            if (frameName == null) frameName = frame.getName();
+            frameColor = frame.getFrameColor();
+            frameMaterial = frame.getFrameMaterial();
+        }
+
+        // 前置余额检查（门店余额）
+
+        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
+
+        if (quota == null || quota.getBalance() < 1) {
+
+            return ResponseEntity.ok(Map.of("success", false, "message", "门店余额不足，请联系商家充值", "quotaRemaining", quota != null ? quota.getBalance() : 0));
+
+        }
+
+        // 先扣额度再调API，防止透支
+
+        quota.setBalance(quota.getBalance() - 1);
+
+        quota.setTotalConsumed(quota.getTotalConsumed() + 1);
+
+        tryonQuotaRepo.save(quota);
+
+        QuotaConsumption c0 = new QuotaConsumption();
+
+        c0.setStoreId(device.getStoreId()); c0.setQuotaType("TRYON");
+
+        c0.setTryonCount(1); c0.setSource("DEVICE");
+
+        c0.setRemark("device " + deviceSn + " tryon " + (frameName != null ? frameName : ""));
+
+        consumptionRepo.save(c0);
+
+
+
+        // 调用火山 SeedEdit 3.0（异步：提交→轮询）
+        HuoshanTryonService.HuoshanResult result = huoshanTryon.tryOn(
+                userPhoto, frameImageUrl, null, device.getStoreId(),
+                frameName, frameColor, frameMaterial);
+
+        if (!result.isSuccess()) {
+            return ResponseEntity.ok(Map.of("success", false,
+                    "message", result.getError() != null ? result.getError() : "试戴生成失败"));
+        }
+        device.setTotalTryonCount(device.getTotalTryonCount() + 1);
+        device.setLastHeartbeat(LocalDateTime.now());
+        device.setStatus("ONLINE");
+        deviceRepo.save(device);
+
+        TryonRecord record = new TryonRecord();
+        record.setCustomerId(customerId); record.setStoreId(device.getStoreId());
+        record.setSource("DEVICE"); record.setDeviceSn(deviceSn);
+        record.setFrameId(frameId); record.setFrameName(frameName);
+        record.setResultImage(result.getResultImage());
+        record.setFaceData(faceData);
+        recordRepo.save(record);
+
+        if (customerId != null) {
+            CustomerProfile cp = customerRepo.findById(customerId).orElse(null);
+            if (cp != null) {
+                cp.setTotalTryonCount(cp.getTotalTryonCount() + 1);
+                cp.setLastTryonAt(LocalDateTime.now());
+                customerRepo.save(cp);
+            }
+        }
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true); r.put("recordId", record.getId());
+        r.put("resultImage", result.getResultImage());
+        r.put("quotaRemaining", quota != null ? quota.getBalance() : -1);
+        r.put("frameName", frameName);
+        return ResponseEntity.ok(r);
+    }
+
+    @GetMapping("/status")
+    public ResponseEntity<Map<String, Object>> getStatus(@RequestParam String deviceSn) {
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "not found"));
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true); r.put("deviceSn", device.getDeviceSn());
+        r.put("status", device.getStatus()); r.put("totalTryonCount", device.getTotalTryonCount());
+        r.put("lastHeartbeat", device.getLastHeartbeat() != null ? device.getLastHeartbeat().toString() : null);
+        r.put("online", device.getLastHeartbeat() != null && device.getLastHeartbeat().isAfter(LocalDateTime.now().minusMinutes(2)));
+        // 返回当前额度
+        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
+        r.put("tryonQuota", quota != null ? quota.getBalance() : 0);
+        return ResponseEntity.ok(r);
+    }
+
+    /**
+     * 充值测试额度（仅供测试/演示环境使用）
+     * POST /api/v1/device/recharge
+     * { deviceSn, amount: 100 }
+     */
+    @PostMapping("/recharge")
+    public ResponseEntity<Map<String, Object>> recharge(@RequestBody Map<String, Object> body) {
+        String deviceSn = (String) body.get("deviceSn");
+        int amount = body.get("amount") instanceof Number ? ((Number) body.get("amount")).intValue() : 100;
+        if (deviceSn == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn"));
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
+        if (quota == null) {
+            quota = new StoreQuotaTryon();
+            quota.setStoreId(device.getStoreId());
+            quota.setBalance(0);
+            quota.setTotalRecharged(0);
+        }
+        quota.setBalance(quota.getBalance() + amount);
+        quota.setTotalRecharged(quota.getTotalRecharged() + amount);
+        tryonQuotaRepo.save(quota);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true); r.put("storeId", device.getStoreId());
+        r.put("deviceSn", deviceSn); r.put("amount", amount);
+        r.put("balance", quota.getBalance());
+        return ResponseEntity.ok(r);
+    }
+
+    /**
+     * 脸型分析 + 镜框推荐
+     * POST /api/v1/device/analyze
+     *
+     * 请求: { deviceSn, photoBase64(用户拍照), limit(返回数量, 默认10) }
+     * 响应: { success, faceShape, faceName, advice, confidence, recommendations[] }
+     */
+    @PostMapping("/analyze")
+    public ResponseEntity<Map<String, Object>> analyzeFace(@RequestBody Map<String, Object> body) {
+        String deviceSn = (String) body.get("deviceSn");
+        String photoBase64 = (String) body.get("photoBase64");
+        int limit = body.get("limit") instanceof Number ? ((Number) body.get("limit")).intValue() : 10;
+
+        if (deviceSn == null || photoBase64 == null)
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing: deviceSn, photoBase64"));
+
+        // 验证设备
+        TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
+        if (device == null)
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+
+        // 1. 分析脸型
+        Map<String, Object> analysis = faceAnalyzer.analyze(photoBase64);
+        String faceShape = (String) analysis.get("faceShape");
+
+        // 2. 获取推荐镜框
+        Store store = storeRepo.findById(device.getStoreId()).orElse(null);
+        Long factoryId = store != null ? store.getFactoryId() : null;
+        List<Map<String, Object>> recommendations = new ArrayList<>();
+        if (factoryId != null) {
+            recommendations = frameRecommender.recommend(faceShape, factoryId, limit);
+        }
+
+        // 3. 组装结果
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("faceShape", faceShape);
+        r.put("faceName", analysis.get("faceName"));
+        r.put("advice", analysis.get("advice"));
+        r.put("confidence", analysis.get("confidence"));
+        r.put("storeId", device.getStoreId());
+        r.put("deviceSn", deviceSn);
+
+        // 推荐列表精简字段
+        List<Map<String, Object>> simpleRecs = recommendations.stream().map(item -> {
+            Frame f = (Frame) item.get("frame");
+            Map<String, Object> rec = new LinkedHashMap<>();
+            rec.put("frameId", f.getId());
+            rec.put("frameName", f.getName());
+            rec.put("frameShape", f.getFrameShape());
+            rec.put("brand", f.getBrand());
+            rec.put("frameMaterial", f.getFrameMaterial());
+            rec.put("frameColor", f.getFrameColor());
+            rec.put("mainImage", f.getMainImage());
+            rec.put("retailPrice", f.getRetailPrice());
+            rec.put("matchReason", item.get("matchReason"));
+            rec.put("score", item.get("score"));
+            return rec;
+        }).collect(Collectors.toList());
+
+        r.put("recommendations", simpleRecs);
+        r.put("totalRecommendations", simpleRecs.size());
+
+        return ResponseEntity.ok(r);
+    }
+}

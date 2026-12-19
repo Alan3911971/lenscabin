@@ -1,0 +1,43 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量运费模板，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>运费模板</h4><div class="page-desc">物流运费 / 配送区域设置</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建运费模板</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/shipping-zones/save}" class="row g-3 align-items-end">
+<div class="col-md-2"><label class="form-label small">模板名称</label><input type="text" name="zoneName" class="form-control form-control-sm" required></div>
+<div class="col-md-3"><label class="form-label small">配送区域(省份,逗号分隔)</label><input type="text" name="regions" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">首重费用</label><input type="number" step="0.01" name="baseFee" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">续重/公斤</label><input type="number" step="0.01" name="perKgFee" value="0" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">满额包邮</label><input type="number" step="0.01" name="freeThreshold" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">预计天数</label><input type="number" name="estimatedDays" value="3" class="form-control form-control-sm"></div>
+<div class="col-md-2"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
+<thead><tr><th>模板名称</th><th>配送区域</th><th>首重费用</th><th>续重/公斤</th><th>满额包邮</th><th>预计天数</th><th>状态</th><th style="width:150px">操作</th></tr></thead>
+<tbody><tr th:each="z : ${zones}">
+<td th:text="${z.zoneName}">-</td><td class="small" th:text="${z.regions ?: '-'}">-</td>
+<td th:text="'¥' + ${z.baseFee}">-</td><td th:text="'¥' + ${z.perKgFee}">-</td>
+<td th:text="${z.freeThreshold ? '¥' + z.freeThreshold : '-'}">-</td><td th:text="${z.estimatedDays + ' 天'}">3</td>
+<td><span class="badge" th:classappend="${z.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${z.status}">ACTIVE</span></td>
+<td><span class="row-actions">
+  <span class="row-readonly" title="运费模板无独立详情页，费率见本行"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<form method="post" th:action="@{/merchant/shipping-zones/toggle/{id}(id=${z.id})}"><button class="btn btn-sm btn-outline-secondary">切换</button></form></td>
+</tr><tr th:if="${#lists.isEmpty(zones)}"><td colspan="8" class="text-center text-muted py-4">暂无运费模板</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

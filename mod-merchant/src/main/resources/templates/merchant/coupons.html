@@ -1,0 +1,107 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org" lang="zh-CN">
+<head>
+<title th:text="|${pageTitle} - 商家|">优惠券</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+<link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+<script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
+<style>
+.demo-banner{background:#fff8e1;border:1px dashed #f0ad4e;color:#8a6d3b;font-size:13px}
+.kpi-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:14px;color:#fff}
+.kpi-card .stat{background:rgba(255,255,255,.14);border-radius:10px;padding:10px 14px}
+.kpi-card .stat .k{font-size:12px;opacity:.85}
+.kpi-card .stat .v{font-size:18px;font-weight:700}
+.status-tag{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600}
+.st-ACTIVE{background:#d1fae5;color:#065f46}
+.st-DISABLED{background:#e5e7eb;color:#374151}
+.ct-FULL_REDUCTION{background:#dbeafe;color:#1e40af}
+.ct-DISCOUNT{background:#fce7f3;color:#9d174d}
+.cp-row:hover{background:var(--surface);cursor:pointer}
+.filter-bar{background:var(--surface);border:1px solid #eef2f7;border-radius:10px;padding:12px 14px}
+</style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全量优惠券（后端统计），不受下方前端筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+<div th:if="${error != null}" class="alert alert-danger py-2" th:text="${error}"></div>
+<div class="alert demo-banner py-2 d-none" id="demoBanner"><i class="fas fa-flask me-1"></i><b>演示模式</b></div>
+<div class="pv2-panel pv2-filters">
+<div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+<div class="pv2-panel-bd">
+<div class="row g-2 align-items-center">
+<div class="col-md-3"><select class="form-select form-select-sm" id="filterStatus"><option value="">全部状态</option><option value="ACTIVE">生效中</option><option value="DISABLED">已停用</option></select></div>
+<div class="col-md-5"><input type="text" class="form-control form-control-sm" id="filterKeyword" placeholder="搜索优惠券标题"></div>
+<div class="col-md-4 text-end"><button class="btn btn-primary btn-sm" onclick="applyFilter()"><i class="fas fa-search me-1"></i>查询</button><button class="btn btn-outline-secondary btn-sm" onclick="resetFilter()"><i class="fas fa-undo me-1"></i>重置</button></div>
+</div></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white d-flex align-items-center"><span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>优惠券列表</span><span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span><button class="btn btn-outline-secondary btn-sm ms-auto" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出优惠券</button></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table admin-table mb-0">
+<thead><tr><th>标题</th><th>类型</th><th>优惠力度</th><th>状态</th><th>发放量</th><th>有效期</th><th>操作</th></tr></thead>
+<tbody id="cpBody">
+<tr th:if="${#lists.isEmpty(coupons)}"><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无优惠券</td></tr>
+<tr th:each="c : ${coupons}" class="cp-row"
+th:attr="data-id=${c.id},data-title=${c.title},data-ctype=${c.couponType},data-disc=${c.discountAmount},data-thresh=${c.thresholdAmount},data-status=${c.status},data-qty=${c.totalQuantity},data-per=${c.limitPerPerson},data-start=${c.startTime},data-end=${c.endTime}">
+<td class="fw-semibold" th:text="${c.title}">-</td>
+<td><span class="status-tag" th:classappend="'ct-' + ${c.couponType}" th:text="${c.couponType == 'FULL_REDUCTION' ? '满减' : '折扣'}">满减</span></td>
+<td th:if="${c.couponType == 'FULL_REDUCTION'}" th:text="'满 ¥' + (${c.thresholdAmount} != null ? c.thresholdAmount + ' 减 ¥' + (c.discountAmount != null ? c.discountAmount : '') : '—')">满减</td>
+<td th:unless="${c.couponType == 'FULL_REDUCTION'}" th:text="${c.discountAmount != null ? c.discountAmount + '% 折扣' : '—'}">折扣</td>
+<td><span class="status-tag" th:classappend="'st-' + ${c.status}" th:text="${c.status == 'ACTIVE' ? '生效中' : '已停用'}">ACTIVE</span></td>
+<td class="small" th:text="${c.totalQuantity} + '张'">0</td>
+<td class="small text-muted" th:if="${c.startTime != null}" th:text="${#temporals.format(c.startTime,'MM/dd')} + '—' + ${#temporals.format(c.endTime,'MM/dd')}">有效期</td>
+<td class="small text-muted" th:unless="${c.startTime != null}">无限期</td>
+<td class="text-nowrap">
+<span class="row-actions">
+  <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<form method="post" th:action="@{/merchant/coupons/toggle/{id}(id=${c.id})}" style="display:inline" onclick="event.stopPropagation()">
+<button class="btn btn-sm btn-outline-secondary"><i class="fas fa-toggle-on"></i> 切换</button>
+</form>
+</td>
+</tr>
+</tbody>
+</table>
+</div></div>
+</div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function allRows(){return Array.prototype.slice.call(document.querySelectorAll('#cpBody tr.cp-row'));}
+function setTxt(id,v){var el=document.getElementById(id);if(el){el.textContent=v;}}
+function applyFilter(){var s=document.getElementById('filterStatus').value;var kw=document.getElementById('filterKeyword').value.trim().toLowerCase();var rows=allRows();var visible=[];rows.forEach(function(r){var d=r.dataset;var ok=(!s||d.status===s)&&(!kw||(d.title||'').toLowerCase().indexOf(kw)>=0);r.classList.toggle('d-none',!ok);if(ok)visible.push(d);});renderKPI(visible,s);}
+/* 指标卡已改为后端全量统计（fragments/list-standard :: stats），此处只更新列表条数，
+   其余 KPI 节点已不存在，用 setTxt 做空值保护，避免渲染时报错。 */
+function renderKPI(list,s){setTxt('kpiTotal',list.length);setTxt('kpiActive',list.filter(function(d){return d.status==='ACTIVE';}).length);setTxt('kpiDisabled',list.filter(function(d){return d.status!=='ACTIVE';}).length);setTxt('kpiQty',list.reduce(function(sum,d){return sum+(Number(d.qty)||0);},0));setTxt('kpiScope',s?(s==='ACTIVE'?'生效中':'已停用'):'全部状态');setTxt('listCount',list.length+' 条');}
+function resetFilter(){document.getElementById('filterStatus').value='';document.getElementById('filterKeyword').value='';applyFilter();}
+function exportList(){var rows=allRows().filter(function(r){return !r.classList.contains('d-none');});if(!rows.length){alert('当前筛选条件下没有可导出的优惠券');return;}var lines=['标题,类型,优惠力度,状态,发放量'];rows.forEach(function(r){var d=r.dataset;lines.push([d.title,d.ctype,d.disc+'/'+d.thresh,d.status,d.qty].join(','));});var blob=new Blob(['\ufeff'+lines.join('\\n')],{type:'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='优惠券_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},200);}
+document.addEventListener('DOMContentLoaded',applyFilter);
+</script>
+</body>
+</html>

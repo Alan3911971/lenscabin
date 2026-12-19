@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>自动化任务 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--surface); color:var(--text); }
+.sidebar { background: var(--surface); border:1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
+.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.sidebar .item .label { font-size: 11px; color:var(--text-3); }
+.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
+.sidebar .item.active .label { font-size: 12px; font-weight: 600; color:var(--text); }
+.sidebar .item:hover .icon { background:var(--surface-2); }
+.card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom:1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border:1px solid var(--border); background: var(--surface); font-size: 13px; color:var(--text); cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn:hover { opacity: 0.9; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color:var(--text-3); font-weight: 500; border-bottom:1px solid var(--border); white-space: nowrap; background: var(--surface); }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.tag-gray { background:var(--surface-2); color:var(--text-3); }
+.tag-blue { background: #eff6ff; color: #2563eb; }
+.tag-purple { background: #f5f3ff; color: #7c3aed; }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask { display: flex !important; align-items: center; justify-content: center; visibility: hidden; opacity: 0; pointer-events: none; } .modal-mask.show { display: flex !important; visibility: visible; opacity: 1; pointer-events: auto; }
+/* ⚠ 尺寸统一：width / max-width / max-height / overflow 由 layout.html
+   「★★ 弹窗宽度统一体系 ★★」全站唯一定义，此处不再声明（坑 #113 根治）。
+   本行只保留本页特有外观：背景 + 圆角 14px + 阴影。 */
+.modal { background: var(--surface) !important; border-radius: 14px !important; flex-shrink: 0 !important; box-shadow: 0 20px 60px rgba(0,0,0,0.2) !important; }
+.modal-head { padding: 16px 20px; border-bottom:1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color:var(--text-3); cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top:1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color:var(--text-2); margin-bottom: 6px; }
+.form-group input, .form-group select { width: 100%; padding: 9px 12px; border:1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+
+/* Bootstrap 5 .modal 覆盖（最后加载，必胜） */
+body #adModal .modal,
+body #dsAddModal {
+  display: block !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  width: 520px !important;
+  height: auto !important;
+  min-height: 200px !important;
+  max-height: 88vh !important;
+  overflow-y: auto !important;
+  background: var(--surface) !important;
+  border-radius: 14px !important;
+  flex-shrink: 0 !important;
+  z-index: 1 !important;
+  outline: 0 !important;
+}
+body #adModal .modal.show,
+body .modal-mask.show .modal { display: block !important; }
+
+/* ★★ 弹窗宽度统一体系 ★★（2026-10-29 坑 #113 根治）
+   ↑ 已上提到公共 layout.html 的 <head> 末尾，全站唯一定义处。
+   本页如需尺寸变体，给 .modal 加 modal-wide / modal-full 类即可，
+   ★ 禁止在此或任何子模板再写 `.modal { width: ... }`。 */
+
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">自动化任务</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">定时自动生成内容、自动发布，全链路无人值守</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div class="sidebar">
+            <div class="item" onclick="location.href='/merchant/ai/workbench'" title="返回数字员工中心" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:4px;">
+                <div class="icon">🏠</div><span class="label">数字员工中心</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
+                <div class="icon">🧠</div><span class="label">创作</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/monitor'">
+                <div class="icon">📊</div><span class="label">监测</span>
+            </div>
+            <div class="item active">
+                <div class="icon">⚙️</div><span class="label">自动化</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/config'">
+                <div class="icon">🔧</div><span class="label">配置</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/member'">
+                <div class="icon">🏠</div><span class="label">成员</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/distribute'">
+                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/launch'">
+                <div class="icon">📢</div><span class="label">投放</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/geo'">
+                <div class="icon">🌐</div><span class="label">GEO</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <div class="card">
+                <div class="card-head">
+                    <div class="title">🤖 任务列表</div>
+                    <button class="btn btn-primary" onclick="openModal('autoModal')">+ 新建任务</button>
+                </div>
+                <table>
+                    <thead><tr><th>任务名称</th><th>类型</th><th>触发频率</th><th>关联关键词组</th><th>内容类型</th><th>状态</th><th>上次执行</th><th>操作</th></tr></thead>
+                    <tbody>
+                        <tr><td colspan="8" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载自动化任务…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card">
+                <div class="card-head"><div class="title">🕐 执行历史</div></div>
+                <table>
+                    <thead><tr><th>执行时间</th><th>任务</th><th>结果</th><th>生成/发布数</th></tr></thead>
+                    <tbody>
+                        <tr><td colspan="4" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载执行记录…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建任务模态框 -->
+<div class="modal-mask" id="autoModal">
+    <div class="modal">
+        <div class="modal-head"><h3>新建自动化任务</h3><button class="close" onclick="closeModal('autoModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>任务类型</label>
+                <select><option>定时生成内容</option><option>自动发布内容</option></select>
+            </div>
+            <div class="form-group"><label>任务名称</label><input placeholder="如：每周一生成 3 篇种草文章"></div>
+            <!-- 2026-11-13：厂商管理员（session 无具体门店）建任务必须选门店，单店账号下此行自动隐藏 -->
+            <div class="form-group" id="autoStoreGroup" style="display:none"><label>所属门店</label>
+                <select id="autoStoreSel"></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>触发频率</label><select><option>每天</option><option>每周</option><option>每月</option></select></div>
+                <div class="form-group"><label>触发时间</label><input type="time" value="09:00"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>关联关键词组</label><select><option>眼镜类</option><option>近视镜</option><option>太阳镜</option><option>儿童镜</option></select></div>
+                <div class="form-group"><label>内容类型</label><select><option>文章</option><option>图文</option><option>视频</option></select></div>
+            </div>
+            <div class="form-group"><label>目标平台（自动发布时）</label><select><option>微信公众号</option><option>微信小程序</option><option>抖音小程序</option><option>小红书</option></select></div>
+            <div class="form-group"><label>状态</label><select><option>立即启用</option><option>创建后暂停</option></select></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('autoModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('autoModal')">创建任务</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(function(m){
+    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+<!-- AI_CENTER_TOGGLE_START -->
+<style>
+#aiModeBox{position:fixed;right:20px;bottom:20px;z-index:99999;display:flex;align-items:center;gap:10px;
+  background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:8px 14px;
+  box-shadow:0 6px 24px rgba(0,0,0,.14);font-family:system-ui,"Microsoft YaHei",sans-serif}
+#aiModeBox:empty{display:none}
+</style>
+
+<div id="aiModeBox"></div>
+
+<!-- ============================================================
+     AI 数字员工中心 · 自动化页 真实数据层（2026-10-11 新增，2026-11-02 去演示数据）
+     数据源 = /merchant/api/ai/automation（任务定义 + 执行历史，读写 lc_agent_task）
+     无数据时显示真实空态，不再回退到写死的示例任务
+     ============================================================ -->
+<script>
+(function () {
+  var API = '/merchant/api/ai/automation';
+  var FB = 0;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function toast(m) { if (typeof window.showToast === 'function') window.showToast(m); else alert(m); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+  function fb() { FB++; }
+  function fieldByLabel(label, root) {
+    var gs = $$('.form-group', root || document), k = label.replace(/\s/g, '');
+    for (var i = 0; i < gs.length; i++) {
+      var l = gs[i].querySelector('label');
+      if (l && l.textContent.replace(/\s/g, '').indexOf(k) >= 0) return gs[i].querySelector('input,textarea,select');
+    }
+    return null;
+  }
+  function valOf(el) { return el ? (el.value || '') : ''; }
+  function post(url, obj, okMsg) {
+    var body = [];
+    Object.keys(obj).forEach(function (k) {
+      body.push(encodeURIComponent(k) + '=' + encodeURIComponent(obj[k] == null ? '' : obj[k]));
+    });
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body.join('&')
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      toast(j && j.success ? (okMsg || '操作成功') : ('操作失败：' + ((j && j.error) || '未知错误')));
+      if (j && j.success) setTimeout(function () { location.reload(); }, 800);
+      return j;
+    }).catch(function (e) { toast('网络异常：' + e); });
+  }
+
+  /* 定时调度状态条：显示闹钟是否启用 + 今日已执行次数，可一键关闭（关闭后不再无人值守调用 AI） */
+  function renderSched(S) {
+    var box = document.getElementById('aiSchedBar');
+    if (!box) {
+      var host = document.getElementById('aiModeBox') || document.body;
+      box = document.createElement('span');
+      box.id = 'aiSchedBar';
+      box.style.cssText = 'margin-left:10px;font-size:12px;color:#8a94a6';
+      host.appendChild(box);
+    }
+    if (!S || S.error) {
+      box.textContent = '定时调度：不可用' + ((S && S.error) ? '（' + S.error + '）' : '');
+      return;
+    }
+    var on = !!S.enabled;
+    box.innerHTML = '定时调度：<b style="color:' + (on ? '#2f9e44' : '#b0b7c3') + '">' + (on ? '已启用' : '已关闭') + '</b>'
+      + '（今日已执行 ' + (S.todayUsed || 0) + '/' + (S.dailyLimit || 0) + ' 次，补跑窗口 ' + (S.windowMinutes || 0) + ' 分钟）'
+      + ' <span class="link" id="aiSchedToggle" style="margin-left:6px" title="关闭后只保留手动「立即执行」，不会再有无人值守的 AI 调用">'
+      + (on ? '关闭' : '启用') + '</span>';
+    var tg = document.getElementById('aiSchedToggle');
+    if (tg) tg.onclick = function () {
+      if (!confirm((on ? '关闭' : '启用') + '定时调度？\n\n'
+        + (on ? '关闭后不再自动调用 AI，只保留手动「立即执行」。'
+              : '启用后，状态为「运行中」的任务会在设定时间自动调用 AI（受每日上限保护）。'))) return;
+      post('/merchant/api/ai/automation/sched/toggle', { enabled: on ? 'false' : 'true' },
+        on ? '定时调度已关闭' : '定时调度已启用');
+    };
+  }
+
+  var TASK_TBODY = null, HIST_TBODY = null;
+  function findTables() {
+    var cards = $$('.card');
+    for (var i = 0; i < cards.length; i++) {
+      var t = cards[i].querySelector('.title');
+      var tb = cards[i].querySelector('table tbody');
+      if (!t || !tb) continue;
+      if (t.textContent.indexOf('任务列表') >= 0) TASK_TBODY = tb;
+      else if (t.textContent.indexOf('执行历史') >= 0) HIST_TBODY = tb;
+    }
+  }
+
+  function apply(D) {
+    FB = 0;
+    window.__aiAuto = D;
+    findTables();
+    renderSched(D.sched);
+    /* 多店账号（厂商管理员）才显示门店选择器：任务必须落到具体门店，后端不会替用户猜 */
+    var sg = document.getElementById('autoStoreGroup'), ss = document.getElementById('autoStoreSel');
+    if (sg && ss) {
+      if (D.stores && D.stores.length > 1) {
+        ss.innerHTML = D.stores.map(function (s) {
+          return '<option value="' + esc(s.id) + '">' + esc(s.name || ('门店 #' + s.id)) + '</option>';
+        }).join('');
+        sg.style.display = '';
+      } else {
+        ss.innerHTML = '';
+        sg.style.display = 'none';
+      }
+    }
+    if (TASK_TBODY) {
+      if (!D.tasks || !D.tasks.length) { TASK_TBODY.innerHTML = '<tr><td colspan="8" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">本店暂无自动化任务</td></tr>'; }
+      else {
+        TASK_TBODY.innerHTML = D.tasks.map(function (t) {
+          var run = t.status === 'RUNNING';
+          var tcls = t.type === '自动发布' ? 'tag-blue' : 'tag-purple';
+          return '<tr><td><b>' + esc(t.name) + '</b></td>'
+            + '<td><span class="tag ' + tcls + '">' + esc(t.type) + '</span></td>'
+            + '<td>' + esc(t.freq) + '</td><td>' + esc(t.keywords) + '</td><td>' + esc(t.contentType) + '</td>'
+            + '<td><span class="tag ' + (run ? 'tag-green' : 'tag-gray') + '">' + (run ? '运行中' : '已暂停') + '</span></td>'
+            + '<td>' + esc(t.lastRun) + '</td>'
+            + '<td><span class="link" onclick="aiTaskRun(' + t.id + ')" '
+            + 'title="真实调用 AI 跑一次：只生成第 1 步选题，不出视频、不发布，后续需到内容生产流水线页人工审核">立即执行</span> · '
+            + '<span class="link" onclick="aiTaskStatus(' + t.id + ',\'' + (run ? 'pause' : 'resume') + '\')">'
+            + (run ? '暂停' : '启用') + '</span> · '
+            + '<span class="link danger" onclick="aiTaskDelete(' + t.id + ')">删除</span></td></tr>';
+        }).join('');
+      }
+    }
+    if (HIST_TBODY) {
+      if (!D.history || !D.history.length) { HIST_TBODY.innerHTML = '<tr><td colspan="4" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">暂无执行记录</td></tr>'; }
+      else {
+        HIST_TBODY.innerHTML = D.history.map(function (h) {
+          return '<tr><td>' + esc(h.time) + '</td><td>' + esc(h.task) + '</td>'
+            + '<td><span class="tag ' + (h.ok ? 'tag-green' : 'tag-red') + '">' + (h.ok ? '成功' : '失败') + '</span></td>'
+            + '<td>' + esc(h.ok ? ((h.duration && h.duration > 0) ? ('耗时 ' + h.duration + 's') : (h.count || '—')) : h.result) + '</td></tr>';
+        }).join('');
+      }
+    }
+    /* 弹窗「创建任务」接管 → 真实写入 */
+    var bs = $$('#autoModal button');
+    for (var i = 0; i < bs.length; i++) {
+      if (bs[i].textContent.replace(/\s/g, '').indexOf('创建任务') >= 0) {
+        bs[i].onclick = function () {
+          var m = $('#autoModal');
+          var name = valOf(fieldByLabel('任务名称', m));
+          post('/merchant/api/ai/automation/save', {
+            type: valOf(fieldByLabel('任务类型', m)), name: name,
+            freq: valOf(fieldByLabel('触发频率', m)), time: valOf(fieldByLabel('触发时间', m)),
+            keywords: valOf(fieldByLabel('关联关键词组', m)), contentType: valOf(fieldByLabel('内容类型', m)),
+            platform: valOf(fieldByLabel('目标平台', m)), status: valOf(fieldByLabel('状态', m)),
+            storeId: valOf(fieldByLabel('所属门店', m))
+          }, '自动化任务「' + name + '」已创建');
+        };
+        break;
+      }
+    }
+  }
+
+  /* 「立即执行一次」：真实调用 AI 生成第 1 步选题（产生少量 token 费用，不出视频、不发布） */
+  window.aiTaskRun = function (id) {
+    var name = '', list = (window.__aiAuto && window.__aiAuto.tasks) || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) name = list[i].name;
+    if (!confirm('立即执行一次「' + name + '」？\n\n'
+      + '· 会真实调用 AI 生成第 1 步选题，产生少量 token 费用\n'
+      + '· 不会自动生成视频、不会自动发布\n'
+      + '· 生成后请到「内容生产流水线」页人工审核再继续')) return;
+    toast('正在真实执行，约 10~60 秒，请稍候…');
+    fetch('/merchant/api/ai/automation/run', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: 'id=' + encodeURIComponent(id)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.success) {
+        toast((j.message || '执行完成') + (j.preview ? '\n选题预览：' + j.preview : ''));
+        setTimeout(function () { location.reload(); }, 2500);
+      } else {
+        toast('执行失败：' + ((j && j.error) || '未知错误'));
+      }
+    }).catch(function (e) { toast('网络异常：' + e); });
+  };
+  window.aiTaskStatus = function (id, action) {
+    post('/merchant/api/ai/automation/status', { id: id, action: action },
+      action === 'pause' ? '任务已暂停' : '任务已启用');
+  };
+  window.aiTaskDelete = function (id) {
+    if (!confirm('确认删除该任务？')) return;
+    post('/merchant/api/ai/automation/delete', { id: id }, '任务已删除');
+  };
+
+  fetch(API, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (!j || j.success === false) {
+        toast('自动化任务加载失败：' + ((j && j.error) || '接口异常'));
+        return;
+      }
+      apply(j);
+      console.log('[ai] 自动化页真实数据已加载 @', j.generatedAt);
+    })
+    .catch(function (e) {
+      toast('自动化任务请求失败：' + e);
+    });
+})();
+</script>
+<!-- AI_CENTER_TOGGLE_END -->
+</body>
+</html>

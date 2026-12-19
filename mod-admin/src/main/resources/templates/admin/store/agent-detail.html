@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">Agent 详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .ag-pre { background: var(--sp-brand-softer); border: 1px solid var(--sp-line); border-radius: 9px;
+                  padding: 12px 14px; font-size: 12.5px; line-height: 1.7; white-space: pre-wrap;
+                  word-break: break-word; margin: 0; color: var(--sp-ink-2);
+                  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+        .ag-json-k { font-size: 12px; color: var(--sp-ink-3); margin-bottom: 4px; }
+        .ag-chip { display: inline-block; background: #fff; border: 1px solid var(--sp-line-2); border-radius: 6px;
+                   padding: 4px 9px; font-size: 12px; margin: 0 6px 6px 0; }
+        .ag-body { background: var(--sp-brand-softer); border-radius: 9px; padding: 12px 14px; font-size: 13px; line-height: 1.8; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${task.title}">任务标题</div>
+                    <div class="sp-sub">
+                        <span th:text="${task.agentType == 'MAVIS' ? '数字员工' : (task.agentType == 'AUTOMATION' ? '自动化' : (task.agentType == 'PRODUCT' ? '商品' : (task.agentType == 'CONTENT' ? '内容' : (task.agentType == 'VIDEO' ? '视频' : (task.agentType == 'MARKETING' ? '营销推广' : (task.agentType == 'DATA' ? '经营诊断' : (task.agentType == 'AFTERSALE' ? '售后' : (task.agentType == 'FRONTEND' ? '前台' : task.agentType))))))))}">数字员工</span>
+                        <span style="margin:0 6px;color:var(--sp-line-2)">·</span>
+                        <span th:text="${task.createdAt != null ? #temporals.format(task.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</span>
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <span class="badge-tag is-brand" th:if="${task.status == 'COMPLETED'}">已完成</span>
+                    <span class="badge-tag" th:if="${task.status == 'FAILED'}" style="color:var(--sp-danger)">失败</span>
+                    <span class="badge-tag is-amber" th:if="${task.status != 'COMPLETED' and task.status != 'FAILED'}">处理中</span>
+                    <a class="btn" th:href="@{/admin/store/agent}"><i class="fas fa-arrow-left"></i> 任务列表</a>
+                </div>
+            </div>
+
+            <div class="sp-kpi-grid mb-3" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+                <div class="sp-kpi is-brand">
+                    <div class="sp-kpi-label">Agent 类型</div>
+                    <div class="sp-kpi-value" style="font-size:17px" th:text="${task.agentType == 'PRODUCT' ? '商品上架' : (task.agentType == 'CONTENT' ? '内容生成' : (task.agentType == 'VIDEO' ? '视频创作' : (task.agentType == 'MARKETING' ? '营销推广' : (task.agentType == 'DATA' ? '数据分析' : (task.agentType == 'AFTERSALE' ? '售后处理' : task.agentType)))))}">AGENT</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="sp-kpi-label">Token 消耗</div>
+                    <div class="sp-kpi-value" th:text="${task.tokensUsed}">0</div>
+                </div>
+                <div class="sp-kpi is-violet">
+                    <div class="sp-kpi-label">触发人</div>
+                    <div class="sp-kpi-value" style="font-size:17px" th:text="${task.triggeredBy != null ? task.triggeredBy : '—'}">—</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="sp-kpi-label">执行时间</div>
+                    <div class="sp-kpi-value" style="font-size:17px" th:text="${task.startedAt != null ? #temporals.format(task.startedAt, 'MM-dd HH:mm') : '—'}">—</div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-5">
+                    <div class="card mb-3">
+                        <div class="sp-sec"><i class="fas fa-quote-left"></i> 输入</div>
+                        <div class="card-body">
+                            <pre class="ag-pre" style="max-height:240px;overflow:auto" th:text="${task.inputContent}">—</pre>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="sp-sec"><i class="fas fa-circle-info"></i> 执行信息</div>
+                        <div class="card-body">
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><div class="k">任务 ID</div><div class="v" th:text="${task.id}">1</div></div>
+                                <div class="sp-kv-row"><div class="k">开始时间</div><div class="v" th:text="${task.startedAt != null ? #temporals.format(task.startedAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">完成时间</div><div class="v" th:text="${task.completedAt != null ? #temporals.format(task.completedAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    <div class="card">
+                        <div class="sp-sec"><i class="fas fa-quote-right"></i> 输出结果</div>
+                        <div class="card-body" id="outputContainer">
+                            <pre class="ag-pre" style="max-height:520px;overflow:auto" th:text="${task.outputContent}">—</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div th:if="${task.errorMessage != null and !task.errorMessage.isEmpty()}" class="sp-error" style="margin-top:16px">
+                <i class="fas fa-circle-exclamation"></i><span th:text="${task.errorMessage}"></span>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+(function () {
+    var raw = document.querySelector('#outputContainer pre');
+    if (!raw) return;
+    var text = raw.textContent.trim();
+    if (!text) return;
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return; }
+    if (typeof data !== 'object' || data === null) return;
+    var html = renderStructured(data);
+    if (html) raw.outerHTML = '<div class="structured-output">' + html + '</div>';
+
+    function renderStructured(obj) {
+        if (Array.isArray(obj)) {
+            return '<div>' + obj.map(function (item) {
+                return '<span class="ag-chip">' + (typeof item === 'object' ? renderStructured(item) : esc(item)) + '</span>';
+            }).join('') + '</div>';
+        }
+        if (typeof obj !== 'object' || obj === null) return '<span>' + esc(String(obj)) + '</span>';
+        var blocks = [];
+        for (var key in obj) {
+            var val = obj[key], label = labelMap(key);
+            if (Array.isArray(val)) {
+                blocks.push('<div style="margin-bottom:12px"><div class="ag-json-k">' + label + '</div>' +
+                    val.map(function (v) { return '<span class="ag-chip">' + esc(String(v)) + '</span>'; }).join('') + '</div>');
+            } else if (typeof val === 'object' && val !== null) {
+                blocks.push('<div style="margin-bottom:12px"><div class="ag-json-k">' + label + '</div>' + renderStructured(val) + '</div>');
+            } else if (key === 'content' || key === 'reply') {
+                blocks.push('<div style="margin-bottom:12px"><div class="ag-json-k">' + label + '</div><div class="ag-body">' + esc(String(val)).replace(/\n/g, '<br>') + '</div></div>');
+            } else if (key === 'script') {
+                blocks.push('<div style="margin-bottom:12px"><div class="ag-json-k">' + label + '</div><div class="ag-body" style="white-space:pre-wrap">' + esc(String(val)) + '</div></div>');
+            } else {
+                blocks.push('<div class="sp-kv-row"><div class="k">' + label + '</div><div class="v">' + esc(String(val)) + '</div></div>');
+            }
+        }
+        return '<div class="sp-kv">' + blocks.join('') + '</div>';
+    }
+
+    function labelMap(key) {
+        var map = {
+            title: '标题', description: '描述', content: '正文 / 话术', summary: '概览',
+            features: '产品卖点', targetUsers: '适用人群', style: '搭配建议',
+            tags: '标签', hashtags: '话题标签', scenes: '分镜场景', script: '口播文案',
+            campaignName: '活动名称', strategy: '策略', channels: '推广渠道',
+            estimatedROI: '预估效果', emailList: '邮件列表', insights: '分析洞察',
+            recommendation: '优化建议', reply: '回复话术', solution: '解决方案',
+            followup: '跟进建议', voiceCall: '语音外呼', voiceTemplate: '语音模板',
+            publishPlatforms: '发布平台', autoPublish: '自动发布', message: '消息',
+            input: '原始输入', executeEmail: '邮件群发'
+        };
+        return map[key] || key;
+    }
+
+    function esc(s) {
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+})();
+</script>
+</body>
+</html>
+

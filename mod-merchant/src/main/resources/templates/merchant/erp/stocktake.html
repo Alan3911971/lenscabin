@@ -1,0 +1,74 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造跳过说明：本页为月度盘点录入表单页（表格行为实盘数输入 + 提交），
+     非只读列表，不适用指标卡 / 操作列，按任务约定跳过。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>月度盘点</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+
+<div class="alert alert-info">
+<i class="fas fa-clipboard-check me-2"></i>
+盘点说明：账面数为系统当前库存，在"实盘数"列填写实际清点数量，提交后自动记录差异流水。
+</div>
+
+<div class="pv2-panel">
+<div class="card-header bg-white py-3 d-flex justify-content-between">
+<h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>物料盘点</h6>
+<button class="btn btn-sm btn-primary" onclick="submitStocktake()"><i class="fas fa-check me-1"></i>提交盘点</button>
+</div>
+<div class="pv2-panel-bd is-flush">
+<div th:if="${items.isEmpty()}" class="text-center py-5 text-muted">
+<i class="fas fa-cubes fa-3x mb-3 d-block"></i><span>暂无物料</span></div>
+<table class="table table-hover mb-0" th:unless="${items.isEmpty()}">
+<thead class="table-light"><tr><th>编码</th><th>名称</th><th>分类</th><th>单位</th><th>账面数</th><th>实盘数</th><th>差异</th></tr></thead>
+<tbody>
+<tr th:each="item : ${items}">
+<td class="small" th:text="${item.materialCode}">code</td>
+<td th:text="${item.materialName}">名称</td>
+<td th:text="${item.category}">分类</td>
+<td th:text="${item.unit}">副</td>
+<td class="fw-bold" th:text="${item.bookQty}" id="book_${item.materialId}">0</td>
+<td><input type="number" class="form-control form-control-sm actual-qty" style="width:80px"
+    th:attr="data-mid=${item.materialId},data-book=${item.bookQty}"
+    th:value="${item.actualQty}" min="0" onchange="calcDiff(this)"></td>
+<td><span class="diff-badge badge bg-secondary" th:id="'diff_' + ${item.materialId}">0</span></td>
+</tr>
+</tbody></table></div></div>
+</div></div>
+<form id="stocktakeForm" method="post" th:action="@{/merchant/erp/stocktake/submit}">
+<input type="hidden" name="stocktakeJson" id="stocktakeJson">
+</form>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function calcDiff(el) {
+    var mid = el.dataset.mid;
+    var book = parseInt(el.dataset.book);
+    var actual = parseInt(el.value) || 0;
+    var diff = actual - book;
+    var badge = document.getElementById('diff_' + mid);
+    badge.textContent = diff > 0 ? '+' + diff : diff;
+    badge.className = 'diff-badge badge ' + (diff === 0 ? 'bg-secondary' : diff > 0 ? 'bg-success' : 'bg-danger');
+}
+function submitStocktake() {
+    var inputs = document.querySelectorAll('.actual-qty');
+    var pairs = [];
+    inputs.forEach(function(el) {
+        var mid = el.dataset.mid;
+        var val = parseInt(el.value) || 0;
+        pairs.push(mid + ':' + val);
+    });
+    document.getElementById('stocktakeJson').value = pairs.join(',');
+    document.getElementById('stocktakeForm').submit();
+}
+</script>
+</body></html>

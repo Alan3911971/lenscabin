@@ -1,0 +1,592 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>我的订单 - LensCabin 试镜舱</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-secondary:#6b6b6b;--text-tertiary:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius-sm:8px;--radius-md:12px;--radius-lg:20px;--font-body:'Inter','Noto Sans SC',-apple-system,sans-serif;--font-display:'Noto Sans SC','Inter',-apple-system,sans-serif;--nav-height:72px}
+html{scroll-behavior:smooth}
+body{font-family:var(--font-body);background:var(--bg);color:var(--text);line-height:1.6}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;background:none;font-family:inherit}
+.container{max-width:1440px;margin:0 auto;padding:0 24px}
+.nav{position:sticky;top:0;z-index:100;background:rgba(248,247,245,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+.nav-inner{height:var(--nav-height);display:flex;align-items:center;justify-content:space-between}
+.nav-logo{font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-0.5px;display:flex;align-items:center;gap:10px}.nav-logo svg{width:28px;height:28px}
+.nav-links{display:flex;gap:32px}
+.nav-links a{font-size:14px;font-weight:500;color:var(--text-secondary);transition:color .2s;position:relative}
+.nav-links a::after{content:'';position:absolute;bottom:-4px;left:0;width:0;height:2px;background:var(--text);transition:width .25s}
+.nav-links a:hover{color:var(--text)}.nav-links a:hover::after{width:100%}
+.nav-actions{display:flex;align-items:center;gap:16px}
+.nav-actions a{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;transition:background .2s;color:var(--text)}
+.nav-actions a:hover{background:rgba(0,0,0,.06)}
+.cart-btn{position:relative}
+.cart-badge{position:absolute;top:4px;right:4px;width:18px;height:18px;background:var(--text);color:#fff;font-size:10px;font-weight:600;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.hamburger{display:none;flex-direction:column;gap:5px;padding:8px}.hamburger span{display:block;width:22px;height:2px;background:var(--text);border-radius:2px}
+.mobile-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.4)}
+.mobile-drawer{display:none;position:fixed;top:0;right:0;width:280px;height:100%;background:var(--surface);z-index:201;padding:24px;flex-direction:column}
+.mobile-drawer.open,.mobile-overlay.open{display:block}.mobile-drawer.open{display:flex}
+.mobile-drawer-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.mobile-drawer .nav-links{flex-direction:column;gap:20px}.mobile-drawer .nav-links a{font-size:17px}
+.page-head{padding:24px 0 0}.page-head h1{font-family:var(--font-display);font-size:24px;font-weight:600}
+.tabs{display:flex;gap:4px;margin:20px 0 24px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px;overflow-x:auto}
+.tab-btn{flex:1;padding:10px 16px;border-radius:6px;font-size:13px;font-weight:500;text-align:center;transition:all .2s;white-space:nowrap;color:var(--text-secondary);min-width:0}
+.tab-btn.active{background:var(--text);color:#fff}
+.tab-btn:hover:not(.active){background:var(--bg)}
+.order-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px 20px;margin-bottom:20px;cursor:pointer;transition:all .2s}
+.order-card:hover{box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.order-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-tertiary)}
+.order-header .status{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px}
+.order-header .status.pending{background:#fff3e0;color:#e65100}
+.order-header .status.paid{background:#e3f2fd;color:#1565c0}
+.order-header .status.shipped{background:#e8eaf6;color:#283593}
+.order-header .status.done{background:#e8f5e9;color:#2e7d32}
+.order-header .status.cancelled{background:#fbe9e7;color:#bf360c}
+.order-items{display:flex;gap:12px;margin-bottom:10px}
+.order-items .thumb{width:48px;height:48px;border-radius:6px;background:#f0ede8;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.order-items .detail{flex:1;font-size:13px}
+.order-items .detail .name{font-weight:600;margin-bottom:2px}
+.order-items .detail .qty{color:var(--text-tertiary);font-size:12px}
+.order-footer{display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);font-size:13px}
+.order-footer .total{color:var(--text-secondary)}
+.order-footer .total strong{color:var(--text);font-size:16px}
+.empty-state{text-align:center;padding:80px 20px;color:var(--text-secondary);font-size:14px}
+.empty-state .icon{font-size:48px;margin-bottom:12px;opacity:.5}
+.loading-state{text-align:center;padding:60px 20px;color:var(--text-secondary)}
+.spinner{width:24px;height:24px;border:2px solid var(--border);border-top-color:var(--text);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.footer{background:var(--text);color:rgba(255,255,255,.7);padding:24px 0;margin-top:32px}
+.footer-bottom{text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
+.modal-overlay{display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.4);align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal-box{background:var(--surface);border-radius:var(--radius-lg);width:480px;max-width:92vw;max-height:80vh;overflow-y:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.12)}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.modal-header h3{font-size:16px;font-weight:600}
+.modal-close{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text-tertiary);transition:background .2s}
+.modal-close:hover{background:var(--bg)}
+.detail-row{display:flex;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.detail-row .label{width:90px;flex-shrink:0;color:var(--text-tertiary)}
+.detail-row .value{flex:1;color:var(--text)}
+.logistics-block{background:#f0f4ff;border-radius:var(--radius-sm);padding:12px 16px;margin:12px 0;font-size:13px;border-left:3px solid #283593}
+.logistics-block .logistics-title{font-weight:600;color:#283593;margin-bottom:6px}
+.logistics-block .logistics-info{color:var(--text-secondary);line-height:1.8}
+@media(max-width:768px){.nav-links{display:none}.hamburger{display:flex}}
+
+.order-card{background:#fff;border-radius:12px;padding:14px;margin-bottom:20px;box-shadow:0 1px 6px rgba(0,0,0,.06);cursor:pointer;transition:box-shadow .2s}
+.order-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.1)}
+.order-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.order-no{font-size:12px;color:#999;letter-spacing:.3px}
+.order-time{font-size:11px;color:#bbb;margin-bottom:10px}
+.oi-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f4f4f4}
+.oi-img{width:48px;height:48px;border-radius:8px;overflow:hidden;background:#f7f7f7;flex:none}
+.oi-img img{width:100%;height:100%;object-fit:cover}
+.oi-info{flex:1;min-width:0}
+.oi-name{font-size:13px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oi-qty{font-size:11px;color:#999;margin-top:2px}
+.order-foot{display:flex;justify-content:space-between;align-items:center;padding-top:10px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:10px;color:#666;background:#f5f5f5;border-radius:4px;padding:2px 6px}
+.total{font-size:13px;color:#333}
+.total strong{font-size:16px;color:#c8a24b}
+.order-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
+.oh-left{flex:1;min-width:0}
+.order-no{font-size:12px;color:#666;letter-spacing:.3px;font-weight:600}
+.order-time{font-size:11px;color:#bbb;margin-top:3px;margin-bottom:0}
+.oi-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #f4f4f4}
+.oi-img{width:64px;height:64px;border-radius:10px;overflow:hidden;background:#f7f7f7;flex:none;border:1px solid #f0f0f0}
+.oi-img img{width:100%;height:100%;object-fit:cover}
+.oi-ph{display:flex;align-items:center;justify-content:center;font-size:24px;color:#ccc}
+.oi-info{flex:1;min-width:0}
+.oi-name{font-size:15px;color:#222;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oi-qty{font-size:11px;color:#999;margin-top:2px}
+.oi-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tag{font-size:10px;color:#666;background:#f5f5f5;border-radius:4px;padding:2px 6px}
+.oi-total{flex:none;text-align:right;margin-left:8px}
+.oi-total .tl{font-size:10px;color:#999;margin-bottom:2px}
+.oi-total .tn{font-size:18px;font-weight:700;color:#c8a24b;line-height:1}
+.order-foot{display:none}
+
+.oi-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff}.oi-img{width:80px;height:80px;border-radius:10px;overflow:hidden;background:#f7f7f7;flex:none;border:1px solid #f0f0f0}.oi-img img{width:100%;height:100%;object-fit:cover}.oi-ph{display:flex;align-items:center;justify-content:center;font-size:30px;color:#ddd}.oi-info{flex:1;min-width:0}.oi-line1{display:flex;justify-content:space-between;align-items:center}.oi-line2{display:flex;justify-content:space-between;align-items:center;margin-top:8px}.oi-name{font-size:15px;color:#222;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px}.oi-cnt{font-size:12px;color:#999;white-space:nowrap}.oi-tags{display:flex;gap:6px;flex-wrap:wrap}.oi-total{font-size:16px;font-weight:700;color:#c9a227;white-space:nowrap}
+
+.order-flow{display:flex;align-items:flex-start;padding:12px 12px 10px;background:#fafaf8;border-top:1px solid #f4f4f4}.flow-step{flex:1;text-align:center;position:relative;min-width:0}.flow-line{position:absolute;top:9px;left:-50%;width:100%;height:2px;background:#eee;z-index:0}.flow-step:first-child .flow-line{display:none}.flow-step.done .flow-line{background:#c9a227}.flow-step.current .flow-line{background:#c9a227}.flow-dot{width:18px;height:18px;border-radius:50%;border:2px solid #e0e0e0;background:#fff;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;position:relative;z-index:1}.flow-step.done .flow-dot{background:#c9a227;border-color:#c9a227}.flow-step.current .flow-dot{background:#fff;border-color:#c9a227;box-shadow:0 0 0 3px rgba(201,162,39,.18);color:#c9a227}.flow-step.current .flow-label{color:#c9a227;font-weight:700}.flow-label{font-size:11px;color:#bbb;white-space:nowrap}.oi-exp{font-size:12px;color:#666;margin-top:6px;background:#f7f9fc;border-radius:6px;padding:4px 8px;display:inline-block}
+
+.flow-step.done .flow-dot{background:var(--sc,#c9a227);border-color:var(--sc,#c9a227)}.flow-step.current .flow-dot{border-color:var(--sc,#f59e0b);color:var(--sc,#f59e0b);box-shadow:0 0 0 3px rgba(245,158,11,.18)}.flow-step.current .flow-label{color:var(--sc,#f59e0b);font-weight:700}.flow-step.done .flow-line{background:var(--sc,#22c55e)}.flow-step.current .flow-line{background:var(--sc,#f59e0b)}.flow-exp{font-size:10px;color:#999;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oi-spec{font-size:12px;color:#888;margin-top:4px}
+</style>  <link rel="stylesheet" href="/css/mobile.css">
+</head>
+<body>
+<nav class="nav"><div class="container nav-inner"><a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="currentColor"/><circle cx="18" cy="13" r="3.5" fill="currentColor"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>LensCabin</a>
+<div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html" class="active">会员</a></div>
+<div class="nav-actions"><a href="/cart.html" class="cart-btn" aria-label="购物车"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span class="cart-badge" id="cartBadge">0</span></a><button class="hamburger" id="menuBtn" aria-label="菜单"><span></span><span></span><span></span></button></div></div></nav>
+<div class="mobile-overlay" id="overlay"></div>
+<div class="mobile-drawer" id="drawer"><div class="mobile-drawer-header"><span class="nav-logo" style="font-size:18px">LensCabin</span><button id="closeBtn" style="font-size:24px;color:var(--text);padding:4px">✕</button></div><div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/discover.html">发现</a><a href="/member.html">会员</a></div></div>
+
+<div class="container">
+  <div class="page-head">
+    <a href="/member.html" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;display:inline-block">< 返回会员中心</a>
+    <h1>我的订单</h1>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab-btn active" data-filter="" onclick="switchTab(this,'')">全部</button>
+    <button class="tab-btn" data-filter="pending" onclick="switchTab(this,'pending')">待付款</button>
+    <button class="tab-btn" data-filter="paid" onclick="switchTab(this,'paid')">待发货</button>
+    <button class="tab-btn" data-filter="shipped" onclick="switchTab(this,'shipped')">已发货</button>
+    <button class="tab-btn" data-filter="done" onclick="switchTab(this,'done')">已完成</button>
+    <button class="tab-btn" data-filter="comment" onclick="switchTab(this,'comment')">待评价</button>
+    <button class="tab-btn" data-filter="aftersale" onclick="switchTab(this,'aftersale')">售后</button>
+  </div>
+
+  <div id="ordersContainer"></div>
+  <div class="loading-state" id="loadingState"><div class="spinner"></div><span>加载订单中...</span></div>
+</div>
+
+<footer class="footer"><div class="container"><div class="footer-bottom">© 2026 LensCabin. All rights reserved.</div></div></footer>
+
+<script>
+function updateCartBadge(){updateBadge();}
+function fmtTime(t){
+  if(!t) return '';
+  var s=String(t).replace('T',' ').replace(/\.\d+/,'').slice(0,16);
+  return s;
+}
+
+var allOrders=[],currentFilter='';
+
+function updateBadge(){var c=JSON.parse(localStorage.getItem('lenscabin_cart')||'[]'),b=document.getElementById('cartBadge');if(b)b.textContent=c.reduce(function(s,i){return s+(i.qty||1)},0)}
+updateBadge();
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+
+var token=localStorage.getItem('lenscabin_token');var loginUser=null;try{loginUser=JSON.parse(localStorage.getItem('lenscabin_user')||'null')}catch(e){}var loginPhone=loginUser&&(loginUser.phone||loginUser.mobile)?encodeURIComponent(loginUser.phone||loginUser.mobile):'';console.log('loginPhone:', loginPhone, 'loginUser:', loginUser);
+if(!token)window.location.href='/login.html';
+
+function switchTab(el,filter){
+  document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active')});
+  el.classList.add('active');
+  currentFilter=filter;
+  renderOrders();
+}
+
+
+function showOrderDetail(encoded){
+  var oData;
+  try{oData=JSON.parse(decodeURIComponent(encoded))}catch(e){return}
+  window.currentOrder=oData;
+  var sm={'pending':"待付款",'paid':"待发货",'shipped':"已发货",'done':"已完成",'cancelled':"已取消",'refunding':"退款中",'refunded':"已退款"};
+  var ps={'PENDING':"待加工",'PROCESSING':"加工中",'QC':"质检中",'SHIPPED':"已发货",'DONE':"已完成",'WAIT_PICKUP':"待自提",'PICKED':"已自提"};
+  var s=(oData.status||'pending').toLowerCase();
+  var ft=oData.fulfillment_type==='self_pickup'?'到店自提':'快递配送';
+  var proc=ps[oData.processing_status]||(s==='refunded'?'已退款':(s==='shipped'||s==='done'?'已发货':(s==='paid'?'待加工':'--')));
+  var totalNum=Number(oData.totalAmount||oData.total_amount||oData.total||0);
+  var total='¥'+(totalNum%1?totalNum.toFixed(2):totalNum);
+  function getF(o,ks){for(var i=0;i<ks.length;i++){if(o[ks[i]]!==undefined&&o[ks[i]]!==null&&o[ks[i]]!=='')return o[ks[i]];}return '-';}
+  var f_orderNo=getF(oData,['order_no','orderNo','orderId','order_id','id']);
+  var f_recipient=getF(oData,['recipient','receiver_name','receiverName','consignee','receiver','contactName']);
+  var f_phone=getF(oData,['phone','receiver_phone','receiverPhone','mobile','tel','contactPhone']);
+  var f_addr=getF(oData,['addr','receiver_address','receiverAddress','address','shippingAddress','addressDetail']);
+  var f_time=getF(oData,['time','created_at','createdAt','createTime','orderTime','payTime','created']);
+  var expHtml='';
+  if(oData.express_company||oData.express_no||oData.shipped_at){
+    expHtml='<div class="logistics-block"><div class="logistics-title">物流信息</div><div class="logistics-info">'+
+      (oData.express_company?'公司: '+oData.express_company+'<br>':'')+
+      (oData.express_no?'单号: '+oData.express_no+'<br>':'')+
+      (oData.shipped_at?'发货时间: '+oData.shipped_at:'')+
+    '</div></div>';
+  } else if(s==='paid'||s==='pending') {
+    expHtml='<div class="logistics-block"><div class="logistics-title">物流信息</div><div class="logistics-info">待发货</div></div>';
+  }
+  var returnLogisticsHtml='';
+  if(s==='refunding'){
+    returnLogisticsHtml='<div class="logistics-block" id="returnLogisticsBlock"><div class="logistics-title">退货物流</div><div class="logistics-info" id="returnLogisticsInfo">加载中...</div></div>';
+  }
+  var dtlItems=oData.items||[];
+  var dtlItemsHtml=dtlItems.map(function(i){
+    var n=i.frameName||i.name||i.goods_name||'眼镜';
+    var img=i.frameImage||i.image||'';
+    var imgH=img?'<img src="'+img+'?v=20260909" style="width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">':'';
+    return '<div style="display:flex;align-items:center;padding:4px 0;border-bottom:1px dashed #eee;font-size:12px">'+imgH+'<span>'+(i.quantity||1)+' × '+n+'</span></div>';
+  }).join('');
+  // 事件委托：点击订单卡片显示详情
+  var orderCards=document.querySelectorAll('#ordersContainer .order-card');
+  for(var _ci=0;_ci<orderCards.length;_ci++){
+    (function(_idx){
+      orderCards[_idx].addEventListener('click',function(){
+        if(filtered[_idx]) showOrderDetail(encodeURIComponent(JSON.stringify(filtered[_idx])));
+      });
+    })(_ci);
+  }
+  var html='<div class="modal-box"><div class="modal-header"><h3>订单详情</h3><div class="modal-close" onclick="closeOrderDetail()">\u2715</div></div>'+
+    '<div class="detail-row"><span class="label">订单号</span><span class="value">'+f_orderNo+'</span></div>'+
+    '<div class="detail-row"><span class="label">状态</span><span class="value"><span class="status '+s+'">'+sm[s]+'</span></span></div>'+
+    '<div class="detail-row"><span class="label">取货方式</span><span class="value">'+ft+'</span></div>'+
+    '<div class="detail-row"><span class="label">加工流程</span><span class="value">'+proc+'</span></div>'+
+    '<div class="detail-row"><span class="label">商品明细</span><span class="value" style="max-width:70%">'+dtlItemsHtml+'</span></div>'+
+    '<div class="detail-row"><span class="label">商品金额</span><span class="value">'+total+'</span></div>'+
+    '<div class="detail-row"><span class="label">收件人</span><span class="value">'+f_recipient+'</span></div>'+
+    '<div class="detail-row"><span class="label">联系电话</span><span class="value">'+f_phone+'</span></div>'+
+    '<div class="detail-row"><span class="label">收货地址</span><span class="value">'+f_addr+'</span></div>'+
+    '<div class="detail-row"><span class="label">下单时间</span><span class="value">'+f_time+'</span></div>'+
+    (oData.note||oData.remark?'<div class="detail-row"><span class="label">备注</span><span class="value">'+(oData.note||oData.remark)+'</span></div>':'')+
+    expHtml+
+    returnLogisticsHtml+
+    '<div style="margin-top:16px;display:flex;gap:10px;justify-content:space-between;align-items:center">'+
+    '<div style="font-size:12px;color:#666"><button onclick="contactCustomerService()" style="padding:6px 14px;background:#f5f5f5;color:#333;border-radius:16px;font-size:12px;border:none;cursor:pointer">💬 联系客服</button></div>'+
+    '<div style="display:flex;gap:8px">'+
+    ((s==='paid'||s==='shipped'||s==='done')?'<button id="refundBtn" style="padding:8px 20px;background:#e53935;color:#fff;border-radius:20px;font-size:12px;border:none;cursor:pointer">申请退货</button>':'')+
+    '<button class="tab-btn" onclick="closeOrderDetail()" style="padding:8px 24px;background:var(--text);color:#fff;border-radius:20px;font-size:12px">关闭</button></div></div></div>';
+  var ov=document.getElementById('orderModal');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='orderModal';
+    ov.className='modal-overlay';
+    ov.onclick=function(e){if(e.target===ov)closeOrderDetail()};
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML=html;
+  ov.classList.add('open');
+  // 给申请退款按钮添加事件监听
+  var refundBtn=document.getElementById('refundBtn');
+  if(refundBtn){
+    refundBtn.addEventListener('click',function(){
+      openRefundForm(encodeURIComponent(JSON.stringify(oData)));
+    });
+  }
+  // 退款中状态：加载退货物流信息
+  if(s==='refunding'){
+    loadReturnLogistics(oData);
+  }
+}
+
+function loadReturnLogistics(oData){
+  var phone=oData.phone||oData.receiver_phone||'';
+  if(!phone)return;
+  fetch('/api/v1/aftersale/list?phone='+encodeURIComponent(phone))
+    .then(function(r){return r.json()})
+    .then(function(data){
+      var refunds=data.refunds||[];
+      var orderId=oData.id||oData.order_id;
+      var refund=refunds.find(function(r){return String(r.orderId)===String(orderId)});
+      var infoEl=document.getElementById('returnLogisticsInfo');
+      if(!infoEl)return;
+      if(!refund){
+        infoEl.innerHTML='暂无退货记录';
+        return;
+      }
+      if(refund.status==='APPROVED'){
+        // 显示退货物流填写表单
+        infoEl.innerHTML='<div style="margin-bottom:8px;color:#666">退款已审核通过，请填写退货物流信息</div>'+
+          '<div style="margin-bottom:8px"><label style="font-size:12px;color:#333">快递公司</label>'+
+          '<select id="returnExpressCompany" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:12px;margin-top:4px">'+
+          '<option value="">请选择</option><option value="顺丰速运">顺丰速运</option><option value="京东物流">京东物流</option>'+
+          '<option value="中通快递">中通快递</option><option value="圆通速递">圆通速递</option>'+
+          '<option value="申通快递">申通快递</option><option value="韵达快递">韵达快递</option>'+
+          '<option value="极兔速递">极兔速递</option><option value="邮政EMS">邮政EMS</option></select></div>'+
+          '<div style="margin-bottom:8px"><label style="font-size:12px;color:#333">快递单号</label>'+
+          '<input type="text" id="returnExpressNo" placeholder="请输入快递单号" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:12px;margin-top:4px"></div>'+
+          '<button id="submitReturnBtn" style="padding:6px 16px;background:#e53935;color:#fff;border:none;border-radius:16px;font-size:12px;cursor:pointer">提交退货物流</button>';
+        var btn=document.getElementById('submitReturnBtn');
+        if(btn){
+          btn.addEventListener('click',function(){submitReturnLogistics(refund.id)});
+        }
+      } else if(refund.status==='RETURN_SHIPPED'){
+        infoEl.innerHTML='<div style="color:#666">退货已发出，等待商家收货</div>'+
+          '<div style="margin-top:6px">快递公司：'+(refund.returnExpressCompany||'-')+'</div>'+
+          '<div>快递单号：'+(refund.returnExpressNo||'-')+'</div>'+
+          '<div>发货时间：'+(refund.returnShippedAt||'-')+'</div>';
+      } else if(refund.status==='COMPLETED'){
+        infoEl.innerHTML='<div style="color:#22c55e">退货已完成，退款已处理</div>';
+      } else {
+        infoEl.innerHTML='退款状态：'+(refund.status||'-');
+      }
+    })
+    .catch(function(){
+      var infoEl=document.getElementById('returnLogisticsInfo');
+      if(infoEl)infoEl.innerHTML='加载失败';
+    });
+}
+
+function submitReturnLogistics(refundId){
+  var company=document.getElementById('returnExpressCompany').value;
+  var expressNo=document.getElementById('returnExpressNo').value.trim();
+  if(!company){alert('请选择快递公司');return}
+  if(!expressNo){alert('请输入快递单号');return}
+  fetch('/api/v1/aftersale/return-ship/'+refundId,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({returnExpressCompany:company,returnExpressNo:expressNo})
+  })
+  .then(function(r){return r.json()})
+  .then(function(data){
+    if(data.success){
+      alert('退货物流提交成功！');
+      closeOrderDetail();
+      renderOrders();
+    } else {
+      alert(data.error||'提交失败');
+    }
+  })
+  .catch(function(){alert('提交失败，请重试')});
+}
+function contactCustomerService(){
+  // 打开在线客服悬浮窗口并推送当前订单信息（带后台订单详情链接）
+  var btn=document.getElementById('cs-float-btn');
+  if(!btn){ alert('客服功能加载中，请稍后再试'); return; }
+  btn.click();
+  // 构建订单信息，包含后台订单详情链接
+  var orderInfo='';
+  if(typeof currentOrder!=='undefined' && currentOrder){
+    var orderId=currentOrder.id||currentOrder.order_id||'';
+    var orderNo=currentOrder.orderNo||currentOrder.order_no||'-';
+    var amount=currentOrder.totalAmount||currentOrder.total_amount||'-';
+    var status=currentOrder.status||'-';
+    var receiver=currentOrder.receiverName||currentOrder.receiver_name||'线上用户';
+    var phone=currentOrder.phone||'-';
+    var adminUrl='https://sj.lenscabin.com/merchant/orders/'+orderId;
+    orderInfo='【订单咨询】\n订单号：'+orderNo+'\n收件人：'+receiver+'\n联系电话：'+phone+'\n金额：¥'+amount+'\n状态：'+status+'\n订单详情：'+adminUrl+'\n请帮我处理这个订单的问题。';
+  } else {
+    orderInfo='您好，我想咨询订单相关问题。';
+  }
+  // 等待客服窗口打开和会话初始化后自动发送订单信息
+  setTimeout(function(){
+    var input=document.getElementById('cs-input');
+    var sendBtn=document.getElementById('cs-send');
+    if(input && sendBtn){
+      input.value=orderInfo;
+      sendBtn.click();
+    }
+  },1500);
+}
+function closeCustomerService(){
+  var ov=document.getElementById('csModal');
+  if(ov){ov.classList.remove('open')}
+}
+function callService(){
+  window.location.href='tel:400-888-8888';
+}
+function goPay(orderNo){
+  window.location.href='/checkout.html?orderId='+encodeURIComponent(orderNo);
+}
+function deleteOrder(orderNo){
+  if(!confirm('确定要删除该订单吗？'))return;
+  var token=localStorage.getItem('lenscabin_token')||'';
+  fetch('/api/v1/orders/'+encodeURIComponent(orderNo),{method:'DELETE',headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d.error||d.detail){alert(d.detail||d.error||'删除失败');return;}
+    alert('删除成功');
+    loadOrders();
+  })
+  .catch(function(){
+    // 本地删除兜底
+    allOrders=allOrders.filter(function(o){return (o.orderNo||o.order_no||o.id||'')!==orderNo;});
+    renderOrders();
+    alert('删除成功');
+  });
+}
+function closeOrderDetail(){
+  var ov=document.getElementById('orderModal');
+  if(ov){ov.classList.remove('open')}
+}
+function openRefundForm(encoded){
+  var oData;
+  try{oData=JSON.parse(decodeURIComponent(encoded))}catch(e){alert('订单数据解析失败');return}
+  closeOrderDetail();
+  var total=Number(oData.totalAmount||oData.total_amount||oData.total||0);
+  var html='<div class="modal-box"><div class="modal-header"><h3>申请退货</h3><div class="modal-close" onclick="closeRefundForm()">\u2715</div></div>'+
+    '<div style="padding:8px 0">'+
+    '<div style="font-size:13px;color:#666;margin-bottom:12px">订单号：'+(oData.order_no||oData.orderNo||'-')+'</div>'+
+    '<div style="font-size:13px;color:#666;margin-bottom:16px">退款金额：<span style="color:#e53935;font-weight:600;font-size:16px">\u00a5'+(total%1?total.toFixed(2):total)+'</span></div>'+
+    '<div style="margin-bottom:12px"><label style="font-size:13px;color:#333;display:block;margin-bottom:6px">退款类型</label>'+
+    '<select id="refundType" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:13px"><option value="RETURN">退货退款</option></select></div>'+
+    '<div style="margin-bottom:16px"><label style="font-size:13px;color:#333;display:block;margin-bottom:6px">退款原因</label>'+
+    '<textarea id="refundReason" rows="3" placeholder="请输入退款原因" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:13px;resize:vertical"></textarea></div>'+
+    '</div>'+
+    '<div style="text-align:right;margin-top:16px"><button id="submitRefundBtn" style="padding:8px 24px;background:#e53935;color:#fff;border-radius:20px;font-size:12px;border:none;cursor:pointer;margin-right:8px">提交申请</button>'+
+    '<button onclick="closeRefundForm()" style="padding:8px 24px;background:#999;color:#fff;border-radius:20px;font-size:12px;border:none;cursor:pointer">取消</button></div></div>';
+  var ov=document.getElementById('refundModal');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='refundModal';
+    ov.className='modal-overlay';
+    ov.onclick=function(e){if(e.target===ov)closeRefundForm()};
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML=html;
+  ov.classList.add('open');
+  // 给提交申请按钮添加事件监听
+  var submitBtn=document.getElementById('submitRefundBtn');
+  if(submitBtn){
+    submitBtn.addEventListener('click',function(){
+      submitRefund(encodeURIComponent(JSON.stringify(oData)));
+    });
+  }
+}
+
+function closeRefundForm(){
+  var ov=document.getElementById('refundModal');
+  if(ov){ov.classList.remove('open')}
+}
+
+function submitRefund(encoded){
+  var oData;
+  try{oData=JSON.parse(decodeURIComponent(encoded))}catch(e){alert('订单数据解析失败');return}
+  var refundType=document.getElementById('refundType').value;
+  var reason=document.getElementById('refundReason').value;
+  if(!reason||reason.trim()===''){alert('请填写退款原因');return}
+  var total=Number(oData.totalAmount||oData.total_amount||oData.total||0);
+  var phone=oData.phone||oData.receiver_phone||loginPhone||'';
+  var name=oData.recipient||oData.receiver_name||'顾客';
+
+  fetch('/api/v1/aftersale/create',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      type:'refund',
+      storeId:1,
+      orderId:oData.id||0,
+      orderNo:oData.order_no||oData.orderNo||'',
+      refundType:refundType,
+      reason:reason,
+      refundAmount:total.toString(),
+      customerName:name,
+      customerPhone:phone
+    })
+  }).then(function(r){return r.json()}).then(function(res){
+    if(res.success){
+      closeRefundForm();
+      alert('退款申请已提交，等待商家审核');
+      loadOrders();
+    }else{
+      alert('提交失败：'+(res.error||'未知错误'));
+    }
+  }).catch(function(e){
+    alert('提交失败：'+e.message);
+  });
+}
+
+
+function loadOrders(){
+  var loading=document.getElementById('loadingState');
+  loading.style.display='block';
+  fetch('/api/v1/orders/list?page=1&limit=50'+(loginPhone?'&phone='+loginPhone:''),{headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    console.log('loadOrders response:', d);
+    allOrders=d.orders||d.data||d.items||d.list||d||[];
+    if(!Array.isArray(allOrders))allOrders=[];
+    loading.style.display='none';
+    renderOrders();
+  })
+  .catch(function(err){
+    console.error('loadOrders error:', err);
+    loading.style.display='none';
+    allOrders=[];
+    renderOrders();
+    return;
+    // Demo data (disabled)
+    allOrders=[
+      {order_no:'LC20260601001',total_amount:128000,status:'done',created_at:'2026-06-01',items:[{name:'经典金属方框',qty:1}]},
+      {order_no:'LC20260605002',total_amount:165000,status:'shipped',created_at:'2026-06-05',items:[{name:'飞行员款太阳镜',qty:1}]},
+      {order_no:'LC20260610003',total_amount:74900,status:'pending',created_at:'2026-06-10',items:[{name:'半框商务',qty:1}]},
+      {order_no:'LC20260528004',total_amount:215000,status:'paid',created_at:'2026-05-28',items:[{name:'猫眼时尚',qty:1},{name:'复古圆框',qty:1}]},
+    ];
+    renderOrders();
+  });
+}
+
+function renderOrders(){
+  console.log('renderOrders: allOrders count=', allOrders.length, 'currentFilter=', currentFilter);
+  var filtered;
+  if(currentFilter==='aftersale'){filtered=allOrders.filter(function(o){var s=(o.status||'').toLowerCase();return s==='refunding'||s==='refunded';});}
+  else if(currentFilter==='comment'){filtered=allOrders.filter(function(o){var s=(o.status||'').toLowerCase();return s==='done'||s==='shipped';});}
+  else if(currentFilter==='done'){filtered=allOrders.filter(function(o){var s=(o.status||'').toLowerCase();return s==='done'||s==='completed';});}
+  else if(currentFilter){filtered=allOrders.filter(function(o){return (o.status||'').toLowerCase()===currentFilter});}
+  else{filtered=allOrders;}
+  console.log('renderOrders: filtered count=', filtered.length);
+  console.log('renderOrders: allOrders statuses=', allOrders.map(function(o){return o.status;}));
+  var container=document.getElementById('ordersContainer');
+  if(!filtered.length){
+    container.innerHTML='<div class="empty-state"><div class="icon">📦</div><p>暂无相关订单</p></div>';
+    return;
+  }
+  container.innerHTML=filtered.map(function(o, idx){
+    var statusMap={'pending':'待付款','paid':'待发货','shipped':'已发货','done':'已完成','completed':'已完成','cancelled':'已取消','refunding':'退货中','refunded':'已退款','PENDING':'待付款','PAID':'待发货','SHIPPED':'已发货','DONE':'已完成','COMPLETED':'已完成','CANCELLED':'已取消','REFUNDING':'退货中','REFUNDED':'已退款'};
+    var s=(o.status||'pending').toLowerCase();
+    var label=statusMap[o.status]||statusMap[s]||s;
+    var total=Number(o.totalAmount||o.total_amount||o.total||0);
+    var totalStr='¥'+(total%1?total.toFixed(2):total);
+    var ft=o.fulfillmentType==='self_pickup'?'🏪 到店自提':'📦 快递配送';
+    var psMap={'PENDING':'待加工','PROCESSING':'加工中','QC':'质检中','SHIPPED':'已发货','DONE':'已完成','WAIT_PICKUP':'待自提','PICKED':'已自提'};
+    var proc=psMap[o.processingStatus]||(s==='refunded'?'已退款':(s==='shipped'||s==='done'?'已发货':(s==='paid'?'待加工':'')));
+    var items=o.items||[];
+    var first=items[0]||{};
+    var img=first.frameImage||first.image||'';
+    var nm=first.frameName||first.name||first.goods_name||'眼镜';
+    var qty=items.reduce(function(a,i){return a+(i.quantity||i.qty||1);},0);
+    var imgHtml=img?'<div class="oi-img"><img src="'+img+'?v=20260909" alt="眼镜"></div>':'<div class="oi-img oi-ph">👓</div>';
+    var tagsHtml='<span class="tag">'+ft+'</span>'+(proc?'<span class="tag">'+proc+'</span>':'');
+    var payMethod=o.paymentMethod||o.payment_method||'';
+    var payMap={'WECHAT':'微信支付','wechat':'微信支付','ALIPAY':'支付宝','alipay':'支付宝','CASH':'现金','cash':'现金','CARD':'银行卡','card':'银行卡'};
+    var payLabel=payMap[payMethod]||payMethod;
+    if(payLabel&&payLabel!==''){tagsHtml+='<span class="tag" style="background:#e8f5e9;color:#2e7d32">'+payLabel+'</span>';}
+    var matHtml = first.material ? '<div class="oi-spec">材质：'+first.material+'</div>' : '';
+    var rxParts=[];
+    if(o.rsph) rxParts.push('右 '+o.rsph+(o.rcyl?'/'+o.rcyl:'')+(o.raxis?'×'+o.raxis:''));
+    if(o.lsph) rxParts.push('左 '+o.lsph+(o.lcyl?'/'+o.lcyl:'')+(o.laxis?'×'+o.laxis:''));
+    if(o.pd) rxParts.push('PD'+o.pd);
+    var rxHtml = rxParts.length ? '<div class="oi-spec">验光：'+rxParts.join(' · ')+'</div>' : '';
+    var expHtml='';
+    var expNo=o.expressNo||o.express_no||'';
+    if(expNo){expHtml='<div class="oi-exp">📦 '+(o.expressCompany||o.express_company||'快递')+' '+expNo+'</div>';tagsHtml+='<span class="tag">'+expNo+'</span>';}
+    var flowHtml='';
+    if((o.status||'').toUpperCase()!=='CANCELLED'&&(o.status||'').toUpperCase()!=='REFUNDED'){
+      var isSelf=o.fulfillmentType==='self_pickup';
+      var steps=[{n:'待付款',c:'#f59e0b'},{n:'待加工',c:'#3b82f6'},{n:'加工中',c:'#8b5cf6'},{n:'质检',c:'#06b6d4'}];
+      if(isSelf){steps.push({n:'待自提',c:'#22c55e'},{n:'已自提',c:'#16a34a'});}else{steps.push({n:'已发货',c:'#22c55e'},{n:'已完成',c:'#16a34a'});}
+      var stepIdx=0;
+      var st=(o.status||'').toUpperCase();var ps=(o.processingStatus||'').toUpperCase();
+      if(st==='PENDING'){stepIdx=0;}
+      else if(ps==='PENDING'||st==='PAID'){stepIdx=1;}
+      else if(ps==='PROCESSING'){stepIdx=2;}
+      else if(ps==='QC'){stepIdx=3;}
+      else if(ps==='SHIPPED'||st==='SHIPPED'){stepIdx=4;}
+      else if(ps==='DONE'||ps==='PICKED'||st==='DONE'){stepIdx=5;}
+      flowHtml='<div class="order-flow">'+steps.map(function(sp,i){
+        var cls=i<stepIdx?'done':(i===stepIdx?'current':'');
+        var dot=i<stepIdx?'✓':(i===stepIdx?'●':'');
+        var exp=(!isSelf&&i===4&&expNo)?'<div class="flow-exp">📦'+expNo+'</div>':'';
+        return '<div class="flow-step '+cls+'" style="--sc:'+sp.c+'"><div class="flow-line"></div><div class="flow-dot">'+dot+'</div><div class="flow-label">'+sp.n+'</div>'+exp+'</div>';
+      }).join('')+'</div>';
+    }
+    var actionBtns='';
+    if(s==='pending'){
+      var orderNo=o.orderNo||o.order_no||o.id||'';
+      actionBtns='<div style="text-align:right;margin-top:8px"><button onclick="event.stopPropagation();goPay(\''+orderNo+'\')" style="padding:4px 16px;background:#f59e0b;color:#fff;border:none;border-radius:4px;font-size:12px;cursor:pointer;margin-right:8px">去付款</button><button onclick="event.stopPropagation();deleteOrder(\''+orderNo+'\')" style="padding:4px 12px;background:#f5f5f5;color:#999;border:1px solid #ddd;border-radius:4px;font-size:11px;cursor:pointer">删除</button></div>';
+    }
+    return '<div class="order-card"><div class="order-head"><div class="oh-left"><div class="order-no">'+(o.orderNo||o.order_no||'')+'</div><div class="order-time">'+fmtTime(o.createdAt||o.created_at)+'</div></div><span class="status '+s+'">'+label+'</span></div><div class="oi-row">'+imgHtml+'<div class="oi-info"><div class="oi-line1"><span class="oi-name">'+nm+'</span><span class="oi-cnt">共'+(items.length||1)+'件</span></div>'+matHtml+rxHtml+'<div class="oi-line2"><span class="oi-tags">'+tagsHtml+'</span><span class="oi-total">'+totalStr+'</span></div>'+expHtml+'</div></div>'+flowHtml+actionBtns+'</div>';
+  }).join('');
+
+  // 事件委托：点击订单卡片显示详情
+  var _orderCards=document.querySelectorAll('#ordersContainer .order-card');
+  for(var _ci=0;_ci<_orderCards.length;_ci++){
+    (function(_idx){
+      _orderCards[_idx].addEventListener('click',function(){
+        if(filtered[_idx]) showOrderDetail(encodeURIComponent(JSON.stringify(filtered[_idx])));
+      });
+    })(_ci);
+  }
+
+}
+
+loadOrders();
+updateCartBadge();
+</script>
+<script src="/js/lenscabin-common.js?v=20260911"></script>
+<script src="/js/customer-service.js?v=20260915"></script>
+</body>
+</html>

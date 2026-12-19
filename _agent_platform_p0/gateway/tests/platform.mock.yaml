@@ -1,0 +1,41 @@
+# 验收用配置（mock provider，只在 tests/ 下使用，不进交付）
+version: 1
+tenant: acme
+
+gateway:
+  listen: "127.0.0.1:18080"
+  request_timeout_ms: 30000
+  max_est_tokens_per_request: 8192
+  reserved_sweep_after_s: 60
+
+quota:
+  on_expired: read_only
+  clock_skew_tolerance_s: 300
+  on_over_estimate: charge_actual
+
+providers:
+  - name: mock-a
+    kind: mock
+    model_default: mock-1
+    concurrency: 2
+    queue_max: 4
+    queue_timeout_ms: 800
+    mock_delay_ms: 30
+    breaker:
+      error_rate: 0.5
+      window_s: 60
+      open_s: 5
+
+model_policy:
+  default:
+    primary: mock-a
+  agents:
+    CONTENT_CREATE:
+      primary: mock-a
+      max_tokens: 512
+
+tools:
+  enabled:
+    - crm.read_contact
+  exec_enabled: false
+  egress_enabled: false

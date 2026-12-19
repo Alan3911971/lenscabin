@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">消费者详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${customer.nickname != null ? customer.nickname : '消费者详情'}">消费者</div>
+                    <div class="sp-sub">
+                        <span th:text="${customer.realName != null ? customer.realName : '未实名'}">未实名</span>
+                        <span style="margin:0 6px;color:var(--sp-line-2)">·</span>
+                        <span th:text="${customer.phone != null ? customer.phone : '未留手机号'}">未留手机号</span>
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/customer}"><i class="fas fa-arrow-left"></i> 到店顾客</a>
+                </div>
+            </div>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">会员等级</div>
+                    <div class="k-value" style="font-size:19px" th:text="${customer.memberLevel != null ? customer.memberLevel : '—'}">—</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">累计试戴</div>
+                    <div class="k-value" th:text="${customer.totalTryonCount}">0</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">累计订单</div>
+                    <div class="k-value" th:text="${customer.totalOrders}">0</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">累计消费</div>
+                    <div class="k-value" th:text="|¥${customer.totalSpent}|">¥0</div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div class="sp-sec"><i class="fas fa-wallet"></i> 账户余额</div>
+                <div class="card-body">
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+                        <div>
+                            <div style="font-size:12px;color:var(--sp-ink-3)">现金余额</div>
+                            <div class="num" style="font-size:22px;font-weight:750;color:var(--sp-ink);margin-top:3px" th:text="|¥${wallet.cashBalance}|">¥0</div>
+                        </div>
+                        <div>
+                            <div style="font-size:12px;color:var(--sp-ink-3)">奖励金</div>
+                            <div class="num" style="font-size:22px;font-weight:750;color:var(--sp-ink);margin-top:3px" th:text="|¥${wallet.bonusBalance}|">¥0</div>
+                        </div>
+                        <div>
+                            <div style="font-size:12px;color:var(--sp-ink-3)">积分</div>
+                            <div class="num" style="font-size:22px;font-weight:750;color:var(--sp-ink);margin-top:3px" th:text="${wallet.points}">0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row" style="margin-top:16px">
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-address-card"></i> 基本信息</div>
+                        <div class="card-body">
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><div class="k">昵称</div><div class="v" th:text="${customer.nickname != null ? customer.nickname : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">手机</div><div class="v" th:text="${customer.phone != null ? customer.phone : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">姓名</div><div class="v" th:text="${customer.realName != null ? customer.realName : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">性别</div><div class="v" th:text="${customer.gender != null ? customer.gender : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">试戴偏好</div><div class="v" th:text="${customer.tryonPreference != null and !customer.tryonPreference.isEmpty() ? customer.tryonPreference : '—'}">—</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-camera"></i> 试戴记录</div>
+                        <div class="card-body" style="padding:0">
+                            <div class="table-wrap">
+                                <table class="sp-table">
+                                    <thead><tr><th>时间</th><th>来源</th><th>镜架</th><th>动作</th></tr></thead>
+                                    <tbody>
+                                    <tr th:each="r : ${tryonRecords}">
+                                        <td style="font-size:12px;color:var(--sp-ink-2);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'MM-dd HH:mm') : '—'}">—</td>
+                                        <td><span class="badge-tag is-brand" th:text="${r.source}">DEVICE</span></td>
+                                        <td th:text="${r.frameName != null ? r.frameName : '—'}">—</td>
+                                        <td style="font-size:12px" th:text="${r.action}">TRYON</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="sp-empty" th:if="${#lists.isEmpty(tryonRecords)}" style="padding:24px 0">
+                                <div class="e-title">暂无试戴记录</div>
+                                <div class="e-desc">顾客试戴后会在这里累积</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px"><i class="fas fa-receipt" style="color:var(--sp-brand)"></i> 订单记录</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(orders)} 单|">共 0 单</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>订单号</th><th>商品</th><th class="num">金额</th><th>状态</th><th>下单时间</th></tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td style="font-family:ui-monospace,monospace;font-size:12px" th:text="${o.orderNo}">LC20260001</td>
+                            <td th:text="${o.frameName != null ? o.frameName : '—'}">—</td>
+                            <td class="num" th:text="${o.totalAmount != null ? '¥' + #numbers.formatDecimal(o.totalAmount, 1, 2) : '—'}">¥0</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${o.status == 'COMPLETED'}">已完成</span>
+                                <span class="badge-tag is-blue" th:if="${o.status == 'PAID'}">已支付</span>
+                                <span class="badge-tag is-amber" th:if="${o.status == 'PENDING'}">待支付</span>
+                                <span class="badge-tag" th:if="${o.status == 'REFUNDED'}" style="color:var(--sp-danger)">已退款</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(orders)}">
+                    <div class="e-title">暂无订单记录</div>
+                    <div class="e-desc">该顾客还没有在本店下单</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

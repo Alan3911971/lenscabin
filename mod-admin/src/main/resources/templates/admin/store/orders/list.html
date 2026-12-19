@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>商品订单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <style>
+    /* ===== 门店后台 · 商品订单（2026-12-17 重做）=====
+       沿用 admin 自有 sp-* 令牌体系，不硬编码主题色；夜间模式由 :root 变量自动切换。 */
+
+    /* --- 页头：宽松 Hero --- */
+    .so-hero {
+        display: flex; align-items: flex-end; justify-content: space-between;
+        gap: 18px; flex-wrap: wrap; padding: 20px 22px 18px;
+        background: linear-gradient(135deg, var(--sp-brand-softer) 0%, var(--sp-card) 62%);
+        border: 1px solid var(--sp-line); border-radius: var(--sp-r-lg);
+        box-shadow: var(--sp-sh); margin-bottom: 16px;
+    }
+    .so-hero-l { min-width: 0; }
+    .so-kicker {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 11px; font-weight: 700; letter-spacing: .6px;
+        color: var(--sp-brand-deep); background: var(--sp-brand-soft);
+        border: 1px solid rgba(14,122,107,.16); border-radius: var(--sp-r-pill);
+        padding: 3px 11px; margin-bottom: 9px;
+    }
+    .so-title {
+        margin: 0; font-size: 23px; font-weight: 700; line-height: 1.2;
+        letter-spacing: -.4px; color: var(--sp-ink);
+    }
+    .so-title i {
+        width: 32px; height: 32px; border-radius: 9px; flex: none;
+        background: var(--sp-brand); color: #fff; display: inline-grid;
+        place-items: center; font-size: 14px; vertical-align: 3px; margin-right: 8px;
+    }
+    .so-sub { margin: 7px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--sp-ink-2); max-width: 78ch; }
+    .so-hero-r { display: flex; align-items: center; gap: 8px; flex: none; }
+
+    /* --- 指标卡 --- */
+    .so-metrics {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px; margin-bottom: 16px;
+    }
+    .so-metric {
+        position: relative; display: flex; flex-direction: column; justify-content: flex-end;
+        gap: 6px; min-height: 84px; padding: 14px 16px 15px;
+        background: var(--sp-card); border: 1px solid var(--sp-line);
+        border-radius: var(--sp-r); box-shadow: var(--sp-sh);
+        transition: transform .16s ease, box-shadow .16s ease;
+    }
+    .so-metric::before {
+        content: ""; position: absolute; left: 16px; right: 16px; top: 0;
+        height: 2px; border-radius: 0 0 2px 2px; background: var(--sp-line-2);
+    }
+    .so-metric:hover { transform: translateY(-1px); box-shadow: var(--sp-sh-lg); }
+    .so-metric.is-mint::before { background: var(--sp-mint); }
+    .so-metric.is-amber::before { background: var(--sp-amber); }
+    .so-metric.is-blue::before { background: var(--sp-blue); }
+    .so-metric.is-brand::before { background: var(--sp-brand); }
+    .so-metric.is-brand { background: linear-gradient(180deg, var(--sp-brand-softer) 0%, var(--sp-card) 70%); }
+    .so-metric-lbl { font-size: 11.5px; font-weight: 600; letter-spacing: .2px; color: var(--sp-ink-2); }
+    .so-metric-val {
+        font-size: 25px; font-weight: 700; line-height: 1.06; letter-spacing: -.6px;
+        color: var(--sp-ink); font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .so-metric-val small { font-size: 13px; font-weight: 600; color: var(--sp-ink-3); margin-left: 2px; }
+    .so-metric-val.is-brand { color: var(--sp-brand-deep); }
+    .so-metric-foot { font-size: 11.5px; color: var(--sp-ink-3); }
+
+    /* --- 筛选面板 --- */
+    .so-filter { padding: 0; margin-bottom: 16px; }
+    .so-filter-bar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; flex-wrap: wrap; padding: 14px 18px;
+    }
+    .so-filter-bar .sp-pill-group { flex: none; }
+    .so-filter-search { display: flex; gap: 8px; align-items: center; }
+    .so-filter-search .form-control { width: 260px; height: 34px; border-radius: 9px; }
+    .so-filter-status { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 15px; }
+    .so-filter-status .sp-pill { height: 26px; padding: 0 12px; font-size: 11.5px; }
+
+    /* --- 表格：宽松展示型 --- */
+    .so-table { width: 100%; border-collapse: collapse; }
+    .so-table thead th {
+        padding: 12px 16px; text-align: left; white-space: nowrap;
+        font-size: 11.5px; font-weight: 700; letter-spacing: .3px;
+        color: var(--sp-ink-2); background: var(--sp-canvas);
+        border-bottom: 1px solid var(--sp-line-2);
+    }
+    .so-table tbody td {
+        padding: 15px 16px; font-size: 13px; color: var(--sp-ink);
+        border-bottom: 1px solid var(--sp-line); vertical-align: middle;
+    }
+    .so-table tbody tr:hover td { background: var(--sp-brand-softer); }
+    .so-table tbody tr:last-child td { border-bottom: none; }
+    .so-table .num { font-variant-numeric: tabular-nums; }
+    .so-table .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .2px; }
+    .so-table .money {
+        font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14.5px;
+        color: var(--sp-ink); text-align: right; white-space: nowrap;
+    }
+    .so-order-no {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 13px; font-weight: 650; color: var(--sp-ink); letter-spacing: .2px;
+    }
+    .so-sub-line {
+        margin-top: 4px; font-size: 12px; color: var(--sp-ink-3);
+        display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .so-sub-line .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--sp-line-2); flex: none; }
+    /* 顾客手机号：原 sp-ink-3(#707784) 在浅底上偏灰，这里加深到 ink-2 保证可读 */
+    .so-phone { font-size: 12px; color: var(--sp-ink-2); font-variant-numeric: tabular-nums; font-weight: 500; }
+    .so-goods { font-size: 13px; color: var(--sp-ink); }
+    .so-goods-sub { margin-top: 4px; font-size: 12px; color: var(--sp-ink-3); }
+
+    /* --- 付款方式徽标 --- */
+    .so-pay {
+        display: inline-flex; align-items: center; gap: 5px; height: 22px;
+        padding: 0 9px; border-radius: 6px; font-size: 11px; font-weight: 650;
+        border: 1px solid transparent; white-space: nowrap;
+    }
+    .so-pay i { font-size: 11px; }
+    .so-pay.is-wechat { background: var(--sp-brand-soft); color: var(--sp-brand-deep); border-color: rgba(14,122,107,.18); }
+    .so-pay.is-alipay { background: var(--sp-blue-soft); color: var(--sp-blue); border-color: rgba(47,125,225,.18); }
+    .so-pay.is-cash { background: var(--sp-amber-soft); color: var(--sp-amber); border-color: rgba(165,98,0,.18); }
+    .so-pay.is-card { background: var(--sp-violet-soft); color: var(--sp-violet); border-color: rgba(109,91,208,.18); }
+    .so-pay.is-other { background: var(--sp-canvas); color: var(--sp-ink-2); border-color: var(--sp-line-2); }
+    .so-pay.is-none { background: var(--sp-canvas); color: var(--sp-ink-3); border-color: var(--sp-line-2); }
+
+    /* --- 操作列：详情 + 更多，不挤压 --- */
+    .so-actions { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; width: 100%; }
+    .so-act {
+        display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--sp-line-2);
+        background: var(--sp-card); color: var(--sp-ink-2); font-size: 12.5px; font-weight: 600;
+        text-decoration: none; white-space: nowrap; cursor: pointer;
+        transition: background .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .so-act:hover { border-color: var(--sp-brand); color: var(--sp-brand-deep); background: var(--sp-brand-softer); }
+    .so-act.is-primary {
+        background: var(--sp-brand); border-color: var(--sp-brand); color: #fff;
+    }
+    .so-act.is-primary:hover { background: var(--sp-brand-hi); border-color: var(--sp-brand-hi); color: #fff; }
+    .so-act.is-more { width: 30px; padding: 0; font-size: 15px; line-height: 1; }
+
+    /* --- 更多下拉 --- */
+    .so-more-menu {
+        position: absolute; z-index: 60; min-width: 156px; padding: 5px;
+        background: var(--sp-card); border: 1px solid var(--sp-line-2);
+        border-radius: 11px; box-shadow: 0 12px 30px -12px rgba(16,24,40,.24);
+        display: none;
+    }
+    .so-more-menu.is-open { display: block; }
+    .so-more-item {
+        display: flex; align-items: center; gap: 8px; width: 100%;
+        padding: 8px 10px; border: 0; border-radius: 8px; background: none;
+        color: var(--sp-ink-2); font-size: 12.5px; font-weight: 550; text-align: left;
+        text-decoration: none; cursor: pointer;
+    }
+    .so-more-item:hover { background: var(--sp-brand-softer); color: var(--sp-brand-deep); }
+    .so-more-item i { width: 16px; text-align: center; font-size: 11.5px; color: var(--sp-ink-3); }
+    .so-more-item:hover i { color: var(--sp-brand); }
+    .so-more-item.is-danger { color: var(--sp-danger); }
+    .so-more-item.is-danger:hover { background: var(--sp-danger-soft); color: var(--sp-danger); }
+    .so-more-item.is-danger i { color: var(--sp-danger); }
+    .so-more-sep { height: 1px; margin: 4px 6px; background: var(--sp-line); }
+
+    /* --- 空状态 --- */
+    .so-empty {
+        min-height: 210px; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 8px; padding: 30px; text-align: center;
+    }
+    .so-empty .e-ico {
+        width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center;
+        background: var(--sp-brand-soft); color: var(--sp-brand); font-size: 20px; margin-bottom: 4px;
+    }
+    .so-empty .e-title { font-size: 14.5px; font-weight: 700; color: var(--sp-ink); }
+    .so-empty .e-desc { font-size: 12.5px; color: var(--sp-ink-3); max-width: 46ch; line-height: 1.6; }
+    .so-empty .e-act { margin-top: 8px; }
+
+    /* 夜间模式微调 */
+    html[data-theme="dark"] .so-title i { background: var(--sp-mint); }
+    html[data-theme="dark"] .so-metric.is-brand { background: linear-gradient(180deg, rgba(89,199,180,.10) 0%, var(--sp-card) 70%); }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('商品订单')}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <!-- Hero -->
+            <div class="so-hero">
+                <div class="so-hero-l">
+                    <div class="so-kicker"><i class="fas fa-layer-group"></i> 门店后台 · 商品订单</div>
+                    <h1 class="so-title"><i class="fas fa-receipt"></i>商品订单</h1>
+                    <p class="so-sub">
+                        门店、线上、第三方三个渠道的订单统一在这里处理。先看指标定位问题面，再按渠道与状态收窄到具体单子。
+                    </p>
+                </div>
+                <div class="so-hero-r">
+                    <a class="so-act" th:href="@{/admin/store/orders/}"><i class="fas fa-rotate"></i>刷新</a>
+                </div>
+            </div>
+
+            <!-- 指标 -->
+            <div class="so-metrics">
+                <div class="so-metric is-brand">
+                    <div class="so-metric-lbl">订单总数</div>
+                    <div class="so-metric-val is-brand" th:text="${countAll}">0</div>
+                    <div class="so-metric-foot">当前渠道下的全部订单</div>
+                </div>
+                <div class="so-metric is-mint">
+                    <div class="so-metric-lbl">已支付订单实收</div>
+                    <div class="so-metric-val" th:text="'¥' + ${#numbers.formatDecimal(paidAmount, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
+                    <div class="so-metric-foot"><span th:text="${paidCount}">0</span> 笔已支付订单</div>
+                </div>
+                <div class="so-metric is-amber">
+                    <div class="so-metric-lbl">待处理</div>
+                    <div class="so-metric-val"><span th:text="${countProcess + countDeliver}">0</span><small>单</small></div>
+                    <div class="so-metric-foot">待加工 · 加工中 · 待交付</div>
+                </div>
+                <div class="so-metric is-blue">
+                    <div class="so-metric-lbl">已完成</div>
+                    <div class="so-metric-val"><span th:text="${countDone}">0</span><small>单</small></div>
+                    <div class="so-metric-foot">已取镜或订单已完成</div>
+                </div>
+            </div>
+
+            <!-- 筛选 -->
+            <div class="card so-filter">
+                <div class="so-filter-bar">
+                    <div class="sp-pill-group">
+                        <a class="sp-pill" th:classappend="${currentChannel == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/orders(status=${currentStatus}, keyword=${keyword})}">全部渠道</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'STORE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='STORE', status=${currentStatus}, keyword=${keyword})}">门店</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'ONLINE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='ONLINE', status=${currentStatus}, keyword=${keyword})}">线上</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'PARTNER' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='PARTNER', status=${currentStatus}, keyword=${keyword})}">第三方</a>
+                    </div>
+                    <form method="get" th:action="@{/admin/store/orders}" class="so-filter-search">
+                        <input type="hidden" name="channel" th:value="${currentChannel == 'ALL' ? '' : currentChannel}">
+                        <input type="hidden" name="status" th:value="${currentStatus == 'ALL' ? '' : currentStatus}">
+                        <input type="text" class="form-control" name="keyword" th:value="${keyword}" placeholder="订单号 / 顾客 / 电话 / 商品">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass"></i>搜索</button>
+                        <a th:if="${keyword != null or currentStatus != 'ALL'}" class="btn btn-secondary" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel})}">重置</a>
+                    </form>
+                </div>
+                <div class="so-filter-status">
+                    <a class="sp-pill" th:classappend="${currentStatus == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, keyword=${keyword})}">全部状态 <span th:text="${'(' + countAll + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'UNPAID' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='UNPAID', keyword=${keyword})}">待支付 <span th:text="${'(' + countUnpaid + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'PROCESS' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='PROCESS', keyword=${keyword})}">待加工·加工中 <span th:text="${'(' + countProcess + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'DELIVER' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='DELIVER', keyword=${keyword})}">待交付 <span th:text="${'(' + countDeliver + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'DONE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='DONE', keyword=${keyword})}">已完成 <span th:text="${'(' + countDone + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'CLOSED' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='CLOSED', keyword=${keyword})}">已取消·退款 <span th:text="${'(' + countClosed + ')'}">(0)</span></a>
+                </div>
+            </div>
+
+            <!-- 列表 -->
+            <div class="card" th:if="${not #lists.isEmpty(orders)}">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px 12px">
+                    <span class="so-kicker" style="margin:0"><i class="fas fa-list"></i> 共 <span th:text="${#lists.size(orders)}">0</span> 笔订单</span>
+                    <span class="sp-count">按下单时间倒序</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="so-table">
+                        <thead><tr>
+                            <th style="width:206px">订单</th>
+                            <th style="width:150px">顾客</th>
+                            <th>镜架 / 镜片</th>
+                            <th style="width:118px">付款方式</th>
+                            <th style="width:140px">支付时间</th>
+                            <th style="width:118px;text-align:right">实付金额</th>
+                            <th style="width:84px">渠道</th>
+                            <th style="width:104px">状态</th>
+                            <th style="width:124px;text-align:right">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="o : ${orders}"
+                                th:with="pay=${(o.actualPayAmount != null) ? o.actualPayAmount : ((o.totalAmount != null) ? o.totalAmount : 0)},
+                                         payLbl=${paymentLabelMap != null ? paymentLabelMap.get(o.id) : null},
+                                         payCls=${paymentClassMap != null ? paymentClassMap.get(o.id) : null},
+                                         payTm=${paymentTimeMap != null ? paymentTimeMap.get(o.id) : null}">
+                                <td>
+                                    <div class="so-order-no" th:text="${o.orderNo}">-</div>
+                                    <div class="so-sub-line">
+                                        <span th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">-</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div th:text="${o.consumerName}">-</div>
+                                    <div class="so-sub-line">
+                                        <span class="so-phone mono" th:text="${o.consumerPhone != null ? o.consumerPhone : '—'}">-</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="so-goods" th:text="${(o.frameName != null and o.frameName != '') ? o.frameName : '—'}">-</div>
+                                    <div class="so-goods-sub" th:text="${(o.lensName != null and o.lensName != '') ? o.lensName : '—'}">-</div>
+                                </td>
+                                <td>
+                                    <!-- 2026-12-17：优先取 lc_payment_record 最新 PAID 流水（paymentLabelMap），无流水再回退订单主表老字段 -->
+                                    <span class="so-pay" th:classappend="${payCls == 'pay-wechat' ? 'is-wechat' : (payCls == 'pay-alipay' ? 'is-alipay' : (payCls == 'pay-cash' ? 'is-cash' : (payCls == 'pay-card' ? 'is-card' : 'is-other')))}"
+                                          th:if="${payLbl != null}">
+                                        <i class="fas" th:classappend="${payCls == 'pay-wechat' ? 'fa-weixin' : (payCls == 'pay-alipay' ? 'fa-alipay' : (payCls == 'pay-cash' ? 'fa-money-bill-wave' : (payCls == 'pay-card' ? 'fa-credit-card' : 'fa-circle-question')))}"></i>
+                                        <span th:text="${payLbl}">-</span>
+                                    </span>
+                                    <span class="so-pay is-wechat" th:if="${payLbl == null and (o.paymentMethod == 'WECHAT' or o.paymentMethod == 'wechat')}"><i class="fas fa-weixin"></i>微信支付</span>
+                                    <span class="so-pay is-alipay" th:if="${payLbl == null and (o.paymentMethod == 'ALIPAY' or o.paymentMethod == 'alipay')}"><i class="fas fa-alipay"></i>支付宝</span>
+                                    <span class="so-pay is-cash" th:if="${payLbl == null and (o.paymentMethod == 'CASH' or o.paymentMethod == 'cash')}"><i class="fas fa-money-bill-wave"></i>现金</span>
+                                    <span class="so-pay is-card" th:if="${payLbl == null and (o.paymentMethod == 'CARD' or o.paymentMethod == 'card')}"><i class="fas fa-credit-card"></i>银行卡</span>
+                                    <span class="so-pay is-none" th:if="${payLbl == null and (o.paymentMethod == null or o.paymentMethod == '')}"><i class="fas fa-minus"></i>未支付</span>
+                                </td>
+                                <td>
+                                    <div class="mono" style="font-size:12.5px;color:var(--sp-ink-2)"
+                                         th:text="${payTm != null ? payTm : (o.payTime != null ? #temporals.format(o.payTime, 'yyyy-MM-dd HH:mm') : '—')}">-</div>
+                                </td>
+                                <td class="money" th:text="'¥' + ${#numbers.formatDecimal(pay, 1, 'COMMA', 2, 'POINT')}">¥0.00</td>
+                                <td><span class="badge-tag" th:classappend="${o.channelType == 'STORE' ? 'is-brand' : (o.channelType == 'ONLINE' ? 'is-blue' : '')}" th:text="${o.channelType == 'STORE' ? '门店' : (o.channelType == 'ONLINE' ? '线上' : (o.channelType == 'THIRD_PARTY' ? '第三方' : '其他'))}">其他</span></td>
+                                <td><span class="badge-tag" th:classappend="${o.status == 'PENDING' ? 'is-amber' : (o.status == 'PICKED_UP' ? 'is-brand' : (o.status == 'COMPLETED' ? 'is-brand' : (o.status == 'CANCELLED' ? '' : (o.status == 'REFUNDING' ? 'is-amber' : (o.status == 'REFUNDED' ? 'is-danger' : 'is-blue')))))}" th:text="${o.status == 'PENDING' ? '待支付' : (o.status == 'PAID' ? '已支付' : (o.status == 'PENDING_PROCESS' ? '待加工' : (o.status == 'PROCESSING' ? '加工中' : (o.status == 'PENDING_DELIVERY' ? '待交付' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'ARRIVED' ? '已到店' : (o.status == 'PICKED_UP' ? '已取镜' : (o.status == 'COMPLETED' ? '已完成' : (o.status == 'CANCELLED' ? '已取消' : (o.status == 'REFUNDING' ? '退款中' : (o.status == 'REFUNDED' ? '已退款' : '未知')))))))))))}">未知</span></td>
+                                <td>
+                                    <div class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}"><i class="fas fa-eye"></i>详情</a>
+                                        <button type="button" class="so-act is-more" th:attr="data-order-id=${o.id}"
+                                                th:attrappend="data-status=${o.status}" onclick="openSoMenu(this)">⋯</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(orders)}">
+                <div class="so-empty" th:if="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-filter"></i></div>
+                    <div class="e-title">没有符合条件的订单</div>
+                    <div class="e-desc">当前渠道和状态下没有匹配的订单，可以换个关键字或清除筛选条件</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel})}">清除筛选</a></div>
+                </div>
+                <div class="so-empty" th:unless="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-receipt"></i></div>
+                    <div class="e-title">当前渠道暂无订单</div>
+                    <div class="e-desc">顾客下单后，订单会实时出现在这里；可切换上方渠道查看其他来源</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- 更多操作菜单 -->
+<div id="soMoreMenu" class="so-more-menu">
+    <a class="so-more-item" id="soMenuDetail" href="#"><i class="fas fa-eye"></i>查看详情</a>
+    <a class="so-more-item" id="soMenuPay" href="#"><i class="fas fa-receipt"></i>收款明细</a>
+    <div class="so-more-sep"></div>
+    <a class="so-more-item" id="soMenuStart" href="#"><i class="fas fa-play"></i>开始加工</a>
+    <a class="so-more-item" id="soMenuDone" href="#"><i class="fas fa-check"></i>完成订单</a>
+</div>
+
+<script>
+(function () {
+    var menu = document.getElementById('soMoreMenu');
+    var current = null;
+
+    window.openSoMenu = function (btn) {
+        var id = btn.getAttribute('data-order-id');
+        var status = btn.getAttribute('data-status');
+        current = { id: id, status: status };
+
+        document.getElementById('soMenuDetail').href = '/admin/store/orders/detail/' + id;
+        document.getElementById('soMenuPay').href = '#';
+        document.getElementById('soMenuPay').setAttribute('data-order-id', id);
+
+        var start = document.getElementById('soMenuStart');
+        var done = document.getElementById('soMenuDone');
+        // 状态决定可用动作：PAID 才可开始加工，加工中/待交付才可完成
+        var canStart = (status === 'PAID');
+        var canDone = (status === 'PROCESSING' || status === 'PENDING_DELIVERY' || status === 'SHIPPED' || status === 'ARRIVED');
+        start.style.display = canStart ? '' : 'none';
+        done.style.display = canDone ? '' : 'none';
+        document.querySelector('#soMoreMenu .so-more-sep').style.display = (canStart || canDone) ? '' : 'none';
+
+        /* 2026-12-18：菜单改为 position:fixed（挂 body，避开表格 overflow 裁剪），
+           坐标按视口计算，不再叠加 scrollY/scrollX。 */
+        var rect = btn.getBoundingClientRect();
+        var h = menu.offsetHeight || 150;
+        var top = rect.bottom + 6;
+        if (rect.bottom + h + 10 > window.innerHeight) {
+            top = Math.max(8, rect.top - h - 6);
+        }
+        menu.style.left = Math.max(8, rect.right - 160) + 'px';
+        menu.style.top = top + 'px';
+        menu.classList.add('is-open');
+        event.stopPropagation();
+    };
+
+    // 状态流转（走已有的 update-status 端点）
+    document.getElementById('soMenuStart').addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!current) return;
+        var f = document.createElement('form');
+        f.method = 'post';
+        f.action = '/admin/store/orders/update-status/' + current.id;
+        var i = document.createElement('input');
+        i.type = 'hidden'; i.name = 'status'; i.value = 'PROCESSING';
+        f.appendChild(i);
+        document.body.appendChild(f);
+        f.submit();
+    });
+    document.getElementById('soMenuDone').addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!current) return;
+        var f = document.createElement('form');
+        f.method = 'post';
+        f.action = '/admin/store/orders/update-status/' + current.id;
+        var i = document.createElement('input');
+        i.type = 'hidden'; i.name = 'status'; i.value = 'COMPLETED';
+        f.appendChild(i);
+        document.body.appendChild(f);
+        f.submit();
+    });
+
+    document.addEventListener('click', function () {
+        menu.classList.remove('is-open');
+    });
+})();
+</script>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body></html>

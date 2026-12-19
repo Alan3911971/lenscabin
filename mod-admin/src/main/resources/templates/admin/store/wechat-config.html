@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">微信配置</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">微信配置</div>
+                    <div class="sp-sub">公众号、小程序、抖音小程序与模板消息，按门店独立保存</div>
+                </div>
+                <div class="sp-actions">
+                    <form method="get" th:action="@{/admin/store/wechat}" style="display:flex;align-items:center;gap:8px;margin:0">
+                        <label class="form-label" style="margin:0;white-space:nowrap">门店</label>
+                        <select name="storeId" class="form-select" style="width:220px" onchange="this.form.submit()">
+                            <option th:each="s : ${stores}" th:value="${s.id}" th:selected="${s.id == storeId}"
+                                    th:text="${s.storeName}">门店</option>
+                        </select>
+                    </form>
+                </div>
+            </div>
+
+            <div th:if="${!#strings.isEmpty(success)}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${!#strings.isEmpty(error)}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <form th:action="@{/admin/store/wechat/save}" method="post">
+                <input type="hidden" name="storeId" th:value="${storeId}">
+
+                <div class="card">
+                    <div class="sx"><span class="sx-n">1</span><span class="sx-t">微信公众号</span><span class="sx-line"></span></div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">公众号名称</label>
+                                <input type="text" name="mpName" class="form-control" maxlength="100" th:value="${config.mpName}" placeholder="如：LensCabin 眼镜">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">AppID</label>
+                                <input type="text" name="mpAppId" class="form-control" maxlength="100" th:value="${config.mpAppId}" placeholder="wx 开头">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">AppSecret</label>
+                                <input type="password" name="mpAppSecret" class="form-control" maxlength="200" th:value="${config.mpAppSecret}" autocomplete="new-password">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">服务器 Token</label>
+                                <input type="text" name="mpToken" class="form-control" maxlength="64" th:value="${config.mpToken}" placeholder="公众号后台服务器配置的 Token">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">EncodingAESKey</label>
+                                <input type="text" name="mpAesKey" class="form-control" maxlength="64" th:value="${config.mpAesKey}" placeholder="安全模式必填，明文模式留空">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">关注二维码地址</label>
+                                <input type="text" name="mpQrcode" class="form-control" maxlength="500" th:value="${config.mpQrcode}" placeholder="https://…">
+                            </div>
+                        </div>
+                        <div class="sp-hint">Token 与 EncodingAESKey 用于公众号回调验签；安全模式需与微信后台完全一致。</div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:16px">
+                    <div class="sx"><span class="sx-n">2</span><span class="sx-t">微信小程序</span><span class="sx-line"></span></div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">小程序名称</label>
+                                <input type="text" name="miniAppName" class="form-control" maxlength="100" th:value="${config.miniAppName}">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">AppID</label>
+                                <input type="text" name="miniAppId" class="form-control" maxlength="100" th:value="${config.miniAppId}">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">AppSecret</label>
+                                <input type="password" name="miniAppSecret" class="form-control" maxlength="200" th:value="${config.miniAppSecret}" autocomplete="new-password">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:16px">
+                    <div class="sx"><span class="sx-n">3</span><span class="sx-t">抖音小程序（试镜舱）</span><span class="sx-line"></span></div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">小程序名称</label>
+                                <input type="text" name="douyinAppName" class="form-control" maxlength="100" th:value="${config.douyinAppName}">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">AppID</label>
+                                <input type="text" name="douyinAppId" class="form-control" maxlength="100" th:value="${config.douyinAppId}">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">AppSecret</label>
+                                <input type="password" name="douyinAppSecret" class="form-control" maxlength="200" th:value="${config.douyinAppSecret}" autocomplete="new-password">
+                            </div>
+                            <div class="col-12 mb-3">
+                                <label class="form-label">服务器域名（JSON）</label>
+                                <textarea name="douyinServerDomain" class="form-control" rows="2" th:text="${config.douyinServerDomain}" placeholder='["https://saas.lenscabin.com"]'></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:16px">
+                    <div class="sx"><span class="sx-n">4</span><span class="sx-t">模板消息与自动回复</span><span class="sx-line"></span></div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">模板消息配置（JSON）</label>
+                                <textarea name="templateMsgConfig" class="form-control" rows="6" th:text="${config.templateMsgConfig}" placeholder='{"ORDER_PAID":"模板ID","ORDER_SHIPPED":"模板ID"}'></textarea>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">自动回复配置（JSON）</label>
+                                <textarea name="autoReplyConfig" class="form-control" rows="6" th:text="${config.autoReplyConfig}" placeholder='{"subscribe":"欢迎关注","default":"请回复关键词"}'></textarea>
+                            </div>
+                        </div>
+                        <div class="sp-hint">JSON 需为合法格式；留空表示不启用对应场景。</div>
+                    </div>
+                </div>
+
+                <div style="display:flex;gap:10px;margin-top:16px">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> 保存配置</button>
+                </div>
+            </form>
+
+            <div class="card" style="margin-top:20px">
+                <div class="sx"><span class="sx-n">5</span><span class="sx-t">试戴参数</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form th:action="@{/admin/store/wechat/tryon-options/save}" method="post">
+                        <input type="hidden" name="storeId" th:value="${storeId}">
+                        <label class="form-label">性别 / 年龄段 / 眼镜类型（JSON）</label>
+                        <textarea name="optionsJson" class="form-control" rows="8" th:text="${tryonOptionsJson}" placeholder='{"genders":["男","女"],"ages":["儿童","青年","中年","老年"],"frameTypes":["全框","半框","无框"]}'></textarea>
+                        <div class="sp-hint">试镜舱开机时读取该配置生成选项；保存前请确认 JSON 合法。</div>
+                        <div style="margin-top:12px"><button type="submit" class="btn btn-outline-primary"><i class="fas fa-check"></i> 保存试戴参数</button></div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div class="sx"><span class="sx-n">6</span><span class="sx-t">试戴机空闲退出</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form th:action="@{/admin/store/wechat/kiosk-idle/save}" method="post" style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap">
+                        <input type="hidden" name="storeId" th:value="${storeId}">
+                        <div>
+                            <label class="form-label">空闲分钟数</label>
+                            <input type="number" name="idleMinutes" class="form-control" style="width:160px" min="1" max="120" required th:value="${kioskIdleMinutes}">
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary"><i class="fas fa-check"></i> 保存</button>
+                        <span class="sp-hint" style="margin:0">顾客离开后超过该时长，试戴机自动退出并回到首页（1–120 分钟）。</span>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,601 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - SaaS后台|">页面</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+<div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main">
+    <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+    <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">页面</h1>
+              </div>
+            </div>
+<!-- 指标卡：口径为全量火山/巡检模型账号（含启用/禁用/当前激活） -->
+<div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+        <style>
+            /* 智云聚合模型账号列表（参照火山账号列表功能） */
+            .m-tbl th{ font-size:12px; color:#6c757d; font-weight:600; white-space:nowrap; }
+            .m-tbl td{ vertical-align:middle; }
+            .m-tbl .m-col-name{ width:15%; }
+            .m-tbl .m-col-code{ width:17%; }
+            .m-tbl .m-col-key{ width:26%; }
+            .m-tbl .m-col-status{ width:9%; }
+            .m-tbl .m-col-act{ width:9%; }
+            .m-tbl .m-col-ops{ width:24%; }
+            .m-tbl .m-key-mono{ font-family:ui-monospace,Consolas,monospace; }
+            .m-tbl .m-ops{ white-space:nowrap; }
+            .m-tbl .m-ops .btn{ margin-right:2px; }
+            .m-tbl tr.m-row-act td{ background:#eef7ff; }
+            .m-tbl tr.m-row-act td:first-child{ box-shadow:inset 3px 0 0 #0d6efd; }
+            .m-tbl .m-act{ font-weight:600; }
+            .m-tbl td input:disabled{ background:#f1f5f9; color:#94a3b8; cursor:not-allowed; }
+        </style>
+
+        <div class="page-header">
+            <div>
+                <h4>模型配置</h4>
+                <div class="page-desc">配置巡检模型供应商（智云聚合 / 火山引擎 / 阿里千问 / 百度等），支持多渠道并存与切换</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-primary btn-sm" href="/admin/volc-accounts/create">
+                    <i class="fas fa-plus me-1"></i>新增火山账号
+                </a>
+            </div>
+        </div>
+
+        <!-- Flash消息显示 -->
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${success}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+            <span th:text="${error}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- ========== 巡检模型·供应商配置（视图D） ========== -->
+        <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3">
+            <div class="pv2-panel-hd card-header core-v2 bg-white py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-robot text-primary me-2"></i>巡检模型·供应商配置</h6>
+                    <div class="text-muted small mt-1">点选「当前使用」标记主用供应商，保存后商户端门店注册页按所选供应商展示模型与价格</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-secondary btn-sm" id="btnAddProvider" onclick="addProviderCard()">
+                        <i class="fas fa-plus me-1"></i>新增供应商
+                    </button>
+                    <button class="btn btn-primary btn-sm" id="btnSaveProviders" onclick="saveProviders()">
+                        <i class="fas fa-save me-1"></i>保存配置
+                    </button>
+                </div>
+            </div>
+            <div class="pv2-panel-bd card-body core-v2">
+                <div id="providerGrid" class="row g-3">
+                    <!-- 由 JS 从 /admin/volc-accounts/providers 拉取渲染 -->
+                </div>
+                <div id="providerSaveMsg" class="mt-2"></div>
+            </div>
+        </div>
+
+        <!-- 火山引擎账号数据（摘要+列表）：隐藏容器，JS 移入火山引擎供应商卡片内融合展示（原功能原路保留） -->
+        <div id="volcAccountsData" style="display:none;">
+            <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3" th:if="${activeAccount != null}">
+                <div class="pv2-panel-bd card-body core-v2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted small">当前激活火山账号</span>
+                            <div class="h5 mt-1 mb-0">
+                                <i class="fas fa-check-circle text-success me-2"></i>
+                                <span th:text="${activeAccount.accountName}">账号名称</span>
+                                <span class="badge bg-info ms-2" th:text="${activeAccount.accountType}">ARK</span>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="text-muted small">当前使用模型</div>
+                            <div class="fw-bold text-primary" th:if="${activeAccount.accountType == 'ARK'}" th:text="${activeAccount.arkModel}">-</div>
+                            <div class="fw-bold text-primary" th:if="${activeAccount.accountType != 'ARK'}" th:text="${activeAccount.region}">-</div>
+                            <div class="text-muted small mt-2">最后使用时间</div>
+                            <div class="fw-bold" th:text="${activeAccount.lastUsedAt != null ? #temporals.format(activeAccount.lastUsedAt, 'yyyy-MM-dd HH:mm:ss') : '未使用'}">-</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover admin-table core-v2 admin-table mb-0 core-v2">
+                    <thead class="table-light">
+                        <tr>
+                            <th>账号手机号</th>
+                            <th>账号名称</th>
+                            <th>类型</th>
+                            <th>模型/区域</th>
+                            <th>余额</th>
+                            <th>状态</th>
+                            <th>当前激活</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                            <tr th:each="account : ${accounts}">
+                                <td th:text="${account.accountPhone}">-</td>
+                                <td class="fw-bold" th:text="${account.accountName}">账号名称</td>
+                                <td>
+                                    <span class="badge" th:classappend="${account.accountType == 'ARK' ? 'bg-info' : 'bg-warning'}" th:text="${account.accountType}">ARK</span>
+                                </td>
+                                <td>
+                                    <span th:if="${account.accountType == 'ARK'}" th:text="${account.arkModel}">模型名称</span>
+                                    <span th:if="${account.accountType == 'CV'}" th:text="${account.region}">区域</span>
+                                </td>
+                                <td>
+                                    <div class="text-center">
+                                        <!-- 资金余额（元） -->
+                                        <div class="fw-bold text-success" th:if="${account.cashBalance != null && account.cashBalance != '--'}" th:text="'¥' + ${account.cashBalance}">--</div>
+                                        <div class="text-muted small" th:if="${account.cashBalance == null || account.cashBalance == '--'}">--</div>
+                                        <!-- 图中图剩余次数 -->
+                                        <div class="text-primary small" th:if="${account.balance != null && account.balance != '--'}" th:text="${account.balance}">--</div>
+                                        <div class="text-muted small" th:if="${account.balance == null || account.balance == '--'}">--</div>
+                                        <div class="text-muted small mt-1" th:if="${account.balanceUpdatedAt != null}">
+                                            <i class="fas fa-clock"></i>
+                                            <span th:text="${#temporals.format(account.balanceUpdatedAt, 'MM-dd HH:mm')}"></span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge" th:classappend="${account.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}"
+                                          th:text="${account.status == 'ACTIVE' ? '启用' : '禁用'}">启用</span>
+                                </td>
+                                <td>
+                                    <span th:if="${account.active}" class="text-success">
+                                        <i class="fas fa-check-circle"></i> 是
+                                    </span>
+                                    <span th:unless="${account.active}" class="text-muted">-</span>
+                                </td>
+                                <td class="text-muted small" th:text="${#temporals.format(account.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <!-- 切换激活账号 -->
+                                        <form th:action="@{'/admin/volc-accounts/switch/' + ${account.id}}" method="post" style="display:inline;"
+                                              onsubmit="return confirmSwitch(this)"
+                                              th:data-account-name="${account.accountName}">
+                                            <button type="submit" class="so-act"
+                                                    th:disabled="${account.active || account.status != 'ACTIVE'}"
+                                                    th:title="${account.active ? '当前激活账号' : '切换到此账号'}">
+                                                <i class="fas fa-exchange-alt"></i> 切换
+                                            </button>
+                                        </form>
+                                        <!-- 编辑 -->
+                                        <a class="so-act" th:href="@{'/admin/volc-accounts/edit/' + ${account.id}}">
+                                            <i class="fas fa-edit"></i> 编辑
+                                        </a>
+                                        <!-- 启用/禁用 -->
+                                        <form th:if="${account.status == 'ACTIVE'}" th:action="@{'/admin/volc-accounts/disable/' + ${account.id}}" method="post" style="display:inline;"
+                                              onsubmit="return confirmDisable(this)"
+                                              th:data-account-name="${account.accountName}">
+                                            <button type="submit" class="so-act" th:disabled="${account.active}">
+                                                <i class="fas fa-ban"></i> 禁用
+                                            </button>
+                                        </form>
+                                        <form th:if="${account.status == 'DISABLED'}" th:action="@{'/admin/volc-accounts/enable/' + ${account.id}}" method="post" style="display:inline;">
+                                            <button type="submit" class="so-act">
+                                                <i class="fas fa-check"></i> 启用
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${accounts.isEmpty()}">
+                                <td colspan="8" class="text-center text-muted py-4">
+                                    <i class="fas fa-inbox fa-2x mb-2"></i>
+                                    <div>暂无火山账号配置，点击右上角"新增火山账号"开始配置</div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        <!-- 使用说明 -->
+        <div class="pv2-panel card border-0 shadow-sm core-v2 mt-3">
+            <div class="pv2-panel-bd card-body core-v2">
+                <h6 class="fw-bold mb-3"><i class="fas fa-info-circle text-info me-2"></i>使用说明</h6>
+                <ul class="text-muted small mb-0" style="line-height: 1.8;">
+                    <li><strong>智云（聚合）模型</strong>：门店扫码注册→选模型充值 Token→自动建门店账号，充值量合并至总账号，巡检使用客户自有模型</li>
+                    <li><strong>火山引擎 / 阿里千问 / 百度</strong>：直连厂商渠道，配置各自 API Key 与 Base URL 后即可调用</li>
+                    <li><strong>多渠道扩展</strong>：点击「新增供应商」可继续添加其他渠道，各渠道配置互不影响</li>
+                    <li><strong>切换供应商</strong>：点选卡片标记「当前使用」→ 保存后立即生效，门店注册页按所选供应商展示模型与价格</li>
+                    <li><strong>未配置</strong>：门店未开通自有模型前巡检暂不可用，不会使用平台后台模型</li>
+                    <li><strong>火山账号</strong>：火山引擎卡片内已融合账号列表（ARK/CV），切换/余额刷新/启用禁用/删除功能不变</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+</div>
+</div>
+
+<script th:inline="none">
+    function confirmSwitch(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定切换到账号 ' + accountName + ' 吗？');
+    }
+
+    function confirmDisable(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定禁用账号 ' + accountName + ' 吗？');
+    }
+
+    function confirmDelete(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定删除账号 ' + accountName + ' 吗？此操作不可恢复！');
+    }
+
+    function confirmRefreshBalance(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定刷新账号 ' + accountName + ' 的余额吗？');
+    }
+
+    var providersData = [];
+    var activeProviderKey = '';
+
+    /* 智云（聚合）预置六模型：门店注册页可选模型，每模型独立 API Key，多模型额度合并调用；
+       status=ENABLED/DISABLED（启用禁用），active=true 表示当前使用（参照火山账号列表） */
+    function defaultModels() {
+        return [
+            {name:'DeepSeek', code:'deepseek-chat', apiKey:'', status:'ENABLED', active:true},
+            {name:'MiniMax', code:'MiniMax-M2.7', apiKey:'', status:'ENABLED', active:false},
+            {name:'阿里千问', code:'qwen-max', apiKey:'', status:'ENABLED', active:false},
+            {name:'豆包', code:'doubao-pro-32k', apiKey:'', status:'ENABLED', active:false},
+            {name:'Kimi', code:'kimi-k2', apiKey:'', status:'ENABLED', active:false},
+            {name:'智谱', code:'glm-4-plus', apiKey:'', status:'ENABLED', active:false}
+        ];
+    }
+
+    /* 预置默认渠道（首次进入，服务端无配置时使用） */
+    function defaultProviders() {
+        return [
+            {key:'model_seller', name:'智云（聚合）模型', kind:'聚合总账号', apiKey:'', baseUrl:'https://api.telecomjs.com/v1', endpointId:'',
+             models:defaultModels()},
+            {key:'volc', name:'火山引擎', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]}
+        ];
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function providerCard(p) {
+        var checked = (p.key === activeProviderKey) ? 'checked' : '';
+        var isSeller = (p.key === 'model_seller');
+        var isVolc = (p.key === 'volc');
+        /* 智云聚合：无顶部 API Key（每模型独立密钥在模型列表配置）；火山引擎：真实调用走账号列表，卡内不展示供应商直连字段；其余直连厂商 = API Key + Base URL */
+        var fieldsHtml = '';
+        if (!isVolc) {
+            if (!isSeller) {
+                fieldsHtml +=
+                    '    <div class="mb-2">' +
+                    '      <label class="form-label small text-muted mb-1">API Key</label>' +
+                    '      <input class="form-control form-control-sm p-apikey" value="' + esc(p.apiKey || '') + '" placeholder="sk-...">' +
+                    '    </div>';
+            }
+            fieldsHtml +=
+                '    <div class="mb-2">' +
+                '      <label class="form-label small text-muted mb-1">Base URL</label>' +
+                '      <input class="form-control form-control-sm p-baseurl" value="' + esc(p.baseUrl || '') + '" placeholder="https://...">' +
+                '    </div>';
+        }
+        var modelsHtml = '';
+        if (isSeller) {
+            modelsHtml =
+                '    <div class="mt-2 pt-2" style="border-top:1px dashed #dee2e6;">' +
+                '      <div class="d-flex justify-content-between align-items-center mb-1">' +
+                '        <span class="small fw-bold text-muted">聚合模型列表</span>' +
+                '        <button class="btn btn-outline-primary btn-sm py-0 px-2" type="button" onclick="addModelRow(this)" title="添加模型（智云聚合渠道下可配置多个模型）">＋ 添加模型</button>' +
+                '      </div>' +
+                '      <div class="table-responsive">' +
+                '      <table class="table table-sm align-middle mb-1 m-tbl">' +
+                '        <thead><tr><th class="m-col-name">模型名称</th><th class="m-col-code">模型 ID</th><th class="m-col-key">API Key</th><th class="m-col-status">状态</th><th class="m-col-act">当前使用</th><th class="m-col-ops">操作</th></tr></thead>' +
+                '        <tbody class="model-list"></tbody>' +
+                '      </table>' +
+                '      </div>' +
+                '      <div class="small text-muted">API Key 仅用于模型 GEO 训练使用；如存储，脱敏显示。</div>' +
+                '    </div>';
+        }
+        /* 火山引擎：卡片内融合「火山账号列表」（原功能原路保留，服务端表格移入此槽位） */
+        var volcAccountsHtml = '';
+        if (isVolc) {
+            volcAccountsHtml =
+                '    <div class="mt-2 pt-2" style="border-top:1px dashed #dee2e6;">' +
+                '      <div class="d-flex justify-content-between align-items-center mb-1">' +
+                '        <span class="small fw-bold text-muted">火山账号列表</span>' +
+                '        <span class="d-flex align-items-center gap-2">' +
+                '          <span class="text-muted small">切换/编辑/禁用/启用 原功能不变</span>' +
+                '          <a class="btn btn-outline-primary btn-sm py-0 px-2" href="/admin/volc-accounts/create"><i class="fas fa-plus me-1"></i>新增火山账号</a>' +
+                '        </span>' +
+                '      </div>' +
+                '      <div class="volc-accounts-slot"></div>' +
+                '    </div>';
+        }
+        var card = document.createElement('div');
+        card.className = 'col-md-6 col-xl-3';
+        card.setAttribute('data-provider-key', p.key);
+        card.innerHTML =
+            '<div class="card h-100 border" style="border-color:' + (checked ? '#0d6efd' : '#dee2e6') + ' !important;">' +
+            '  <div class="pv2-panel-bd card-body core-v2 p-3">' +
+            '    <div class="d-flex justify-content-between align-items-start mb-2">' +
+            '      <div class="form-check">' +
+            '        <input class="form-check-input provider-active" type="radio" name="providerActive" value="' + esc(p.key) + '" ' + checked + ' onchange="onSelectProvider(this)">' +
+            '        <label class="form-check-label fw-bold">当前使用</label>' +
+            '      </div>' +
+            '      <span class="badge ' + (checked ? 'bg-primary' : 'bg-light text-muted') + '">' + (checked ? '当前使用' : '备用') + '</span>' +
+            '    </div>' +
+            '    <div class="mb-2"><span class="fw-bold fs-6">' + esc(p.name) + '</span> <span class="text-muted small">' + esc(p.kind) + '</span></div>' +
+            '    <input type="hidden" class="p-key" value="' + esc(p.key) + '">' +
+            (isVolc
+                ? '<input type="hidden" class="p-name" value="' + esc(p.name) + '"><input type="hidden" class="p-kind" value="' + esc(p.kind) + '">'
+                : '<div class="mb-2">' +
+                  '      <label class="form-label small text-muted mb-1">供应商名称</label>' +
+                  '      <input class="form-control form-control-sm p-name" value="' + esc(p.name) + '" placeholder="如：智云（聚合）模型">' +
+                  '    </div>' +
+                  '    <div class="mb-2">' +
+                  '      <label class="form-label small text-muted mb-1">类型</label>' +
+                  '      <input class="form-control form-control-sm p-kind" value="' + esc(p.kind) + '" placeholder="如：聚合总账号 / 直连厂商">' +
+                  '    </div>') +
+            fieldsHtml +
+            modelsHtml +
+            volcAccountsHtml +
+            '    <button class="btn btn-outline-danger btn-sm mt-1" onclick="removeProviderCard(this)"><i class="fas fa-trash me-1"></i>移除</button>' +
+            '  </div>' +
+            '</div>';
+        // 渲染该供应商的模型列表；智云（聚合）无配置时兜底预置六模型
+        var models = (p.models && p.models.length > 0) ? p.models : (isSeller ? defaultModels() : []);
+        models.forEach(function(m) { appendModelRow(card, m); });
+        return card;
+    }
+
+    function modelRowHtml(m) {
+        var enabled = (m.status === 'DISABLED') ? false : true;
+        var act = (m.active === true);
+        return '<tr class="model-row' + (act ? ' m-row-act' : '') + '">' +
+            '  <td><input class="form-control form-control-sm m-name" value="' + esc(m.name || '') + '" placeholder="模型名称（如 DeepSeek）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><input class="form-control form-control-sm m-code" value="' + esc(m.code || '') + '" placeholder="模型 ID（如 deepseek-chat）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><input class="form-control form-control-sm m-key m-key-mono" value="' + esc(m.apiKey || '') + '" placeholder="API Key（每模型单独配置）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><span class="badge ' + (enabled ? 'bg-success' : 'bg-secondary') + ' m-status">' + (enabled ? '启用' : '禁用') + '</span></td>' +
+            '  <td><span class="m-act">' + (act ? '✓ 是' : '-') + '</span></td>' +
+            '  <td class="m-ops">' +
+            '    <button class="btn btn-sm btn-outline-primary py-0 px-2 m-switch" type="button" onclick="switchModel(this)">切换</button> ' +
+            '    <button class="btn btn-sm btn-outline-primary py-0 px-2 m-edit" type="button" onclick="editModel(this)">编辑</button> ' +
+            '    <button class="btn btn-sm btn-outline-secondary py-0 px-2 m-toggle" type="button" onclick="toggleModel(this)">' + (enabled ? '禁用' : '启用') + '</button> ' +
+            '    <button class="btn btn-sm btn-outline-danger py-0 px-2 m-rm" type="button" onclick="removeModelRow(this)" title="删除该模型"><i class="fas fa-trash"></i></button>' +
+            '  </td>' +
+            '</tr>';
+    }
+
+    function appendModelRow(card, m) {
+        var tbody = card.querySelector('.model-list');
+        if (!tbody) return;
+        tbody.insertAdjacentHTML('beforeend', modelRowHtml(m || {name:'', code:'', apiKey:'', status:'ENABLED', active:false}));
+    }
+
+    function addModelRow(btn) {
+        var card = btn.closest('[data-provider-key]');
+        appendModelRow(card, {name:'', code:'', apiKey:'', status:'ENABLED', active:false});
+    }
+
+    /* 切换当前使用：仅智云聚合模型列表内单选（参照火山账号「切换」） */
+    function switchModel(btn) {
+        var tbody = btn.closest('tbody');
+        if (!tbody) return;
+        var rows = tbody.querySelectorAll('.model-row');
+        var tr = btn.closest('tr');
+        rows.forEach(function(r) {
+            r.classList.remove('m-row-act');
+            var span = r.querySelector('.m-act');
+            if (span) { span.textContent = '-'; span.style.color = ''; }
+        });
+        tr.classList.add('m-row-act');
+        var actSpan = tr.querySelector('.m-act');
+        if (actSpan) { actSpan.textContent = '✓ 是'; actSpan.style.color = '#16a34a'; }
+    }
+
+    /* 编辑：解锁本行输入（禁用态下重新启用编辑） */
+    function editModel(btn) {
+        var tr = btn.closest('tr');
+        if (!tr) return;
+        var nameInput = tr.querySelector('.m-name');
+        if (!nameInput) return;
+        if (nameInput.disabled) { toastMsg('该模型已禁用，请先「启用」后再编辑'); return; }
+        tr.querySelectorAll('input').forEach(function(i) { i.disabled = false; });
+        nameInput.focus();
+    }
+
+    /* 启用/禁用切换：状态徽章 + 输入框禁用联动 */
+    function toggleModel(btn) {
+        var tr = btn.closest('tr');
+        if (!tr) return;
+        var badge = tr.querySelector('.m-status');
+        var isEnabled = badge.textContent === '启用';
+        badge.textContent = isEnabled ? '禁用' : '启用';
+        badge.className = 'badge ' + (isEnabled ? 'bg-secondary' : 'bg-success');
+        btn.textContent = isEnabled ? '启用' : '禁用';
+        tr.querySelectorAll('input').forEach(function(i) { i.disabled = isEnabled; });
+        if (isEnabled) {
+            // 当前使用模型不能禁用
+            var actSpan = tr.querySelector('.m-act');
+            if (actSpan && actSpan.textContent === '✓ 是') {
+                toastMsg('当前使用模型不可禁用，请先切换其他模型');
+                toggleModel(btn);
+                return;
+            }
+        }
+    }
+
+    function removeModelRow(btn) {
+        var tbody = btn.closest('.model-list');
+        if (!tbody) return;
+        var rows = tbody.querySelectorAll('.model-row');
+        if (rows.length <= 1) {
+            toastMsg('至少保留一个模型');
+            return;
+        }
+        var tr = btn.closest('.model-row');
+        var actSpan = tr.querySelector('.m-act');
+        if (actSpan && actSpan.textContent === '✓ 是') {
+            toastMsg('当前使用模型不能删除，请先切换其他模型');
+            return;
+        }
+        tr.remove();
+    }
+
+    function toastMsg(msg) {
+        var box = document.getElementById('providerSaveMsg');
+        if (box) {
+            box.innerHTML = '<div class="alert alert-warning py-1 px-2 mb-0 small">' + esc(msg) + '</div>';
+            setTimeout(function(){ box.innerHTML = ''; }, 3000);
+        }
+    }
+
+    function renderProviders(list, active) {
+        providersData = list || [];
+        activeProviderKey = active || '';
+        /* 阿里千问/百度暂不启用：从页面过滤（DB 保留数据，后续需要可再开启） */
+        providersData = providersData.filter(function(p){ return p.key !== 'qwen' && p.key !== 'baidu'; });
+        var grid = document.getElementById('providerGrid');
+        grid.innerHTML = '';
+        providersData.forEach(function(p) {
+            grid.appendChild(providerCard(p));
+        });
+        /* 火山账号数据（摘要+列表）移入火山引擎卡片融合展示；数据源常驻 #volcAccountsData，每次重建卡片后克隆挂载 */
+        mountVolcAccounts();
+    }
+
+    function mountVolcAccounts() {
+        var slot = document.querySelector('[data-provider-key="volc"] .volc-accounts-slot');
+        var dataWrap = document.getElementById('volcAccountsData');
+        if (!slot || !dataWrap) return;
+        var clone = dataWrap.cloneNode(true);
+        while (clone.firstChild) slot.appendChild(clone.firstChild);
+    }
+
+    function onSelectProvider(radio) {
+        activeProviderKey = radio.value;
+        /* 只遍历真正供应商卡（带 data-provider-key 的外层容器），避免误收集卡内融合的火山账号摘要卡 */
+        var cards = document.querySelectorAll('#providerGrid [data-provider-key]');
+        cards.forEach(function(c) {
+            var key = c.querySelector('.p-key').value;
+            var isActive = (key === activeProviderKey);
+            var cardEl = c.querySelector('.card');
+            if (cardEl) cardEl.style.borderColor = isActive ? '#0d6efd' : '#dee2e6';
+            var badge = c.querySelector('.badge');
+            if (badge) {
+                badge.className = 'badge ' + (isActive ? 'bg-primary' : 'bg-light text-muted');
+                badge.textContent = isActive ? '当前使用' : '备用';
+            }
+        });
+    }
+
+    function addProviderCard() {
+        var key = 'ext' + Date.now();
+        renderProviders(providersData.concat([{key:key, name:'新供应商', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]}]), activeProviderKey);
+        if (!activeProviderKey && providersData.length > 0) {
+            // 若尚无当前使用，自动选中第一个
+        }
+    }
+
+    function removeProviderCard(btn) {
+        var card = btn.closest('[data-provider-key]');
+        var key = card.getAttribute('data-provider-key');
+        if (key === activeProviderKey) {
+            alert('当前使用的供应商不能移除，请先切换「当前使用」到其他供应商');
+            return;
+        }
+        providersData = providersData.filter(function(p) { return p.key !== key; });
+        renderProviders(providersData, activeProviderKey);
+    }
+
+    function saveProviders() {
+        /* 只遍历真正供应商卡（带 data-provider-key 的外层容器），避免误收集卡内融合的火山账号摘要卡 */
+        var cards = document.querySelectorAll('#providerGrid [data-provider-key]');
+        var list = [];
+        cards.forEach(function(c) {
+            var apikeyEl = c.querySelector('.p-apikey');
+            var baseurlEl = c.querySelector('.p-baseurl');
+            var endpointEl = c.querySelector('.p-endpoint');
+            var p = {
+                key: c.querySelector('.p-key').value.trim(),
+                name: c.querySelector('.p-name').value.trim(),
+                kind: c.querySelector('.p-kind').value.trim(),
+                apiKey: apikeyEl ? apikeyEl.value.trim() : '',
+                baseUrl: baseurlEl ? baseurlEl.value.trim() : '',
+                endpointId: endpointEl ? endpointEl.value.trim() : '',
+                models: []
+            };
+            var mList = c.querySelector('.model-list');
+            if (mList) {
+                mList.querySelectorAll('.model-row').forEach(function(r) {
+                    var name = r.querySelector('.m-name').value.trim();
+                    var code = r.querySelector('.m-code').value.trim();
+                    var apiKey = r.querySelector('.m-key').value.trim();
+                    var badge = r.querySelector('.m-status');
+                    var status = (badge && badge.textContent === '禁用') ? 'DISABLED' : 'ENABLED';
+                    var actSpan = r.querySelector('.m-act');
+                    var active = !!(actSpan && actSpan.textContent === '✓ 是');
+                    if (name || code) p.models.push({name: name, code: code, apiKey: apiKey, status: status, active: active});
+                });
+            }
+            if (!p.key || !p.name) return;
+            list.push(p);
+        });
+        var active = document.querySelector('input[name="providerActive"]:checked');
+        var activeKey = active ? active.value : (list.length > 0 ? list[0].key : '');
+        if (list.length === 0) {
+            document.getElementById('providerSaveMsg').innerHTML = '<div class="alert alert-danger py-2 mb-0">至少需要一个供应商</div>';
+            return;
+        }
+        var btn = document.getElementById('btnSaveProviders');
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>保存中...';
+        fetch('/admin/volc-accounts/providers/save', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({active: activeKey, list: list})
+        }).then(function(r) { return r.json(); }).then(function(res) {
+            btn.disabled = false; btn.innerHTML = '<i class="fas fa-save me-1"></i>保存配置';
+            if (res.success) {
+                document.getElementById('providerSaveMsg').innerHTML = '<div class="alert alert-success py-2 mb-0">保存成功：已保存 ' + res.saved + ' 个供应商，当前使用「' + res.active + '」</div>';
+                loadProviders();
+            } else {
+                document.getElementById('providerSaveMsg').innerHTML = '<div class="alert alert-danger py-2 mb-0">保存失败：' + esc(res.error || '未知错误') + '</div>';
+            }
+        }).catch(function(e) {
+            btn.disabled = false; btn.innerHTML = '<i class="fas fa-save me-1"></i>保存配置';
+            document.getElementById('providerSaveMsg').innerHTML = '<div class="alert alert-danger py-2 mb-0">保存失败：' + esc(e.message) + '</div>';
+        });
+    }
+
+    function loadProviders() {
+        fetch('/admin/volc-accounts/providers').then(function(r) { return r.json(); }).then(function(res) {
+            if (res.success) {
+                if (res.list.length === 0) {
+                    renderProviders(defaultProviders(), res.active || 'model_seller');
+                } else {
+                    renderProviders(res.list, res.active);
+                }
+            } else {
+                renderProviders(defaultProviders(), 'model_seller');
+            }
+        }).catch(function() {
+            renderProviders(defaultProviders(), 'model_seller');
+        });
+    }
+
+    loadProviders();
+</script>
+</body>
+</html>

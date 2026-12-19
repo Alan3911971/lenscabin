@@ -1,0 +1,124 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">控制数据大屏</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+
+<!--
+  2026-12-17 列表页标准块改造记录（store-board.html · 门店控制数据大屏）：
+  - 原 4 张彩色概览卡（累计订单/累计销售额/累计试戴/本店员工）换成标准指标块，避免同屏两套口径；
+    数值全部来自 MerchantStoreController#storeBoard 已注入的真实统计（orderTotal/salesTotal/tryonTotal/staffList）。
+  - 本页是"大屏"而非列表页：订单状态分布、最近订单/最近试戴、额度消耗、员工管理为分组/弹窗组件，
+    不作为列表主体改造；其中「最近订单」按标准列补了操作列（指向 /merchant/orders/{id} 详情页）。
+-->
+<!-- 指标卡：口径为本门店全量数据（服务端聚合），不随下方组件变化 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-chart-pie me-1 text-primary"></i>订单状态分布</div><div class="card-body">
+        <div th:each="e : ${statusCount}" class="d-flex justify-content-between mb-1"><span class="small" th:text="${e.key}">PAID</span><span class="badge bg-secondary" th:text="${e.value}">0</span></div>
+        <div th:if="${#maps.isEmpty(statusCount)}" class="text-muted small text-center py-2">暂无订单</div>
+    </div></div></div>
+    <div class="col-md-8"><div class="pv2-panel"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-clock me-1 text-info"></i>最近订单</div><div class="pv2-panel-bd is-flush"><table class="table table-sm admin-table mb-0">
+        <thead><tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>时间</th><th style="width:96px">操作</th></tr></thead>
+        <tbody><tr th:each="o : ${recentOrders}">
+            <td class="small font-monospace" th:text="${o.orderNo ?: '#' + o.id}">#</td>
+            <td class="small" th:text="${o.consumerName ?: '-'}">-</td>
+            <td class="small fw-bold" th:text="'¥' + ${o.totalAmount ?: 0}">0</td>
+            <td><span class="badge bg-info" th:text="${o.status}">PAID</span></td>
+            <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">-</td>
+            <td>
+              <span class="row-actions">
+                <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看订单详情">
+                  <i class="fas fa-eye"></i><span>详情</span>
+                </a>
+              </span>
+            </td>
+        </tr><tr th:if="${#lists.isEmpty(recentOrders)}"><td colspan="6" class="text-center text-muted py-3">暂无订单</td></tr></tbody>
+    </table></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-history me-1 text-secondary"></i>最近试戴记录</div><div class="card-body p-0"><table class="table table-sm admin-table mb-0">
+        <thead><tr><th>用户</th><th>镜架</th><th>时间</th></tr></thead>
+        <tbody><tr th:each="t : ${recentTryons}">
+            <td class="small" th:text="${t.customerId}">-</td>
+            <td class="small" th:text="${t.frameName ?: '-'}">-</td>
+            <td class="small text-muted" th:text="${#temporals.format(t.createdAt, 'MM-dd HH:mm')}">-</td>
+        </tr><tr th:if="${#lists.isEmpty(recentTryons)}"><td colspan="3" class="text-center text-muted py-3">暂无试戴记录</td></tr></tbody>
+    </table></div></div></div>
+    <div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-coins me-1 text-success"></i>额度消耗</div><div class="card-body">
+        <div class="d-flex justify-content-between mb-1"><span class="small">AI试戴额剩余</span><span class="fw-bold text-success" th:text="${tryon.balance}">0</span></div>
+        <div class="d-flex justify-content-between mb-1"><span class="small">模型 Token 剩余</span><span class="fw-bold text-primary" th:text="${quotaModel.balance}">0</span></div>
+        <div class="d-flex justify-content-between mb-1"><span class="small">累计消费笔数</span><span th:text="${consumptionCount}">0</span></div>
+        <div class="d-flex justify-content-between mb-1"><span class="small">累计消耗 Token</span><span class="fw-bold" th:text="${consumptionTokens}">0</span></div>
+    </div></div></div>
+</div>
+
+<!-- ===== 额度充值区块 =====
+     2026-10-27 起工厂→门店额度转售已停用（门店与工厂各自对 SaaS 结算），
+     原表单（POST /merchant/stores/recharge）已改为拒绝执行，这里同步换成说明，
+     避免用户点了才知道用不了。 -->
+<div class="card border-0 shadow-sm mb-3"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-coins me-2"></i>额度充值</h6></div>
+<div class="card-body">
+    <div class="alert alert-warning mb-0">
+        <i class="fas fa-info-circle me-1"></i>
+        工厂代门店充值已停用（2026-10-27 起工厂与门店各自对 SaaS 结算）。<br>
+        门店需要额度请走：<strong>门店后台自助充值（微信支付）</strong>，或联系 SaaS 平台直充。
+    </div>
+</div></div>
+
+<div th:if="${(isFactoryAdmin or session.merchantRole == 'MANAGER') and store != null}" class="card border-0 shadow-sm mb-3">
+<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <h6 class="mb-0"><i class="fas fa-user-tie me-2"></i>本店员工管理（店长/店员/验光师/导购）</h6>
+    <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addStaffModal" th:if="${isFactoryAdmin or session.merchantRole == 'MANAGER'}">
+        <i class="fas fa-plus me-1"></i>添加员工
+    </button>
+</div>
+<div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
+<tbody><tr th:each="st : ${staffList}">
+    <td th:text="${st.id}">1</td>
+    <td th:text="${st.username}">u</td>
+    <td th:text="${st.realName}">n</td>
+    <td><span class="badge bg-secondary" th:text="${st.role}">STAFF</span></td>
+    <td><span class="badge" th:classappend="${st.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${st.status}">ACTIVE</span></td>
+    <td>
+        <form method="post" th:action="@{/merchant/stores/{sid}/staff/reset-password/{id}(sid=${store.id},id=${st.id})}" class="d-inline" onsubmit="return confirm('重置密码？')">
+            <button class="btn btn-sm btn-outline-warning" title="重置密码"><i class="fas fa-key"></i></button>
+        </form>
+        <form method="post" th:action="@{/merchant/stores/{sid}/staff/delete/{id}(sid=${store.id},id=${st.id})}" class="d-inline" onsubmit="return confirm('删除员工？')">
+            <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+        </form>
+    </td>
+</tr><tr th:if="${#lists.isEmpty(staffList)}"><td colspan="6" class="text-center text-muted py-4">暂无员工</td></tr></tbody>
+</table></div></div>
+
+<!-- 添加员工 Modal -->
+<div class="modal-overlay" id="addStaffModal"><div class="modal-content" style="max-width:500px">
+<form method="post" th:action="@{/merchant/stores/{id}/staff/save(id=${store.id})}">
+<div class="modal-header"><h5>添加本店员工</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body">
+    <div class="mb-2"><label class="form-label small">用户名 <span class="text-danger">*</span></label><input type="text" name="username" class="form-control" required maxlength="50"></div>
+    <div class="mb-2"><label class="form-label small">姓名 <span class="text-danger">*</span></label><input type="text" name="realName" class="form-control" required maxlength="50"></div>
+    <div class="mb-2"><label class="form-label small">电话</label><input type="text" name="phone" class="form-control" maxlength="20"></div>
+    <div class="mb-2"><label class="form-label small">角色 <span class="text-danger">*</span></label>
+        <select name="role" class="form-select">
+            <option value="STAFF">店员</option>
+            <option value="OPTICIAN">验光师</option>
+            <option value="GUIDE">导购</option>
+        </select>
+    </div>
+    <div class="mb-2"><label class="form-label small">初始密码</label><input type="text" name="plainPassword" class="form-control" placeholder="留空自动生成"></div>
+</div>
+<div class="modal-footer"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button></div>
+</form></div></div>
+
+</div></div><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+<script th:src="@{/static/merchant/board.js}"></script>
+<div th:replace="~{layout :: scripts}"></div></body></html>

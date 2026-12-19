@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>镜片 - LensCabin</title>
+    <style>
+    /* 2026-10-24 表单分区：与 product-form/frames-form 同一设计语言，仅插入标题条 */
+    .pf-sec {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 13px; font-weight: 700; color: var(--text-2, #6b6357);
+        margin: 20px 0 12px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--line, #e8e2d3);
+    }
+    .pf-sec:first-child { margin-top: 0; }
+    .pf-sec i { color: var(--accent); font-size: 12px; }
+    .pf-sec .hint { font-size: 11px; font-weight: 500; color: var(--text-3, #6b6357); margin-left: auto; }
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('镜片管理')}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'镜片管理'">页面</h1>
+              </div>
+            </div>
+
+            <div class="pv2-panel card border-0 shadow-sm core-v2">
+                <div class="pv2-panel-hd card-header core-v2 bg-white py-3">
+                    <h6 class="mb-0 fw-bold" th:text="${lens.id != null ? '编辑镜片' : '新建镜片'}">新建镜片</h6>
+                </div>
+                <div class="pv2-panel-bd card-body core-v2">
+                    <form method="post" th:action="@{/admin/store/lenses/save}">
+                        <input type="hidden" name="id" th:value="${lens.id}">
+
+                        <div class="pf-sec"><i class="fas fa-info-circle"></i>基本信息<span class="hint">名称、品牌与折射率</span></div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small">镜片名称 <span class="text-danger">*</span></label>
+                                <input class="form-control" name="name" th:value="${lens.name}" required placeholder="如: 蔡司防蓝光1.60非球面">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">品牌</label>
+                                <input class="form-control" name="brand" th:value="${lens.brand}" placeholder="如: 蔡司/依视路/明月">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">折射率</label>
+                                <select class="form-select" name="refractiveIndex">
+                                    <option value="">请选择</option>
+                                    <option value="1.56" th:selected="${lens.refractiveIndex == '1.56'}">1.56</option>
+                                    <option value="1.60" th:selected="${lens.refractiveIndex == '1.60'}">1.60</option>
+                                    <option value="1.67" th:selected="${lens.refractiveIndex == '1.67'}">1.67</option>
+                                    <option value="1.74" th:selected="${lens.refractiveIndex == '1.74'}">1.74</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="pf-sec"><i class="fas fa-tag"></i>价格与状态<span class="hint">供货价、零售价与上架状态</span></div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label small">供货价(元)</label>
+                                <input class="form-control" name="supplyPrice" th:value="${lens.supplyPrice}" type="number" step="0.01" min="0" placeholder="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">零售价(元)</label>
+                                <input class="form-control" name="retailPrice" th:value="${lens.retailPrice}" type="number" step="0.01" min="0" placeholder="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">状态</label>
+                                <select class="form-select" name="status">
+                                    <option value="ACTIVE" th:selected="${lens.status == 'ACTIVE'}">上架</option>
+                                    <option value="INACTIVE" th:selected="${lens.status == 'INACTIVE'}">下架</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small">功能(逗号分隔)</label>
+                            <input class="form-control" name="features" th:value="${lens.features}" placeholder="防蓝光,变色,渐进,偏光,抗疲劳">
+                            <div class="form-text">支持: 防蓝光 / 变色 / 渐进 / 偏光 / 抗疲劳 / 驾驶 / 数码防护</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small">描述</label>
+                            <textarea class="form-control" name="description" rows="3" th:text="${lens.description}" placeholder="镜片详细描述..."></textarea>
+                        </div>
+
+                        <div class="d-flex gap-2 pv2-formfoot">
+                            <button type="submit" class="btn btn-accent"><i class="fas fa-save me-1"></i>保存</button>
+                            <a th:href="@{/admin/store/lenses}" class="btn btn-outline-secondary">取消</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

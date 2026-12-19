@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>广告投放 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--surface); color:var(--text); }
+.sidebar { background: var(--surface); border:1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
+.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.sidebar .item .label { font-size: 11px; color:var(--text-3); }
+.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
+.sidebar .item.active .label { font-size: 12px; font-weight: 600; color:var(--text); }
+.sidebar .item:hover .icon { background:var(--surface-2); }
+.card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom:1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border:1px solid var(--border); background: var(--surface); font-size: 13px; color:var(--text); cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn:hover { opacity: 0.9; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+.stat-card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; padding: 16px; }
+.stat-card .num { font-size: 24px; font-weight: 700; margin-top: 6px; }
+.stat-card .trend { font-size: 12px; margin-top: 4px; }
+.up { color: #16a34a; } .down { color: #dc2626; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color:var(--text-3); font-weight: 500; border-bottom:1px solid var(--border); white-space: nowrap; background: var(--surface); }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-gray { background:var(--surface-2); color:var(--text-3); }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask { display: flex !important; align-items: center; justify-content: center; visibility: hidden; opacity: 0; pointer-events: none; } .modal-mask.show { display: flex !important; visibility: visible; opacity: 1; pointer-events: auto; }
+/* ⚠ 尺寸统一：width / max-width / max-height / overflow 由 layout.html
+   「★★ 弹窗宽度统一体系 ★★」全站唯一定义，此处不再声明（坑 #113 根治）。
+   本行只保留本页特有外观：背景 + 圆角 14px + 阴影。 */
+.modal { background: var(--surface) !important; border-radius: 14px !important; flex-shrink: 0 !important; box-shadow: 0 20px 60px rgba(0,0,0,0.2) !important; }
+.modal-head { padding: 16px 20px; border-bottom:1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color:var(--text-3); cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top:1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color:var(--text-2); margin-bottom: 6px; }
+.form-group input, .form-group select { width: 100%; padding: 9px 12px; border:1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+
+/* Bootstrap 5 .modal 覆盖（最后加载，必胜） */
+body #adModal .modal,
+body #dsAddModal {
+  display: block !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  width: 520px !important;
+  height: auto !important;
+  min-height: 200px !important;
+  max-height: 88vh !important;
+  overflow-y: auto !important;
+  background: var(--surface) !important;
+  border-radius: 14px !important;
+  flex-shrink: 0 !important;
+  z-index: 1 !important;
+  outline: 0 !important;
+}
+body #adModal .modal.show,
+body .modal-mask.show .modal { display: block !important; }
+
+/* ★★ 弹窗宽度统一体系 ★★（2026-10-29 坑 #113 根治）
+   ↑ 已上提到公共 layout.html 的 <head> 末尾，全站唯一定义处。
+   本页如需尺寸变体，给 .modal 加 modal-wide / modal-full 类即可，
+   ★ 禁止在此或任何子模板再写 `.modal { width: ... }`。 */
+
+</style>
+<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">广告投放</h1>
+        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">接入广告账户后，可在此创建与管理投放计划（抖音 / 微信 / 小红书等渠道）</p>
+        <div style="margin-top:10px;"><span class="tag tag-gray">未接入广告账户</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div class="sidebar">
+            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
+                <div class="icon">🧠</div><span class="label">创作</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/monitor'">
+                <div class="icon">📊</div><span class="label">监测</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/automation'">
+                <div class="icon">⚙️</div><span class="label">自动化</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/config'">
+                <div class="icon">🔧</div><span class="label">配置</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/member'">
+                <div class="icon">🏠</div><span class="label">成员</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/distribute'">
+                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
+            </div>
+            <div class="item active">
+                <div class="icon">📢</div><span class="label">投放</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/geo'">
+                <div class="icon">🌐</div><span class="label">GEO</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <!-- 2026-11-02：本页原本整页是写死的演示投放数据，已全部清零。
+                 广告投放尚无后端数据源，数字一律显示「—」，不做占位冒充。 -->
+            <div class="stat-grid">
+                <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">今日消耗</div><div class="num">—</div><div class="trend" style="color:var(--text-3);">未接入广告账户</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">总曝光</div><div class="num">—</div><div class="trend" style="color:var(--text-3);">未接入广告账户</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">总点击</div><div class="num">—</div><div class="trend" style="color:var(--text-3);">未接入广告账户</div></div>
+                <div class="stat-card"><div style="font-size:13px;color:var(--text-3);">转化率</div><div class="num">—</div><div class="trend" style="color:var(--text-3);">未接入广告账户</div></div>
+            </div>
+            <div class="card">
+                <div class="card-head">
+                    <div class="title">🎯 投放计划</div>
+                    <button class="btn btn-primary" onclick="showToast('广告投放尚未接入：需先开通广告账户并完成开发者应用授权，接入后才能创建投放计划')">+ 新建投放</button>
+                </div>
+                <table>
+                    <thead><tr><th>计划名称</th><th>投放渠道</th><th>预算</th><th>目标人群</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="6" style="text-align:center;color:var(--text-3);padding:28px 12px;font-size:13px;line-height:1.9;">
+                                还没有接入任何广告账户，暂无投放计划。<br>
+                                接入路径见下方「接入条件」——三家平台均需企业主体资质 + 开发者应用审核 + 广告账户授权，不是配置项，无法在后台自助开通。
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- 2026-11-02 新增：把「为什么这里没数据」写清楚。资质事实来自三家开放平台官方文档，
+                 不是估算值；接入方必须由我方企业主体申请开发者应用，商家侧再授权自己的广告账户。 -->
+            <div class="card" style="margin-top:16px;">
+                <div class="card-head">
+                    <div class="title">🔑 接入条件</div>
+                </div>
+                <table>
+                    <thead><tr><th>平台</th><th>覆盖渠道</th><th>接入前置条件</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td><b>巨量引擎</b></td>
+                            <td>抖音信息流 / 本地推 / 头条 / 千川</td>
+                            <td>企业主体资质 + 对公验证；开放平台注册开发者 → 创建应用 → 应用审核 → 广告主 OAuth 授权（本地推可按抖音号授权）</td>
+                        </tr>
+                        <tr>
+                            <td><b>腾讯广告</b></td>
+                            <td>微信朋友圈 / 公众号 / 视频号</td>
+                            <td>开发者需关联 QQ 号作为唯一凭证；创建应用后按接口权限审核。私有应用只能管自己名下账号，管理多个广告账号须走第三方应用</td>
+                        </tr>
+                        <tr>
+                            <td><b>磁力引擎</b></td>
+                            <td>快手</td>
+                            <td>企业注册满 6 个月 + 平台累计消耗 5 万元以上 + 有技术团队；不开放个人开发者</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div style="padding:12px 16px 16px;font-size:12px;color:var(--text-3);line-height:1.8;border-top:1px solid var(--border);">
+                    需要准备的材料：营业执照、法人身份证正反面、对公账户信息、广告账户 ID（快手另需近半年投放流水）。<br>
+                    说明：以上为商务与资质前置流程，无法在系统内自助开通；接入完成后本页会自动改为展示真实消耗、曝光、点击与转化数据。
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建投放模态框 -->
+<div class="modal-mask" id="adModal">
+    <div class="modal">
+        <div class="modal-head"><h3>新建投放计划</h3><button class="close" onclick="closeModal('adModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>计划名称</label><input placeholder="接入广告账户后填写计划名称"></div>
+            <div class="form-row">
+                <div class="form-group"><label>投放渠道</label><select><option>抖音信息流</option><option>微信朋友圈</option><option>小红书信息流</option></select></div>
+                <div class="form-group"><label>日预算（元）</label><input type="number" value="1000"></div>
+            </div>
+            <div class="form-group"><label>目标人群</label>
+                <select><option>18-35 岁 · 近视人群</option><option>25-40 岁 · 家长人群</option><option>20-35 岁 · 时尚人群</option></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>开始时间</label><input type="date" value="2026-10-01"></div>
+                <div class="form-group"><label>结束时间</label><input type="date" value="2026-10-31"></div>
+            </div>
+            <div class="form-group"><label>关联内容</label>
+                <select><option>自动选取（最近生成内容）</option></select>
+                <div class="hint">候选内容来自内容创作流水线，接入广告账户后可指定具体篇目</div>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('adModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('adModal');showToast('暂未接入广告账户，创建后不会真的投放，已取消')">创建计划</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(function(m){
+    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+
+</body>
+</html>

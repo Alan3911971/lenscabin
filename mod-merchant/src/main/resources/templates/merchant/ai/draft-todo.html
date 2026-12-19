@@ -1,0 +1,206 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>草稿待办 - AI 工作台</title>
+    
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+        /* Shadcn UI 风格 */
+        .workbench-container { 
+            padding: 24px 32px; 
+            background: var(--surface); 
+            min-height: calc(100vh - 60px);
+            width: 100%;
+        }
+        
+        
+        
+
+        /* 统计卡片 */
+        .stats-row { display: flex; gap: 16px; margin-bottom: 20px; }
+        .stat-card { 
+            flex: 1; 
+            background: var(--surface); 
+            border: 1px solid #e2e8f0; 
+            border-radius: 12px; 
+            padding: 20px; 
+            text-align: center; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
+        }
+        .stat-card .num { font-size: 32px; font-weight: 700; color: #0f172a; }
+        .stat-card .label { font-size: 13px; color: #64748b; margin-top: 4px; }
+        .stat-card.pending .num { color: #eab308; }
+        .stat-card.approved .num { color: #22c55e; }
+        .stat-card.rejected .num { color: #ef4444; }
+
+        /* 筛选标签 */
+        .filter-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+        .filter-tab { 
+            padding: 8px 20px; 
+            border-radius: 20px; 
+            background: var(--surface); 
+            color: #64748b; 
+            border: 1px solid #e2e8f0; 
+            cursor: pointer; 
+            font-size: 13px; 
+            text-decoration: none; 
+            transition: all 0.2s; 
+        }
+        .filter-tab:hover { border-color: #3b82f6; color: #3b82f6; }
+        .filter-tab.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+
+        /* 草稿列表 */
+        .draft-list { 
+            background: var(--surface); 
+            border: 1px solid #e2e8f0; 
+            border-radius: 12px; 
+            overflow: hidden; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
+        }
+        .draft-item { 
+            display: flex; 
+            align-items: center; 
+            padding: 16px 20px; 
+            border-bottom: 1px solid #e2e8f0; 
+            cursor: pointer; 
+            transition: background 0.2s; 
+        }
+        .draft-item:hover { background: var(--surface); }
+        .draft-item:last-child { border-bottom: none; }
+        .draft-icon { 
+            width: 44px; 
+            height: 44px; 
+            border-radius: 10px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 20px; 
+            margin-right: 16px; 
+            flex-shrink: 0; 
+        }
+        .draft-icon.product { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        .draft-icon.warehouse { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
+        .draft-icon.refund { background: rgba(234, 179, 8, 0.1); color: #eab308; }
+        .draft-icon.bug { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .draft-info { flex: 1; }
+        .draft-title { font-size: 15px; font-weight: 600; color: #0f172a; margin-bottom: 4px; }
+        .draft-summary { font-size: 13px; color: #64748b; }
+        .draft-meta { display: flex; align-items: center; gap: 16px; }
+        .draft-time { font-size: 12px; color: #94a3b8; }
+        .draft-status { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+        .draft-status.pending { background: rgba(234, 179, 8, 0.1); color: #eab308; }
+        .draft-status.approved { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
+        .draft-status.rejected { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .draft-status.processing { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        .draft-arrow { color: #94a3b8; font-size: 14px; margin-left: 12px; }
+
+        .empty-state { text-align: center; padding: 80px 20px; }
+        .empty-state .icon { font-size: 64px; margin-bottom: 20px; opacity: 0.2; }
+        .empty-state h3 { font-size: 20px; color: #0f172a; margin-bottom: 10px; }
+        .empty-state p { font-size: 14px; color: #64748b; }
+        .empty-state .btn { 
+            margin-top: 20px; 
+            padding: 10px 24px; 
+            background: #3b82f6; 
+            color: #fff; 
+            border: none; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            text-decoration: none; 
+            display: inline-block; 
+        }
+    
+</style>
+</head>
+<body style="background:var(--bg) !important;">
+
+
+<div class="admin-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="admin-main" style="background:var(--bg) !important; min-height: 100vh;">
+    <div th:replace="~{layout :: header(~{'待办草稿'})}"></div>
+    <!-- 二级导航 -->
+    <div style="background:var(--surface);border-bottom:1px solid #e2e8f0;display:flex;align-items:center;padding:0 32px;height:52px;gap:6px;">
+        <a href="/merchant/ai/pipeline" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">🧠</span>创作</a>
+        <a href="/merchant/ai/monitor" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">📊</span>监测</a>
+        <a href="/merchant/ai/automation" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">⚙️</span>自动化</a>
+        <a href="/merchant/ai/config" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">🔧</span>配置</a>
+        <a href="/merchant/ai/member" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">🏠</span>成员</a>
+        <a href="/merchant/ai/distribute" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;"><i class="fa-solid fa-paper-plane"></i></span>分发</a>
+        <a href="/merchant/ai/launch" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:var(--text-3);font-size:11px;gap:2px;cursor:pointer;"><span style="font-size:17px;">📢</span>投放</a>
+    </div>
+    <div class="workbench-container" style="padding: 24px 32px; background:var(--bg);; max-width: 1200px; margin: 0 auto; box-sizing: border-box">
+        <!-- 统计卡片 -->
+        <div style="display: flex; gap: 16px; margin-bottom: 20px;">
+            <div style="flex: 1; background:var(--surface); border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                <div class="num" th:text="${totalCount}">0</div>
+                <div class="label">全部草稿</div>
+            </div>
+            <div style="flex: 1; background:var(--surface); border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                <div class="num" th:text="${pendingCount}">0</div>
+                <div class="label">待审核</div>
+            </div>
+            <div style="flex: 1; background:var(--surface); border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                <div class="num" th:text="${approvedCount}">0</div>
+                <div class="label">已通过</div>
+            </div>
+            <div style="flex: 1; background:var(--surface); border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                <div class="num" th:text="${rejectedCount}">0</div>
+                <div class="label">已驳回</div>
+            </div>
+        </div>
+
+        <!-- 筛选标签 -->
+        <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+            <a th:href="@{/merchant/ai/drafts}" class="filter-tab" th:classappend="${currentStatus == null} ? 'active'">全部</a>
+            <a th:href="@{/merchant/ai/drafts(status='PENDING')}" class="filter-tab" th:classappend="${currentStatus == 'PENDING'} ? 'active'">待审核</a>
+            <a th:href="@{/merchant/ai/drafts(status='APPROVED')}" class="filter-tab" th:classappend="${currentStatus == 'APPROVED'} ? 'active'">已通过</a>
+            <a th:href="@{/merchant/ai/drafts(status='REJECTED')}" class="filter-tab" th:classappend="${currentStatus == 'REJECTED'} ? 'active'">已驳回</a>
+        </div>
+
+        <!-- 草稿列表 -->
+        <div class="draft-list" th:if="${drafts != null and !drafts.isEmpty()}">
+            <a th:each="draft : ${drafts}"
+               th:href="@{'/merchant/ai/drafts/' + ${draft.draftType} + '/' + ${draft.id}}"
+               style="text-decoration: none; color: inherit;">
+                <div class="draft-item">
+                    <div class="draft-icon" th:classappend="${
+                        draft.draftType == 'PRODUCT_IMPORT' ? 'product' :
+                        draft.draftType == 'WAREHOUSE' ? 'warehouse' :
+                        draft.draftType == 'REFUND_COMPENSATE' ? 'refund' : 'bug'}">
+                        <i class="fas" th:class="${
+                            draft.draftType == 'PRODUCT_IMPORT' ? 'fa-box' :
+                            draft.draftType == 'WAREHOUSE' ? 'fa-warehouse' :
+                            draft.draftType == 'REFUND_COMPENSATE' ? 'fa-money-bill-wave' : 'fa-bug'}"></i>
+                    </div>
+                    <div class="draft-info">
+                        <div class="draft-title" th:text="${draft.title}">草稿标题</div>
+                        <div class="draft-summary" th:text="${draft.summary}">草稿摘要</div>
+                    </div>
+                    <div class="draft-meta">
+                        <span class="draft-time" th:text="${draft.createdAt}">2026-01-01 00:00:00</span>
+                        <span class="draft-status" th:classappend="${
+                            draft.status == 'PENDING' ? 'pending' :
+                            draft.status == 'APPROVED' ? 'approved' :
+                            draft.status == 'REJECTED' ? 'rejected' : 'processing'}"
+                              th:text="${draft.statusName}">待审核</span>
+                        <i class="fas fa-chevron-right draft-arrow"></i>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <!-- 空状态 -->
+        <div class="draft-list" th:if="${drafts == null or drafts.isEmpty()}">
+            <div class="empty-state">
+                <div class="icon"><i class="fas fa-inbox"></i></div>
+                <h3>暂无草稿</h3>
+                <p>Agent 生成的草稿将在这里等待审核</p>
+                <a th:href="@{/merchant/ai/workbench}" class="btn">去使用 AI Agent</a>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title>全渠道运营控制大屏 - 商家</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header('全渠道运营控制大屏')}"></div>
+<div class="merchant-content" style="padding:0;overflow:auto">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" integrity="sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss" crossorigin="anonymous"></script>
+<style>
+.fs-board{
+  --bg:#070e1a;--panel:#0d1829;--panel2:#11203a;--border:#1e3a5f;--border-light:#2a4a6f;
+  --gold:#d4a853;--gold-dim:#8a6d3b;--cyan:#4a9eff;--cyan-dim:#2a5a9f;
+  --green:#2ecc71;--orange:#f39c12;--red:#e74c3c;--purple:#9b59b6;
+  --text:#e8edf5;--text-dim:#8a9bb5;--text-mute:#5a6b85;
+  --font:'Noto Sans SC',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+}
+.fs-board *{margin:0;padding:0;box-sizing:border-box}
+.fs-board{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;min-height:calc(100vh - 60px)}
+.fs-board{background:radial-gradient(ellipse at top,#0f1f38 0%,#070e1a 60%)}
+
+/* ===== 顶部通栏 ===== */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 24px;border-bottom:1px solid var(--border);background:rgba(13,24,41,.8);backdrop-filter:blur(8px);position:sticky;top:0;z-index:100}
+.topbar-left{display:flex;align-items:center;gap:16px}
+.logo{width:32px;height:32px;border:1.5px solid var(--gold);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--gold);font-weight:700;font-size:14px;letter-spacing:-1px}
+.title{font-size:18px;font-weight:700;letter-spacing:2px;color:var(--text)}
+.title span{color:var(--gold)}
+.topbar-right{display:flex;align-items:center;gap:24px}
+.clock{font-family:var(--mono);font-size:15px;color:var(--gold);letter-spacing:1px}
+.date-info{font-size:12px;color:var(--text-dim);text-align:right}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.update-tag{font-size:11px;color:var(--text-mute);padding:3px 8px;border:1px solid var(--border);border-radius:3px}
+
+/* ===== Tab导航 ===== */
+.tabbar{display:flex;gap:0;padding:0 24px;border-bottom:1px solid var(--border);background:var(--panel);overflow-x:auto}
+.tab{padding:12px 20px;font-size:13px;color:var(--text-dim);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .2s;user-select:none}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--gold);border-bottom-color:var(--gold);background:rgba(212,168,83,.06)}
+.tab .tab-icon{margin-right:6px;font-size:14px}
+
+/* ===== 内容区 ===== */
+.content{padding:16px 24px 32px}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* ===== KPI条 ===== */
+.kpi-row{display:grid;grid-template-columns:repeat(8,1fr);gap:12px;margin-bottom:16px}
+.kpi-card{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px 16px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--gold)}
+.kpi-card.cyan::before{background:var(--cyan)}
+.kpi-card.green::before{background:var(--green)}
+.kpi-card.orange::before{background:var(--orange)}
+.kpi-card.red::before{background:var(--red)}
+.kpi-card.purple::before{background:var(--purple)}
+.kpi-label{font-size:11px;color:var(--text-dim);margin-bottom:6px;letter-spacing:.5px}
+.kpi-value{font-family:var(--mono);font-size:24px;font-weight:700;color:var(--text);line-height:1.1}
+.kpi-value .unit{font-size:12px;color:var(--text-dim);font-weight:400;margin-left:3px}
+.kpi-sub{font-size:11px;color:var(--text-mute);margin-top:4px}
+.kpi-sub .up{color:var(--green)}
+.kpi-sub .down{color:var(--red)}
+
+/* ===== 网格布局 ===== */
+.grid{display:grid;gap:12px}
+.grid-2{grid-template-columns:1fr 1fr}
+.grid-3{grid-template-columns:repeat(3,1fr)}
+.grid-4{grid-template-columns:repeat(4,1fr)}
+.grid-23{grid-template-columns:2fr 1fr}
+.grid-32{grid-template-columns:1fr 2fr}
+.grid-121{grid-template-columns:1fr 2fr 1fr}
+
+/* ===== 面板卡片 ===== */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);background:rgba(30,58,95,.15)}
+.panel-title{font-size:13px;font-weight:500;color:var(--text);display:flex;align-items:center;gap:8px}
+.panel-title::before{content:'';width:3px;height:14px;background:var(--gold);border-radius:1px}
+.panel-extra{font-size:11px;color:var(--text-mute)}
+.panel-body{padding:12px 14px}
+.chart-box{width:100%;height:260px}
+.chart-box-sm{width:100%;height:200px}
+.chart-box-lg{width:100%;height:320px}
+
+/* ===== 数据标签切换 ===== */
+.seg{display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden}
+.seg-item{padding:4px 10px;font-size:11px;color:var(--text-dim);cursor:pointer;transition:all .15s}
+.seg-item.active{background:var(--gold);color:#0a1628;font-weight:500}
+.seg-item:not(:last-child){border-right:1px solid var(--border)}
+
+/* ===== 列表/排行 ===== */
+.rank-list{list-style:none}
+.rank-item{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(30,58,95,.3)}
+.rank-item:last-child{border-bottom:none}
+.rank-num{width:20px;height:20px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-family:var(--mono);background:var(--border);color:var(--text-dim);flex-shrink:0}
+.rank-item:nth-child(1) .rank-num{background:var(--gold);color:#0a1628}
+.rank-item:nth-child(2) .rank-num{background:#c0c0c0;color:#0a1628}
+.rank-item:nth-child(3) .rank-num{background:#cd7f32;color:#0a1628}
+.rank-name{flex:1;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-val{font-family:var(--mono);font-size:12px;color:var(--gold);font-weight:500}
+.rank-bar{width:60px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;flex-shrink:0}
+.rank-bar-fill{height:100%;background:var(--gold);border-radius:2px}
+
+/* ===== 状态标签 ===== */
+.tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:500;letter-spacing:.3px}
+.tag-green{background:rgba(46,204,113,.15);color:var(--green);border:1px solid rgba(46,204,113,.3)}
+.tag-orange{background:rgba(243,156,18,.15);color:var(--orange);border:1px solid rgba(243,156,18,.3)}
+.tag-red{background:rgba(231,76,60,.15);color:var(--red);border:1px solid rgba(231,76,60,.3)}
+.tag-cyan{background:rgba(74,158,255,.15);color:var(--cyan);border:1px solid rgba(74,158,255,.3)}
+.tag-gold{background:rgba(212,168,83,.15);color:var(--gold);border:1px solid rgba(212,168,83,.3)}
+.tag-purple{background:rgba(155,89,182,.15);color:var(--purple);border:1px solid rgba(155,89,182,.3)}
+.tag-gray{background:rgba(90,107,133,.15);color:var(--text-dim);border:1px solid rgba(90,107,133,.3)}
+
+/* ===== 进度条 ===== */
+.progress{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin:4px 0}
+.progress-fill{height:100%;border-radius:3px;transition:width .3s}
+
+/* ===== 表格 ===== */
+.data-table{width:100%;border-collapse:collapse;font-size:12px}
+.data-table th{text-align:left;padding:8px 10px;color:var(--text-dim);font-weight:500;border-bottom:1px solid var(--border);background:rgba(30,58,95,.1);font-size:11px;letter-spacing:.3px}
+.data-table td{padding:8px 10px;border-bottom:1px solid rgba(30,58,95,.25);color:var(--text)}
+.data-table tr:hover td{background:rgba(74,158,255,.04)}
+.data-table .num{font-family:var(--mono);text-align:right}
+
+/* ===== Agent流程节点 ===== */
+.flow-row{display:flex;align-items:center;gap:0;margin:10px 0;flex-wrap:wrap}
+.flow-node{padding:6px 12px;background:var(--panel2);border:1px solid var(--border);border-radius:3px;font-size:11px;color:var(--text-dim);position:relative;white-space:nowrap}
+.flow-node.active{border-color:var(--gold);color:var(--gold);background:rgba(212,168,83,.08)}
+.flow-node.done{border-color:var(--green);color:var(--green)}
+.flow-node.error{border-color:var(--red);color:var(--red)}
+.flow-arrow{color:var(--text-mute);font-size:14px;margin:0 4px}
+
+/* ===== 预警滚动 ===== */
+.alert-scroll{overflow:hidden;height:24px;position:relative}
+.alert-track{animation:scrollUp 15s linear infinite}
+@keyframes scrollUp{0%{transform:translateY(0)}100%{transform:translateY(-50%)}}
+.alert-item{height:24px;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)}
+.alert-item .alert-time{color:var(--text-mute);font-family:var(--mono);font-size:10px}
+
+/* ===== 迷你指标 ===== */
+.mini-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.mini-metric{padding:8px 10px;background:var(--panel2);border-radius:3px;border-left:2px solid var(--gold)}
+.mini-metric.cyan{border-left-color:var(--cyan)}
+.mini-metric.green{border-left-color:var(--green)}
+.mini-metric.orange{border-left-color:var(--orange)}
+.mini-metric.red{border-left-color:var(--red)}
+.mini-metric.purple{border-left-color:var(--purple)}
+.mini-label{font-size:10px;color:var(--text-dim);margin-bottom:3px}
+.mini-value{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--text)}
+
+/* ===== 渠道分布条 ===== */
+.channel-bar{display:flex;height:24px;border-radius:3px;overflow:hidden;margin:8px 0}
+.channel-seg{display:flex;align-items:center;justify-content:center;font-size:10px;color:#0a1628;font-weight:600}
+
+/* ===== 示例数据标记 ===== */
+.demo-badge{display:inline-block;font-size:10px;padding:1px 6px;border:1px dashed var(--border-light);border-radius:2px;color:var(--text-mute);margin-left:8px;vertical-align:middle}
+
+/* ===== 响应式 ===== */
+@media(max-width:1400px){.kpi-row{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:1024px){
+  .grid-2,.grid-3,.grid-4,.grid-23,.grid-32,.grid-121{grid-template-columns:1fr}
+  .kpi-row{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:768px){
+  .topbar{flex-direction:column;gap:8px;align-items:flex-start}
+  .topbar-right{flex-wrap:wrap;gap:12px}
+  .content{padding:12px}
+  .kpi-value{font-size:20px}
+}
+</style>
+<div class="fs-board">
+
+<!-- ===== 顶部通栏 ===== -->
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">297</div>
+    <div class="title">全渠道运营<span>控制大屏</span><span class="demo-badge">示例数据</span></div>
+  </div>
+  <div class="topbar-right">
+    <div class="date-info">
+      <div><span class="status-dot"></span>系统运行正常</div>
+      <div id="dateText" style="margin-top:2px"></div>
+    </div>
+    <div class="clock" id="clockText">--:--:--</div>
+    <div class="update-tag">数据每30s刷新</div>
+  </div>
+</div>
+
+<!-- ===== Tab导航 ===== -->
+<div class="tabbar" id="tabbar">
+  <div class="tab active" data-tab="overview"><span class="tab-icon">◎</span>总览</div>
+  <div class="tab" data-tab="trade"><span class="tab-icon">◎</span>交易管理</div>
+  <div class="tab" data-tab="guide"><span class="tab-icon">◎</span>门店导购管理</div>
+  <div class="tab" data-tab="goods"><span class="tab-icon">◎</span>商品库存</div>
+  <div class="tab" data-tab="marketing"><span class="tab-icon">◎</span>营销</div>
+  <div class="tab" data-tab="decoration"><span class="tab-icon">◎</span>店铺装修</div>
+  <div class="tab" data-tab="finance"><span class="tab-icon">◎</span>财务管理</div>
+  <div class="tab" data-tab="agent"><span class="tab-icon">◎</span>数字员工中心</div>
+  <div class="tab" data-tab="system"><span class="tab-icon">◎</span>系统设置</div>
+</div>
+
+<!-- ===== 内容区 ===== -->
+<div class="content">
+
+<!-- ========== 总览 ========== -->
+<div class="tab-panel active" id="panel-overview">
+  <!-- KPI条 -->
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">今日交易额</div><div class="kpi-value">¥1,284,650<span class="unit">元</span></div><div class="kpi-sub"><span class="up">↑ 12.3%</span> 较昨日</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">今日订单数</div><div class="kpi-value">3,842<span class="unit">笔</span></div><div class="kpi-sub"><span class="up">↑ 8.7%</span> 较昨日</div></div>
+    <div class="kpi-card green"><div class="kpi-label">客单价</div><div class="kpi-value">¥334.4<span class="unit">元</span></div><div class="kpi-sub"><span class="up">↑ 3.2%</span> 较昨日</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">退款率</div><div class="kpi-value">2.14<span class="unit">%</span></div><div class="kpi-sub"><span class="down">↓ 0.3%</span> 较昨日</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">在线门店</div><div class="kpi-value">186<span class="unit">家</span></div><div class="kpi-sub">试戴店 68 / 非试戴 118</div></div>
+    <div class="kpi-card"><div class="kpi-label">在岗导购</div><div class="kpi-value">524<span class="unit">人</span></div><div class="kpi-sub">人均订单 7.3笔</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">试戴机在线</div><div class="kpi-value">62<span class="unit">台</span></div><div class="kpi-sub">今日试戴 1,247人次</div></div>
+    <div class="kpi-card green"><div class="kpi-label">在售商品</div><div class="kpi-value">2,847<span class="unit">款</span></div><div class="kpi-sub">动销率 78.3%</div></div>
+  </div>
+
+  <!-- 主分析区 -->
+  <div class="grid grid-23" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">实时交易趋势</div>
+        <div class="seg" id="trendSeg">
+          <div class="seg-item active" data-range="today">今日</div>
+          <div class="seg-item" data-range="week">近7日</div>
+          <div class="seg-item" data-range="month">近30日</div>
+        </div>
+      </div>
+      <div class="panel-body"><div class="chart-box-lg" id="chartTrend"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">全渠道订单分布</div></div>
+      <div class="panel-body">
+        <div class="chart-box" id="chartChannel"></div>
+        <div class="channel-bar">
+          <div class="channel-seg" style="width:48%;background:var(--gold)">门店 48%</div>
+          <div class="channel-seg" style="width:35%;background:var(--cyan)">线上 35%</div>
+          <div class="channel-seg" style="width:17%;background:var(--purple)">渠道 17%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 中部：订单类型 + 门店排行 + 库存预警 -->
+  <div class="grid grid-3" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">订单类型分布</div><div class="panel-extra">按金额占比</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartOrderType"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">门店业绩TOP10</div></div>
+      <div class="panel-body">
+        <ul class="rank-list" id="storeRank"></ul>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">库存预警</div><span class="tag tag-red">12款低于安全库存</span></div>
+      <div class="panel-body">
+        <ul class="rank-list" id="stockAlert"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部：各域摘要 - 第一行 -->
+  <div class="grid grid-4">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">交易管理</div><span class="tag tag-cyan">今日 3,842笔</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">商品订单</div><div class="mini-value">2,148</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">拼团订单</div><div class="mini-value">842</div></div>
+          <div class="mini-metric green"><div class="mini-label">秒杀订单</div><div class="mini-value">526</div></div>
+          <div class="mini-metric orange"><div class="mini-label">裂变订单</div><div class="mini-value">326</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">门店导购管理</div><span class="tag tag-green">在岗 524人</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">在线门店</div><div class="mini-value">186</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">在岗导购</div><div class="mini-value">524</div></div>
+          <div class="mini-metric green"><div class="mini-label">人均订单</div><div class="mini-value">7.3笔</div></div>
+          <div class="mini-metric orange"><div class="mini-label">试戴机在线</div><div class="mini-value">62台</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">商品库存</div><span class="tag tag-orange">预警 12款</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">在售商品</div><div class="mini-value">2,847</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">动销率</div><div class="mini-value">78.3%</div></div>
+          <div class="mini-metric green"><div class="mini-label">今日入库</div><div class="mini-value">156</div></div>
+          <div class="mini-metric red"><div class="mini-label">库存预警</div><div class="mini-value">12款</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">营销</div><span class="tag tag-gold">进行中 24</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">秒杀订单</div><div class="mini-value">842</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">拼团成团率</div><div class="mini-value">68%</div></div>
+          <div class="mini-metric green"><div class="mini-label">裂变新增</div><div class="mini-value">1,205</div></div>
+          <div class="mini-metric orange"><div class="mini-label">优惠券核销率</div><div class="mini-value">42%</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 底部：各域摘要 - 第二行 -->
+  <div class="grid grid-4" style="margin-top:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">店铺装修</div><span class="tag tag-cyan">模板 8个</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">店铺模板</div><div class="mini-value">8</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">页面装修</div><div class="mini-value">24</div></div>
+          <div class="mini-metric green"><div class="mini-label">图片空间</div><div class="mini-value">1,562</div></div>
+          <div class="mini-metric purple"><div class="mini-label">品牌管理</div><div class="mini-value">36</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">财务管理</div><span class="tag tag-orange">待结算 ¥86万</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">今日营收</div><div class="mini-value">¥128万</div></div>
+          <div class="mini-metric green"><div class="mini-label">已结算</div><div class="mini-value">¥2.4M</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">导购佣金待结</div><div class="mini-value">¥12万</div></div>
+          <div class="mini-metric orange"><div class="mini-label">297分红待结</div><div class="mini-value">¥8.6万</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">数字员工中心</div><span class="tag tag-green">在线 12/12</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">今日处理工单</div><div class="mini-value">4,820</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">微信会话</div><div class="mini-value">2,140</div></div>
+          <div class="mini-metric green"><div class="mini-label">外呼接通</div><div class="mini-value">862</div></div>
+          <div class="mini-metric orange"><div class="mini-label">异常卡单</div><div class="mini-value">3</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">系统设置</div><span class="tag tag-gray">正常</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">系统日志</div><div class="mini-value">12,847</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">角色管理</div><div class="mini-value">5</div></div>
+          <div class="mini-metric green"><div class="mini-label">配送区域</div><div class="mini-value">32</div></div>
+          <div class="mini-metric purple"><div class="mini-label">店员权限</div><div class="mini-value">128</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 交易管理 ========== -->
+<div class="tab-panel" id="panel-trade">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">商品订单</div><div class="kpi-value">2,148<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥78.6万</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">拼团订单</div><div class="kpi-value">624<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥18.2万</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">秒杀订单</div><div class="kpi-value">842<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥22.4万</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">裂变订单</div><div class="kpi-value">228<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥9.2万</div></div>
+    <div class="kpi-card red"><div class="kpi-label">退款金额</div><div class="kpi-value">¥27,492<span class="unit">元</span></div><div class="kpi-sub">退款率 2.14%</div></div>
+    <div class="kpi-card green"><div class="kpi-label">好评率</div><div class="kpi-value">96.8<span class="unit">%</span></div><div class="kpi-sub">今日评论 412条</div></div>
+    <div class="kpi-card"><div class="kpi-label">待处理退款</div><div class="kpi-value">18<span class="unit">单</span></div><div class="kpi-sub">超时预警 2单</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">转化率</div><div class="kpi-value">4.82<span class="unit">%</span></div><div class="kpi-sub">全渠道漏斗</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">各订单类型渠道拆分</div><div class="panel-extra">单位：笔</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartOrderChannel"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">全渠道转化漏斗</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartFunnel"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">退款监控</div><span class="tag tag-red">退款率 2.14%</span></div>
+      <div class="panel-body">
+        <div class="chart-box-sm" id="chartRefund"></div>
+        <div style="margin-top:8px">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px">退款原因TOP5</div>
+          <div class="rank-list">
+            <li class="rank-item"><span class="rank-num">1</span><span class="rank-name">尺寸/度数不合适</span><span class="rank-val">32%</span><div class="rank-bar"><div class="rank-bar-fill" style="width:32%"></div></div></li>
+            <li class="rank-item"><span class="rank-num">2</span><span class="rank-name">商品质量问题</span><span class="rank-val">24%</span><div class="rank-bar"><div class="rank-bar-fill" style="width:24%"></div></div></li>
+            <li class="rank-item"><span class="rank-num">3</span><span class="rank-name">物流损坏</span><span class="rank-val">18%</span><div class="rank-bar"><div class="rank-bar-fill" style="width:18%"></div></div></li>
+            <li class="rank-item"><span class="rank-num">4</span><span class="rank-name">不想要/拍错</span><span class="rank-val">15%</span><div class="rank-bar"><div class="rank-bar-fill" style="width:15%"></div></div></li>
+            <li class="rank-item"><span class="rank-num">5</span><span class="rank-name">其他</span><span class="rank-val">11%</span><div class="rank-bar"><div class="rank-bar-fill" style="width:11%"></div></div></li>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">评论管理</div><span class="tag tag-green">好评率 96.8%</span></div>
+      <div class="panel-body">
+        <div class="chart-box-sm" id="chartComment"></div>
+        <div style="margin-top:8px">
+          <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px">待处理</div>
+          <div class="mini-metrics">
+            <div class="mini-metric orange"><div class="mini-label">待回复评论</div><div class="mini-value">24</div></div>
+            <div class="mini-metric red"><div class="mini-label">差评待处理</div><div class="mini-value">6</div></div>
+            <div class="mini-metric cyan"><div class="mini-label">负面关键词预警</div><div class="mini-value">3</div></div>
+            <div class="mini-metric green"><div class="mini-label">今日已回复</div><div class="mini-value">186</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">订单明细（按渠道/类型）</div><div class="panel-extra">展示TOP20</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>订单号</th><th>类型</th><th>渠道</th><th>门店</th><th>商品</th><th class="num">金额</th><th>状态</th><th>时间</th></tr></thead>
+          <tbody id="orderTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/orders" style="color:var(--cyan);text-decoration:none;font-size:12px">商品订单</a>
+<a href="/merchant/group-buy-orders" style="color:var(--cyan);text-decoration:none;font-size:12px">拼团订单</a>
+<a href="/merchant/flash-sale-orders" style="color:var(--cyan);text-decoration:none;font-size:12px">秒杀订单</a>
+<a href="/merchant/fission-orders" style="color:var(--cyan);text-decoration:none;font-size:12px">裂变订单</a>
+<a href="/merchant/comments" style="color:var(--cyan);text-decoration:none;font-size:12px">评论管理</a>
+<a href="/merchant/refunds" style="color:var(--cyan);text-decoration:none;font-size:12px">退款管理</a>
+</div></div>
+
+</div>
+
+<!-- ========== 门店导购 ========== -->
+<div class="tab-panel" id="panel-guide">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">门店总数</div><div class="kpi-value">204<span class="unit">家</span></div><div class="kpi-sub">营业中 186 / 休息 18</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">试戴门店</div><div class="kpi-value">68<span class="unit">家</span></div><div class="kpi-sub">试戴机 62台在线</div></div>
+    <div class="kpi-card green"><div class="kpi-label">非试戴门店</div><div class="kpi-value">136<span class="unit">家</span></div><div class="kpi-sub">直接上门数据</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">在岗导购</div><div class="kpi-value">524<span class="unit">人</span></div><div class="kpi-sub">人均业绩 ¥2,451</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">今日试戴人次</div><div class="kpi-value">1,247<span class="unit">次</span></div><div class="kpi-sub">试戴→下单转化 23%</div></div>
+    <div class="kpi-card"><div class="kpi-label">导购订单</div><div class="kpi-value">1,842<span class="unit">笔</span></div><div class="kpi-sub">试戴转化 684 / 自然 1158</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">试戴平均时长</div><div class="kpi-value">4.2<span class="unit">分钟</span></div><div class="kpi-sub">实时会话 38场</div></div>
+    <div class="kpi-card green"><div class="kpi-label">门店客单价对比</div><div class="kpi-value">¥386<span class="unit">/¥298</span></div><div class="kpi-sub">试戴店 / 非试戴店</div></div>
+  </div>
+
+  <div class="grid grid-23" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">试戴 vs 非试戴门店对比</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartStoreCompare"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">热门试戴商品TOP10</div></div>
+      <div class="panel-body"><ul class="rank-list" id="tryRank"></ul></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">导购业绩TOP10</div><div class="seg"><div class="seg-item active">业绩</div><div class="seg-item">订单量</div><div class="seg-item">客单价</div></div></div>
+      <div class="panel-body"><ul class="rank-list" id="guideRank"></ul></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">试戴记录统计</div></div>
+      <div class="panel-body">
+        <div class="chart-box-sm" id="chartTryRecord"></div>
+        <div class="mini-metrics" style="margin-top:10px">
+          <div class="mini-metric"><div class="mini-label">试戴总人次(今日)</div><div class="mini-value">1,247</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">下单转化数</div><div class="mini-value">287</div>
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/stores/1/customers" style="color:var(--cyan);text-decoration:none;font-size:12px">会员数据</a>
+<a href="/merchant/staff" style="color:var(--cyan);text-decoration:none;font-size:12px">员工管理</a>
+<a href="/merchant/guide-orders" style="color:var(--cyan);text-decoration:none;font-size:12px">导购订单</a>
+<a href="/merchant/guide-report" style="color:var(--cyan);text-decoration:none;font-size:12px">导购业绩报表</a>
+<a href="/merchant/tryon-sessions" style="color:var(--cyan);text-decoration:none;font-size:12px">试戴会话管理</a>
+<a href="/merchant/tryon-stats" style="color:var(--cyan);text-decoration:none;font-size:12px">试戴记录统计</a>
+</div></div>
+</div>
+          <div class="mini-metric green"><div class="mini-label">转化率</div><div class="mini-value">23.0%</div></div>
+          <div class="mini-metric orange"><div class="mini-label">平均试戴时长</div><div class="mini-value">4.2分</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">导购业绩报表</div><div class="panel-extra">按门店汇总</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>门店</th><th>类型</th><th>导购数</th><th class="num">订单数</th><th class="num">试戴转化</th><th class="num">自然到店</th><th class="num">业绩(元)</th><th class="num">客单价</th><th>完成率</th></tr></thead>
+          <tbody id="guideTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 商品库存 ========== -->
+<div class="tab-panel" id="panel-goods">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">在售商品</div><div class="kpi-value">2,847<span class="unit">款</span></div><div class="kpi-sub">动销率 78.3%</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">今日入库</div><div class="kpi-value">1,842<span class="unit">件</span></div><div class="kpi-sub">采购 1200 / 调拨 642</div></div>
+    <div class="kpi-card green"><div class="kpi-label">今日出库</div><div class="kpi-value">3,248<span class="unit">件</span></div><div class="kpi-sub">线上 1420 / 门店 1680 / 其他 148</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">库存总量</div><div class="kpi-value">48,620<span class="unit">件</span></div><div class="kpi-sub">库存周转 32天</div></div>
+    <div class="kpi-card red"><div class="kpi-label">低于安全库存</div><div class="kpi-value">12<span class="unit">款</span></div><div class="kpi-sub">需紧急补货</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">滞压库存</div><div class="kpi-value">86<span class="unit">款</span></div><div class="kpi-sub">90天未动销</div></div>
+    <div class="kpi-card"><div class="kpi-label">待盘点门店</div><div class="kpi-value">8<span class="unit">家</span>
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/products" style="color:var(--cyan);text-decoration:none;font-size:12px">商品列表</a>
+<a href="/merchant/products/create" style="color:var(--cyan);text-decoration:none;font-size:12px">发布商品</a>
+<a href="/merchant/categories" style="color:var(--cyan);text-decoration:none;font-size:12px">商品分类</a>
+<a href="/merchant/inventory/inbounds" style="color:var(--cyan);text-decoration:none;font-size:12px">入库管理</a>
+<a href="/merchant/inventory/outbounds" style="color:var(--cyan);text-decoration:none;font-size:12px">出库管理</a>
+<a href="/merchant/inventory/stocktakes" style="color:var(--cyan);text-decoration:none;font-size:12px">盘点管理</a>
+<a href="/merchant/inventory/overview" style="color:var(--cyan);text-decoration:none;font-size:12px">库存总览</a>
+</div></div>
+</div><div class="kpi-sub">盘点完成率 96%</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">AI自动入库</div><div class="kpi-value">642<span class="unit">件</span></div><div class="kpi-sub">今日自动上架</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">进销存动态</div><div class="panel-extra">近14天</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartInventory"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">出库类型分布</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartOutType"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">商品分类分布</div></div>
+      <div class="panel-body"><div class="chart-box-sm" id="chartCategory"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">库存预警明细</div><span class="tag tag-red">12款</span></div>
+      <div class="panel-body">
+        <ul class="rank-list" id="stockAlertDetail"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">进销存明细</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>商品编码</th><th>商品名称</th><th>分类</th><th>供应商</th><th class="num">入库</th><th class="num">出库</th><th class="num">库存余量</th><th class="num">安全库存</th><th>状态</th></tr></thead>
+          <tbody id="inventoryTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 营销活动 ========== -->
+<div class="tab-panel" id="panel-marketing">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">进行中活动</div><div class="kpi-value">24<span class="unit">个</span></div><div class="kpi-sub">今日新增 3个</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">秒杀订单</div><div class="kpi-value">842<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥22.4万</div></div>
+    <div class="kpi-card green"><div class="kpi-label">拼团成团率</div><div class="kpi-value">68<span class="unit">%</span></div><div class="kpi-sub">开团 918 / 成团 624</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">裂变新增</div><div class="kpi-value">1,205<span class="unit">人</span></div><div class="kpi-sub">裂变订单 228笔</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">优惠券核销率</div><div class="kpi-value">42<span class="unit">%</span></div><div class="kpi-sub">发放 8,420 / 核销 3,536</div></div>
+    <div class="kpi-card"><div class="kpi-label">多副折扣订单</div><div class="kpi-value">342<span class="unit">笔</span></div><div class="kpi-sub">客单价提升 28%</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">脸型推荐转化</div><div class="kpi-value">18.6<span class="unit">%</span></div><div class="kpi-sub">推荐点击 2,840次</div></div>
+    <div class="kpi-card green"><div class="kpi-label">配镜套餐</div><div class="kpi-value">186<span class="unit">笔</span></div><div class="kpi-sub">套餐渗透率 12%</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">各营销活动效果对比</div><div class="panel-extra">订单量 vs 销售额</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartMarketing"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">活动渠道分布</div>
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/coupons" style="color:var(--cyan);text-decoration:none;font-size:12px">优惠券</a>
+<a href="/merchant/flash-sale" style="color:var(--cyan);text-decoration:none;font-size:12px">秒杀</a>
+<a href="/merchant/group-buy" style="color:var(--cyan);text-decoration:none;font-size:12px">拼团管理</a>
+<a href="/merchant/group-buy-levels" style="color:var(--cyan);text-decoration:none;font-size:12px">阶梯拼团</a>
+<a href="/merchant/fission-orders" style="color:var(--cyan);text-decoration:none;font-size:12px">裂变</a>
+<a href="/merchant/multi-discounts" style="color:var(--cyan);text-decoration:none;font-size:12px">多副折扣</a>
+<a href="/merchant/price-zones" style="color:var(--cyan);text-decoration:none;font-size:12px">价格专区</a>
+<a href="/merchant/face-recommends" style="color:var(--cyan);text-decoration:none;font-size:12px">脸型推荐</a>
+<a href="/merchant/optical-packages" style="color:var(--cyan);text-decoration:none;font-size:12px">配镜套餐</a>
+</div></div>
+</div>
+      <div class="panel-body"><div class="chart-box" id="chartMktChannel"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-3" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">秒杀活动</div><span class="tag tag-orange">进行中 6</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric orange"><div class="mini-label">参与商品</div><div class="mini-value">142款</div></div>
+          <div class="mini-metric"><div class="mini-label">订单量</div><div class="mini-value">842</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">销售额</div><div class="mini-value">¥22.4万</div></div>
+          <div class="mini-metric green"><div class="mini-label">核销率</div><div class="mini-value">86%</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">拼团/阶梯拼团</div><span class="tag tag-cyan">进行中 8</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric cyan"><div class="mini-label">开团数</div><div class="mini-value">918</div></div>
+          <div class="mini-metric green"><div class="mini-label">成团数</div><div class="mini-value">624</div></div>
+          <div class="mini-metric"><div class="mini-label">成团率</div><div class="mini-value">68%</div></div>
+          <div class="mini-metric orange"><div class="mini-label">参团人数</div><div class="mini-value">2,140</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">297裂变</div><span class="tag tag-purple">进行中 4</span></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric purple"><div class="mini-label">裂变新增</div><div class="mini-value">1,205</div></div>
+          <div class="mini-metric"><div class="mini-label">裂变订单
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/shop-templates" style="color:var(--cyan);text-decoration:none;font-size:12px">店铺模板</a>
+<a href="/merchant/decorations" style="color:var(--cyan);text-decoration:none;font-size:12px">页面装修</a>
+<a href="/merchant/media" style="color:var(--cyan);text-decoration:none;font-size:12px">图片空间</a>
+<a href="/merchant/brands" style="color:var(--cyan);text-decoration:none;font-size:12px">品牌管理</a>
+<a href="/merchant/store-config" style="color:var(--cyan);text-decoration:none;font-size:12px">店铺配置</a>
+</div></div>
+</div><div class="mini-value">228</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">获客成本</div><div class="mini-value">¥8.6</div></div>
+          <div class="mini-metric green"><div class="mini-label">裂变系数</div><div class="mini-value">1.8</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">营销活动明细</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>活动名称</th><th>类型</th><th>渠道</th><th>状态</th><th class="num">开始时间</th><th class="num">结束时间</th><th class="num">订单量</th><th class="num">销售额</th><th class="num">ROI</th></tr></thead>
+          <tbody id="marketingTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 内容短视频 ========== -->
+<div class="tab-panel" id="panel-decoration">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">内容总量</div><div class="kpi-value">1,562<span class="unit">篇</span></div><div class="kpi-sub">今日生成 48篇</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">待审核内容</div><div class="kpi-value">8<span class="unit">篇</span></div><div class="kpi-sub">超时 1篇</div></div>
+    <div class="kpi-card green"><div class="kpi-label">已生成视频</div><div class="kpi-value">834<span class="unit">条</span></div><div class="kpi-sub">今日生成 32条</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">各平台上架</div><div class="kpi-value">682<span class="unit">条</span></div><div class="kpi-sub">抖音 280 / 快手 180 / 小红书 222</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">引流订单</div><div class="kpi-value">326<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥12.8万</div></div>
+    <div class="kpi-card"><div class="kpi-label">引流转化率</div><div class="kpi-value">3.8<span class="unit">%</span></div><div class="kpi-sub">曝光→下单</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">内容Agent在线</div><div class="kpi-value">4<span class="unit">/4</span></div><div class="kpi-sub">创作/审核/视频/分发</div></div>
+    <div class="kpi-card green"><div class="kpi-label">平均生产时长</div><div class="kpi-value">12<span class="unit">分钟</span></div><div class="kpi-sub">创作→审核→视频</div></div>
+  </div>
+
+  <div class="grid grid-23" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">店铺装修概览</div><div class="panel-extra">实时工单流转</div></div>
+      <div class="panel-body">
+        <div class="flow-row">
+          <div class="flow-node done">内容创作<br><span style="font-size:10px;opacity:.7">48篇/日</span></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-node active">内容审核<br><span style="font-size:10px;opacity:.7">8篇待审</span></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-node">视频生成<br><span style="font-size:10px;opacity:.7">32条/日</span></div>
+          <span class="flow-arrow">→</span>
+          <div class="flow-node">平台分发<br><span style="font-size:10px;opacity:.7">682条已上架</span></div>
+        </div>
+        <div class="chart-box-sm" id="chartContentFlow"></div>
+      </div>
+    
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/finance" style="color:var(--cyan);text-decoration:none;font-size:12px">财务概览</a>
+<a href="/merchant/settlements" style="color:var(--cyan);text-decoration:none;font-size:12px">对账单</a>
+<a href="/merchant/withdrawals" style="color:var(--cyan);text-decoration:none;font-size:12px">提现管理</a>
+<a href="/merchant/guide-settlements" style="color:var(--cyan);text-decoration:none;font-size:12px">导购佣金结算</a>
+<a href="/merchant/profit-settlements" style="color:var(--cyan);text-decoration:none;font-size:12px">297分红结算</a>
+</div></div>
+</div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">各平台上架分布</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartPlatform"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">短视频引流效果</div><div class="panel-extra">近14天</div></div>
+      <div class="panel-body"><div class="chart-box-sm" id="chartVideoEffect"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">热门内容TOP10</div><div class="panel-extra">按引流订单</div></div>
+      <div class="panel-body"><ul class="rank-list" id="contentRank"></ul></div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 财务结算 ========== -->
+<div class="tab-panel" id="panel-finance">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">今日营收</div><div class="kpi-value">¥1,284,650<span class="unit">元</span></div><div class="kpi-sub"><span class="up">↑ 12.3%</span> 较昨日</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">平台净收入</div><div class="kpi-value">¥385,395<span class="unit">元</span></div><div class="kpi-sub">净收入率 30%</div></div>
+    <div class="kpi-card green"><div class="kpi-label">已结算金额</div><div class="kpi-value">¥2,400,000<span class="unit">元</span></div><div class="kpi-sub">本月累计</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">待结算金额</div><div class="kpi-value">¥860,000<span class="unit">元</span></div><div class="kpi-sub">结算中 12笔</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">导购佣金待结</div><div class="kpi-value">¥120,000<span class="unit">元</span></div><div class="kpi-sub">涉及 186人</div></div>
+    <div class="kpi-card"><div class="kpi-label">297分红待结</div><div class="kpi-value">¥86,000<span class="unit">元</span></div><div class="kpi-sub">本季度</div></div>
+    <div class="kpi-card red"><div class="kpi-label">异常账单</div><div class="kpi-value">3<span class="unit">笔</span></div><div class="kpi-sub">需人工核对</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">提现处理中</div><div class="kpi-value">18<span class="unit">笔</span></div><div class="kpi-sub">金额 ¥42万</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">营收趋势</div><div class="panel-extra">近30天</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartRevenue"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">收入构成</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartIncomeType"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">结算进度</div></div>
+      <div class="panel-body">
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>对账单生成</span><span style="color:var(--green)">98%</span></div>
+          <div class="progress"><div class="progress-fill" style="width:98%;background:var(--green)"></div></div>
+        
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/erp/agent" style="color:var(--cyan);text-decoration:none;font-size:12px">Agent状态</a>
+<a href="/merchant/wechat" style="color:var(--cyan);text-decoration:none;font-size:12px">微信</a>
+<a href="/merchant/voice-calls" style="color:var(--cyan);text-decoration:none;font-size:12px">外呼</a>
+<a href="/merchant/distributes" style="color:var(--cyan);text-decoration:none;font-size:12px">分发管理</a>
+</div></div>
+</div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>导购佣金结算</span><span style="color:var(--gold)">72%</span></div>
+          <div class="progress"><div class="progress-fill" style="width:72%;background:var(--gold)"></div></div>
+        </div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>297分红结算</span><span style="color:var(--cyan)">45%</span></div>
+          <div class="progress"><div class="progress-fill" style="width:45%;background:var(--cyan)"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>提现处理</span><span style="color:var(--orange)">60%</span></div>
+          <div class="progress"><div class="progress-fill" style="width:60%;background:var(--orange)"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">对账单明细</div></div>
+      <div class="panel-body" style="padding:0">
+        <div style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr><th>账单周期</th><th>门店/渠道</th><th class="num">订单数</th><th class="num">营收</th><th class="num">退款</th><th class="num">净收入</th><th>状态</th></tr></thead>
+            <tbody id="financeTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 数字员工 ========== -->
+<div class="tab-panel" id="panel-agent">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">Agent总数</div><div class="kpi-value">12<span class="unit">个</span></div><div class="kpi-sub">在线 12 / 异常 0</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">今日处理工单</div><div class="kpi-value">4,820<span class="unit">单</span></div><div class="kpi-sub">成功率 99.2%</div></div>
+    <div class="kpi-card green"><div class="kpi-label">微信Agent会话</div><div class="kpi-value">2,140<span class="unit">场</span></div><div class="kpi-sub">实时在线 86场</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">外呼Agent接通</div><div class="kpi-value">862<span class="unit">通</span></div><div class="kpi-sub">接通率 68%</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">分发管理任务</div><div class="kpi-value">1,818<span class="unit">个</span></div><div class="kpi-sub">完成率 94%</div></div>
+    <div class="kpi-card red"><div class="kpi-label">异常卡单</div><div class="kpi-value">3<span class="unit">单</span></div><div class="kpi-sub">需人工介入</div></div>
+    <div class="kpi-card"><div class="kpi-label">n+8流程进度</div><div class="kpi-value">68<span class="unit">%</span></div><div class="kpi-sub">当前节点 第6步</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">平均处理时长</div><div class="kpi-value">3.2<span class="unit">分钟</span></div><div class="kpi-sub">较昨日 ↓ 0.4分</div></div>
+  </div>
+
+  <div class="panel" style="margin-bottom:12px">
+    <div class="panel-head"><div class="panel-title">n+8 全流程运行监控</div><div class="panel-extra">实时节点状态</div></div>
+    <div class="panel-body">
+      <div class="flow-row" style="margin-bottom:16px">
+        <div class="flow-node done">①需求接入</div><span class="flow-arrow">→</span>
+        <div class="flow-node done">②意图识别</div><span class="flow-arrow">→</span>
+        <div class="flow-node done">③任务分配</div><span class="flow-arrow">→</span>
+        <div class="flow-node done">④数据准备</div><span class="flow-arrow">→</span>
+        <div class="flow-node done">⑤内容生成</div><span class="flow-arrow">→</span>
+        <div class="flow-node active">⑥审核校验</div><span class="flow-arrow">→</span>
+        <div class="flow-node">⑦执行分发</div><span class="flow-arrow">→</span>
+        <div class="flow-node">⑧结果反馈</div>
+      </div>
+      <div class="chart-box-sm" id="chartFlow"></div>
+    </div>
+  </div>
+
+  <div class="grid grid-3" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">Agent状态分布</div></div>
+      <div class="panel-body"><div class="chart-box-sm" id="chartAgentStatus"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">各Agent处理量</div></div>
+      <div class="panel-body"><div class="chart-box-sm" id="chartAgentLoad"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">异常卡单明细</div><span class="tag tag-red">3单</span></div>
+      <div class="panel-body">
+        <ul class="rank-list">
+          <li class="rank-item"><span class="rank-num">!</span><span class="rank-name">微信Agent #W082 会话超时</span><span class="rank-val" style="color:var(--red)">15分</span></li>
+          <li class="rank-item"><span class="rank-num">!</span><span class="rank-name">外呼Agent #C031 号码异常</span><span class="rank-val" style="color:var(--orange)">8分</span></li>
+          <li class="rank-item"><span class="rank-num">!</span><span class="rank-name">分发Agent #D012 平台限流</span><span class="rank-val" style="color:var(--orange)">5分</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">Agent工单明细</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>工单号</th><th>Agent类型</th><th>任务描述</th><th>当前节点</th><th class="num">处理时长</th><th>状态</th><th>开始时间</th></tr></thead>
+          <tbody id="agentTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 系统运维 ========== -->
+<div class="tab-panel" id="panel-system">
+  <div class="kpi-row">
+    <div class="kpi-card"><div class="kpi-label">系统运行状态</div><div class="kpi-value" style="color:var(--green)">正常</div><div class="kpi-sub">运行时长 128天</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">核心接口成功率</div><div class="kpi-value">99.94<span class="unit">%</span></div><div class="kpi-sub">今日调用 28.6万次</div></div>
+    <div class="kpi-card green"><div class="kpi-label">物流配置生效</div><div class="kpi-value">42<span class="unit">套</span></div><div class="kpi-sub">配送区域覆盖 318城</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">店铺模板在用</div><div class="kpi-value">18<span class="unit">套</span></div><div class="kpi-sub">页面装修生效 204店</div></div>
+    <div class="kpi-card purple"><div class="kpi-label">角色总数</div><div class="kpi-value">24<span class="unit">个</span></div><div class="kpi-sub">在线店员 524人</div></div>
+    <div class="kpi-card red"><div class="kpi-label">权限异常账号</div><div class="kpi-value">2<span class="unit">个</span></div><div class="kpi-sub">需复核</div></div>
+    <div class="kpi-card"><div class="kpi-label">今日系统日志</div><div class="kpi-value">48,620<span class="unit">条</span></div><div class="kpi-sub">错误日志 86条</div></div>
+    <div class="kpi-card cyan"><div class="kpi-label">系统告警</div><div class="kpi-value">5<span class="unit">条</span></div><div class="kpi-sub">已处理 3 / 待处理 2</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">系统接口性能</div><div class="panel-extra">近24小时</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartSystem"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">错误日志TOP类型</div></div>
+      <div class="panel-body"><div class="chart-box" id="chartErrorLog"></div></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:12px">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">系统告警滚动</div><span class="tag tag-orange">待处理 2</span></div>
+      <div class="panel-body">
+        <div class="alert-scroll" style="height:auto">
+          <div class="alert-item"><span class="tag tag-red">严重</span><span class="alert-time">14:32:18</span> 订单服务接口响应超时，持续2分钟</div>
+          <div class="alert-item"><span class="tag tag-orange">警告</span><span class="alert-time">14:18:05</span> 库存同步延迟，涉及3家门店</div>
+          <div class="alert-item"><span class="tag tag-orange">警告</span><span class="alert-time">13:56:42</span> 微信Agent会话队列积压42条</div>
+          <div class="alert-item"><span class="tag tag-cyan">提示</span><span class="alert-time">13:42:10</span> 系统自动备份完成</div>
+          <div class="alert-item"><span class="tag tag-cyan">提示</span><span class="alert-time">12:30:00</span> 物流运费配置更新已生效</div>
+          <div class="alert-item"><span class="tag tag-green">恢复</span><span class="alert-time">11:20:33</span> 支付网关异常已恢复</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title">系统配置概览</div></div>
+      <div class="panel-body">
+        <div class="mini-metrics">
+          <div class="mini-metric"><div class="mini-label">物流运费模板</div><div class="mini-value">42套</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">配送区域覆盖</div><div class="mini-value">318城</div></div>
+          <div class="mini-metric green"><div class="mini-label">店铺模板</div><div class="mini-value">18套</div></div>
+          <div class="mini-metric orange"><div class="mini-label">品牌管理</div><div class="mini-value">86个</div></div>
+          <div class="mini-metric purple"><div class="mini-label">角色配置</div><div class="mini-value">24个</div></div>
+          <div class="mini-metric"><div class="mini-label">店员账号</div><div class="mini-value">642个</div></div>
+          <div class="mini-metric cyan"><div class="mini-label">图片空间使用</div><div class="mini-value">68%</div></div>
+          <div class="mini-metric green"><div class="mini-label">店铺配置生效</div><div class="mini-value">204店</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">系统日志明细</div><div class="panel-extra">最近错误日志</div></div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>时间</th><th>级别</th><th>模块</th><th>日志内容</th><th>操作人</th><th>IP</th></tr></thead>
+          <tbody id="logTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<div style="margin-top:16px;padding:12px;background:var(--panel2);border-radius:4px;border:1px solid var(--border)">
+<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px">快捷导航</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a href="/merchant/shipping-zones" style="color:var(--cyan);text-decoration:none;font-size:12px">物流运费</a>
+<a href="/merchant/roles" style="color:var(--cyan);text-decoration:none;font-size:12px">角色管理</a>
+<a href="/merchant/sys-logs" style="color:var(--cyan);text-decoration:none;font-size:12px">系统日志</a>
+</div></div>
+</div>
+
+</div><!-- end content -->
+
+<script>
+// ===== 时钟 =====
+function updateClock(){
+  const now=new Date();
+  const h=String(now.getHours()).padStart(2,'0');
+  const m=String(now.getMinutes()).padStart(2,'0');
+  const s=String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clockText').textContent=h+':'+m+':'+s;
+  const days=['周日','周一','周二','周三','周四','周五','周六'];
+  document.getElementById('dateText').textContent=now.getFullYear()+'年'+(now.getMonth()+1)+'月'+now.getDate()+'日 '+days[now.getDay()];
+}
+updateClock();setInterval(updateClock,1000);
+
+// ===== Tab切换 =====
+const tabs=document.querySelectorAll('.tab');
+const panels=document.querySelectorAll('.tab-panel');
+tabs.forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    tabs.forEach(t=>t.classList.remove('active'));
+    panels.forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+    setTimeout(()=>{window.dispatchEvent(new Event('resize'));},50);
+  });
+});
+
+// ===== 通用色板 =====
+const COLORS={gold:'#d4a853',cyan:'#4a9eff',green:'#2ecc71',orange:'#f39c12',red:'#e74c3c',purple:'#9b59b6',text:'#e8edf5',dim:'#8a9bb5',mute:'#5a6b85',border:'#1e3a5f'};
+const chartTextStyle={color:COLORS.dim,fontSize:11};
+const axisLine={lineStyle:{color:COLORS.border}};
+const splitLine={lineStyle:{color:'rgba(30,58,95,.3)',type:'dashed'}};
+
+// ===== 图表实例管理 =====
+const charts={};
+function initChart(id,option){
+  const el=document.getElementById(id);
+  if(!el)return;
+  const c=echarts.init(el);
+  c.setOption(option);
+  new ResizeObserver(()=>c.resize()).observe(el);
+  charts[id]=c;
+  return c;
+}
+
+// ===== 总览：交易趋势 =====
+const trendData={
+  today:{x:['00','02','04','06','08','10','12','14','16','18','20','22'],y:[12,8,5,6,28,86,124,142,156,138,96,52]},
+  week:{x:['8/20','8/21','8/22','8/23','8/24','8/25','8/26'],y:[86,92,78,105,118,114,128]},
+  month:{x:Array.from({length:30},(_,i)=>(i+1)+'日'),y:Array.from({length:30},()=>Math.round(60+Math.random()*80))}
+};
+function renderTrend(range){
+  const d=trendData[range];
+  initChart('chartTrend',{
+    tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+    legend:{data:['交易额(万)','订单数(百)'],textStyle:chartTextStyle,top:0,right:10},
+    grid:{left:'3%',right:'4%',bottom:'3%',top:'18%',containLabel:true},
+    xAxis:{type:'category',data:d.x,axisLine,axisLabel:chartTextStyle},
+    yAxis:[
+      {type:'value',name:'万元',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+      {type:'value',name:'百笔',axisLine,axisLabel:chartTextStyle,splitLine:{show:false},nameTextStyle:chartTextStyle}
+    ],
+    series:[
+      {name:'交易额(万)',type:'line',data:d.y,smooth:true,itemStyle:{color:COLORS.gold},lineStyle:{width:2},areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(212,168,83,.25)'},{offset:1,color:'rgba(212,168,83,0)'}]}}},
+      {name:'订单数(百)',type:'line',data:d.y.map(v=>Math.round(v*0.3)),smooth:true,yAxisIndex:1,itemStyle:{color:COLORS.cyan},lineStyle:{width:2}}
+    ]
+  });
+}
+renderTrend('today');
+document.querySelectorAll('#trendSeg .seg-item').forEach(item=>{
+  item.addEventListener('click',()=>{
+    document.querySelectorAll('#trendSeg .seg-item').forEach(i=>i.classList.remove('active'));
+    item.classList.add('active');
+    renderTrend(item.dataset.range);
+  });
+});
+
+// ===== 总览：渠道分布 =====
+initChart('chartChannel',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['45%','70%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:11,fontWeight:600},
+    data:[
+      {value:48,name:'门店',itemStyle:{color:COLORS.gold}},
+      {value:35,name:'线上',itemStyle:{color:COLORS.cyan}},
+      {value:17,name:'渠道',itemStyle:{color:COLORS.purple}}
+    ]
+  }]
+});
+
+// ===== 总览：订单类型 =====
+initChart('chartOrderType',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  grid:{left:'3%',right:'5%',bottom:'3%',top:'10%',containLabel:true},
+  xAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  yAxis:{type:'category',data:['裂变订单','秒杀订单','拼团订单','商品订单'],axisLine,axisLabel:chartTextStyle},
+  series:[{
+    type:'bar',data:[
+      {value:9.2,itemStyle:{color:COLORS.purple}},
+      {value:22.4,itemStyle:{color:COLORS.orange}},
+      {value:18.2,itemStyle:{color:COLORS.cyan}},
+      {value:78.6,itemStyle:{color:COLORS.gold}}
+    ],
+    barWidth:18,label:{show:true,position:'right',formatter:'{c}万',color:COLORS.dim,fontSize:11}
+  }]
+});
+
+// ===== 排行数据 =====
+const storeRankData=[
+  {name:'苏州观前街旗舰店',val:'¥48,620',pct:100},
+  {name:'上海南京西路店',val:'¥42,180',pct:87},
+  {name:'杭州武林广场店',val:'¥38,450',pct:79},
+  {name:'南京新街口店',val:'¥35,200',pct:72},
+  {name:'无锡崇安寺店',val:'¥31,800',pct:65},
+  {name:'宁波天一广场店',val:'¥28,600',pct:59},
+  {name:'常州南大街店',val:'¥25,400',pct:52},
+  {name:'徐州彭城广场店',val:'¥22,800',pct:47},
+  {name:'南通南大街店',val:'¥20,600',pct:42},
+  {name:'扬州文昌阁店',val:'¥18,200',pct:37}
+];
+function renderRank(id,data){
+  const el=document.getElementById(id);
+  if(!el)return;
+  el.innerHTML=data.map(d=>'<li class="rank-item"><span class="rank-num">'+(data.indexOf(d)+1)+'</span><span class="rank-name">'+d.name+'</span><span class="rank-val">'+d.val+'</span><div class="rank-bar"><div class="rank-bar-fill" style="width:'+d.pct+'%"></div></div></li>').join('');
+}
+renderRank('storeRank',storeRankData);
+
+const stockAlertData=[
+  {name:'暴龙BL3021 黑金',val:'仅剩3件',pct:15},
+  {name:'陌森MJ5018 透灰',val:'仅剩5件',pct:22},
+  {name:'帕莎PS1024 玳瑁',val:'仅剩6件',pct:28},
+  {name:'海俪恩HN2086 茶',val:'仅剩8件',pct:35},
+  {name:'亓那QN3015 黑',val:'仅剩9件',pct:40},
+  {name:'雷朋RB3025 银',val:'仅剩10件',pct:45}
+];
+renderRank('stockAlert',stockAlertData);
+
+// ===== 交易：订单类型渠道拆分 =====
+initChart('chartOrderChannel',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  legend:{data:['门店','线上','渠道'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:['商品订单','拼团订单','秒杀订单','裂变订单'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  series:[
+    {name:'门店',type:'bar',stack:'total',data:[1080,320,410,108],itemStyle:{color:COLORS.gold},barWidth:30},
+    {name:'线上',type:'bar',stack:'total',data:[720,210,310,84],itemStyle:{color:COLORS.cyan}},
+    {name:'渠道',type:'bar',stack:'total',data:[348,94,122,36],itemStyle:{color:COLORS.purple}}
+  ]
+});
+
+// ===== 交易：转化漏斗 =====
+initChart('chartFunnel',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,formatter:'{b}: {c}'},
+  series:[{
+    type:'funnel',left:'10%',top:10,bottom:10,width:'80%',
+    min:0,max:100,minSize:'0%',maxSize:'100%',sort:'descending',gap:2,
+    label:{show:true,position:'inside',formatter:p=>p.name+' '+p.value+'%',color:'#0a1628',fontSize:12,fontWeight:600},
+    data:[
+      {value:100,name:'曝光',itemStyle:{color:COLORS.gold}},
+      {value:68,name:'访问',itemStyle:{color:COLORS.cyan}},
+      {value:42,name:'加购',itemStyle:{color:COLORS.green}},
+      {value:28,name:'下单',itemStyle:{color:COLORS.orange}},
+      {value:24,name:'支付',itemStyle:{color:COLORS.purple}}
+    ]
+  }]
+});
+
+// ===== 交易：退款趋势 =====
+initChart('chartRefund',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'10%',containLabel:true},
+  xAxis:{type:'category',data:['8/20','8/21','8/22','8/23','8/24','8/25','8/26'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',name:'笔',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+  series:[{type:'line',data:[62,58,72,48,55,68,52],smooth:true,itemStyle:{color:COLORS.red},areaStyle:{color:'rgba(231,76,60,.15)'},lineStyle:{width:2}}]
+});
+
+// ===== 交易：评论分布 =====
+initChart('chartComment',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['40%','65%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:11,fontWeight:600},
+    data:[
+      {value:399,name:'好评',itemStyle:{color:COLORS.green}},
+      {value:18,name:'中评',itemStyle:{color:COLORS.orange}},
+      {value:13,name:'差评',itemStyle:{color:COLORS.red}}
+    ]
+  }]
+});
+
+// ===== 订单明细表 =====
+const orderTypes=['商品订单','拼团订单','秒杀订单','裂变订单'];
+const channels=['门店','线上','渠道'];
+const orderStatus=[{t:'已完成',c:'tag-green'},{t:'待发货',c:'tag-orange'},{t:'已发货',c:'tag-cyan'},{t:'退款中',c:'tag-red'}];
+const goodsNames=['暴龙BL3021太阳镜','陌森MJ5018光学镜','帕莎PS1024墨镜','海俪恩HN2086','亓那QN3015','雷朋RB3025','博士伦隐形眼镜','海昌护理液'];
+let orderTableHtml='';
+const currentStoreName = /*[[${storeName}]]*/ '当前门店';
+for(let i=0;i<15;i++){
+  const st=orderStatus[Math.floor(Math.random()*orderStatus.length)];
+  const amt=(Math.random()*800+100).toFixed(2);
+  orderTableHtml+='<tr><td style="font-family:var(--mono);font-size:11px">DD20260826'+String(10000+i).slice(1)+'</td><td>'+orderTypes[Math.floor(Math.random()*4)]+'</td><td>'+channels[Math.floor(Math.random()*3)]+'</td><td>'+currentStoreName+'</td><td>'+goodsNames[Math.floor(Math.random()*goodsNames.length)]+'</td><td class="num">¥'+amt+'</td><td><span class="tag '+st.c+'">'+st.t+'</span></td><td style="font-family:var(--mono);font-size:11px;color:var(--text-dim)">14:'+String(10+i).slice(-2)+':'+String(Math.floor(Math.random()*60)).padStart(2,'0')+'</td></tr>';
+}
+document.getElementById('orderTable').innerHTML=orderTableHtml;
+
+// ===== 门店：试戴vs非试戴对比 =====
+initChart('chartStoreCompare',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  legend:{data:['试戴门店','非试戴门店'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:['订单数','客单价','转化率','复购率','连带率'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  series:[
+    {name:'试戴门店',type:'bar',data:[684,386,28,35,1.8],itemStyle:{color:COLORS.gold},barWidth:22,label:{show:true,position:'top',color:COLORS.dim,fontSize:10}},
+    {name:'非试戴门店',type:'bar',data:[1158,298,16,22,1.3],itemStyle:{color:COLORS.cyan},barWidth:22,label:{show:true,position:'top',color:COLORS.dim,fontSize:10}}
+  ]
+});
+
+// ===== 门店：热门试戴商品 =====
+const tryRankData=[
+  {name:'暴龙BL3021 黑金',val:'186次',pct:100},
+  {name:'陌森MJ5018 透灰',val:'162次',pct:87},
+  {name:'帕莎PS1024 玳瑁',val:'148次',pct:80},
+  {name:'雷朋RB3025 银',val:'132次',pct:71},
+  {name:'海俪恩HN2086 茶',val:'118次',pct:63},
+  {name:'亓那QN3015 黑',val:'105次',pct:56},
+  {name:'暴龙BL6081 透',val:'92次',pct:49},
+  {name:'陌森MJ7012 棕',val:'84次',pct:45},
+  {name:'帕莎PS2056 黑',val:'76次',pct:41},
+  {name:'海俪恩HN3015 灰',val:'68次',pct:37}
+];
+renderRank('tryRank',tryRankData);
+
+// ===== 门店：导购业绩排行 =====
+const guideRankData=[
+  {name:'王芳(苏州观前)',val:'¥18,620',pct:100},
+  {name:'李明(上海南京西)',val:'¥16,480',pct:89},
+  {name:'张静(杭州武林)',val:'¥15,200',pct:82},
+  {name:'陈磊(南京新街)',val:'¥14,100',pct:76},
+  {name:'刘婷(无锡崇安)',val:'¥13,200',pct:71},
+  {name:'赵强(宁波天一)',val:'¥12,400',pct:67},
+  {name:'孙丽(常州南大)',val:'¥11,800',pct:63},
+  {name:'周伟(徐州彭城)',val:'¥10,600',pct:57},
+  {name:'吴敏(南通南大)',val:'¥9,800',pct:53},
+  {name:'郑浩(扬州文昌)',val:'¥8,600',pct:46}
+];
+renderRank('guideRank',guideRankData);
+
+// ===== 门店：试戴记录统计 =====
+initChart('chartTryRecord',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['试戴人次','下单转化'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'18%',containLabel:true},
+  xAxis:{type:'category',data:['8/20','8/21','8/22','8/23','8/24','8/25','8/26'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  series:[
+    {name:'试戴人次',type:'bar',data:[980,1050,920,1180,1240,1180,1247],itemStyle:{color:COLORS.gold},barWidth:18},
+    {name:'下单转化',type:'line',data:[210,245,198,280,295,278,287],smooth:true,itemStyle:{color:COLORS.green},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 导购业绩表 =====
+let guideTableHtml='';
+const guideStores=[
+  {name:'苏州观前街旗舰店',type:'试戴店',guides:12,orders:186,tryConv:86,natural:100,rev:186200,avg:386,rate:92},
+  {name:'上海南京西路店',type:'试戴店',guides:10,orders:162,tryConv:72,natural:90,rev:164800,avg:398,rate:88},
+  {name:'杭州武林广场店',type:'试戴店',guides:9,orders:148,tryConv:68,natural:80,rev:152000,avg:372,rate:85},
+  {name:'南京新街口店',type:'非试戴店',guides:8,orders:142,tryConv:0,natural:142,rev:118000,avg:298,rate:78},
+  {name:'无锡崇安寺店',type:'非试戴店',guides:7,orders:128,tryConv:0,natural:128,rev:106000,avg:286,rate:72},
+  {name:'宁波天一广场店',type:'试戴店',guides:8,orders:118,tryConv:52,natural:66,rev:124000,avg:362,rate:80},
+  {name:'常州南大街店',type:'非试戴店',guides:6,orders:105,tryConv:0,natural:105,rev:88000,avg:278,rate:68},
+  {name:'徐州彭城广场店',type:'非试戴店',guides:6,orders:96,tryConv:0,natural:96,rev:76000,avg:268,rate:62}
+];
+guideStores.forEach(s=>{
+  const rateColor=s.rate>=80?'var(--green)':s.rate>=70?'var(--orange)':'var(--red)';
+  guideTableHtml+='<tr><td>'+s.name+'</td><td><span class="tag '+(s.type==='试戴店'?'tag-gold':'tag-gray')+'">'+s.type+'</span></td><td class="num">'+s.guides+'</td><td class="num">'+s.orders+'</td><td class="num">'+s.tryConv+'</td><td class="num">'+s.natural+'</td><td class="num">¥'+s.rev.toLocaleString()+'</td><td class="num">¥'+s.avg+'</td><td><div style="display:flex;align-items:center;gap:6px"><div class="progress" style="flex:1;margin:0"><div class="progress-fill" style="width:'+s.rate+'%;background:'+rateColor+'"></div></div><span style="font-size:11px;color:var(--text-dim)">'+s.rate+'%</span></div></td></tr>';
+});
+document.getElementById('guideTable').innerHTML=guideTableHtml;
+
+// ===== 商品：进销存动态 =====
+initChart('chartInventory',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['入库','出库','库存余量'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:Array.from({length:14},(_,i)=>(i+13)+'日'),axisLine,axisLabel:chartTextStyle},
+  yAxis:[
+    {type:'value',name:'件',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+    {type:'value',name:'千件',axisLine,axisLabel:chartTextStyle,splitLine:{show:false},nameTextStyle:chartTextStyle}
+  ],
+  series:[
+    {name:'入库',type:'bar',data:[1200,1450,1100,1680,1320,1540,1280,1620,1400,1180,1560,1340,1720,1842],itemStyle:{color:COLORS.green},barWidth:10},
+    {name:'出库',type:'bar',data:[2800,3100,2600,3400,2900,3200,2700,3300,3000,2800,3100,2900,3400,3248],itemStyle:{color:COLORS.orange},barWidth:10},
+    {name:'库存余量',type:'line',yAxisIndex:1,data:[52,51,50,49,48,47,46,45,44,43,42,41,40,48.6],smooth:true,itemStyle:{color:COLORS.gold},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 商品：出库类型分布 =====
+initChart('chartOutType',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['40%','65%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:10,fontWeight:600},
+    data:[
+      {value:1420,name:'线上销售',itemStyle:{color:COLORS.cyan}},
+      {value:1680,name:'门店销售',itemStyle:{color:COLORS.gold}},
+      {value:68,name:'盘点出库',itemStyle:{color:COLORS.orange}},
+      {value:80,name:'调拨出库',itemStyle:{color:COLORS.purple}}
+    ]
+  }]
+});
+
+// ===== 商品：分类分布 =====
+initChart('chartCategory',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  grid:{left:'3%',right:'5%',bottom:'3%',top:'5%',containLabel:true},
+  xAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  yAxis:{type:'category',data:['护理液','隐形眼镜','太阳镜','光学镜架','镜片','配镜套餐'],axisLine,axisLabel:chartTextStyle},
+  series:[{type:'bar',data:[
+    {value:186,itemStyle:{color:COLORS.purple}},
+    {value:420,itemStyle:{color:COLORS.cyan}},
+    {value:680,itemStyle:{color:COLORS.orange}},
+    {value:842,itemStyle:{color:COLORS.gold}},
+    {value:520,itemStyle:{color:COLORS.green}},
+    {value:199,itemStyle:{color:COLORS.red}}
+  ],barWidth:14,label:{show:true,position:'right',formatter:'{c}款',color:COLORS.dim,fontSize:10}}]
+});
+
+// ===== 商品：库存预警明细 =====
+const stockAlertDetail=[
+  {name:'暴龙BL3021 黑金',val:'3/20',pct:15},
+  {name:'陌森MJ5018 透灰',val:'5/25',pct:20},
+  {name:'帕莎PS1024 玳瑁',val:'6/30',pct:20},
+  {name:'海俪恩HN2086 茶',val:'8/30',pct:27},
+  {name:'亓那QN3015 黑',val:'9/35',pct:26},
+  {name:'雷朋RB3025 银',val:'10/40',pct:25},
+  {name:'暴龙BL6081 透',val:'12/40',pct:30},
+  {name:'陌森MJ7012 棕',val:'14/45',pct:31}
+];
+renderRank('stockAlertDetail',stockAlertDetail);
+
+// ===== 商品：进销存明细表 =====
+let invTableHtml='';
+const invData=[
+  {code:'SP-BL3021',name:'暴龙BL3021太阳镜',cat:'太阳镜',sup:'暴龙光学',in:120,out:186,stock:34,safe:50,status:'预警'},
+  {code:'SP-MJ5018',name:'陌森MJ5018光学镜',cat:'光学镜架',sup:'陌森眼镜',in:80,out:142,stock:18,safe:30,status:'预警'},
+  {code:'SP-PS1024',name:'帕莎PS1024墨镜',cat:'太阳镜',sup:'帕莎眼镜',in:100,out:128,stock:42,safe:40,status:'正常'},
+  {code:'SP-HN2086',name:'海俪恩HN2086',cat:'光学镜架',sup:'海俪恩',in:60,out:96,stock:12,safe:25,status:'预警'},
+  {code:'SP-QN3015',name:'亓那QN3015',cat:'光学镜架',sup:'亓那眼镜',in:90,out:110,stock:38,safe:35,status:'正常'},
+  {code:'SP-RB3025',name:'雷朋RB3025',cat:'太阳镜',sup:'陆逊梯卡',in:50,out:72,stock:15,safe:30,status:'预警'},
+  {code:'SP-BL6081',name:'暴龙BL6081',cat:'太阳镜',sup:'暴龙光学',in:110,out:130,stock:56,safe:45,status:'正常'},
+  {code:'SP-YX-001',name:'博士伦日抛30片',cat:'隐形眼镜',sup:'博士伦',in:200,out:180,stock:120,safe:80,status:'正常'},
+  {code:'SP-HL-002',name:'海昌护理液500ml',cat:'护理液',sup:'海昌',in:150,out:120,stock:86,safe:60,status:'正常'},
+  {code:'SP-JP-003',name:'蔡司1.67镜片',cat:'镜片',sup:'蔡司',in:80,out:65,stock:48,safe:40,status:'正常'}
+];
+invData.forEach(d=>{
+  const stClass=d.status==='预警'?'tag-red':'tag-green';
+  invTableHtml+='<tr><td style="font-family:var(--mono);font-size:11px">'+d.code+'</td><td>'+d.name+'</td><td>'+d.cat+'</td><td>'+d.sup+'</td><td class="num">'+d.in+'</td><td class="num">'+d.out+'</td><td class="num" style="color:'+(d.stock<d.safe?'var(--red)':'var(--text)')+'">'+d.stock+'</td><td class="num">'+d.safe+'</td><td><span class="tag '+stClass+'">'+d.status+'</span></td></tr>';
+});
+document.getElementById('inventoryTable').innerHTML=invTableHtml;
+
+// ===== 营销：活动效果对比 =====
+initChart('chartMarketing',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  legend:{data:['订单量(百)','销售额(万)'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:['秒杀','拼团','裂变','优惠券','多副折扣','脸型推荐','配镜套餐','价格专区'],axisLine,axisLabel:{...chartTextStyle,rotate:20,interval:0}},
+  yAxis:[
+    {type:'value',name:'百笔',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+    {type:'value',name:'万元',axisLine,axisLabel:chartTextStyle,splitLine:{show:false},nameTextStyle:chartTextStyle}
+  ],
+  series:[
+    {name:'订单量(百)',type:'bar',data:[8.42,6.24,2.28,5.36,3.42,1.86,1.86,2.48],itemStyle:{color:COLORS.gold},barWidth:16},
+    {name:'销售额(万)',type:'line',yAxisIndex:1,data:[22.4,18.2,9.2,15.8,12.6,6.8,8.4,9.6],smooth:true,itemStyle:{color:COLORS.cyan},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 营销：活动渠道分布 =====
+initChart('chartMktChannel',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  legend:{data:['门店','线上','渠道'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:['秒杀','拼团','裂变','优惠券','多副折扣'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  series:[
+    {name:'门店',type:'bar',stack:'t',data:[410,320,108,268,168],itemStyle:{color:COLORS.gold},barWidth:24},
+    {name:'线上',type:'bar',stack:'t',data:[310,210,84,186,124],itemStyle:{color:COLORS.cyan}},
+    {name:'渠道',type:'bar',stack:'t',data:[122,94,36,82,50],itemStyle:{color:COLORS.purple}}
+  ]
+});
+
+// ===== 营销活动明细表 =====
+let mktTableHtml='';
+const mktData=[
+  {name:'夏日清凉秒杀专场',type:'秒杀',channel:'全渠道',status:'进行中',start:'08-20 10:00',end:'08-28 22:00',orders:842,rev:224000,roi:3.8},
+  {name:'闺蜜拼团2人团',type:'拼团',channel:'线上',status:'进行中',start:'08-18 00:00',end:'08-30 23:59',orders:420,rev:126000,roi:2.6},
+  {name:'阶梯拼团3人更省',type:'拼团',channel:'全渠道',status:'进行中',start:'08-22 00:00',end:'09-05 23:59',orders:204,rev:56000,roi:2.1},
+  {name:'297裂变邀请有礼',type:'裂变',channel:'全渠道',status:'进行中',start:'08-15 00:00',end:'09-15 23:59',orders:228,rev:92000,roi:4.2},
+  {name:'新客满减优惠券',type:'优惠券',channel:'全渠道',status:'进行中',start:'08-01 00:00',end:'08-31 23:59',orders:536,rev:158000,roi:2.8},
+  {name:'第二副半价',type:'多副折扣',channel:'门店+线上',status:'进行中',start:'08-10 00:00',end:'09-10 23:59',orders:342,rev:126000,roi:2.4},
+  {name:'AI脸型推荐专区',type:'脸型推荐',channel:'线上',status:'进行中',start:'08-01 00:00',end:'长期',orders:186,rev:68000,roi:3.1},
+  {name:'学生配镜套餐',type:'配镜套餐',channel:'全渠道',status:'进行中',start:'08-05 00:00',end:'09-30 23:59',orders:186,rev:84000,roi:2.9}
+];
+mktData.forEach(d=>{
+  mktTableHtml+='<tr><td>'+d.name+'</td><td><span class="tag tag-cyan">'+d.type+'</span></td><td>'+d.channel+'</td><td><span class="tag tag-green">'+d.status+'</span></td><td class="num" style="font-size:11px">'+d.start+'</td><td class="num" style="font-size:11px">'+d.end+'</td><td class="num">'+d.orders+'</td><td class="num">¥'+d.rev.toLocaleString()+'</td><td class="num" style="color:var(--gold)">'+d.roi+'</td></tr>';
+});
+document.getElementById('marketingTable').innerHTML=mktTableHtml;
+
+// ===== 内容：生产流程趋势 =====
+initChart('chartContentFlow',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['创作','审核','视频生成','分发'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'18%',containLabel:true},
+  xAxis:{type:'category',data:['8/20','8/21','8/22','8/23','8/24','8/25','8/26'],axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  series:[
+    {name:'创作',type:'line',data:[42,38,45,52,48,44,48],smooth:true,itemStyle:{color:COLORS.gold},lineStyle:{width:2}},
+    {name:'审核',type:'line',data:[40,36,43,50,46,42,40],smooth:true,itemStyle:{color:COLORS.cyan},lineStyle:{width:2}},
+    {name:'视频生成',type:'line',data:[28,26,30,36,32,30,32],smooth:true,itemStyle:{color:COLORS.green},lineStyle:{width:2}},
+    {name:'分发',type:'line',data:[24,22,28,32,28,26,28],smooth:true,itemStyle:{color:COLORS.purple},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 内容：平台分布 =====
+initChart('chartPlatform',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['40%','65%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:11,fontWeight:600},
+    data:[
+      {value:280,name:'抖音',itemStyle:{color:COLORS.red}},
+      {value:222,name:'小红书',itemStyle:{color:COLORS.orange}},
+      {value:180,name:'快手',itemStyle:{color:COLORS.gold}},
+      {value:120,name:'视频号',itemStyle:{color:COLORS.green}},
+      {value:80,name:'B站',itemStyle:{color:COLORS.cyan}}
+    ]
+  }]
+});
+
+// ===== 内容：短视频引流效果 =====
+initChart('chartVideoEffect',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['曝光量(万)','引流订单','转化率(%)'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'18%',containLabel:true},
+  xAxis:{type:'category',data:Array.from({length:14},(_,i)=>(i+13)+'日'),axisLine,axisLabel:chartTextStyle},
+  yAxis:[
+    {type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+    {type:'value',axisLine,axisLabel:chartTextStyle,splitLine:{show:false}}
+  ],
+  series:[
+    {name:'曝光量(万)',type:'bar',data:[12,15,10,18,22,16,20,24,18,14,22,20,26,28],itemStyle:{color:COLORS.cyan},barWidth:8},
+    {name:'引流订单',type:'bar',data:[28,36,22,42,52,38,48,58,42,32,52,48,62,68],itemStyle:{color:COLORS.gold},barWidth:8},
+    {name:'转化率(%)',type:'line',yAxisIndex:1,data:[2.3,2.4,2.2,2.3,2.4,2.4,2.4,2.4,2.3,2.3,2.4,2.4,2.4,2.4],smooth:true,itemStyle:{color:COLORS.green},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 内容：热门内容排行 =====
+const contentRankData=[
+  {name:'夏日防晒墨镜穿搭指南',val:'68单',pct:100},
+  {name:'圆脸适合的5款镜框',val:'52单',pct:76},
+  {name:'近视镜片怎么选不踩坑',val:'46单',pct:68},
+  {name:'暴龙新款开箱试戴',val:'42单',pct:62},
+  {name:'学生党平价眼镜推荐',val:'38单',pct:56},
+  {name:'开车偏光镜实测对比',val:'32单',pct:47},
+  {name:'隐形眼镜新手教程',val:'28单',pct:41},
+  {name:'复古镜框穿搭分享',val:'24单',pct:35},
+  {name:'防蓝光眼镜有用吗',val:'20单',pct:29},
+  {name:'运动眼镜选购指南',val:'16单',pct:24}
+];
+renderRank('contentRank',contentRankData);
+
+// ===== 财务：营收趋势 =====
+initChart('chartRevenue',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['营收(万)','净收入(万)'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'15%',containLabel:true},
+  xAxis:{type:'category',data:Array.from({length:30},(_,i)=>(i+1)+'日'),axisLine,axisLabel:chartTextStyle},
+  yAxis:{type:'value',name:'万元',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+  series:[
+    {name:'营收(万)',type:'line',data:Array.from({length:30},()=>Math.round(80+Math.random()*60)),smooth:true,itemStyle:{color:COLORS.gold},areaStyle:{color:'rgba(212,168,83,.15)'},lineStyle:{width:2}},
+    {name:'净收入(万)',type:'line',data:Array.from({length:30},()=>Math.round(25+Math.random()*20)),smooth:true,itemStyle:{color:COLORS.cyan},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 财务：收入构成 =====
+initChart('chartIncomeType',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['40%','65%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:10,fontWeight:600},
+    data:[
+      {value:62,name:'商品销售',itemStyle:{color:COLORS.gold}},
+      {value:18,name:'配镜服务',itemStyle:{color:COLORS.cyan}},
+      {value:10,name:'渠道佣金',itemStyle:{color:COLORS.green}},
+      {value:6,name:'加盟服务费',itemStyle:{color:COLORS.purple}},
+      {value:4,name:'其他',itemStyle:{color:COLORS.orange}}
+    ]
+  }]
+});
+
+// ===== 财务对账单表 =====
+let finTableHtml='';
+const finData=[
+  {period:'2026-08第3周',store:'苏州观前街旗舰店',orders:186,rev:186200,refund:3200,net:183000,status:'已结算'},
+  {period:'2026-08第3周',store:'上海南京西路店',orders:162,rev:164800,refund:2800,net:162000,status:'已结算'},
+  {period:'2026-08第3周',store:'杭州武林广场店',orders:148,rev:152000,refund:2400,net:149600,status:'已结算'},
+  {period:'2026-08第3周',store:'线上商城',orders:1240,rev:426000,refund:8600,net:417400,status:'结算中'},
+  {period:'2026-08第3周',store:'京东旗舰店',orders:420,rev:148000,refund:3200,net:144800,status:'结算中'},
+  {period:'2026-08第3周',store:'天猫旗舰店',orders:380,rev:132000,refund:2800,net:129200,status:'待结算'},
+  {period:'2026-08第3周',store:'抖音小店',orders:280,rev:96000,refund:1800,net:94200,status:'异常'}
+];
+finData.forEach(d=>{
+  const stClass=d.status==='已结算'?'tag-green':d.status==='结算中'?'tag-cyan':d.status==='异常'?'tag-red':'tag-orange';
+  finTableHtml+='<tr><td style="font-size:11px">'+d.period+'</td><td>'+d.store+'</td><td class="num">'+d.orders+'</td><td class="num">¥'+d.rev.toLocaleString()+'</td><td class="num" style="color:var(--red)">¥'+d.refund.toLocaleString()+'</td><td class="num" style="color:var(--gold)">¥'+d.net.toLocaleString()+'</td><td><span class="tag '+stClass+'">'+d.status+'</span></td></tr>';
+});
+document.getElementById('financeTable').innerHTML=finTableHtml;
+
+// ===== Agent：n+8流程节点工单量 =====
+initChart('chartFlow',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'10%',containLabel:true},
+  xAxis:{type:'category',data:['①需求接入','②意图识别','③任务分配','④数据准备','⑤内容生成','⑥审核校验','⑦执行分发','⑧结果反馈'],axisLine,axisLabel:{...chartTextStyle,rotate:20,interval:0}},
+  yAxis:{type:'value',name:'工单量',axisLine,axisLabel:chartTextStyle,splitLine,nameTextStyle:chartTextStyle},
+  series:[{
+    type:'bar',data:[
+      {value:4820,itemStyle:{color:COLORS.green}},
+      {value:4780,itemStyle:{color:COLORS.green}},
+      {value:4720,itemStyle:{color:COLORS.green}},
+      {value:4680,itemStyle:{color:COLORS.green}},
+      {value:4620,itemStyle:{color:COLORS.green}},
+      {value:128,itemStyle:{color:COLORS.gold}},
+      {value:0,itemStyle:{color:COLORS.border}},
+      {value:0,itemStyle:{color:COLORS.border}}
+    ],barWidth:24,label:{show:true,position:'top',color:COLORS.dim,fontSize:10}
+  }]
+});
+
+// ===== Agent：状态分布 =====
+initChart('chartAgentStatus',{
+  tooltip:{trigger:'item',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  series:[{
+    type:'pie',radius:['40%','65%'],center:['50%','45%'],
+    label:{show:true,position:'inside',formatter:p=>p.name+'\n'+p.percent+'%',color:'#0a1628',fontSize:11,fontWeight:600},
+    data:[
+      {value:5,name:'忙碌',itemStyle:{color:COLORS.gold}},
+      {value:4,name:'空闲',itemStyle:{color:COLORS.green}},
+      {value:3,name:'处理中',itemStyle:{color:COLORS.cyan}}
+    ]
+  }]
+});
+
+// ===== Agent：各Agent处理量 =====
+initChart('chartAgentLoad',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  grid:{left:'3%',right:'5%',bottom:'3%',top:'5%',containLabel:true},
+  xAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  yAxis:{type:'category',data:['内容Agent','审核Agent','视频Agent','分发Agent','微信Agent','外呼Agent'],axisLine,axisLabel:chartTextStyle},
+  series:[{type:'bar',data:[
+    {value:1240,itemStyle:{color:COLORS.gold}},
+    {value:980,itemStyle:{color:COLORS.cyan}},
+    {value:860,itemStyle:{color:COLORS.green}},
+    {value:1818,itemStyle:{color:COLORS.purple}},
+    {value:2140,itemStyle:{color:COLORS.orange}},
+    {value:862,itemStyle:{color:COLORS.red}}
+  ],barWidth:14,label:{show:true,position:'right',formatter:'{c}',color:COLORS.dim,fontSize:10}}]
+});
+
+// ===== Agent工单表 =====
+let agentTableHtml='';
+const agentTypes=['微信Agent','外呼Agent','内容Agent','审核Agent','视频Agent','分发Agent'];
+const agentNodes=['需求接入','意图识别','任务分配','数据准备','内容生成','审核校验','执行分发','结果反馈'];
+const agentStatus=[{t:'处理中',c:'tag-gold'},{t:'已完成',c:'tag-green'},{t:'排队中',c:'tag-cyan'},{t:'异常',c:'tag-red'}];
+for(let i=0;i<12;i++){
+  const st=agentStatus[Math.floor(Math.random()*agentStatus.length)];
+  const dur=(Math.random()*10+0.5).toFixed(1);
+  agentTableHtml+='<tr><td style="font-family:var(--mono);font-size:11px">AG20260826'+String(10000+i).slice(1)+'</td><td>'+agentTypes[Math.floor(Math.random()*agentTypes.length)]+'</td><td>'+(i%3===0?'客户咨询回复':i%3===1?'内容创作生成':'订单自动处理')+'</td><td>'+agentNodes[Math.floor(Math.random()*agentNodes.length)]+'</td><td class="num">'+dur+'分</td><td><span class="tag '+st.c+'">'+st.t+'</span></td><td style="font-family:var(--mono);font-size:11px;color:var(--text-dim)">14:'+String(10+i).slice(-2)+'</td></tr>';
+}
+document.getElementById('agentTable').innerHTML=agentTableHtml;
+
+// ===== 系统：接口性能 =====
+initChart('chartSystem',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle},
+  legend:{data:['调用量(千)','成功率(%)','平均响应(ms)'],textStyle:chartTextStyle,top:0,right:10},
+  grid:{left:'3%',right:'4%',bottom:'3%',top:'18%',containLabel:true},
+  xAxis:{type:'category',data:Array.from({length:24},(_,i)=>i+'时'),axisLine,axisLabel:chartTextStyle},
+  yAxis:[
+    {type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+    {type:'value',min:95,max:100,axisLine,axisLabel:chartTextStyle,splitLine:{show:false}}
+  ],
+  series:[
+    {name:'调用量(千)',type:'bar',data:Array.from({length:24},(_,i)=>i>=8&&i<=22?Math.round(8+Math.random()*12):Math.round(1+Math.random()*4)),itemStyle:{color:COLORS.cyan},barWidth:8},
+    {name:'成功率(%)',type:'line',yAxisIndex:1,data:Array.from({length:24},()=>+(99+Math.random()*0.9).toFixed(2)),smooth:true,itemStyle:{color:COLORS.green},lineStyle:{width:2}},
+    {name:'平均响应(ms)',type:'line',data:Array.from({length:24},()=>Math.round(80+Math.random()*60)),smooth:true,itemStyle:{color:COLORS.gold},lineStyle:{width:2}}
+  ]
+});
+
+// ===== 系统：错误日志类型 =====
+initChart('chartErrorLog',{
+  tooltip:{trigger:'axis',confine:true,backgroundColor:'#0d1829',borderColor:COLORS.border,textStyle:chartTextStyle,axisPointer:{type:'shadow'}},
+  grid:{left:'3%',right:'5%',bottom:'3%',top:'5%',containLabel:true},
+  xAxis:{type:'value',axisLine,axisLabel:chartTextStyle,splitLine},
+  yAxis:{type:'category',data:['库存同步延迟','支付回调超时','第三方接口','参数校验','数据库连接','其他'],axisLine,axisLabel:chartTextStyle},
+  series:[{type:'bar',data:[
+    {value:28,itemStyle:{color:COLORS.orange}},
+    {value:22,itemStyle:{color:COLORS.red}},
+    {value:16,itemStyle:{color:COLORS.gold}},
+    {value:12,itemStyle:{color:COLORS.cyan}},
+    {value:5,itemStyle:{color:COLORS.purple}},
+    {value:3,itemStyle:{color:COLORS.mute}}
+  ],barWidth:14,label:{show:true,position:'right',formatter:'{c}条',color:COLORS.dim,fontSize:10}}]
+});
+
+// ===== 系统日志表 =====
+let logTableHtml='';
+const logLevels=[{t:'ERROR',c:'tag-red'},{t:'WARN',c:'tag-orange'},{t:'INFO',c:'tag-cyan'}];
+const logModules=['订单服务','库存服务','用户服务','支付网关','内容Agent','微信Agent','外呼Agent','系统管理'];
+const logContents=['接口响应超时，已自动重试','库存同步延迟，涉及3家门店','用户登录异常，IP不在白名单','支付回调重复通知','内容生成任务排队超时','微信会话队列积压','外呼号码格式校验失败','数据库连接池使用率85%','第三方平台接口限流','配置变更已生效'];
+for(let i=0;i<12;i++){
+  const lv=logLevels[Math.floor(Math.random()*logLevels.length)];
+  logTableHtml+='<tr><td style="font-family:var(--mono);font-size:11px">14:'+String(20-i).slice(-2)+':'+String(Math.floor(Math.random()*60)).padStart(2,'0')+'</td><td><span class="tag '+lv.c+'">'+lv.t+'</span></td><td>'+logModules[Math.floor(Math.random()*logModules.length)]+'</td><td>'+logContents[Math.floor(Math.random()*logContents.length)]+'</td><td>'+(Math.random()>0.5?'system':'admin')+'</td><td style="font-family:var(--mono);font-size:11px;color:var(--text-mute)">192.168.1.'+Math.floor(Math.random()*255)+'</td></tr>';
+}
+document.getElementById('logTable').innerHTML=logTableHtml;
+
+</script>
+</div><!-- /.fs-board -->
+</div><!-- /.merchant-content -->
+</div><!-- /.merchant-main -->
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">消费者管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">到店顾客</div>
+                    <div class="sp-sub">共 <span th:text="${#lists.size(customers)}">0</span> 位顾客，进店试戴、留资、消费过的都在这里</div>
+                </div>
+                <div class="sp-actions">
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCustomerModal"><i class="fas fa-plus"></i>新增顾客</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${success}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="card" th:if="${not #lists.isEmpty(customers)}">
+                <div class="card-body p-0" style="overflow-x:auto">
+                    <table class="sp-table" style="table-layout:fixed;width:100%">
+                        <thead><tr>
+                            <th style="width:64px">ID</th>
+                            <th style="width:220px">昵称</th>
+                            <th style="width:150px">手机</th>
+                            <th style="width:96px">等级</th>
+                            <th style="width:80px;text-align:center">试戴</th>
+                            <th style="width:110px;text-align:right">消费</th>
+                            <th style="width:80px;text-align:center">积分</th>
+                            <th style="width:140px">最后访问</th>
+                            <th style="width:80px;text-align:right">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${customers}">
+                            <td class="num" th:text="${c.id}">1</td>
+                            <td style="font-weight:650">
+                                <span th:if="${c.nickname != null and !c.nickname.isEmpty()}" th:text="${c.nickname}">消费者</span>
+                                <span th:if="${c.nickname == null or c.nickname.isEmpty()}" style="color:var(--sp-ink-3)">未命名用户</span>
+                            </td>
+                            <td class="num" th:text="${c.phone != null and !c.phone.isEmpty() ? c.phone : '—'}">138xxxx</td>
+                            <td>
+                                <span class="badge-tag"
+                                      th:classappend="${c.memberLevel == 'GOLD' ? 'is-amber' : (c.memberLevel == 'PLATINUM' or c.memberLevel == 'DIAMOND' ? 'is-blue' : (c.memberLevel == 'SILVER' ? '' : 'is-brand'))}"
+                                      th:text="${c.memberLevel == 'SILVER' ? '白银' : c.memberLevel == 'GOLD' ? '黄金' : (c.memberLevel == 'PLATINUM' or c.memberLevel == 'DIAMOND' ? '白金' : '普通')}">普通</span>
+                            </td>
+                            <td class="num" style="text-align:center" th:text="${c.totalTryonCount != null ? c.totalTryonCount : 0}">0</td>
+                            <td class="num" style="text-align:right;font-weight:700;color:var(--sp-brand-deep)" th:text="|¥${c.totalSpent != null ? c.totalSpent : 0}|">¥0</td>
+                            <td class="num" style="text-align:center" th:text="${pointsMap[c.id] != null ? pointsMap[c.id] : 0}">0</td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.lastVisitAt != null ? #temporals.format(c.lastVisitAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                            <td style="text-align:right">
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/customer/detail/{id}(id=${c.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/customer/detail/{id}(id=${c.id})}"><i class="fas fa-chevron-right"></i></a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(customers)}">
+                <div class="sp-empty" style="padding:56px 24px">
+                    <div class="e-ico"><i class="fas fa-user-plus"></i></div>
+                    <div class="e-title">还没有顾客数据</div>
+                    <div class="e-desc">顾客进店试戴或下单后会自动建档；也可以手动登记姓名和手机号</div>
+                    <div class="e-act"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCustomerModal"><i class="fas fa-plus"></i>新增顾客</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新增顾客弹窗 -->
+<div class="modal-overlay" id="addCustomerModal"><div class="modal-content">
+    <div class="modal-header"><h6 class="modal-title">新增顾客</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <form th:action="@{/admin/store/customer/create}" method="post">
+        <div class="modal-body">
+            <div class="mb-3">
+                <label class="form-label">顾客姓名 <span style="color:var(--sp-danger)">*</span></label>
+                <input type="text" name="name" class="form-control" required placeholder="请输入顾客姓名">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">手机号 <span style="color:var(--sp-danger)">*</span></label>
+                <input type="text" name="phone" class="form-control" required placeholder="11 位手机号" maxlength="11">
+            </div>
+            <div class="sp-note"><i class="fas fa-circle-info"></i><div>登记时自动按手机号查重：已有顾客则自动匹配，不会重复建档。</div></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i>保存登记</button>
+        </div>
+    </form>
+</div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

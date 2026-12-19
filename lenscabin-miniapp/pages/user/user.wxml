@@ -1,0 +1,247 @@
+﻿<!--pages/user/user.wxml-->
+<view class="page">
+  <!-- 用户信息头部 -->
+  <view class="user-header">
+    <view class="user-bg"></view>
+    <view class="user-info" bindtap="openAuth" wx:if="{{!loggedIn}}">
+      <view class="avatar default">
+        <view class="avatar-ph"></view>
+      </view>
+      <view class="user-detail">
+        <text class="nickname">点击登录</text>
+        <text class="user-desc">登录后享受更多专属服务</text>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+
+    <view class="user-info" wx:else>
+      <button wx:if="{{avatarReady}}" class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+        <view class="avatar">
+          <image class="avatar-img" wx:if="{{user.avatar}}" src="{{user.avatar}}" mode="aspectFill"></image>
+          <view class="avatar-ph" wx:else></view>
+        </view>
+      </button>
+      <view wx:else class="avatar-btn" bindtap="hintAvatarUnavailable">
+        <view class="avatar">
+          <image class="avatar-img" wx:if="{{user.avatar}}" src="{{user.avatar}}" mode="aspectFill"></image>
+          <view class="avatar-ph" wx:else></view>
+        </view>
+      </view>
+      <view class="user-detail">
+        <input type="nickname" class="nickname-input" value="{{displayName}}" bindchange="onNicknameChange" placeholder="点击设置微信昵称" />
+        <view class="member-tag">
+          <view class="member-icon"></view>
+          <text class="member-text">黄金会员</text>
+        </view>
+      </view>
+      <!-- 头像右侧常驻：个人会员码入口 -->
+      <view class="qr-entry" bindtap="toggleMemberQr">
+        <view class="qr-box">
+          <view class="qr-find tl"></view>
+          <view class="qr-find tr"></view>
+          <view class="qr-find bl"></view>
+          <view class="qr-dot d1"></view>
+          <view class="qr-dot d2"></view>
+          <view class="qr-dot d3"></view>
+          <view class="qr-dot d4"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 知遇会员卡片 -->
+  <view class="zhiyu-card" bindtap="goFission">
+    <view class="zhiyu-left">
+      <text class="zhiyu-badge">ZHIYU · 知遇会员</text>
+      <text class="zhiyu-title">买一副眼镜，就是知遇会员</text>
+      <text class="zhiyu-sub">297 元起 · 配镜即入会 · 含开店资格 · 不限区域</text>
+    </view>
+    <view class="zhiyu-right">
+      <text class="zhiyu-enter">立即查看 ›</text>
+    </view>
+  </view>
+
+  <!-- 会员钱包（现金余额+奖励金+积分） -->
+  <view class="wallet-card" wx:if="{{loggedIn}}">
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="cash">
+      <text class="wallet-num cash">¥{{cashBalance}}</text>
+      <text class="wallet-label">现金余额 ›</text>
+    </view>
+    <view class="wallet-divider"></view>
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="bonus">
+      <text class="wallet-num bonus">¥{{bonusBalance}}</text>
+      <text class="wallet-label">奖励金 ›</text>
+    </view>
+    <view class="wallet-divider"></view>
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="points">
+      <text class="wallet-num points">{{points}}</text>
+      <text class="wallet-label">积分 ›</text>
+    </view>
+  </view>
+
+  <!-- 会员码（默认收起，仅显示标题条；展开后出示给店员扫码识别） -->
+  <view class="memberqr-card {{memberQrOpen ? 'on' : ''}}" wx:if="{{loggedIn}}">
+    <view class="memberqr-head">
+      <text class="memberqr-title">我的会员码</text>
+      <view class="memberqr-action" bindtap="toggleMemberQr">
+        <text class="memberqr-sub">{{memberQrOpen ? '收起' : '出示给店员'}}</text>
+        <text class="memberqr-chev">›</text>
+      </view>
+    </view>
+    <view class="memberqr-body" wx:if="{{memberQrOpen}}">
+      <block wx:if="{{memberQrImg}}">
+        <image class="memberqr-img" src="{{memberQrImg}}" mode="widthFix" />
+        <view class="memberqr-info">
+          <view class="memberqr-line"><text class="k">会员姓名</text><text class="v">{{memberQrName}}</text></view>
+          <view class="memberqr-line"><text class="k">手机号</text><text class="v">{{memberQrPhone}}</text></view>
+          <view class="memberqr-line"><text class="k">积分</text><text class="v">{{memberQrPoints}}</text></view>
+        </view>
+        <text class="memberqr-tip">到店出示此码，店员扫码即可识别你</text>
+      </block>
+      <view class="memberqr-empty" wx:else>
+        <text class="memberqr-empty-t">{{memberQrMsg || '正在生成...'}}</text>
+        <view class="memberqr-retry" bindtap="loadMemberQr">重新生成</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 数据统计（2026-11-18：四个统计项原先没有绑定点击，用户点了无反应；此处复用既有跳转方法） -->
+  <view class="stats-card" wx:if="{{loggedIn}}">
+    <view class="stat-item" bindtap="goOrders" data-testid="stat-all-orders">
+      <text class="stat-num">{{orderCount}}</text>
+      <text class="stat-label">全部订单</text>
+    </view>
+    <view class="stat-divider"></view>
+    <view class="stat-item" bindtap="goTryonRecord" data-testid="stat-tryon">
+      <text class="stat-num">{{tryonCount}}</text>
+      <text class="stat-label">试戴次数</text>
+    </view>
+    <view class="stat-divider"></view>
+    <view class="stat-item" bindtap="goCoupon" data-testid="stat-coupon">
+      <text class="stat-num">{{couponCount}}</text>
+      <text class="stat-label">优惠券</text>
+    </view>
+    <view class="stat-divider"></view>
+    <view class="stat-item" bindtap="goPoints" data-testid="stat-points">
+      <text class="stat-num">{{points}}</text>
+      <text class="stat-label">积分</text>
+    </view>
+  </view>
+
+  <!-- 我的订单 -->
+  <view class="section-card">
+    <view class="section-header">
+      <text class="section-title">我的订单</text>
+      <view class="section-more" bindtap="goOrders">
+        <text>全部订单</text>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+    <view class="order-tabs">
+      <view class="order-tab" data-status="pending" bindtap="goOrdersByStatus">
+        <view class="tab-icon"><view class="ic ic-pay"></view></view>
+        <text class="tab-text">待付款</text>
+        <view class="tab-badge" wx:if="{{pendingCount > 0}}">{{pendingCount}}</view>
+      </view>
+      <view class="order-tab" data-status="paid" bindtap="goOrdersByStatus">
+        <view class="tab-icon"><view class="ic ic-box"></view></view>
+        <text class="tab-text">待发货</text>
+        <view class="tab-badge" wx:if="{{paidCount > 0}}">{{paidCount}}</view>
+      </view>
+      <view class="order-tab" data-status="processing" bindtap="goOrdersByStatus">
+        <view class="tab-icon"><view class="ic ic-gear"></view></view>
+        <text class="tab-text">加工进度</text>
+        <view class="tab-badge" wx:if="{{processingCount > 0}}">{{processingCount}}</view>
+      </view>
+      <view class="order-tab" data-status="shipped" bindtap="goOrdersByStatus">
+        <view class="tab-icon"><view class="ic ic-truck"></view></view>
+        <text class="tab-text">待收货</text>
+        <view class="tab-badge" wx:if="{{shippedCount > 0}}">{{shippedCount}}</view>
+      </view>
+      <view class="order-tab" data-status="completed" bindtap="goOrdersByStatus">
+        <view class="tab-icon"><view class="ic ic-check"></view></view>
+        <text class="tab-text">已完成</text>
+      </view>
+      <view class="order-tab" bindtap="goRefund">
+        <view class="tab-icon"><view class="ic ic-refund"></view></view>
+        <text class="tab-text">退款/售后</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 我的服务 -->
+  <view class="section-card">
+    <view class="section-header">
+      <text class="section-title">我的服务</text>
+    </view>
+    <view class="service-grid">
+      <!-- 开店入口：仅知遇会员可见（2026-12-03 老板口径：不是人人都能开店） -->
+      <view class="service-item" wx:if="{{fissionMember}}" bindtap="goStoreApply">
+        <view class="service-icon"><view class="ic ic-shop"></view></view>
+        <text class="service-text">{{storeApplyStatus === 'OPENED' ? '我的工厂店' : (storeApplyStatus === 'PENDING' ? '开店中' : '我要开店')}}</text>
+      </view>
+      <view class="service-item" wx:if="{{aiTryon}}" bindtap="goTryonRecord">
+        <view class="service-icon"><view class="ic ic-spark"></view></view>
+        <text class="service-text">试戴记录</text>
+      </view>
+      <view class="service-item" bindtap="goFavorite">
+        <view class="service-icon"><view class="ic ic-heart"></view></view>
+        <text class="service-text">我的收藏</text>
+      </view>
+      <view class="service-item" bindtap="goAddress">
+        <view class="service-icon"><view class="ic ic-pin"></view></view>
+        <text class="service-text">地址管理</text>
+      </view>
+      <view class="service-item" bindtap="goShareReward">
+        <view class="service-icon"><view class="ic ic-gift"></view></view>
+        <text class="service-text">分享有礼</text>
+      </view>
+      <view class="service-item" bindtap="goCoupon">
+        <view class="service-icon"><view class="ic ic-ticket"></view></view>
+        <text class="service-text">优惠券</text>
+      </view>
+      <view class="service-item" bindtap="goPoints">
+        <view class="service-icon"><view class="ic ic-coin"></view></view>
+        <text class="service-text">积分商城</text>
+      </view>
+      <view class="service-item" bindtap="goMember">
+        <view class="service-icon"><view class="ic ic-crown"></view></view>
+        <text class="service-text">会员中心</text>
+      </view>
+      <view class="service-item" bindtap="goHelp">
+        <view class="service-icon"><view class="ic ic-help"></view></view>
+        <text class="service-text">帮助中心</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 设置 -->
+  <view class="section-card">
+    <view class="menu-list">
+      <view class="menu-item" bindtap="goAbout">
+        <view class="menu-icon"><view class="ic ic-help"></view></view>
+        <text class="menu-text">关于我们</text>
+        <text class="arrow">›</text>
+      </view>
+      <view class="menu-item" bindtap="goCustomerService">
+        <view class="menu-icon"><view class="ic ic-chat"></view></view>
+        <text class="menu-text">联系客服</text>
+        <text class="arrow">›</text>
+      </view>
+      <view class="menu-item" bindtap="goSettings">
+        <view class="menu-icon"><view class="ic ic-gear"></view></view>
+        <text class="menu-text">设置</text>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 退出登录 -->
+  <view class="logout-btn" wx:if="{{loggedIn}}" bindtap="logout">
+    <text>退出登录</text>
+  </view>
+
+  <!-- 底部留白 -->
+  <view class="bottom-space"></view>
+
+</view>

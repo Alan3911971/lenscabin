@@ -1,0 +1,60 @@
+<!--pages/store-admin/touch/index.wxml  会员触达（照 storeapp/member-touch.html）-->
+<view class="sa-page mt">
+
+  <view class="sum">
+    <block wx:if="{{totalEmpty}}">
+      <text class="t">还没有会员档案</text>
+      <text class="s">先把到店客人扫码建档，这里就会自动分层、按流失程度排好</text>
+    </block>
+    <block wx:else>
+      <text class="t">{{loading ? '正在统计本店会员…' : totalText}}</text>
+      <text class="s" wx:if="{{!loading}}">按「谁该联系」自动分层，点开看名单</text>
+    </block>
+  </view>
+
+  <view wx:if="{{err}}" class="empty">{{err}}</view>
+
+  <block wx:for="{{segs}}" wx:key="key" wx:for-item="s" wx:for-index="si">
+    <view wx:if="{{s.count > 0}}" class="card">
+      <view class="r1">
+        <text class="bt">{{s.title}}</text>
+        <text class="n"><text class="em">{{s.count}}</text>人</text>
+      </view>
+      <text class="d">{{s.desc}}</text>
+      <text class="meta">{{s.avgText}}</text>
+
+      <view class="acts">
+        <view class="gh" data-i="{{si}}" bindtap="toggleList">{{s.listOpen ? '收起名单' : '看名单'}}</view>
+        <view class="pri" data-i="{{si}}" bindtap="genScript">{{s.genning ? '正在写…' : (s.script ? '看话术' : '生成话术（' + creditPrice + ' 分）')}}</view>
+      </view>
+
+      <!-- 名单 -->
+      <view wx:if="{{s.listOpen}}" class="mem">
+        <view class="row" wx:for="{{s.rows}}" wx:for-item="m" wx:key="id">
+          <text class="nm">{{m.name}}</text>
+          <text class="ph">{{m.phone}}</text>
+          <text class="am">{{m.amt}}</text>
+          <text class="dy">{{m.days}}</text>
+          <view class="mk" data-i="{{si}}" data-id="{{m.id}}" bindtap="markOne">联系了</view>
+        </view>
+        <text class="more">只显示前 {{s.rows.length}} 位</text>
+        <view class="mkall" data-i="{{si}}" bindtap="markAll">这层都联系过了（{{s.rows.length}} 位）</view>
+      </view>
+
+      <!-- 话术 -->
+      <view wx:if="{{s.scriptOpen && s.script}}" class="scr">
+        <text class="st">发给这 {{s.count}} 位会员</text>
+        <text class="sb" user-select="{{true}}">{{s.script}}</text>
+        <view class="sa">
+          <view class="b2" data-i="{{si}}" bindtap="copyScript">复制话术</view>
+          <view class="b2 gray" data-i="{{si}}" bindtap="copyList">复制名单</view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:else class="mtz"><text>{{s.title}}</text><text class="z">0 人</text></view>
+  </block>
+
+  <view class="note">名单只含本店会员，手机号做了脱敏；话术复制后你自己在微信里发。
+平台不代发消息、也不发券——要不要给优惠，你线下自己定。</view>
+</view>

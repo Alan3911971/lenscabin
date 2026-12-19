@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">预约管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .ap-table th:nth-child(1){width:60px}
+        .ap-table th:nth-child(2){width:88px}
+        .ap-table th:nth-child(3){width:130px}
+        .ap-table th:nth-child(4){width:130px}
+        .ap-table th:nth-child(5){width:160px}
+        .ap-table th:nth-child(7){width:90px}
+        .ap-table th:nth-child(8){width:92px}
+        .ap-phone { font-size:12.5px; color:var(--sp-ink-2); font-variant-numeric: tabular-nums; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">预约管理</div>
+                    <div class="sp-sub">试戴、验光、取镜预约的确认与取消；待确认的预约请当天处理</div>
+                </div>
+                <div class="sp-actions">
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addModal"><i class="fas fa-plus"></i> 新建预约</button>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div class="card border-0 mb-3">
+                <div class="sp-filter d-flex flex-wrap gap-2 align-items-center">
+                    <div class="btn-group">
+                        <a class="btn" th:classappend="${type==null ? 'btn-primary' : ''}" th:href="@{/admin/store/appointment}">全部</a>
+                        <a class="btn" th:classappend="${type=='PENDING' ? 'btn-primary' : ''}" th:href="@{/admin/store/appointment?type=PENDING}">待确认</a>
+                        <a class="btn" th:classappend="${type=='CONFIRMED' ? 'btn-primary' : ''}" th:href="@{/admin/store/appointment?type=CONFIRMED}">已确认</a>
+                        <a class="btn" th:classappend="${type=='COMPLETED' ? 'btn-primary' : ''}" th:href="@{/admin/store/appointment?type=COMPLETED}">已完成</a>
+                    </div>
+                    <span class="sp-count ms-auto" th:text="|共 ${#lists.size(appointments)} 条|"></span>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(appointments)}">
+                <div class="table-wrap">
+                    <table class="sp-table ap-table">
+                        <thead><tr>
+                            <th>ID</th><th>类型</th><th>客户</th><th>电话</th><th>预约时间</th><th>备注</th><th>状态</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${appointments}">
+                            <td class="num" style="color:var(--sp-ink-3)" th:text="${a.id}">1</td>
+                            <td><span class="badge-tag" th:classappend="${a.appointmentType=='TRYON' ? 'is-blue' : (a.appointmentType=='OPTOMETRY' ? 'is-blue' : 'is-brand')}"
+                                      th:text="${a.appointmentType=='TRYON' ? '试戴' : (a.appointmentType=='OPTOMETRY' ? '验光' : '取镜')}">试戴</span></td>
+                            <td th:text="${a.memberName}">客户</td>
+                            <td class="ap-phone" th:text="${a.memberPhone}">138xxxx</td>
+                            <td class="num" th:text="${a.appointmentTime}">2026-07-20 14:00</td>
+                            <td style="font-size:12.5px;color:var(--sp-ink-2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" th:text="${a.remark != null and !a.remark.isEmpty() ? a.remark : '—'}">-</td>
+                            <td><span class="badge-tag" th:classappend="${a.status=='COMPLETED' ? 'is-brand' : (a.status=='CANCELLED' ? '' : (a.status=='CONFIRMED' ? 'is-blue' : 'is-amber'))}"
+                                      th:text="${a.status=='COMPLETED' ? '已完成' : (a.status=='CANCELLED' ? '已取消' : (a.status=='CONFIRMED' ? '已确认' : '待确认'))}">待确认</span></td>
+                            <td class="text-nowrap">
+                                <div class="so-actions">
+                                <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                <form method="post" th:action="@{/admin/store/appointment/status/{id}(id=${a.id})}" class="d-inline" th:if="${a.status=='PENDING'}">
+                                    <input type="hidden" name="status" value="CONFIRMED">
+                                    <button class="btn btn-sm btn-outline-primary" title="确认预约"><i class="fas fa-check"></i></button>
+                                </form>
+                                <form method="post" th:action="@{/admin/store/appointment/status/{id}(id=${a.id})}" class="d-inline" th:if="${a.status=='PENDING' or a.status=='CONFIRMED'}">
+                                    <input type="hidden" name="status" value="CANCELLED">
+                                    <button class="btn btn-sm btn-outline-secondary" title="取消预约"><i class="fas fa-times"></i></button>
+                                </form>
+                                <span th:if="${a.status=='COMPLETED'}" style="color:var(--sp-ink-3);font-size:12px">—</span>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(appointments)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-calendar-check"></i></div>
+                    <div class="e-title">当前筛选下没有预约</div>
+                    <div class="e-desc">换个状态筛选，或手动为顾客新建一条预约</div>
+                    <div class="e-act"><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addModal"><i class="fas fa-plus"></i> 新建预约</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="addModal"><div class="modal-content">
+    <form th:action="@{/admin/store/appointment/create}" method="post">
+        <div class="modal-header"><h5>新建预约</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">类型</label><select name="appointmentType" class="form-select"><option value="TRYON">试戴</option><option value="OPTOMETRY">验光</option><option value="PICKUP">取镜</option></select></div>
+            <div class="mb-3"><label class="form-label">客户姓名</label><input type="text" name="memberName" class="form-control" placeholder="顾客姓名" required></div>
+            <div class="mb-3"><label class="form-label">电话</label><input type="text" name="memberPhone" class="form-control" placeholder="手机号" required></div>
+            <div class="mb-3"><label class="form-label">预约时间</label><input type="datetime-local" name="appointmentTime" class="form-control" required></div>
+            <div class="mb-0"><label class="form-label">备注</label><input type="text" name="remark" class="form-control" placeholder="如：想试 1807 C7-1，度数较高"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-primary">创建</button></div>
+    </form>
+</div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

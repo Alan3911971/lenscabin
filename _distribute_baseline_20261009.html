@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>内容分发 - AI 工作台</title>
+</head>
+<body>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #f8fafc; color: #09090b; }
+.sidebar { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
+.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color: #71717a; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.sidebar .item .label { font-size: 11px; color: #71717a; }
+.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
+.sidebar .item.active .label { font-size: 12px; font-weight: 600; color: #09090b; }
+.sidebar .item:hover .icon { background: #f4f4f5; }
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; margin-bottom: 16px; }
+.card-head { height: 48px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; display: flex; align-items: center; justify-content: space-between; }
+.card-head .title { font-size: 14px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #fff; font-size: 13px; color: #09090b; cursor: pointer; }
+.btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+.btn:hover { opacity: 0.9; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: 16px; }
+.tab { padding: 9px 18px; font-size: 14px; color: #71717a; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color: #09090b; font-weight: 600; border-bottom-color: #7c3aed; }
+.platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.platform-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 18px; display: flex; justify-content: space-between; align-items: center; }
+.platform-card .p-info { display: flex; align-items: center; gap: 12px; }
+.platform-card .p-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; }
+.platform-card .p-name { font-size: 14px; font-weight: 600; }
+.platform-card .p-desc { font-size: 12px; color: #71717a; margin-top: 2px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; padding: 10px 12px; color: #71717a; font-weight: 500; border-bottom: 1px solid #e4e4e7; white-space: nowrap; background: #fafafa; }
+td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
+.tag-green { background: #f0fdf4; color: #16a34a; }
+.tag-red { background: #fef2f2; color: #dc2626; }
+.tag-orange { background: #fff7ed; color: #ea580c; }
+.link { color: #2563eb; cursor: pointer; }
+.link.danger { color: #dc2626; }
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+.modal { background: #fff; border-radius: 14px; width: 520px; max-width: 92vw; max-height: 88vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.modal-head { padding: 16px 20px; border-bottom: 1px solid #e4e4e7; display: flex; justify-content: space-between; align-items: center; }
+.modal-head h3 { font-size: 16px; font-weight: 600; }
+.modal-head .close { background: none; border: none; font-size: 22px; color: #71717a; cursor: pointer; line-height: 1; }
+.modal-body { padding: 20px; }
+.modal-foot { padding: 14px 20px; border-top: 1px solid #e4e4e7; display: flex; justify-content: flex-end; gap: 10px; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+.form-group input, .form-group select { width: 100%; padding: 9px 12px; border: 1px solid #e4e4e7; border-radius: 8px; font-size: 13px; outline: none; }
+.form-row { display: flex; gap: 12px; }
+.form-row .form-group { flex: 1; }
+.icon-note { display: flex; gap: 16px; background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+.icon-note .step { font-size: 12px; color: #374151; }
+.icon-note .step b { color: #09090b; }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">内容分发</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">绑定平台账号，一键发布到微信公众号 / 微信小程序 / 抖音小程序等</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div class="sidebar">
+            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
+                <div class="icon">🧠</div><span class="label">创作</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/monitor'">
+                <div class="icon">📊</div><span class="label">监测</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/automation'">
+                <div class="icon">⚙️</div><span class="label">自动化</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/config'">
+                <div class="icon">🔧</div><span class="label">配置</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/member'">
+                <div class="icon">🏠</div><span class="label">成员</span>
+            </div>
+            <div class="item active">
+                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
+            </div>
+            <div class="item" onclick="location.href='/merchant/ai/launch'">
+                <div class="icon">📢</div><span class="label">投放</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab(this,'pub-account')">平台账号</div>
+                <div class="tab" onclick="switchTab(this,'pub-task')">发布任务</div>
+            </div>
+
+            <!-- 平台账号 -->
+            <div id="pub-account" class="tab-panel">
+                <div class="platform-grid">
+                    <div class="platform-card">
+                        <div class="p-info">
+                            <div class="p-icon" style="background:#e8f5e9;color:#2e7d32;">微</div>
+                            <div>
+                                <div class="p-name">微信小程序</div>
+                                <div class="p-desc">AppID: wx9f54c7127b829f57</div>
+                            </div>
+                        </div>
+                        <div><span class="tag tag-green">已绑定</span> <span class="link" style="margin-left:8px;" onclick="openModal('wxMiniModal')">重新绑定</span></div>
+                    </div>
+                    <div class="platform-card">
+                        <div class="p-info">
+                            <div class="p-icon" style="background:#fff1f1;color:#e83e3e;">抖</div>
+                            <div>
+                                <div class="p-name">抖音小程序</div>
+                                <div class="p-desc">未绑定 · 绑定后可发布抖音内容</div>
+                            </div>
+                        </div>
+                        <div><button class="btn btn-primary btn-sm" onclick="openModal('dyMiniModal')">绑定</button></div>
+                    </div>
+                    <div class="platform-card">
+                        <div class="p-info">
+                            <div class="p-icon" style="background:#e8f4fd;color:#1e80ff;">公</div>
+                            <div>
+                                <div class="p-name">微信公众号</div>
+                                <div class="p-desc">未绑定 · 绑定后可发布图文文章</div>
+                            </div>
+                        </div>
+                        <div><button class="btn btn-primary btn-sm" onclick="openModal('wxGzhModal')">绑定</button></div>
+                    </div>
+                    <div class="platform-card">
+                        <div class="p-info">
+                            <div class="p-icon" style="background:#fef7e6;color:#ff6b35;">红</div>
+                            <div>
+                                <div class="p-name">小红书</div>
+                                <div class="p-desc">未绑定 · 绑定后可发布图文笔记</div>
+                            </div>
+                        </div>
+                        <div><button class="btn btn-primary btn-sm" onclick="openModal('xhsModal')">绑定</button></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 发布任务 -->
+            <div id="pub-task" class="tab-panel" style="display:none;">
+                <div class="card">
+                    <div class="card-head">
+                        <div class="title">📤 发布任务</div>
+                        <button class="btn btn-primary" onclick="openModal('publishModal')">+ 新增发布</button>
+                    </div>
+                    <table>
+                        <thead><tr><th>内容标题</th><th>目标平台</th><th>内容类型</th><th>状态</th><th>计划发布时间</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr>
+                                <td><b>配近视镜前要弄清的几个基本参数</b></td>
+                                <td>微信公众号</td><td>图文</td>
+                                <td><span class="tag tag-orange">待发布</span></td><td>2026-10-01 10:00</td>
+                                <td><span class="link" onclick="showToast('立即发布（演示数据）')">立即发布</span> · <span class="link danger" onclick="showToast('取消发布（演示数据）')">取消</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>不同用眼场景下近视镜的选择思路</b></td>
+                                <td>微信小程序</td><td>文章</td>
+                                <td><span class="tag tag-green">已发布</span></td><td>2026-09-28 09:00</td>
+                                <td><span class="link" onclick="showToast('查看数据（演示数据）')">查看数据</span></td>
+                            </tr>
+                            <tr>
+                                <td><b>太阳镜 UV400 防晒指南</b></td>
+                                <td>抖音小程序</td><td>视频</td>
+                                <td><span class="tag tag-red">发布失败</span><span class="link" style="margin-left:6px;" onclick="showToast('失败原因：抖音小程序未绑定（演示数据）')">查看原因</span></td>
+                                <td>2026-09-26 18:00</td>
+                                <td><span class="link" onclick="showToast('重试发布（演示数据）')">重试</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 微信小程序绑定 -->
+<div class="modal-mask" id="wxMiniModal">
+    <div class="modal">
+        <div class="modal-head"><h3>绑定微信小程序</h3><button class="close" onclick="closeModal('wxMiniModal')">×</button></div>
+        <div class="modal-body">
+            <div class="icon-note">
+                <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
+                <div class="step"><b>②</b> 开发 → 开发管理 → 复制 AppID / AppSecret</div>
+                <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
+            </div>
+            <div class="form-group"><label>AppID</label><input value="wx9f54c7127b829f57"></div>
+            <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
+            <div class="form-group"><label>小程序名称</label><input value="LensCabin 眼镜商城"></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('wxMiniModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('wxMiniModal');showToast('微信小程序绑定成功（演示数据）')">确认绑定</button>
+        </div>
+    </div>
+</div>
+
+<!-- 抖音小程序绑定 -->
+<div class="modal-mask" id="dyMiniModal">
+    <div class="modal">
+        <div class="modal-head"><h3>绑定抖音小程序</h3><button class="close" onclick="closeModal('dyMiniModal')">×</button></div>
+        <div class="modal-body">
+            <div class="icon-note">
+                <div class="step"><b>①</b> 登录抖音开放平台（developer.open-douyin.com）</div>
+                <div class="step"><b>②</b> 应用开发 → 复制 AppID / Client Secret</div>
+                <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
+            </div>
+            <div class="form-group"><label>AppID</label><input placeholder="请输入抖音小程序 AppID"></div>
+            <div class="form-group"><label>Client Secret</label><input type="password" placeholder="请输入 Client Secret"></div>
+            <div class="form-group"><label>小程序名称</label><input placeholder="请输入小程序名称"></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('dyMiniModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('dyMiniModal');showToast('抖音小程序绑定成功（演示数据）')">确认绑定</button>
+        </div>
+    </div>
+</div>
+
+<!-- 公众号绑定 -->
+<div class="modal-mask" id="wxGzhModal">
+    <div class="modal">
+        <div class="modal-head"><h3>绑定微信公众号</h3><button class="close" onclick="closeModal('wxGzhModal')">×</button></div>
+        <div class="modal-body">
+            <div class="icon-note">
+                <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
+                <div class="step"><b>②</b> 设置与开发 → 公众号开发信息 → 复制 AppID / AppSecret</div>
+            </div>
+            <div class="form-group"><label>AppID</label><input placeholder="请输入公众号 AppID"></div>
+            <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('wxGzhModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('wxGzhModal');showToast('公众号绑定成功（演示数据）')">确认绑定</button>
+        </div>
+    </div>
+</div>
+
+<!-- 小红书绑定 -->
+<div class="modal-mask" id="xhsModal">
+    <div class="modal">
+        <div class="modal-head"><h3>绑定小红书账号</h3><button class="close" onclick="closeModal('xhsModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>小红书账号</label><input placeholder="请输入小红书账号名称"></div>
+            <div class="form-group"><label>Cookie / Token</label><input type="password" placeholder="粘贴授权凭证"></div>
+            <div class="hint" style="font-size:12px;color:#a1a1aa;margin-top:-8px;margin-bottom:14px;">小红书开放平台能力有限，需使用授权凭证方式接入</div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('xhsModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('xhsModal');showToast('小红书绑定成功（演示数据）')">确认绑定</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新增发布 -->
+<div class="modal-mask" id="publishModal">
+    <div class="modal">
+        <div class="modal-head"><h3>新增发布</h3><button class="close" onclick="closeModal('publishModal')">×</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>选择内容</label>
+                <select><option>配近视镜前要弄清的几个基本参数（图文）</option><option>不同用眼场景下近视镜的选择思路（文章）</option><option>近视镜日常保养与存放的实用方法（文章）</option></select>
+            </div>
+            <div class="form-group"><label>目标平台（可多选）</label>
+                <select multiple size="4" style="height:auto;">
+                    <option>微信公众号</option><option>微信小程序</option><option>抖音小程序</option><option>小红书</option>
+                </select>
+                <div style="font-size:12px;color:#a1a1aa;margin-top:4px;">按住 Ctrl 可多选；未绑定账号的平台无法选择</div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>发布时间</label><input type="datetime-local" value="2026-10-01T10:00"></div>
+                <div class="form-group"><label>发布方式</label><select><option>定时发布</option><option>立即发布</option></select></div>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" onclick="closeModal('publishModal')">取消</button>
+            <button class="btn btn-primary" onclick="closeModal('publishModal');showToast('发布任务已创建（演示数据）')">创建发布</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+function switchTab(el, panelId){
+    el.closest('.tabs').querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    el.classList.add('active');
+    document.querySelectorAll('.tab-panel').forEach(function(p){ p.style.display = 'none'; });
+    document.getElementById(panelId).style.display = 'block';
+}
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.modal-mask').forEach(function(m){
+    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
+});
+</script>
+</body>
+</html>

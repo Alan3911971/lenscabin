@@ -1,0 +1,404 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">Product Form</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/theme-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-ybg-v3.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <style>
+        .form-kpi { background:linear-gradient(135deg,#0a0a0a 0%,#1c1917 60%,#3f3a32 100%); border-radius:14px; color:#f5f0e6; padding:18px 24px; margin-bottom:20px; border:1px solid rgba(200,169,106,.35); }
+        .form-kpi .title { font-size:18px; font-weight:700; letter-spacing:.02em; }
+        .form-kpi .sub { font-size:13px; opacity:.75; margin-top:4px; }
+        .form-kpi i { color:var(--accent, #0E7A6B); }
+        .form-card { border:1px solid var(--border,#eef2f7); border-radius:12px; background:var(--surface); box-shadow:0 1px 3px rgba(0,0,0,.06); }
+        .form-card .card-header { background:var(--surface); border-bottom:1px solid var(--border,#eef2f7); font-weight:600; font-size:14px; padding:12px 18px; border-radius:12px 12px 0 0; }
+        .form-card .card-body { padding:20px; }
+        .spec-section { background:var(--surface); border:1px dashed #d1d5db; border-radius:10px; padding:14px 16px; margin-top:4px; }
+        .spec-section .spec-label { font-size:12px; color:#6b7280; margin-bottom:10px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; }
+        .nav-tabs .nav-link { color:#4b5563; }
+        .nav-tabs .nav-link.active { color:var(--accent, #0E7A6B) !important; font-weight:600; border-bottom:2px solid var(--accent, #0E7A6B); }
+        .tab-pane { padding-top:16px; }
+        .form-switch .form-check-input:checked { background-color:var(--accent, #0E7A6B); border-color:var(--accent, #0E7A6B); }
+        .guide-card { border:1px solid rgba(200,169,106,.35); border-radius:12px; background:linear-gradient(180deg,#fffdf7 0%,#fff 100%); box-shadow:0 1px 3px rgba(0,0,0,.05); margin-bottom:16px; overflow:hidden; }
+        .guide-head { display:flex; align-items:center; gap:8px; padding:12px 18px; font-weight:700; font-size:14px; color:#3f3a32; cursor:pointer; user-select:none; border-bottom:1px solid rgba(200,169,106,.22); }
+        .guide-head i.lead { color:var(--accent, #0E7A6B); }
+        .guide-head .chev { margin-left:auto; color:#a8997a; transition:transform .2s; }
+        .guide-card.collapsed .chev { transform:rotate(180deg); }
+        .guide-card.collapsed .guide-body { display:none; }
+        .guide-body { padding:16px 18px 18px; display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+        .guide-block { background:#faf7f0; border-radius:10px; padding:14px 16px; }
+        .guide-block .gt { font-size:13px; font-weight:700; color:#8a6d35; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+        .guide-block ul, .guide-block ol { margin:0; padding-left:18px; }
+        .guide-block li { font-size:12.5px; line-height:1.85; color:#4b5563; }
+        .guide-block li b { color:#3f3a32; }
+        .guide-block .gl { margin-top:10px; font-size:12px; }
+        .guide-block .gl a { color:#8a6d35; text-decoration:none; border-bottom:1px dashed rgba(138,109,53,.5); }
+        .attr-label { font-size:12px; color:#6b7280; margin-bottom:4px; }
+        @media (max-width: 900px) { .guide-body { grid-template-columns:1fr; } }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2 pv2-form">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<div class="form-kpi"><div class="d-flex align-items-center gap-3">
+<i class="fas fa-box-open fa-2x"></i><div>
+<div class="title" th:text="${product.id != null} ? '编辑商品' : '新增商品'">P</div>
+<div class="sub" th:text="${product.id != null} ? '更新商品信息并保存' : '填写商品信息创建新商品'">S</div>
+</div></div></div>
+
+<div th:if="${success}" class="alert alert-success border-0 shadow-sm" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger border-0 shadow-sm" th:text="${error}"></div>
+
+<div class="guide-card" id="guideCard">
+    <div class="guide-head" onclick="toggleGuide()">
+        <i class="fas fa-circle-info lead"></i><span>填写规则</span>
+        <i class="fas fa-chevron-up chev"></i>
+    </div>
+    <div class="guide-body">
+        <div class="guide-block">
+            <div class="gt"><i class="fas fa-bullseye"></i>商品信息攻略</div>
+            <ul>
+                <li>商品名称统一写<b>「型号+编号」</b>，如 <b>1807 C7-1</b>，不加品牌、材质、描述词。</li>
+                <li>品牌、材质、规格须<b>与实物一致</b>；图片与文字不符，平台会按违规处理。</li>
+                <li>三层价格：<b>结算价</b>（总部拿货价）、<b>售价</b>（门店卖价）、<b>市场价</b>（吊牌价），售价不得高于市场价。</li>
+                <li>库存按实收填写；0 库存不要上架。</li>
+                <li>镜架规格里的镜片宽、鼻梁宽、镜腿长按实物尺码填写，单位 mm。</li>
+            </ul>
+        </div>
+        <div class="guide-block">
+            <div class="gt"><i class="fas fa-image"></i>主图填写指南</div>
+            <ol>
+                <li>主图 <b>1:1 正方形</b>，建议 900×900 以上（平台最低 480×480），白底或浅灰底。</li>
+                <li>主体占比 ≥40%，<b>完整清晰不裁切</b>，建议正面平铺或真人佩戴。</li>
+                <li>不加店铺水印、二维码、联系方式；营销文字不超过图片面积的 <b>35%</b>。</li>
+                <li>多图顺序：第 1 张主图全貌 → 第 2 张材质细节（镜腿/鼻托/纹理）→ 第 3 张佩戴效果 → 第 4–5 张工艺细节 → 后续补充尺寸参数、资质、包装。</li>
+                <li>禁止盗用他人店铺图片，禁止图物不符。</li>
+            </ol>
+            <div class="gl"><a th:href="@{/merchant/platform-shop}" target="_blank">查看平台店铺发品规范 →</a></div>
+        </div>
+    </div>
+</div>
+
+<div class="form-card mb-3"><div class="card-header"><i class="fas fa-edit me-2 text-primary"></i>商品信息</div>
+<div class="card-body">
+<form th:action="${product.id != null} ? @{/merchant/products/update/{id}(id=${product.id})} : @{/merchant/products/save}" method="post" onsubmit="buildSpecJson()">
+
+<ul class="nav nav-tabs mb-3" id="productTabs" role="tablist">
+<li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tabBasic">基本信息</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tabSales">销售信息</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tabDetail">详情</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tabAdv">高级</a></li>
+</ul>
+
+<div class="tab-content">
+<!-- TAB 1 -->
+<div class="sx is-sub"><span class="sx-n">1</span><span class="sx-t">基本信息</span><span class="sx-line"></span></div>
+<div class="tab-pane fade show active" id="tabBasic"><div class="row g-3">
+<div class="col-md-4"><label class="form-label small fw-semibold">商品类型 <span class="text-danger">*</span></label>
+<select name="type" id="typeSelect" class="form-select" required>
+<option th:each="pt : ${productTypes}" th:value="${pt.key}" th:text="${pt.value}" th:selected="${product.type == pt.key}">type</option>
+</select></div>
+<div class="col-md-8"><label class="form-label small fw-semibold">商品名称 <span class="text-danger">*</span></label>
+<input type="text" name="name" class="form-control" required th:value="${product.name}" placeholder="型号+编号，如 1807 C7-1"></div>
+<div class="col-md-4"><label class="form-label small fw-semibold">品牌</label>
+<input type="text" name="brand" class="form-control" th:value="${product.brand}" placeholder="选填"></div>
+<div class="col-md-4"><label class="form-label small fw-semibold">材质</label>
+<input type="text" name="material" class="form-control" th:value="${product.material}" placeholder="如：钛合金/TR90/板材/金属"></div>
+<div class="col-md-4"><label class="form-label small fw-semibold">条形码</label>
+<input type="text" name="barcode" class="form-control" placeholder="选填"></div>
+<div class="col-md-4"><label class="form-label small fw-semibold">重量 (克)</label>
+<input type="number" step="0.01" min="0" name="weight" class="form-control" placeholder="选填"></div>
+<div class="col-12"><label class="form-label small fw-semibold">搜索关键词</label>
+<input type="text" name="keywords" class="form-control" placeholder="逗号、中文、英文分隔"></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">主图</label>
+<input type="text" name="mainImage" class="form-control" th:value="${product.mainImage}" placeholder="1:1 正方形，≥480px，白底">
+<div class="form-text small text-muted">建议 900×900，主体占比 ≥40%，不加店铺水印</div></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">商品幻灯片 (多图)</label>
+<input type="text" name="images" class="form-control" th:value="${product.images}" placeholder="URL1,URL2,...">
+<div class="form-text small text-muted">顺序：全貌 → 材质细节 → 佩戴效果 → 工艺 → 参数</div></div>
+<div class="col-12"><label class="form-label small fw-semibold">商品视频 URL</label>
+<input type="text" name="videoUrl" class="form-control" placeholder="请输入视频地址 URL"></div>
+</div>
+
+<div class="spec-section mt-3 type-fields" data-types="FRAME"><div class="spec-label"><i class="fas fa-glasses me-1"></i>镜架属性（对齐京东类目口径）</div>
+<div class="row g-2">
+<div class="col-md-3"><div class="attr-label">适用性别</div><select class="form-select spec-input" data-key="gender" data-dict="gender" th:attr="data-val=${specMap['gender']}"></select></div>
+<div class="col-md-3"><div class="attr-label">适合脸型</div><select class="form-select spec-input" data-key="face_shape" data-dict="face_shape" th:attr="data-val=${specMap['face_shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">适用场景</div><select class="form-select spec-input" data-key="scenario" data-dict="scenario" th:attr="data-val=${specMap['scenario'] ?: specMap['sports']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜架特点</div><select class="form-select spec-input" data-key="frame_feature" data-dict="frame_feature" th:attr="data-val=${specMap['frame_feature']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜片面型</div><select class="form-select spec-input" data-key="lens_shape" data-dict="lens_shape" th:attr="data-val=${specMap['lens_shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜框形状</div><select class="form-select spec-input" data-key="frame_shape" data-dict="frame_shape" th:attr="data-val=${specMap['frame_shape'] ?: specMap['shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜框款式</div><select class="form-select spec-input" data-key="frame_style" data-dict="frame_style" th:attr="data-val=${specMap['frame_style']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜架材质</div><select class="form-select spec-input" data-key="frame_material" data-dict="frame_material" th:attr="data-val=${specMap['frame_material']}"></select></div>
+</div></div>
+
+<div class="spec-section mt-3 type-fields" data-types="SUNGLASSES,SPORTS"><div class="spec-label"><i class="fas fa-sun me-1"></i>太阳镜属性（对齐京东类目口径）</div>
+<div class="row g-2">
+<div class="col-md-3"><div class="attr-label">类别</div><select class="form-select spec-input" data-key="kind" data-dict="kind" th:attr="data-val=${specMap['kind']}"></select></div>
+<div class="col-md-3"><div class="attr-label">风格</div><select class="form-select spec-input" data-key="style" data-dict="style" th:attr="data-val=${specMap['style']}"></select></div>
+<div class="col-md-3"><div class="attr-label">适用人群</div><select class="form-select spec-input" data-key="crowd" data-dict="crowd" th:attr="data-val=${specMap['crowd']}"></select></div>
+<div class="col-md-3"><div class="attr-label">适用场景</div><select class="form-select spec-input" data-key="scenario" data-dict="scenario" th:attr="data-val=${specMap['scenario'] ?: specMap['sports']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜框形状</div><select class="form-select spec-input" data-key="frame_shape" data-dict="frame_shape" th:attr="data-val=${specMap['frame_shape'] ?: specMap['shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">类型</div><select class="form-select spec-input" data-key="sun_type" data-dict="sun_type" th:attr="data-val=${specMap['sun_type']}"></select></div>
+<div class="col-md-3"><div class="attr-label">边框</div><select class="form-select spec-input" data-key="rim" data-dict="rim" th:attr="data-val=${specMap['rim']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜架材质</div><select class="form-select spec-input" data-key="frame_material" data-dict="frame_material" th:attr="data-val=${specMap['frame_material']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜片材质</div><select class="form-select spec-input" data-key="lens_material" data-dict="lens_material" th:attr="data-val=${specMap['lens_material']}"></select></div>
+</div></div>
+
+<div class="spec-section mt-3 type-fields" data-types="KIDS"><div class="spec-label"><i class="fas fa-child me-1"></i>儿童镜属性（对齐京东类目口径）</div>
+<div class="row g-2">
+<div class="col-md-3"><div class="attr-label">适用性别</div><select class="form-select spec-input" data-key="gender" data-dict="gender" th:attr="data-val=${specMap['gender']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜片面型</div><select class="form-select spec-input" data-key="lens_shape" data-dict="lens_shape" th:attr="data-val=${specMap['lens_shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜框形状</div><select class="form-select spec-input" data-key="frame_shape" data-dict="frame_shape" th:attr="data-val=${specMap['frame_shape'] ?: specMap['shape']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜框款式</div><select class="form-select spec-input" data-key="frame_style" data-dict="frame_style" th:attr="data-val=${specMap['frame_style']}"></select></div>
+</div></div>
+
+<div class="spec-section mt-3 type-fields" data-types="READING"><div class="spec-label"><i class="fas fa-book-open me-1"></i>老花镜属性（对齐京东类目口径）</div>
+<div class="row g-2">
+<div class="col-md-3"><div class="attr-label">镜片材质</div><select class="form-select spec-input" data-key="lens_material" data-dict="lens_material" th:attr="data-val=${specMap['lens_material']}"></select></div>
+<div class="col-md-3"><div class="attr-label">镜架材质</div><select class="form-select spec-input" data-key="frame_material" data-dict="frame_material" th:attr="data-val=${specMap['frame_material']}"></select></div>
+<div class="col-md-3"><div class="attr-label">类别</div><select class="form-select spec-input" data-key="kind" data-dict="kind" th:attr="data-val=${specMap['kind']}"></select></div>
+<div class="col-md-3"><div class="attr-label">边框</div><select class="form-select spec-input" data-key="rim" data-dict="rim" th:attr="data-val=${specMap['rim']}"></select></div>
+<div class="col-md-3"><div class="attr-label">老花度数</div><select class="form-select spec-input" data-key="reading_power" data-dict="reading_power" th:attr="data-val=${specMap['reading_power']}"></select></div>
+</div></div>
+
+<div class="spec-section mt-3 type-fields" data-types="FRAME,SUNGLASSES,SPORTS,KIDS,READING"><div class="spec-label"><i class="fas fa-ruler-combined me-1"></i>规格尺寸（mm）</div>
+<div class="row g-2">
+<div class="col-md-2"><div class="attr-label">颜色</div><input type="text" class="form-control spec-input" data-key="color" placeholder="如 黑框/玫瑰金" th:value="${specMap['color']}"></div>
+<div class="col-md-2"><div class="attr-label">镜片宽</div><input type="text" class="form-control spec-input" data-key="lens_width" placeholder="如 52" th:value="${specMap['lens_width']}"></div>
+<div class="col-md-2"><div class="attr-label">鼻梁宽</div><input type="text" class="form-control spec-input" data-key="bridge_width" placeholder="如 18" th:value="${specMap['bridge_width']}"></div>
+<div class="col-md-2"><div class="attr-label">镜腿长</div><input type="text" class="form-control spec-input" data-key="temple_length" placeholder="如 140" th:value="${specMap['temple_length']}"></div>
+<div class="col-md-2"><div class="attr-label">镜框总宽</div><input type="text" class="form-control spec-input" data-key="frame_width" placeholder="整副宽度" th:value="${specMap['frame_width']}"></div>
+<div class="col-md-2"><div class="attr-label">镜片高</div><input type="text" class="form-control spec-input" data-key="lens_height" placeholder="如 42" th:value="${specMap['lens_height']}"></div>
+</div></div>
+
+<div class="spec-section mt-3 type-fields" data-types="LENS"><div class="spec-label"><i class="fas fa-eye me-1"></i>镜片规格</div>
+<div class="row g-2">
+<div class="col-md-4"><div class="attr-label">折射率</div><select class="form-select spec-input" data-key="refractiveIndex" data-dict="refractiveIndex" th:attr="data-val=${specMap['refractiveIndex']}"></select></div>
+<div class="col-md-4"><div class="attr-label">功能</div><select class="form-select spec-input" data-key="lens_function" data-dict="lens_function" th:attr="data-val=${specMap['lens_function'] ?: specMap['features']}"></select></div>
+</div></div>
+</div>
+
+<!-- TAB 2 -->
+<div class="sx is-sub"><span class="sx-n">2</span><span class="sx-t">销售信息</span><span class="sx-line"></span></div>
+<div class="tab-pane fade" id="tabSales"><div class="row g-3">
+<div class="col-md-6"><label class="form-label small fw-semibold">供货价 (元)</label>
+<div class="input-group"><span class="input-group-text">¥</span>
+<input type="number" step="0.01" min="0" name="supplyPrice" class="form-control" th:value="${product.supplyPrice}" placeholder="选填"></div></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">售价 (元)</label>
+<div class="input-group"><span class="input-group-text">¥</span>
+<input type="number" step="0.01" min="0" name="retailPrice" class="form-control" th:value="${product.retailPrice}" placeholder="选填"></div></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">市场价 (元)</label>
+<div class="input-group"><span class="input-group-text">¥</span>
+<input type="number" step="0.01" min="0" name="marketPrice" class="form-control" placeholder="选填"></div></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">结算价 (元)</label>
+<div class="input-group"><span class="input-group-text">¥</span>
+<input type="number" step="0.01" min="0" name="costPrice" class="form-control" th:value="${product.supplyPrice}" placeholder="总部给你的拿货价"></div></div>
+<div class="col-md-6"><label class="form-label small fw-semibold">库存</label>
+<input type="number" min="0" name="stock" class="form-control" th:value="${product.stock}" placeholder="0"></div>
+<div class="col-md-6 d-flex align-items-end"><div class="form-check form-switch">
+<input class="form-check-input" type="checkbox" id="statusSwitch" name="status" value="ACTIVE" th:checked="${product.status == null or product.status == 'ACTIVE'}">
+<label class="form-check-label small fw-semibold" for="statusSwitch">上架</label>
+</div></div>
+</div></div>
+
+<!-- TAB 3 -->
+<div class="sx is-sub"><span class="sx-n">3</span><span class="sx-t">详细描述</span><span class="sx-line"></span></div>
+<div class="tab-pane fade" id="tabDetail"><div class="row g-3">
+<div class="col-12"><label class="form-label small fw-semibold">详情描述</label>
+<textarea name="description" class="form-control" rows="10" th:text="${product.description}" placeholder="选填"></textarea>
+<div class="form-text small text-muted">* Plain text. Rich editor coming soon.</div>
+</div></div></div>
+
+<!-- TAB 4 -->
+<div class="sx is-sub"><span class="sx-n">4</span><span class="sx-t">高级设置</span><span class="sx-line"></span></div>
+<div class="tab-pane fade" id="tabAdv"><div class="row g-3">
+<div class="col-md-4"><div class="form-check form-switch">
+<input class="form-check-input" type="radio" id="isBoutique" name="recommendTags" value="精品" th:checked="${product.isRecommend == 1}">
+<label class="form-check-label small fw-semibold ms-2" for="isBoutique"><i class="fas fa-crown text-warning"></i> 精品</label>
+</div></div>
+<div class="col-md-4"><div class="form-check form-switch">
+<input class="form-check-input" type="radio" id="isHot" name="recommendTags" value="热销" th:checked="${product.isHot == 1}">
+<label class="form-check-label small fw-semibold ms-2" for="isHot"><i class="fas fa-fire text-danger"></i> 热销</label>
+</div></div>
+<div class="col-md-4"><div class="form-check form-switch">
+<input class="form-check-input" type="radio" id="isNew" name="recommendTags" value="新品" th:checked="${product.isNew == 1}">
+<label class="form-check-label small fw-semibold ms-2" for="isNew"><i class="fas fa-star text-primary"></i> 新品</label>
+</div></div>
+<div class="col-md-4"><div class="form-check form-switch">
+<input class="form-check-input" type="radio" id="recommendNone" name="recommendTags" value="" th:checked="${product.isRecommend == 0 && product.isHot == 0 && product.isNew == 0}">
+<label class="form-check-label small fw-semibold ms-2 text-muted" for="recommendNone"><i class="fas fa-times"></i> 未设置</label>
+</div></div>
+</div>
+<div class="alert alert-info border-0 small mt-3">高级字段后续由DB-003类任务加入lc_merchant_product表 (barcode, marketPrice, costPrice, weight, keywords, videoUrl, isBoutique, isHot, isNew). 前端字段已就绪，暂存于 specJson 兼容.</div>
+</div>
+</div>
+
+<input type="hidden" name="specJson" id="specJson">
+
+<div class="d-flex justify-content-between mt-4 pt-3 border-top pv2-formfoot">
+<a class="btn btn-outline-secondary" th:href="@{/merchant/products}"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+<button type="submit" class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>保存商品</button>
+</div>
+</form>
+</div></div>
+
+</div></div>
+
+<script>
+var ATTR_DICT = {
+    kind: ['成镜'],
+    style: ['国潮风', '文艺风', '运动风', '通勤风', '优雅风', '休闲风', '商务风'],
+    crowd: ['男女通用', '男士', '女士', '儿童'],
+    gender: ['男女通用', '男', '女'],
+    face_shape: ['椭圆脸', '圆脸', '方脸', '长脸', '心形脸'],
+    scenario: ['驾驶', '街拍', '运动', '通勤办公', '商务场合', '休闲'],
+    frame_feature: ['轻量化', '防滑', '可调节鼻托', '超薄镜腿', '弹性镜腿'],
+    lens_shape: ['非球面', '球面'],
+    frame_shape: ['方形', '椭圆框', '圆框', '蝶形', '多边形', '飞行员', '猫眼'],
+    frame_style: ['全框', '半框', '无框'],
+    sun_type: ['偏光太阳镜', '非偏光太阳镜'],
+    rim: ['全框', '半框', '无框'],
+    frame_material: ['塑料', '金属', '钛金属', '醋酯纤维', 'TR90'],
+    lens_material: ['树脂', 'TAC', 'PC', '玻璃'],
+    refractiveIndex: ['1.56', '1.60', '1.67', '1.74'],
+    lens_function: ['单光', '防蓝光', '变色', '渐进多焦', '偏光'],
+    reading_power: ['+1.00', '+1.50', '+2.00', '+2.50', '+3.00', '+3.50', '+4.00']
+};
+function fillAttrSelects() {
+    document.querySelectorAll('select[data-dict]').forEach(function(sel) {
+        var key = sel.getAttribute('data-dict');
+        var opts = ATTR_DICT[key] || [];
+        var cur = (sel.getAttribute('data-val') || '').trim();
+        var html = '<option value="">请选择</option>';
+        opts.forEach(function(o) {
+            html += '<option value="' + o + '"' + (o === cur ? ' selected' : '') + '>' + o + '</option>';
+        });
+        if (cur && opts.indexOf(cur) === -1) {
+            html += '<option value="' + cur + '" selected>' + cur + '（原值）</option>';
+        }
+        sel.innerHTML = html;
+    });
+}
+fillAttrSelects();
+function toggleGuide() {
+    var card = document.getElementById('guideCard');
+    if (!card) return;
+    card.classList.toggle('collapsed');
+    try { localStorage.setItem('productGuideCollapsed', card.classList.contains('collapsed') ? '1' : '0'); } catch (e) {}
+}
+(function() {
+    try {
+        var v = localStorage.getItem('productGuideCollapsed');
+        if (v === '1') { document.getElementById('guideCard').classList.add('collapsed'); }
+    } catch (e) {}
+})();
+function buildSpecJson() {
+    var map = {};
+    document.querySelectorAll('.spec-input').forEach(function(inp) {
+        if (inp.value && inp.value.trim() !== '') map[inp.getAttribute('data-key')] = inp.value.trim();
+    });
+    ['barcode','marketPrice','costPrice','weight','keywords','videoUrl','isBoutique','isHot','isNew'].forEach(function(k) {
+        var el = document.querySelector('[name="' + k + '"]');
+        if (el) {
+            if (el.type === 'checkbox') {
+                if (el.checked) map[k] = '1';
+            } else if (el.value && el.value.trim() !== '') {
+                map[k] = el.value.trim();
+            }
+        }
+    });
+    document.getElementById('specJson').value = JSON.stringify(map);
+}
+(function() {
+    var KEY = 'productFormTab';
+    function activate(name) {
+        if (!name) return;
+        document.querySelectorAll('#productTabs .nav-link').forEach(function(a) {
+            a.classList.toggle('active', a.getAttribute('href') === '#' + name);
+        });
+        document.querySelectorAll('.tab-pane').forEach(function(p) {
+            p.classList.toggle('show', p.classList.contains('active'));
+            p.classList.toggle('active', p.id === name);
+        });
+    }
+    document.querySelectorAll('#productTabs .nav-link').forEach(function(a) {
+        a.addEventListener('shown.bs.tab', function(e) {
+            try { localStorage.setItem(KEY, e.target.getAttribute('href').slice(1)); } catch(_) {}
+        });
+    });
+    try { var saved = localStorage.getItem(KEY); if (saved) activate(saved); } catch(_) {}
+})();
+document.addEventListener('DOMContentLoaded', function() {
+    function toggleFields() {
+        var t = document.getElementById('typeSelect').value;
+        document.querySelectorAll('.type-fields').forEach(function(f) {
+            var types = (f.getAttribute('data-types') || '').split(',');
+            f.style.display = types.indexOf(t) >= 0 ? '' : 'none';
+        });
+    }
+    document.getElementById('typeSelect').addEventListener('change', toggleFields);
+    toggleFields();
+});
+(function() {
+    var KEY = 'productFormDraft_' + (document.querySelector('form') && document.querySelector('form').action.indexOf('/edit') >= 0 ? 'edit' : 'new');
+    function collect() {
+        var d = {};
+        document.querySelectorAll('input[name],select[name],textarea[name]').forEach(function(el) {
+            d[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+        });
+        document.querySelectorAll('.spec-input').forEach(function(inp) {
+            d['spec_' + inp.getAttribute('data-key')] = inp.value;
+        });
+        return d;
+    }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(collect())); } catch (e) {} }
+    function restore() {
+        try {
+            var d = JSON.parse(localStorage.getItem(KEY) || 'null');
+            if (!d) return;
+            Object.keys(d).forEach(function(k) {
+                if (k.indexOf('spec_') === 0) {
+                    var inp = document.querySelector('.spec-input[data-key="' + k.slice(5) + '"]');
+                    if (inp && !inp.value) inp.value = d[k];
+                } else {
+                    var el = document.querySelector('[name="' + k + '"]');
+                    if (el) {
+                        if (el.type === 'checkbox') { el.checked = d[k] === '1'; }
+                        else if (!el.value && d[k] !== '') { el.value = d[k]; }
+                    }
+                }
+            });
+        } catch (e) {}
+    }
+    document.querySelectorAll('input,select,textarea').forEach(function(el) {
+        el.addEventListener('input', function() { window.clearTimeout(window.__dt); window.__dt = setTimeout(save, 300); });
+    });
+    window.setInterval(save, 30000);
+    restore();
+    window.addEventListener('beforeunload', save);
+})();
+</script>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

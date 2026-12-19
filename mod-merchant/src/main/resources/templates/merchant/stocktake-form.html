@@ -1,0 +1,246 @@
+﻿<!DOCTYPE html>
+<!--
+  2026-12-17 列表页标准块改造记录：本页跳过指标卡/操作列改造。
+  原因：stocktake-form.html 是「新建盘点单」表单页（pv2-form，含盘点信息表单 + 盘点商品动态表格 + 吸底保存条），
+        不是列表页：没有列表数据源、没有筛选区、也没有逐行数据的操作列（商品行由 JS 动态渲染）。
+        按规范「语义不适合指标卡的页面可跳过并在页 HTML 顶部注释说明」处理；盘点单列表的指标卡见 stocktakes.html。
+  Controller: MerchantStocktakeController#create → "stocktake-form"（只注入 staffList / stocktake / pageTitle）。
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">新建盘点单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2 pv2-form">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+
+    <!-- 上面：盘点信息 -->
+    <div class="pv2-panel">
+      <div class="sx"><span class="sx-n">1</span><span class="sx-t">盘点信息</span><span class="sx-d">先确定仓库与盘点人</span><span class="sx-line"></span></div>
+      <div class="pv2-panel-bd is-flush">
+        <form method="post" th:action="@{/merchant/inventory/stocktakes/save}" class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label small">盘点单号（自动生成）</label>
+            <input type="text" class="form-control form-control-sm bg-light" value="保存后自动生成" readonly>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">盘点仓库</label>
+            <select name="warehouse" class="form-select form-select-sm" onchange="loadProducts()">
+              <option value="1">主仓库</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">盘点人</label>
+            <select name="staffName" class="form-select form-select-sm">
+              <option th:each="s : ${staffList}" th:value="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}" th:text="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}">-</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">盘点时间</label>
+            <input type="datetime-local" name="stocktakeTime" class="form-control form-control-sm" id="stocktakeTime">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">盘点类型</label>
+            <select name="stocktakeType" class="form-select form-select-sm">
+              <option value="FULL">全盘</option>
+              <option value="RANDOM">抽盘</option>
+            </select>
+          </div>
+
+          <!-- 隐藏字段：商品JSON -->
+          <input type="hidden" name="items" id="itemsJson" value="[]">
+
+          <!-- 下面：商品列表 -->
+          <div class="col-12">
+            <div class="card border-0 bg-light">
+              <div class="card-body py-2">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div class="sx"><span class="sx-n">2</span><span class="sx-t">盘点商品</span><span class="sx-d">选择仓库后自动加载所有商品</span><span class="sx-line"></span></div>
+                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="loadProducts()"><i class="fas fa-sync me-1"></i>刷新商品</button>
+                </div>
+                <!-- 商品搜索 -->
+                <div class="input-group input-group-sm mb-2" style="max-width:400px">
+                  <span class="input-group-text"><i class="fas fa-search"></i></span>
+                  <input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="filterProducts(this.value)">
+                </div>
+                <!-- 已选商品列表 -->
+                <div class="table-responsive" style="max-height:500px;overflow-y:auto;">
+                  <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">
+                    <thead class="table-light sticky-top">
+                      <tr>
+                        <th style="width:50px">图片</th>
+                        <th>商品名称</th>
+                        <th style="width:100px">商品编码</th>
+                        <th style="width:100px">当前库存</th>
+                        <th style="width:100px">实际库存</th>
+                        <th style="width:100px">盘盈/盘亏</th>
+                      </tr>
+                    </thead>
+                    <tbody id="productsBody">
+                      <tr><td colspan="6" class="text-center text-muted py-4">请选择仓库后点击"刷新商品"加载所有商品</td></tr>
+                    </tbody>
+                    <tfoot class="table-light sticky-bottom">
+                      <tr>
+                        <td colspan="3" class="text-end fw-bold">合计：</td>
+                        <td class="fw-bold" id="totalCurrentStock">0</td>
+                        <td class="fw-bold" id="totalActualStock">0</td>
+                        <td class="fw-bold" id="totalDiff">0</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 备注 -->
+          <div class="col-12">
+            <label class="form-label small">备注</label>
+            <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="请输入备注信息"></textarea>
+          </div>
+
+          <!-- 保存按钮（吸底操作条） -->
+          <div class="col-12">
+            <div class="sx-foot">
+              <span class="sx-l">盘点盈亏 <b id="footTotalDiff">0</b> 件</span>
+              <span class="sx-r">
+                <a th:href="@{/merchant/inventory/stocktakes}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+                <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save me-1"></i>保存盘点单</button>
+              </span>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// ===== 盘点商品 =====
+var allProducts = [];
+var filteredProducts = [];
+
+// 设置默认盘点时间为当前时间
+document.getElementById('stocktakeTime').value = new Date().toISOString().slice(0, 16);
+
+// 加载商品
+function loadProducts() {
+  fetch('/merchant/inventory/stocktakes/api/products')
+    .then(function(r) { return r.json(); })
+    .then(function(products) {
+      allProducts = products;
+      filteredProducts = products;
+      renderProducts();
+    })
+    .catch(function(e) {
+      document.getElementById('productsBody').innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">加载商品失败：' + e.message + '</td></tr>';
+    });
+}
+
+// 搜索过滤商品
+function filterProducts(keyword) {
+  if (!keyword || keyword.trim().length < 1) {
+    filteredProducts = allProducts;
+  } else {
+    var kw = keyword.trim().toLowerCase();
+    filteredProducts = allProducts.filter(function(p) {
+      return (p.name && p.name.toLowerCase().indexOf(kw) !== -1) ||
+             (p.productCode && p.productCode.toLowerCase().indexOf(kw) !== -1);
+    });
+  }
+  renderProducts();
+}
+
+// 渲染商品列表
+function renderProducts() {
+  var tbody = document.getElementById('productsBody');
+  if (filteredProducts.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">未找到匹配商品</td></tr>';
+    updateTotals();
+    return;
+  }
+  var html = '';
+  filteredProducts.forEach(function(p) {
+    var diff = (p.actualStock || 0) - (p.currentStock || 0);
+    var diffClass = diff > 0 ? 'text-success' : (diff < 0 ? 'text-danger' : 'text-muted');
+    var diffText = diff > 0 ? '+' + diff : (diff < 0 ? diff : '0');
+    var safeName = p.name ? p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : '';
+    html += '<tr>' +
+      '<td><img src="' + (p.mainImage || '') + '" style="width:36px;height:36px;object-fit:cover;border-radius:4px;"></td>' +
+      '<td class="small">' + safeName + '</td>' +
+      '<td class="small font-monospace">' + (p.productCode || '-') + '</td>' +
+      '<td class="small text-center">' + (p.currentStock || 0) + '</td>' +
+      '<td><input type="number" class="form-control form-control-sm text-center" value="' + (p.actualStock || 0) + '" min="0" style="width:80px" onchange="updateActualStock(' + p.id + ', this.value)"></td>' +
+      '<td class="small text-center ' + diffClass + ' fw-bold">' + diffText + '</td>' +
+      '</tr>';
+  });
+  tbody.innerHTML = html;
+  updateTotals();
+  updateItemsJson();
+}
+
+// 更新实际库存
+function updateActualStock(productId, actualStock) {
+  var p = allProducts.find(function(item) { return item.id == productId; });
+  if (p) {
+    p.actualStock = parseInt(actualStock) || 0;
+    if (p.actualStock < 0) p.actualStock = 0;
+  }
+  renderProducts();
+}
+
+// 更新合计
+function updateTotals() {
+  var totalCurrent = 0;
+  var totalActual = 0;
+  var totalDiff = 0;
+  allProducts.forEach(function(p) {
+    totalCurrent += (p.currentStock || 0);
+    totalActual += (p.actualStock || 0);
+    totalDiff += (p.actualStock || 0) - (p.currentStock || 0);
+  });
+  document.getElementById('totalCurrentStock').textContent = totalCurrent;
+  document.getElementById('totalActualStock').textContent = totalActual;
+  var diffEl = document.getElementById('totalDiff');
+  diffEl.textContent = totalDiff > 0 ? '+' + totalDiff : totalDiff;
+  diffEl.className = 'fw-bold ' + (totalDiff > 0 ? 'text-success' : (totalDiff < 0 ? 'text-danger' : 'text-muted'));
+  var foot=document.getElementById('footTotalDiff');
+  if(foot){
+    foot.textContent = totalDiff > 0 ? '+' + totalDiff : totalDiff;
+    foot.className = totalDiff > 0 ? 'text-success' : (totalDiff < 0 ? 'text-danger' : '');
+  }
+}
+
+// 更新隐藏字段
+function updateItemsJson() {
+  var items = allProducts.map(function(p) {
+    return {
+      productId: p.id,
+      productName: p.name,
+      systemQty: p.currentStock || 0,
+      actualQty: p.actualStock || 0,
+      diff: (p.actualStock || 0) - (p.currentStock || 0)
+    };
+  });
+  document.getElementById('itemsJson').value = JSON.stringify(items);
+}
+
+// 页面加载时自动加载商品
+window.onload = function() {
+  loadProducts();
+};
+</script>
+</body>
+</html>

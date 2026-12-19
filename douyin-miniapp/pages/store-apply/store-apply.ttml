@@ -1,0 +1,154 @@
+<!--pages/store-apply/store-apply.ttml 申请开工厂直营店-->
+<view class="page">
+
+  <!-- 顶部主视觉 -->
+  <view class="hero">
+    <text class="hero-tag">LENSCABIN · 工厂直营</text>
+    <text class="hero-title">开一家你自己的眼镜店</text>
+    <text class="hero-sub">不囤货 · 不装修 · 工厂直供价</text>
+    <view class="flow">
+      <view class="flow-item">
+        <text class="flow-num">1</text>
+        <text class="flow-txt">提交申请</text>
+      </view>
+      <view class="flow-line"></view>
+      <view class="flow-item">
+        <text class="flow-num">2</text>
+        <text class="flow-txt">分配编号</text>
+      </view>
+      <view class="flow-line"></view>
+      <view class="flow-item">
+        <text class="flow-num">3</text>
+        <text class="flow-txt">扫码开店</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 资格校验中 -->
+  <view class="gate" tt:if="{{mode === 'checking'}}">
+    <text class="gate-title">正在确认开店资格…</text>
+  </view>
+
+  <!-- 非会员空态：不是人人都能开店 -->
+  <view class="gate" tt:if="{{mode === 'denied'}}">
+    <text class="gate-title">开店仅对知遇会员开放</text>
+    <text class="gate-desc" tt:if="{{denyReason === 'member'}}">买一副眼镜（297 元起）即成为知遇会员，自动获得开店资格，不限区域、免审批。</text>
+    <text class="gate-desc" tt:if="{{denyReason === 'login'}}">请先登录抖音账号，再来确认开店资格。</text>
+    <text class="gate-desc" tt:if="{{denyReason === 'net'}}">网络异常，暂未确认你的资格，稍后重试。</text>
+    <view class="gate-btn" tt:if="{{denyReason === 'member'}}" bindtap="goZhiyu">去开通知遇会员</view>
+    <view class="gate-btn" tt:if="{{denyReason === 'login'}}" bindtap="goLogin">去登录</view>
+    <view class="gate-btn" tt:if="{{denyReason === 'net'}}" bindtap="gateCheck">重新校验</view>
+  </view>
+
+  <!-- 表单态 -->
+  <block tt:if="{{mode === 'form'}}">
+
+    <view class="benefit">
+      <view class="benefit-item">
+        <text class="benefit-t">零囤货</text>
+        <text class="benefit-d">工厂一件代发，卖出去才结算</text>
+      </view>
+      <view class="benefit-item">
+        <text class="benefit-t">专属工厂店码</text>
+        <text class="benefit-d">开通即出小程序码，扫码进你自己的店</text>
+      </view>
+      <view class="benefit-item">
+        <text class="benefit-t">独立后台</text>
+        <text class="benefit-d">订单、客户、数据都归你，手机就能管</text>
+      </view>
+    </view>
+
+    <view class="qual {{isMember ? 'ok' : ''}}">
+      <view class="qual-head">
+        <text class="qual-title">知遇会员专享资格</text>
+        <text class="qual-badge">{{isMember ? '已具备' : '需先开通'}}</text>
+      </view>
+      <text class="qual-desc">开店仅对知遇会员开放。已是会员直接填表提交，免审批、提交即建档。</text>
+      <view class="qual-link" tt:if="{{!isMember}}" bindtap="goZhiyu">
+        <text>了解知遇会员</text>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+
+    <view class="form">
+      <view class="form-row">
+        <text class="form-label">姓名</text>
+        <input class="form-input" value="{{realName}}" placeholder="请输入真实姓名" maxlength="20" bindinput="onNameInput" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">手机号</text>
+        <input class="form-input" type="number" value="{{phone}}" placeholder="请输入 11 位手机号" maxlength="11" bindinput="onPhoneInput" bindblur="onPhoneBlur" />
+      </view>
+      <text class="form-tip">手机号需与知遇会员账号一致，用于核对开店资格</text>
+      <text class="form-err" tt:if="{{errMsg}}">{{errMsg}}</text>
+    </view>
+
+    <view class="submit {{submitting ? 'off' : ''}}" bindtap="submit">
+      <text>{{submitting ? '提交中…' : '提交申请'}}</text>
+    </view>
+    <text class="foot">提交后平台为你开通并分配工厂店编号，一般 24 小时内完成</text>
+
+  </block>
+
+  <!-- 待开通 -->
+  <block tt:if="{{mode === 'pending'}}">
+    <view class="result">
+      <view class="result-badge wait">已受理</view>
+      <text class="result-title">申请已提交</text>
+      <text class="result-desc">平台正在为你开通工厂店，开通后这里会显示你的工厂店编号、店主账号和专属工厂店码。</text>
+      <view class="result-info">
+        <view class="info-row">
+          <text class="k">申请人</text>
+          <text class="v">{{realName}}</text>
+        </view>
+        <view class="info-row">
+          <text class="k">手机号</text>
+          <text class="v">{{phone}}</text>
+        </view>
+      </view>
+      <view class="result-act" bindtap="refresh">刷新状态</view>
+    </view>
+  </block>
+
+  <!-- 已开通 -->
+  <block tt:if="{{mode === 'opened'}}">
+    <view class="result">
+      <view class="result-badge done">已开通</view>
+      <text class="result-title">你的工厂店已就绪</text>
+
+      <view class="code-box">
+        <text class="code-label">工厂店编号</text>
+        <text class="code-num">{{storeCode}}</text>
+      </view>
+
+      <view class="result-info">
+        <view class="info-row">
+          <text class="k">店主账号</text>
+          <text class="v mono">{{username}}</text>
+        </view>
+        <view class="info-row">
+          <text class="k">登录密码</text>
+          <text class="v">加专属管家获取</text>
+        </view>
+      </view>
+      <view class="result-act ghost" bindtap="copyAccount">复制账号</view>
+
+      <view class="butler-box">
+        <text class="butler-title">加专属管家，领登录密码</text>
+        <image class="butler-qr" src="{{butlerQr}}" mode="aspectFit" bindtap="previewButler" />
+        <text class="butler-tip">扫码添加，报你的工厂店编号 {{storeCode}}</text>
+      </view>
+
+      <view class="qr-wrap" tt:if="{{qrcodeUrl}}">
+        <image class="qr" src="{{qrcodeUrl}}" mode="aspectFit" bindtap="previewQr" />
+        <text class="qr-tip">顾客扫这张码，直接进你的店</text>
+      </view>
+
+      <view class="result-note">
+        <text>店主后台可在抖音小程序「我的 → 申请开店」进入，账号密码找专属管家领取，登录后请自行修改。</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="bottom-space"></view>
+</view>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">内容编辑</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .ct-form-card { max-width: 880px; }
+        .ct-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.65; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">内容编辑</div>
+                    <div class="sp-sub">发布后同步到门店小程序的内容栏，支持文章、公告与图文</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/content}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <div class="card border-0 ct-form-card">
+                <div class="card-body" style="padding:20px 22px">
+                    <!-- 2026-10-23：三元必须写在 ${} 外（Thymeleaf 条件表达式语法）。
+                         原来 ${content != null ? @{...} : @{...}} 把 @{} 链接表达式塞进 SpEL 三元，
+                         SpEL 解析抛 EL1059E 整页 500。商户端 product-form 同款写法生产验证两分支均正常。 -->
+                    <form th:action="${content != null} ? @{/admin/store/content/update/{id}(id=${content.id})} : @{/admin/store/content/save}" method="post">
+
+                        <div class="sp-sec">内容信息</div>
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label">内容类型 <span style="color:var(--sp-danger)">*</span></label>
+                                <select name="contentType" class="form-select">
+                                    <option value="ARTICLE" th:selected="${content?.contentType == 'ARTICLE' or content == null}">文章</option>
+                                    <option value="NOTICE" th:selected="${content?.contentType == 'NOTICE'}">公告</option>
+                                    <option value="IMAGE_TEXT" th:selected="${content?.contentType == 'IMAGE_TEXT'}">图文</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">标题 <span style="color:var(--sp-danger)">*</span></label>
+                                <input type="text" name="title" class="form-control" th:value="${content?.title}" required maxlength="200" placeholder="如 双十二配镜活动说明">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">状态</label>
+                                <select name="status" class="form-select">
+                                    <option value="DRAFT" th:selected="${content?.status == null or content?.status == 'DRAFT'}">草稿</option>
+                                    <option value="PUBLISHED" th:selected="${content?.status == 'PUBLISHED'}">已发布</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="sp-sec">展示素材</div>
+                        <div class="row mb-3">
+                            <div class="col-md-7">
+                                <label class="form-label">封面图 URL</label>
+                                <input type="text" name="coverImage" class="form-control" th:value="${content?.coverImage}" placeholder="https://... 建议 16:9">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">标签</label>
+                                <input type="text" name="tags" class="form-control" th:value="${content?.tags}" placeholder="多个用逗号分隔">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">摘要</label>
+                            <textarea name="summary" class="form-control" rows="2" maxlength="200" th:text="${content?.summary}" placeholder="列表页展示的一句话摘要"></textarea>
+                        </div>
+
+                        <div class="sp-sec">正文<span style="font-weight:400;font-size:12px;color:var(--sp-ink-3);margin-left:8px">支持 HTML 标签</span></div>
+                        <div class="mb-1">
+                            <textarea name="content" class="form-control ct-mono" rows="14" th:text="${content?.content}" placeholder="&lt;p&gt;正文内容...&lt;/p&gt;"></textarea>
+                        </div>
+
+                        <div class="sp-note mt-3">
+                            <i class="fas fa-circle-info"></i>
+                            <div>公告类内容不要在正文写死价格，活动价格以商品库为准，避免改价后内容不一致。</div>
+                        </div>
+
+                        <div class="d-flex gap-2 justify-content-end mt-4 pv2-formfoot">
+                            <a class="btn" th:href="@{/admin/store/content}">取消</a>
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存内容</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

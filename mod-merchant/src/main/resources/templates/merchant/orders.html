@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|${pageTitle} - LensCabin|">订单管理</title>
+  
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+    .order-table th { white-space: nowrap; font-size: 12px; }
+    .order-table td { font-size: 13px; vertical-align: middle; }
+    .text-truncate-cell { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .amount-cell { text-align: right; font-variant-numeric: tabular-nums; }
+    .phone-masked { font-variant-numeric: tabular-nums; }
+    .empty-state { padding: 60px 20px; text-align: center; color: #999; }
+    .empty-state i { font-size: 48px; margin-bottom: 12px; display: block; }
+    .status-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; display: inline-block; }
+    .status-pending, .status-PENDING, .status-CREATED { background: #ff9800; color: #fff; }
+    .status-paid, .status-PAID { background: #4caf50; color: #fff; }
+    .status-processing, .status-PROCESSING, .status-PENDING_PROCESS { background: #2196f3; color: #fff; }
+    .status-completed, .status-COMPLETED { background: #2e7d32; color: #fff; }
+    .status-refunded, .status-REFUNDED { background: #f44336; color: #fff; }
+    .status-delivery, .status-PENDING_DELIVERY { background: #9c27b0; color: #fff; }
+    .receive-pending { background: #9e9e9e; color: #fff; }
+    .receive-partial { background: #ff9800; color: #fff; }
+    .receive-paid { background: #4caf50; color: #fff; }
+    .receive-partial_refund { background: #2196f3; color: #fff; }
+    .receive-full_refund { background: #f44336; color: #fff; }
+
+    /* ===== 付款方式徽标（2026-12-17 像素君）：只用 ybg-v3 真实令牌，不硬编码主题色 ===== */
+    .pay-wechat { background: var(--success) !important; color: var(--on-accent) !important; }
+    .pay-alipay { background: var(--info) !important; color: var(--text-inv) !important; }
+    .pay-cash   { background: var(--warning) !important; color: var(--text-inv) !important; }
+    .pay-card   { background: var(--purple) !important; color: var(--text-inv) !important; }
+    .pay-other  { background: var(--text-3) !important; color: var(--text-inv) !important; }
+
+    /* ===== 店主编号徽章（2026-12-17 像素君）：原来深绿底白字、且字被压成浅绿看不清，改成浅底深字，与其它状态徽章统一 ===== */
+    .order-table .status-badge.store-code-badge,
+    .merchant-content .order-table .status-badge.store-code-badge {
+      background: #EAF4F1 !important;
+      color: #0A5F54 !important;
+      border-color: #C9E2DA !important;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px !important;
+      letter-spacing: .02em;
+    }
+
+    /* ===== 订单操作列（2026-12-17 重做）=====
+       上一版一行塞 4~5 个带字按钮，窄列里文字叠压成一团。
+       正解：行内只留「详情」+「更多」两个固定宽度元素，其余全部收进下拉。
+       下拉菜单按「普通操作 / 危险操作」分组，带标题+分隔线，图标固定宽度对齐。
+       颜色全走 theme-ybg-v3 令牌，focus-visible 保证键盘可达 AA。 */
+/* 更多下拉：fixed 挂 body，避开表格 overflow 裁剪 */
+    .row-more-menu {
+      position: fixed; z-index: 1080; min-width: 168px; padding: 5px;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--r-sm); box-shadow: var(--shadow-lg);
+    }
+    .row-more-menu .menu-hd {
+      padding: 5px 9px 6px; margin-bottom: 3px;
+      font-size: var(--fs-caption); font-weight: 600; letter-spacing: .02em;
+      color: var(--text-3); border-bottom: 1px solid var(--line);
+    }
+    .row-more-menu .menu-sep { height: 1px; margin: 4px 5px; background: var(--line); }
+    .row-more-menu button {
+      display: flex; align-items: center; gap: 9px; width: 100%;
+      padding: 7px 9px; border: 0; border-radius: 6px;
+      background: transparent; color: var(--text-2);
+      font-size: var(--fs-body-s); font-weight: 500; text-align: left; cursor: pointer;
+    }
+    .row-more-menu button i { width: 14px; text-align: center; color: var(--text-3); }
+    .row-more-menu button:hover { background: var(--accent-hover); color: var(--accent-text); }
+    .row-more-menu button:hover i { color: var(--accent-text); }
+    .row-more-menu button.is-danger { color: var(--danger-text); }
+    .row-more-menu button.is-danger i { color: var(--danger-text); }
+    .row-more-menu button.is-danger:hover { background: var(--danger-dim); }
+    .row-more-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+    /* ===== 订单页统一按钮系统 .obtn-*（2026-12-17 像素君）=====
+       覆盖页头 / 筛选 / 分页 / 弹窗全部按钮，统一高度、圆角、字重、icon 间距与焦点态。
+       语义：primary 品牌绿 / secondary 描边 / danger 危险红 / ghost 幽灵。全部走 ybg-v3 令牌。 */
+    .obtn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 32px; padding: 0 13px;
+      border: 1px solid transparent; border-radius: var(--r-btn);
+      font-size: var(--fs-body); font-weight: 500; line-height: 1; white-space: nowrap;
+      cursor: pointer; text-decoration: none;
+      transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
+    }
+    .obtn i { font-size: 12px; }
+    .obtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .obtn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-body-s); }
+    /* 主操作：品牌实心 */
+    .obtn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .obtn-primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: var(--on-accent); }
+    /* 次操作：描边 */
+    .obtn-secondary { background: var(--surface); color: var(--text-2); border-color: var(--line-strong); }
+    .obtn-secondary:hover { background: var(--accent-hover); color: var(--accent-text); border-color: var(--accent-border); }
+    /* 危险：实心红 */
+    .obtn-danger { background: var(--danger); color: var(--text-inv); border-color: var(--danger); }
+    .obtn-danger:hover { filter: brightness(.94); color: var(--text-inv); }
+    /* 危险描边：批量关闭等低频危险操作 */
+    .obtn-danger-outline { background: var(--surface); color: var(--danger-text); border-color: var(--danger-border); }
+    .obtn-danger-outline:hover { background: var(--danger-dim); color: var(--danger-text); }
+    /* 图标正方形按钮（筛选搜索） */
+    .obtn-icon { width: 38px; padding: 0; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .obtn-icon:hover { background: var(--accent-hi); color: var(--on-accent); }
+    /* 分页统一化 */
+    .pv2-pager .pagination .page-link {
+      border-color: var(--line); color: var(--text-2); font-size: var(--fs-body-s);
+      border-radius: var(--r-btn); margin: 0 2px; padding: 5px 11px;
+    }
+    .pv2-pager .pagination .page-item.active .page-link {
+      background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+    }
+    .pv2-pager .pagination .page-link:hover { color: var(--accent-text); background: var(--accent-hover); }
+    .pv2-pager .pagination .page-item.active .page-link:hover { color: var(--on-accent); background: var(--accent-hi); }
+
+    /* ===== 订单操作弹窗 · v3 视觉层（2026-12-17 像素君）=====
+       对齐收款/发货/打印/关闭/删除预览稿。仅新增 om-* 样式，
+       不改任何弹窗的 id、onclick、JS 数据流与后端接口。 */
+    /* 弹窗外壳（自绘 overlay，用于收款 / 关闭） */
+    .modal-overlay { background: rgba(15,23,40,.48); backdrop-filter: blur(2px); }
+    .om-modal { border: 1px solid var(--line); border-radius: var(--r,16px); overflow: hidden;
+                box-shadow: 0 26px 64px -22px rgba(16,24,40,.5); animation: om-pop .18s cubic-bezier(.2,.8,.3,1); }
+    @keyframes om-pop { from { opacity:0; transform: translateY(10px) scale(.985); } to { opacity:1; transform:none; } }
+    .om-hd { display:flex; align-items:center; gap:13px; padding:18px 24px; border-bottom:1px solid var(--line); flex:none;
+             background: linear-gradient(100deg, var(--brand-soft), var(--surface) 70%); }
+    .om-hd .ico { width:40px; height:40px; border-radius:11px; flex:none; display:flex; align-items:center; justify-content:center;
+                  background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 12px -4px rgba(14,122,107,.5); font-size:17px; }
+    .om-hd.is-danger .ico { background: var(--danger); box-shadow: 0 4px 12px -4px rgba(217,45,32,.5); }
+    .om-hd h3 { margin:0; font-size:16px; font-weight:700; letter-spacing:-.01em; }
+    .om-hd .sub { margin-top:3px; font-size:12px; color: var(--text-3); font-weight:400; }
+    .om-hd .sub b { font-family: ui-monospace, Menlo, monospace; color: var(--text-2); }
+    .om-hd .x { margin-left:auto; width:30px; height:30px; border:0; border-radius:8px; background:transparent;
+                color: var(--text-3); cursor:pointer; display:flex; align-items:center; justify-content:center; }
+    .om-hd .x:hover { background: rgba(0,0,0,.05); color: var(--text); }
+    .om-bd { padding:22px 24px; overflow:auto; }
+    .om-ft { display:flex; justify-content:flex-end; align-items:center; gap:10px; padding:14px 24px;
+             border-top:1px solid var(--line); background: var(--surface-2); flex:none; }
+    /* 收款概览 + 进度 */
+    .om-overview { border:1px solid var(--line); border-radius: var(--r-note,12px); padding:16px 18px; margin-bottom:16px; background: var(--surface-2); }
+    .om-ov-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+    .om-ov-item .lab { font-size: var(--fs-caption); color: var(--text-3); margin-bottom:5px; }
+    .om-ov-item .val { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+    .om-ov-item .val.got { color: var(--success-text); }
+    .om-ov-badge { display:inline-flex; align-items:center; gap:6px; padding:6px 13px; border-radius:999px;
+                   background: var(--success-dim, rgba(14,122,107,.09)); color: var(--success-text); font-size:12.5px; font-weight:700; }
+    .om-progress-track { height:8px; border-radius:999px; background: var(--surface-4); overflow:hidden; margin-top:15px; }
+    .om-progress-fill { height:100%; border-radius:999px; background: linear-gradient(90deg, var(--accent), #3FB79F); }
+    .om-progress-cap { display:flex; justify-content:space-between; font-size:11.5px; color: var(--text-3); margin-top:7px; }
+    /* 三卡汇总 */
+    .om-sum3 { display:grid; grid-template-columns:repeat(3,1fr); gap:11px; margin-bottom:20px; }
+    .om-sum3 .s { border:1px solid var(--line); border-radius: var(--r-note,12px); padding:14px 15px; }
+    .om-sum3 .s .top { display:flex; align-items:center; gap:7px; margin-bottom:9px; font-size:12px; color: var(--text-2); font-weight:600; }
+    .om-sum3 .s .val { font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+    .om-sum3 .s.g { background: var(--success-dim, rgba(14,122,107,.09)); border-color: var(--accent-border); }
+    .om-sum3 .s.g .top, .om-sum3 .s.g .val { color: var(--success-text); }
+    .om-sum3 .s.r .top, .om-sum3 .s.r .val { color: var(--danger-text); }
+    .om-sum3 .s.b .top, .om-sum3 .s.b .val { color: var(--info-text); }
+    /* 流水明细 */
+    .om-sec-hd { display:flex; justify-content:space-between; align-items:center; margin:2px 0 12px; }
+    .om-sec-hd h4 { margin:0; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; }
+    .om-sec-hd .num { background: var(--surface-4); color: var(--text-2); font-size:11px; padding:1px 8px; border-radius:999px; }
+    .om-flow { border:1px solid var(--line); border-radius: var(--r-note,12px); padding:13px 15px; display:flex; align-items:center; gap:13px; margin-bottom:10px; transition:.15s; }
+    .om-flow:hover { border-color: var(--accent-border); background: var(--surface-2); }
+    .om-flow .pay-ico { width:38px; height:38px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; background: var(--success-dim, rgba(14,122,107,.09)); color: var(--success-text); }
+    .om-flow .pay-ico.refund { background: var(--danger-dim); color: var(--danger-text); }
+    .om-flow .info { flex:1; min-width:0; }
+    .om-flow .info .l1 { font-size:14px; font-weight:600; margin-bottom:4px; }
+    .om-flow .info .l2 { font-size:11.5px; color: var(--text-3); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .om-flow .info .l2 .mono { font-family: ui-monospace, Menlo, monospace; }
+    .om-flow .right { text-align:right; flex:none; }
+    .om-flow .right .amt { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; color: var(--success-text); }
+    .om-flow .right .amt.out { color: var(--danger-text); }
+    .om-flow .right .st { font-size:11px; color: var(--text-3); margin-top:3px; }
+    .om-badge-sm { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; background: var(--surface-4); color: var(--text-2); }
+    .om-badge-sm.ok { background: var(--success-dim, rgba(14,122,107,.09)); color: var(--success-text); }
+    /* 打印格式卡片 */
+    .om-print-opt { display:flex; align-items:center; gap:13px; width:100%; padding:15px 16px; border:1.5px solid var(--line); border-radius: var(--r-note,12px); background: var(--surface); text-align:left; cursor:pointer; margin-bottom:11px; transition:.15s; }
+    .om-print-opt:hover { border-color: var(--accent-border); background: var(--surface-2); }
+    .om-print-opt.on { border-color: var(--accent); background: var(--brand-soft); }
+    .om-print-opt .rd { width:17px; height:17px; border-radius:50%; border:2px solid var(--line-strong); flex:none; display:flex; align-items:center; justify-content:center; }
+    .om-print-opt.on .rd { border-color: var(--accent); }
+    .om-print-opt.on .rd::after { content:""; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+    .om-print-opt .pic { width:40px; height:40px; border-radius:9px; background: var(--surface-3); color: var(--accent-text); display:flex; align-items:center; justify-content:center; flex:none; }
+    .om-print-opt .txt b { display:block; font-size:14px; }
+    .om-print-opt .txt span { display:block; font-size:12px; color: var(--text-3); margin-top:3px; }
+    /* 发货表单 */
+    .om-ship-recip { border:1px solid var(--line); border-radius: var(--r-note,12px); background: var(--surface-2); padding:14px 16px; margin-bottom:18px; }
+    .om-ship-recip .t { font-size:12px; color:var(--text-3); margin-bottom:8px; font-weight:600; }
+    .om-ship-recip .n { font-size:14px; font-weight:700; }
+    .om-ship-recip .a { font-size:12.5px; color: var(--text-2); margin-top:5px; line-height:1.5; }
+    .om-field { margin-bottom:16px; }
+    .om-field > label { display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; color: var(--text-2); margin-bottom:7px; }
+    .om-field .req { color: var(--danger-text); }
+    .om-carriers { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+    .om-carrier { border:1.5px solid var(--line); border-radius:10px; padding:11px 6px; text-align:center; cursor:pointer; background:var(--surface); font-size:12px; font-weight:600; color:var(--text-2); transition:.15s; }
+    .om-carrier:hover { border-color:var(--accent-border); background:var(--surface-2); }
+    .om-carrier.on { border-color:var(--accent); background:var(--brand-soft); color:var(--accent-text); }
+    .om-step { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--on-accent); font-size:11px; font-weight:700; }
+    /* 危险弹窗提示条 */
+    .om-danger-banner { display:flex; gap:11px; align-items:flex-start; border:1px solid var(--danger-border); background:var(--danger-dim); border-radius:var(--r-note,12px); padding:13px 15px; margin-bottom:16px; }
+    .om-danger-banner .ico { color:var(--danger-text); font-size:17px; flex:none; }
+    .om-danger-banner b { display:block; color:var(--danger-text); font-size:13.5px; margin-bottom:4px; }
+    .om-danger-banner p { margin:0; font-size:12.5px; color:var(--text-2); line-height:1.6; }
+    .om-danger-banner ul { margin:8px 0 0; padding-left:18px; font-size:12.5px; color:var(--text-2); line-height:1.7; }
+    .om-info-row { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px; }
+    .om-info-row:last-child { border-bottom:0; }
+    .om-info-row .k { color:var(--text-3); }
+    .om-info-row .v { font-weight:600; font-family:ui-monospace,Menlo,monospace; }
+  
+    /* ===== 2026-12-17 修复（订单操作列） =====
+       ① 操作列被 22 列表格挤压后「详情」文字被截断、「⋯」按钮被压成 15px 豆腐块。
+          根因是 flex 子项默认可收缩 + 列宽不足。修法：按钮 flex:none 永不压缩 + 列给足最小宽度。
+       ② 主按钮前景色必须显式给：.row-act 的 color 是 --text-2（深灰绿），
+          不覆盖就是「深绿底 + 深绿字」= 文字看不见。
+          外链样式表里有 .table a { color: var(--accent-text) }（同样是深绿），
+          所以用 .order-table 前缀提高特异性，不依赖样式表加载顺序。 */
+    .row-actions { white-space: nowrap; min-width: 96px; }
+    /* 主按钮前景色：.row-act 的 color 是 --text-2（深灰绿），不覆盖就是「深绿底 + 深绿字」。
+       外链样式表有 .table a { color: var(--accent-text) }（同为深绿），故用 .order-table 前缀
+       提高特异性，不依赖样式表加载顺序。 */
+    .order-table .row-act.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); gap: 6px; padding: 0 11px; }
+    .order-table .row-act.is-primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: var(--on-accent); }
+    .order-table .row-act.is-primary span { color: var(--on-accent); }
+    .order-table .row-act.is-primary i { color: var(--on-accent); font-size: 11.5px; line-height: 1; }
+    .order-table .row-act.is-more { color: var(--text-2); }
+    .order-table .row-act.is-more i { color: var(--text-2); }
+    /* 商品摘要列在 22 列表格里被挤成竖排（每行 1-2 字），给最小宽度 + 两行省略号 */
+    .so-summary-cell { min-width: 200px; max-width: 320px; }
+    .so-summary-cell > span:first-child {
+        display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 13px; color: var(--text);
+    }
+    .so-summary-sub {
+        display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 12px; color: var(--text-3); margin-top: 3px;
+    }
+    .order-table th.row-actions-head, .order-table td.row-actions { min-width: 96px; }
+    .row-act {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 28px; padding: 0 9px; margin-right: 4px;
+      flex: none;                    /* 不允许被压缩 */
+      white-space: nowrap;
+      border: 1px solid var(--line-strong); border-radius: var(--r-btn);
+      background: var(--surface); color: var(--text-2);
+      font-size: var(--fs-body-s); font-weight: 500; line-height: 1;
+      text-decoration: none; cursor: pointer; vertical-align: middle;
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .row-act i { font-size: 11px; flex: none; }
+    .order-table .row-act.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); gap: 6px; padding: 0 11px; }
+    .order-table .row-act.is-primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: var(--on-accent); }
+    .order-table .row-act.is-primary span { color: var(--on-accent); }
+    .order-table .row-act.is-primary i { color: var(--on-accent); font-size: 11.5px; line-height: 1; }
+    .row-act.is-more { width: 32px; padding: 0; color: var(--text-2); flex: none; }
+    .row-act.is-more i { font-size: 13px; }
+
+    /* 商品摘要列在 22 列表格里被挤成竖排（每行 1-2 字），给最小宽度 + 两行省略号 */
+    .so-summary-cell { min-width: 200px; max-width: 320px; }
+    .so-summary-cell > span:first-child {
+        display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 13px; color: var(--text);
+    }
+    .so-summary-sub {
+        display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 12px; color: var(--text-3); margin-top: 3px;
+    }
+
+</style>
+</head>
+<body>
+
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+
+    <!-- 页头：标题 + 摘要 + 主操作 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title">
+          <span th:text="${pageTitle}">订单管理</span>
+          <span class="pv2-count" th:text="'共 ' + ${#lists.size(orders)} + ' 条'">共 0 条</span>
+        </h1>
+        <p class="pv2-sub">
+          今日 <b th:text="${todayCount}">0</b> 单 · 本周 <b th:text="${weekCount}">0</b> 单 · 本月 <b th:text="${monthCount}">0</b> 单，
+          本月销售额 <b th:text="'¥' + ${monthAmount}">¥0</b>
+        </p>
+      </div>
+      <div class="pv2-head-actions">
+        <!--/* 2026-12-02：不再走后台开单，顾客直接在小程序下单购买，移除「新增订单」入口 */-->
+        <a th:href="@{/merchant/orders/export(orderType=${orderType},status=${status},orderSource=${orderSource},keyword=${keyword},startDate=${startDate},endDate=${endDate})}" class="obtn obtn-secondary obtn-sm"><i class="fas fa-download"></i>导出 Excel</a>
+        <button type="button" class="obtn obtn-danger-outline obtn-sm" id="batchCloseBtn"><i class="fas fa-times-circle"></i>批量关闭</button>
+      </div>
+    </div>
+
+    <!-- 销售统计条带 -->
+    <div class="pv2-stats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">今日订单</span>
+        <span class="pv2-stat-val" th:text="${todayCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">今日销售额</span>
+        <span class="pv2-stat-val is-accent" th:text="'¥' + ${todayAmount}">¥0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">本周订单</span>
+        <span class="pv2-stat-val" th:text="${weekCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">本周销售额</span>
+        <span class="pv2-stat-val is-accent" th:text="'¥' + ${weekAmount}">¥0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">本月订单</span>
+        <span class="pv2-stat-val" th:text="${monthCount}">0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">本月销售额</span>
+        <span class="pv2-stat-val is-accent" th:text="'¥' + ${monthAmount}">¥0</span>
+      </div>
+    </div>
+
+    <!-- 筛选面板 -->
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd">
+        <span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span>
+        <div class="pv2-panel-actions">
+          <a th:href="@{/merchant/orders}" class="obtn obtn-secondary obtn-sm"><i class="fas fa-undo"></i>重置全部</a>
+        </div>
+      </div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/orders}">
+          <div class="col-md-2">
+            <label class="form-label small">店主编号</label>
+            <select name="storeId" class="form-select form-select-sm">
+              <option value="">全部店主</option>
+              <option th:each="s : ${storeOptions}" th:value="${s.id}"
+                      th:text="${s.storeCode != null and !s.storeCode.isEmpty() ? s.storeCode : s.storeName}"
+                      th:selected="${storeId != null and storeId == s.id}"></option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">订单类型</label>
+            <select name="orderType" id="orderTypeSelect" class="form-select form-select-sm" onchange="onOrderTypeChange()">
+              <option value="" th:selected="${orderType == null or orderType == ''}">全部订单</option>
+              <option value="NONE" th:selected="${orderType == 'NONE'}">普通商品订单</option>
+              <option value="GROUP_BUY" th:selected="${orderType == 'GROUP_BUY'}">拼团订单</option>
+              <option value="FLASH_SALE" th:selected="${orderType == 'FLASH_SALE'}">秒杀订单</option>
+              <option value="FISSION" th:selected="${orderType == 'FISSION'}">裂变订单</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">订单来源</label>
+            <select name="orderSource" class="form-select form-select-sm">
+              <option value="">全部来源</option>
+              <option value="ONLINE" th:selected="${orderSource == 'ONLINE'}">线上用户下单</option>
+              <option value="GUIDE" th:selected="${orderSource == 'GUIDE'}">导购开单</option>
+              <option value="AGENT" th:selected="${orderSource == 'AGENT'}">Agent开单</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">订单状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部状态</option>
+              <option value="PAID" th:selected="${status == 'PAID'}">已支付待加工</option>
+              <option value="PENDING_PROCESS" th:selected="${status == 'PENDING_PROCESS'}">待加工</option>
+              <option value="PROCESSING" th:selected="${status == 'PROCESSING'}">加工中</option>
+              <option value="PENDING_DELIVERY" th:selected="${status == 'PENDING_DELIVERY'}">待交付</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="REFUNDED" th:selected="${status == 'REFUNDED'}">已退款</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">加工状态</label>
+            <select name="processingStatus" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="PRESCRIPTION_PENDING" th:selected="${processingStatus == 'PRESCRIPTION_PENDING'}">待确认验光处置单</option>
+              <option value="PENDING" th:selected="${processingStatus == 'PENDING'}">待加工</option>
+              <option value="PROCESSING" th:selected="${processingStatus == 'PROCESSING'}">加工中</option>
+              <option value="QC" th:selected="${processingStatus == 'QC'}">质检完成</option>
+              <option value="READY" th:selected="${processingStatus == 'READY'}">待取货</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">镜片类型</label>
+            <select name="lensType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="MYOPIA">近视镜片</option>
+              <option value="READING">老花镜片</option>
+              <option value="SUN">太阳镜片</option>
+              <option value="PROGRESSIVE">渐进多焦点</option>
+            </select>
+          </div>
+          <div class="col-md-2" th:if="${orderType == 'GROUP_BUY'}">
+            <label class="form-label small">拼团状态</label>
+            <select name="groupStatus" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="PENDING" th:selected="${groupStatus == 'PENDING'}">成团中</option>
+              <option value="SUCCESS" th:selected="${groupStatus == 'SUCCESS'}">已成团</option>
+              <option value="FAILED" th:selected="${groupStatus == 'FAILED'}">拼团失败</option>
+            </select>
+          </div>
+          <!-- 2026-12-17 合并为单一表单：原上下两个独立 form 导致「上方筛选条件」与「下方搜索/日期」分属不同表单，
+               点下方「筛选」时上方条件丢失，且按钮脱离卡片右缘。合并后所有条件一并提交、按钮回到卡内。 -->
+          <div class="pv2-form-sep col-12"></div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索（订单号/手机号）</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="输入订单号或手机号" th:value="${keyword}">
+              <button class="obtn obtn-primary obtn-sm" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small">下单时间</label>
+            <div class="input-group input-group-sm">
+              <input type="date" name="startDate" class="form-control" th:value="${startDate}">
+              <span class="input-group-text">至</span>
+              <input type="date" name="endDate" class="form-control" th:value="${endDate}">
+            </div>
+          </div>
+          <div class="col-12 col-md-2 ms-auto text-end">
+            <button type="submit" class="obtn obtn-primary obtn-sm"><i class="fas fa-filter"></i>筛选</button>
+            <a th:href="@{/merchant/orders}" class="obtn obtn-secondary obtn-sm"><i class="fas fa-undo"></i>重置</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 订单列表 -->
+    <div class="pv2-panel">
+      <div class="pv2-panel-hd">
+        <span class="pv2-panel-title"><i class="fas fa-list"></i>订单列表</span>
+        <div class="pv2-panel-actions">
+          <span class="pv2-panel-meta" th:text="'共 ' + ${#lists.size(orders)} + ' 条'">共 0 条</span>
+        </div>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0 order-table">
+            <thead>
+              <tr>
+                <th style="width:30px"><input type="checkbox" class="form-check-input" id="selectAll"></th>
+                <th>订单号</th>
+                <th>下单日期</th>
+                <th>类型</th>
+                <th>来源</th>
+                <th>店主编号</th>
+                <th>客户</th>
+                <th style="min-width:220px">商品摘要</th>
+                <th class="amount-cell">金额</th>
+                <th class="amount-cell">实收金额</th>
+                <th style="min-width:96px">订单状态</th>
+                <th style="min-width:104px">付款方式</th>
+                <th style="min-width:132px">支付时间</th>
+                <th style="min-width:110px">加工进度</th>
+                <th id="th-group" class="d-none">团号</th>
+                <th id="th-group-progress" class="d-none">成团进度</th>
+                <th id="th-group-status" class="d-none">拼团状态</th>
+                <th id="th-flash-name" class="d-none">秒杀活动</th>
+                <th id="th-flash-price" class="d-none">秒杀价</th>
+                <th id="th-flash-original" class="d-none">原价</th>
+                <th id="th-fission-level" class="d-none">裂变层级</th>
+                <th class="text-end row-actions-head" style="width:110px;min-width:110px">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="o : ${orders}">
+                <td><input type="checkbox" class="form-check-input order-checkbox" th:value="${o.id}"></td>
+                <td class="small font-monospace">
+                  <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="text-primary fw-bold" th:text="${o.orderNo}">#</a>
+                </td>
+                <td class="small">
+                  <span th:if="${o.createdAt != null}" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">-</span>
+                  <span th:if="${o.createdAt == null}" class="text-muted">-</span>
+                </td>
+                <td>
+                  <span th:if="${o.marketingType == null or o.marketingType == '' or o.marketingType == 'NONE'}" class="status-badge" style="background:#5f6368;color:#fff">普通</span>
+                  <span th:if="${o.marketingType} == 'GROUP_BUY'" class="status-badge" style="background:#3f51b5;color:#fff">拼团</span>
+                  <span th:if="${o.marketingType} == 'FLASH_SALE'" class="status-badge" style="background:#e91e63;color:#fff">秒杀</span>
+                  <span th:if="${o.marketingType} == 'FISSION'" class="status-badge" style="background:#2e7d32;color:#fff">裂变</span>
+                </td>
+                <td>
+                  <span th:if="${o.orderSource == 'ONLINE'}" class="status-badge status-paid">线上用户</span>
+                  <span th:if="${o.orderSource == 'GUIDE'}" class="status-badge" style="background:#2e7d32;color:#fff">导购开单</span>
+                  <span th:if="${o.orderSource == 'AGENT'}" class="status-badge" style="background:#b45309;color:#fff">Agent开单</span>
+                  <span th:if="${o.orderSource == null or o.orderSource == ''}" class="text-muted small">-</span>
+                </td>
+                <td class="small">
+                  <span th:if="${o.storeId != null and storeCodeMap.containsKey(o.storeId) and !storeCodeMap.get(o.storeId).isEmpty()}"
+                        class="status-badge store-code-badge"
+                        th:text="${storeCodeMap.get(o.storeId)}">-</span>
+                  <span th:unless="${o.storeId != null and storeCodeMap.containsKey(o.storeId) and !storeCodeMap.get(o.storeId).isEmpty()}"
+                        class="text-muted">-</span>
+                </td>
+                <td>
+                  <div class="small" th:text="${o.consumerName} ?: '-'">-</div>
+                  <div class="small text-muted phone-masked" th:text="${o.consumerPhone != null and o.consumerPhone.length() >= 7 ? o.consumerPhone.substring(0,3) + '****' + o.consumerPhone.substring(o.consumerPhone.length()-4) : (o.consumerPhone != null ? o.consumerPhone : '-')}">-</div>
+                </td>
+                <td class="small so-summary-cell" th:title="${o.frameName}">
+                  <span th:if="${o.frameName}" th:text="${o.frameName}">-</span>
+                  <span th:if="${o.lensName}" class="text-muted d-block so-summary-sub" th:text="' + ' + ${o.lensName}">-</span>
+                </td>
+                <td class="fw-bold amount-cell text-danger" th:text="'¥' + ${o.totalAmount} ?: 0">¥0</td>
+                <td class="fw-bold amount-cell text-success" th:text="'¥' + ${o.actualPayAmount} ?: 0">¥0</td>
+                <td>
+                  <span th:if="${o.status == 'PENDING' or o.status == 'CREATED'}" class="status-badge status-pending">待支付</span>
+                  <span th:if="${o.status == 'PAID'}" class="status-badge status-processing">已支付</span>
+                  <span th:if="${o.status == 'PENDING_PROCESS'}" class="status-badge status-processing">待加工</span>
+                  <span th:if="${o.status == 'PROCESSING'}" class="status-badge status-processing">加工中</span>
+                  <span th:if="${o.status == 'PENDING_DELIVERY'}" class="status-badge status-delivery">待交付</span>
+                  <span th:if="${o.status == 'COMPLETED'}" class="status-badge status-completed">已完成</span>
+                  <span th:if="${o.status == 'REFUNDED'}" class="status-badge status-refunded">已退款</span>
+                  <span th:if="${o.status == 'CANCELLED'}" class="status-badge" style="background:#5f6368;color:#fff">已取消</span>
+                </td>
+                <td>
+                  <!-- 2026-12-17：优先取 lc_payment_record 最新 PAID 流水（paymentLabelMap），无流水再回退订单主表老字段 -->
+                  <span th:if="${paymentLabelMap.get(o.id) != null}" class="status-badge" th:classappend="${paymentClassMap.get(o.id)}" th:text="${paymentLabelMap.get(o.id)}">-</span>
+                  <span th:if="${paymentLabelMap.get(o.id) == null and (o.paymentMethod == 'WECHAT' or o.paymentMethod == 'wechat')}" class="status-badge pay-wechat">微信支付</span>
+                  <span th:if="${paymentLabelMap.get(o.id) == null and (o.paymentMethod == 'ALIPAY' or o.paymentMethod == 'alipay')}" class="status-badge pay-alipay">支付宝</span>
+                  <span th:if="${paymentLabelMap.get(o.id) == null and (o.paymentMethod == 'CASH' or o.paymentMethod == 'cash')}" class="status-badge pay-cash">现金</span>
+                  <span th:if="${paymentLabelMap.get(o.id) == null and (o.paymentMethod == 'CARD' or o.paymentMethod == 'card')}" class="status-badge pay-card">银行卡</span>
+                  <span th:if="${paymentLabelMap.get(o.id) == null and (o.paymentMethod == null or o.paymentMethod == '')}" class="text-muted small">-</span>
+                </td>
+                <td class="small" style="font-variant-numeric:tabular-nums">
+                  <span th:if="${paymentTimeMap.get(o.id) != null}" th:text="${paymentTimeMap.get(o.id)}">-</span>
+                  <span th:if="${paymentTimeMap.get(o.id) == null and o.payTime != null}" th:text="${#temporals.format(o.payTime, 'yyyy-MM-dd HH:mm')}">-</span>
+                  <span th:if="${paymentTimeMap.get(o.id) == null and o.payTime == null}" class="text-muted">-</span>
+                </td>
+                <td>
+                  <div class="progress" style="height:6px;width:80px;">
+                    <div class="progress-bar" role="progressbar" th:style="'width:' + ${o.processingProgress ?: 0} + '%'"
+                         th:classappend="${(o.processingProgress ?: 0) == 100 ? 'bg-success' : ((o.processingProgress ?: 0) >= 50 ? 'bg-primary' : 'bg-warning')}"></div>
+                  </div>
+                  <div class="small text-muted mt-1" th:text="${o.processingStatus == 'PRESCRIPTION_PENDING' ? '待确认验光处置单' : (o.processingStatus == 'PENDING' ? '待加工' : (o.processingStatus == 'PROCESSING' ? '加工中' : (o.processingStatus == 'QC' ? '质检完成' : (o.processingStatus == 'READY' ? '待取货' : (o.processingStatus == 'SHIPPED' ? '已发货' : '待处理')))))}">待处理</div>
+                </td>
+                <td class="td-group d-none small" th:text="${o.marketingCode} ?: '-'">-</td>
+                <td class="td-group-progress d-none small" th:text="${o.groupCurrentNum} != null ? ${o.groupCurrentNum} + '/' + ${o.groupRequiredNum} : '-'">-</td>
+                <td class="td-group-status d-none small" th:text="${o.groupStatus == 'PENDING' ? '成团中' : (o.groupStatus == 'SUCCESS' ? '已成团' : (o.groupStatus == 'FAILED' ? '拼团失败' : '-'))}">-</td>
+                <td class="td-flash-name d-none small" th:text="${o.marketingName} ?: '-'">-</td>
+                <td class="td-flash-price d-none small" th:text="${o.actualPayAmount} ?: '-'">-</td>
+                <td class="td-flash-original d-none small" th:text="${o.originalAmount} ?: '-'">-</td>
+                <td class="td-fission-level d-none small" th:text="${o.fissionLevel} ?: '-'">-</td>
+                <td class="row-actions">
+                  <!-- 2026-12-17 重做：窄列只留「详情」+「更多」两个固定元素，其余全部收进下拉，避免文字叠压 -->
+                  <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                  <button type="button" class="row-act is-more" onclick="LCMore.open(this, lcRowMoreItems(this.getAttribute('data-order-id'), this))" title="更多操作"
+                          th:attr="data-order-id=${o.id},data-can-ship=${o.status == 'PENDING_DELIVERY'},data-can-close=${o.status != 'COMPLETED' and o.status != 'CANCELLED'},data-can-delete=${o.status != 'PAID' and o.status != 'PENDING_PROCESS' and o.status != 'PROCESSING' and o.status != 'PENDING_DELIVERY' and o.status != 'COMPLETED' and o.status != 'REFUNDED'}"><i class="fas fa-ellipsis-h"></i></button>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(orders)}">
+                <td colspan="20">
+                  <div class="empty-state">
+                    <i class="fas fa-inbox"></i>
+                    <h6>暂无订单数据</h6>
+                    <p class="text-muted small mb-0">没有符合条件的订单，请调整筛选条件或新增订单</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 分页 -->
+      <div class="pv2-pager" th:if="${totalPages > 1}">
+      <!-- 记录信息 -->
+      <div class="text-muted small me-3">
+        共 <strong th:text="${total}">0</strong> 条记录，第 <strong th:text="${page}">1</strong> / <strong th:text="${totalPages}">1</strong> 页
+      </div>
+      <!-- 分页大小选择 -->
+      <div class="d-flex align-items-center gap-2 me-3">
+        <span class="text-muted small">每页显示：</span>
+        <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+          <option value="10" th:selected="${size == 10}">10条</option>
+          <option value="20" th:selected="${size == 20}">20条</option>
+          <option value="50" th:selected="${size == 50}">50条</option>
+          <option value="100" th:selected="${size == 100}">100条</option>
+          <option value="200" th:selected="${size == 200}">200条</option>
+          <option value="500" th:selected="${size == 500}">500条</option>
+          <option value="1000" th:selected="${size == 1000}">1000条</option>
+        </select>
+      </div>
+      <!-- 分页按钮 -->
+      <nav>
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" th:classappend="${page == 1} ? 'disabled'">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page - 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
+          </li>
+          <li class="page-item active" th:if="${page > 1}">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page - 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" th:text="${page - 1}">1</a>
+          </li>
+          <li class="page-item active">
+            <span class="page-link" th:text="${page}">1</span>
+          </li>
+          <li class="page-item" th:if="${page < totalPages}">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page + 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" th:text="${page + 1}">2</a>
+          </li>
+          <li class="page-item" th:classappend="${page == totalPages} ? 'disabled'">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page + 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
+          </li>
+        </ul>
+      </nav>
+      </div>
+    </div>
+
+    <script>
+    function changePageSize(size) {
+      var url = new URL(window.location.href);
+      url.searchParams.set('size', size);
+      url.searchParams.set('page', '1');
+      window.location.href = url.toString();
+    }
+    </script>
+
+  </div>
+</div>
+<!-- 收款明细弹窗 -->
+<div id="paymentDetailModal" class="modal-overlay" style="display:none; align-items:center; justify-content:center; z-index:1050; border-radius:var(--r,16px);">
+  <div class="om-modal" style="width:100%; max-width:680px; max-height:calc(100vh - 44px); display:flex; flex-direction:column; background:var(--surface);">
+    <div class="om-hd">
+      <span class="ico"><i class="fas fa-receipt"></i></span>
+      <div>
+        <h3>收款明细</h3>
+        <div class="sub">订单支付流水与退款记录 · <b id="payDetailOrderNo">—</b></div>
+      </div>
+      <button type="button" class="x" onclick="document.getElementById('paymentDetailModal').style.display='none'" aria-label="关闭"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="om-bd" id="paymentDetailBody">
+      <div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>加载中...</div>
+    </div>
+    <div class="om-ft">
+      <button type="button" class="obtn obtn-secondary" onclick="document.getElementById('paymentDetailModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 关闭订单确认弹窗 -->
+<div id="closeOrderModal" class="modal-overlay" style="display:none; align-items:center; justify-content:center; z-index:1050;">
+  <div class="om-modal" style="width:100%; max-width:520px; background:var(--surface);">
+    <div class="om-hd is-danger">
+      <span class="ico"><i class="fas fa-exclamation-triangle"></i></span>
+      <div>
+        <h3>确认关闭订单</h3>
+        <div class="sub">危险操作 · 订单 <b id="closeOrderNo">—</b></div>
+      </div>
+      <button type="button" class="x" onclick="document.getElementById('closeOrderModal').style.display='none'" aria-label="关闭"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="om-bd">
+      <div class="om-danger-banner">
+        <span class="ico"><i class="fas fa-exclamation-circle"></i></span>
+        <div>
+          <b>关闭后不可恢复</b>
+          <p>请确认已收款项完成退款。关闭后该订单将从进行中列表移除。</p>
+        </div>
+      </div>
+      <div class="om-info-row"><span class="k">操作</span><span class="v">关闭订单</span></div>
+      <div class="om-info-row"><span class="k">订单编号</span><span class="v" id="closeOrderNo2">—</span></div>
+      <div class="om-field" style="margin-top:16px;">
+        <label><span class="om-step">1</span>关闭原因 <span class="req">*</span></label>
+        <input type="text" class="form-control" id="closeReason" placeholder="请输入关闭原因（必填）">
+        <input type="hidden" id="closeOrderId">
+      </div>
+    </div>
+    <div class="om-ft">
+      <button type="button" class="obtn obtn-secondary" onclick="document.getElementById('closeOrderModal').style.display='none'">取消</button>
+      <button type="button" class="obtn obtn-danger" id="confirmCloseBtn"><i class="fas fa-times"></i>确认关闭</button>
+    </div>
+  </div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script th:inline="javascript">
+  var currentOrderType = /*[[${orderType}]]*/ '';
+
+  document.getElementById('selectAll').addEventListener('change', function() {
+    document.querySelectorAll('.order-checkbox').forEach(cb => cb.checked = this.checked);
+  });
+
+  function onOrderTypeChange() {
+    var sel = document.getElementById('orderTypeSelect');
+    if (sel) sel.form.submit();
+  }
+
+  // 批量关闭二次确认
+  document.getElementById('batchCloseBtn').addEventListener('click', function() {
+    var checked = document.querySelectorAll('.order-checkbox:checked');
+    if (checked.length === 0) { alert('请先勾选要关闭的订单'); return; }
+    if (!confirm('确认要关闭选中的 ' + checked.length + ' 个订单？此操作不可逆！')) return;
+    var reason = prompt('请输入关闭原因：');
+    if (!reason) return;
+    var ids = Array.from(checked).map(function(cb) { return cb.value; });
+    var btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>关闭中...';
+    // 循环调用单个订单关闭API
+    var promises = ids.map(function(id) {
+      return fetch('/merchant/orders/status/' + id, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'status=CANCELLED'
+      });
+    });
+    Promise.all(promises).then(function() {
+      alert('已成功关闭 ' + ids.length + ' 个订单');
+      location.reload();
+    }).catch(function(e) {
+      alert('批量关闭失败：' + e.message);
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-times-circle"></i>批量关闭';
+    });
+  });
+
+  // 关闭订单确认弹窗
+  function confirmCloseOrder(orderId) {
+    document.getElementById('closeOrderId').value = orderId;
+    document.getElementById('closeOrderNo').textContent = '#' + orderId;
+    var no2 = document.getElementById('closeOrderNo2');
+    if (no2) no2.textContent = '#' + orderId;
+    document.getElementById('closeReason').value = '';
+    document.getElementById('closeOrderModal').style.display = 'flex';
+  }
+
+  // 删除未支付订单：二次确认后表单 POST（后台只允许删未收费的单）
+  function deleteUnpaidOrder(orderId) {
+    if (!confirm('确认删除订单 #' + orderId + '？\n\n仅未支付订单可删，删除后前台「我的订单」记录和占用库存会一并清掉，不可恢复。')) return;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/merchant/orders/delete/' + orderId;
+    document.body.appendChild(form);
+    form.submit();
+  }
+
+  document.getElementById('confirmCloseBtn').addEventListener('click', function() {
+    var orderId = document.getElementById('closeOrderId').value;
+    var reason = document.getElementById('closeReason').value.trim();
+    if (!reason) { alert('请输入关闭原因'); return; }
+    this.disabled = true;
+    this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>处理中...';
+    var params = new URLSearchParams({reason: reason});
+    fetch('/merchant/orders/' + orderId + '/close', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: params})
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        document.getElementById('confirmCloseBtn').disabled = false;
+        document.getElementById('confirmCloseBtn').innerHTML = '<i class="fas fa-times me-1"></i>确认关闭';
+        if (d.success) {
+          alert('订单已关闭');
+          document.getElementById('closeOrderModal').style.display = 'none';
+          location.reload();
+        } else {
+          alert('关闭失败：' + (d.error || '未知错误'));
+        }
+      })
+      .catch(function(e) {
+        document.getElementById('confirmCloseBtn').disabled = false;
+        document.getElementById('confirmCloseBtn').innerHTML = '<i class="fas fa-times me-1"></i>确认关闭';
+        alert('请求失败：' + e.message);
+      });
+  });
+
+  // 2026-12-17 像素君：操作列「更多」菜单。
+  // 挂到 body 上用 fixed 定位，避开 .table-responsive 的 overflow-x:auto 裁剪。
+  // 2026-12-18：菜单项由本函数提供，定位/翻转/关闭交给公共层 LCMore（static/merchant/list-standard.js）。
+  // 此前 openRowMoreMenu 自建菜单 DOM，只有 orders.html 才有；其它页面用了同一个按钮却点了没反应。
+  function lcRowMoreItems(orderId, btn) {
+    var canShip = btn.getAttribute('data-can-ship') === 'true';
+    var canClose = btn.getAttribute('data-can-close') === 'true';
+    var canDelete = btn.getAttribute('data-can-delete') === 'true';
+    var html = '';
+    // 普通操作：收款 / 打印 / 发货
+    html += '<button type="button" onclick="viewOrderPayments(' + orderId + ');LCMore.close()"><i class="fas fa-receipt"></i>收款明细</button>';
+    html += '<button type="button" onclick="showPrintDialog(' + orderId + ');LCMore.close()"><i class="fas fa-print"></i>打印订单</button>';
+    if (canShip) html += '<button type="button" onclick="showShipForm(' + orderId + ');LCMore.close()"><i class="fas fa-truck"></i>订单发货</button>';
+    // 危险操作：分隔线 + 红色
+    if (canClose || canDelete) {
+      html += '<div class="menu-sep"></div>';
+      if (canClose) html += '<button type="button" class="is-danger" onclick="confirmCloseOrder(' + orderId + ');LCMore.close()"><i class="fas fa-times-circle"></i>关闭订单</button>';
+      if (canDelete) html += '<button type="button" class="is-danger" onclick="deleteUnpaidOrder(' + orderId + ');LCMore.close()"><i class="fas fa-trash-alt"></i>删除订单（未支付）</button>';
+    }
+    return html;
+  }
+
+  // 收款明细弹窗（修复：API返回JSON无success字段，检查d.payments而非d.success）
+  function viewOrderPayments(orderId) {
+    var modal = document.getElementById('paymentDetailModal');
+    var body = document.getElementById('paymentDetailBody');
+    document.getElementById('payDetailOrderNo').textContent = '#' + orderId;
+    modal.style.display = 'flex';
+    body.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-2"></i>加载中...</div>';
+    fetch('/merchant/charges/order-payments?orderId=' + orderId)
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.payments && d.success !== true) { body.innerHTML = '<div class="alert alert-danger mb-0">加载失败</div>'; return; }
+        var paid = Number(d.totalPaid||0), refund = Number(d.totalRefund||0), net = Number(d.netPaid||0);
+        var pct = paid > 0 ? Math.min(100, Math.round(net / paid * 100)) : 0;
+        var settled = refund === 0 && paid > 0;
+        var html = '';
+        // 收款概览 + 进度
+        html += '<div class="om-overview"><div class="om-ov-top">'
+              + '<div class="om-ov-item"><div class="lab">应收 / 已收</div><div class="val due">¥' + (d.totalDue != null ? d.totalDue : paid) + '</div></div>'
+              + '<div class="om-ov-item"><div class="lab">净收款</div><div class="val got">¥' + net + '</div></div>'
+              + '<div class="om-ov-badge"><i class="fas fa-check-circle"></i>' + (settled ? '已结清' : (paid > 0 ? '部分收款' : '待收款')) + '</div>'
+              + '</div><div class="om-progress-track"><div class="om-progress-fill" style="width:' + pct + '%"></div></div>'
+              + '<div class="om-progress-cap"><span>收款进度</span><span>' + pct + '%</span></div></div>';
+        // 三卡汇总
+        html += '<div class="om-sum3">'
+              + '<div class="s g"><div class="top"><i class="fas fa-arrow-down"></i>已收</div><div class="val">¥' + paid + '</div></div>'
+              + '<div class="s r"><div class="top"><i class="fas fa-undo"></i>已退</div><div class="val">¥' + refund + '</div></div>'
+              + '<div class="s b"><div class="top"><i class="fas fa-wallet"></i>净收</div><div class="val">¥' + net + '</div></div>'
+              + '</div>';
+        // 流水明细
+        var list = d.payments||[];
+        html += '<div class="om-sec-hd"><h4>支付流水 <span class="num">' + list.length + '</span></h4><span class="hint">按时间倒序</span></div>';
+        if (list.length === 0) {
+          html += '<div class="text-center text-muted py-4"><i class="fas fa-receipt fa-2x d-block mb-2"></i>暂无支付流水</div>';
+        } else {
+          html += list.map(function(p) {
+            var isRefund = p.status === 'REFUNDED';
+            var platMap = {'WECHAT':'微信支付','ALIPAY':'支付宝','CASH':'现金','CARD':'银行卡'};
+            var stMap = {'PAID':'已支付','REFUNDED':'已退款','CREATED':'待支付','CLOSED':'已关闭'};
+            var stCls = (p.status === 'PAID') ? 'ok' : '';
+            var plat = platMap[p.platform] || p.platform || '-';
+            return '<div class="om-flow">'
+                 + '<span class="pay-ico' + (isRefund ? ' refund' : '') + '"><i class="fas ' + (isRefund ? 'fa-undo' : 'fa-credit-card') + '"></i></span>'
+                 + '<div class="info"><div class="l1">' + plat + ' <span class="om-badge-sm ' + stCls + '">' + (stMap[p.status] || p.status || '-') + '</span></div>'
+                 + '<div class="l2"><span>票据 <span class="mono">' + (p.ticketNo || p.paymentNo || '—') + '</span></span><span>·</span><span>' + (p.paidAt || p.createdAt || '—') + '</span></div></div>'
+                 + '<div class="right"><div class="amt' + (isRefund ? ' out' : '') + '">' + (isRefund ? '-' : '+') + '¥' + p.amount + '</div><div class="st">' + (isRefund ? '退款' : '收款') + '</div></div>'
+                 + '</div>';
+          }).join('');
+        }
+        body.innerHTML = html;
+      })
+      .catch(function(e) { body.innerHTML = '<div class="alert alert-danger mb-0">加载失败</div>'; });
+  }
+
+  // 动态列显示
+  (function() {
+    var t = currentOrderType || '';
+    function show(cls, show) {
+      document.querySelectorAll(cls).forEach(function(el){ el.classList.toggle('d-none', !show); });
+    }
+    show('#th-group', t === 'GROUP_BUY');
+    show('#th-group-progress', t === 'GROUP_BUY');
+    show('#th-group-status', t === 'GROUP_BUY');
+    show('.td-group', t === 'GROUP_BUY');
+    show('.td-group-progress', t === 'GROUP_BUY');
+    show('.td-group-status', t === 'GROUP_BUY');
+    show('#th-flash-name', t === 'FLASH_SALE');
+    show('#th-flash-price', t === 'FLASH_SALE');
+    show('#th-flash-original', t === 'FLASH_SALE');
+    show('.td-flash-name', t === 'FLASH_SALE');
+    show('.td-flash-price', t === 'FLASH_SALE');
+    show('.td-flash-original', t === 'FLASH_SALE');
+    show('#th-fission-level', t === 'FISSION');
+    show('.td-fission-level', t === 'FISSION');
+  })();
+
+  // ===== 打印功能 =====
+  var currentPrintOrderId = null;
+
+  function showPrintDialog(orderId) {
+    currentPrintOrderId = orderId;
+    var modal = new bootstrap.Modal(document.getElementById('printFormatModal'));
+    modal.show();
+  }
+
+  // 打印格式卡片选中：同步 .on 态与 radio，doPrint 依赖 radio:checked
+  function pickPrint(label, value) {
+    document.querySelectorAll('#printFormatModal .om-print-opt').forEach(function(el){ el.classList.remove('on'); });
+    label.classList.add('on');
+    document.querySelectorAll('#printFormatModal input[name="printFormat"]').forEach(function(r){ r.checked = (r.value === value); });
+  }
+
+  function doPrint() {
+    var format = document.querySelector('input[name="printFormat"]:checked').value;
+    if (currentPrintOrderId) {
+      window.open('/merchant/erp/print/' + currentPrintOrderId + '?format=' + format, '_blank');
+    }
+    var modal = bootstrap.Modal.getInstance(document.getElementById('printFormatModal'));
+    modal.hide();
+  }
+
+  var currentShipOrderId = null;
+  function showShipForm(orderId) {
+    currentShipOrderId = orderId;
+    document.getElementById('shipExpressCompany').value = '';
+    document.getElementById('shipExpressNo').value = '';
+    document.getElementById('shipRemark').value = '';
+    document.querySelectorAll('#shipModal .om-carrier').forEach(function(c){ c.classList.remove('on'); });
+    var noLbl = document.getElementById('shipOrderNoLabel');
+    if (noLbl) noLbl.textContent = '#' + orderId;
+    var rn = document.getElementById('shipReceiverName'), ri = document.getElementById('shipReceiverInfo');
+    if (rn) rn.textContent = '订单 #' + orderId;
+    if (ri) ri.textContent = '发货后物流信息将同步至小程序「我的订单」。';
+    var modal = new bootstrap.Modal(document.getElementById('shipModal'));
+    modal.show();
+  }
+
+  // 快递公司宫格选中：同步 .on 态与隐藏 select，submitShipForm 读 select.value
+  function pickCarrier(el, value) {
+    document.querySelectorAll('#shipModal .om-carrier').forEach(function(c){ c.classList.remove('on'); });
+    el.classList.add('on');
+    document.getElementById('shipExpressCompany').value = value;
+  }
+
+  function submitShipForm() {
+    var company = document.getElementById('shipExpressCompany').value;
+    var expressNo = document.getElementById('shipExpressNo').value.trim();
+    if (!company) { alert('请选择快递公司'); return; }
+    if (!expressNo) { alert('请输入快递单号'); return; }
+    if (!confirm('确认发货吗？\n快递公司：' + company + '\n快递单号：' + expressNo)) return;
+    var form = document.getElementById('shipForm');
+    form.action = '/merchant/orders/ship/' + currentShipOrderId;
+    form.submit();
+  }
+</script>
+
+<!-- 打印格式选择模态框 -->
+<div class="modal fade" id="printFormatModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content om-modal">
+      <div class="modal-header om-hd">
+        <span class="ico"><i class="fas fa-print"></i></span>
+        <div>
+          <h3>选择打印格式</h3>
+          <div class="sub">按出单设备选择合适的版式</div>
+        </div>
+        <button type="button" class="btn-close x" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body om-bd">
+        <label class="om-print-opt on" onclick="pickPrint(this,'A4')">
+          <span class="rd"></span><span class="pic"><i class="fas fa-file-alt"></i></span>
+          <span class="txt"><b>A4 标准单据</b><span>标准 A4 版式，适合激光打印机，信息完整</span></span>
+          <input type="radio" name="printFormat" value="A4" checked hidden>
+        </label>
+        <label class="om-print-opt" onclick="pickPrint(this,'80')">
+          <span class="rd"></span><span class="pic"><i class="fas fa-receipt"></i></span>
+          <span class="txt"><b>80mm 小票</b><span>宽幅热敏小票，字体适中，适合柜台出单</span></span>
+          <input type="radio" name="printFormat" value="80" hidden>
+        </label>
+        <label class="om-print-opt" onclick="pickPrint(this,'58')">
+          <span class="rd"></span><span class="pic"><i class="fas fa-receipt"></i></span>
+          <span class="txt"><b>58mm 小票</b><span>窄幅热敏小票，字体紧凑，适合便携打印机</span></span>
+          <input type="radio" name="printFormat" value="58" hidden>
+        </label>
+      </div>
+      <div class="modal-footer om-ft">
+        <button type="button" class="obtn obtn-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="obtn obtn-primary" onclick="doPrint()"><i class="fas fa-print"></i>打印预览</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 发货表单弹窗 -->
+<div class="modal fade" id="shipModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content om-modal">
+      <div class="modal-header om-hd">
+        <span class="ico"><i class="fas fa-truck"></i></span>
+        <div>
+          <h3>订单发货</h3>
+          <div class="sub">填写物流信息后同步至小程序订单 · <b id="shipOrderNoLabel">—</b></div>
+        </div>
+        <button type="button" class="btn-close x" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body om-bd">
+        <div class="om-ship-recip">
+          <div class="t"><i class="fas fa-map-marker-alt me-1"></i>收货信息 · 发货前请核对</div>
+          <div class="n" id="shipReceiverName">—</div>
+          <div class="a" id="shipReceiverInfo">—</div>
+        </div>
+        <form id="shipForm" method="post">
+          <div class="om-field">
+            <label><span class="om-step">1</span>快递公司 <span class="req">*</span></label>
+            <div class="om-carriers" id="shipCarriers">
+              <div class="om-carrier" onclick="pickCarrier(this,'顺丰速运')">顺丰速运</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'京东物流')">京东物流</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'中通快递')">中通快递</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'圆通速递')">圆通速递</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'申通快递')">申通快递</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'韵达快递')">韵达快递</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'极兔速递')">极兔速递</div>
+              <div class="om-carrier" onclick="pickCarrier(this,'邮政EMS')">邮政EMS</div>
+            </div>
+            <select name="expressCompany" id="shipExpressCompany" hidden>
+              <option value="">请选择快递公司</option>
+              <option value="顺丰速运">顺丰速运</option><option value="京东物流">京东物流</option>
+              <option value="中通快递">中通快递</option><option value="圆通速递">圆通速递</option>
+              <option value="申通快递">申通快递</option><option value="韵达快递">韵达快递</option>
+              <option value="极兔速递">极兔速递</option><option value="邮政EMS">邮政EMS</option>
+            </select>
+          </div>
+          <div class="om-field">
+            <label><span class="om-step">2</span>快递单号 <span class="req">*</span></label>
+            <input type="text" name="expressNo" id="shipExpressNo" class="form-control" placeholder="请输入快递单号" required>
+          </div>
+          <div class="om-field">
+            <label><span class="om-step">3</span>发货备注（可选）</label>
+            <textarea name="shipRemark" id="shipRemark" class="form-control" rows="2" placeholder="如：已通知顾客注意查收"></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer om-ft">
+        <button type="button" class="obtn obtn-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="obtn obtn-primary" onclick="submitShipForm()"><i class="fas fa-check"></i>确认发货</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>优惠券 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('优惠券')}"></div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">优惠券</div>
+                    <div class="sp-sub">满减、折扣、无门槛三类券的生效时间与使用门槛</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/promotion/coupons/create}"><i class="fas fa-plus"></i>新建优惠券</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card" th:if="${not #lists.isEmpty(coupons)}" style="margin-top:14px">
+                <div class="sp-toolbar"><span class="sp-count">共 <span th:text="${#lists.size(coupons)}">0</span> 张优惠券</span></div>
+                <div class="card-body p-0" style="overflow-x:auto">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>标题</th>
+                            <th style="width:96px">类型</th>
+                            <th style="width:110px;text-align:right">优惠额</th>
+                            <th style="width:120px;text-align:right">使用门槛</th>
+                            <th style="width:140px">生效时间</th>
+                            <th style="width:140px">结束时间</th>
+                            <th style="width:100px">状态</th>
+                            <th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="c : ${coupons}">
+                                <td style="font-weight:650" th:text="${c.title}">-</td>
+                                <td>
+                                    <span th:if="${c.couponType == 'FULL_REDUCTION'}" class="badge-tag is-blue">满减</span>
+                                    <span th:if="${c.couponType == 'DISCOUNT'}" class="badge-tag is-blue">折扣</span>
+                                    <span th:if="${c.couponType == 'NO_THRESHOLD'}" class="badge-tag">无门槛</span>
+                                    <span th:unless="${c.couponType == 'FULL_REDUCTION' or c.couponType == 'DISCOUNT' or c.couponType == 'NO_THRESHOLD'}" class="badge-tag" th:text="${c.couponType}">-</span>
+                                </td>
+                                <td class="num" style="text-align:right;font-weight:700;color:var(--sp-brand-deep)" th:text="${'¥' + c.discountAmount}">-</td>
+                                <td class="num" style="text-align:right" th:text="${c.thresholdAmount != null and c.thresholdAmount > 0 ? '¥' + c.thresholdAmount : '无门槛'}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.startTime != null ? #temporals.format(c.startTime, 'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.endTime != null ? #temporals.format(c.endTime, 'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                                <td>
+                                    <span th:if="${c.status == 'ACTIVE'}" class="badge-tag is-brand">生效中</span>
+                                    <span th:if="${c.status == 'DRAFT'}" class="badge-tag">草稿</span>
+                                    <span th:if="${c.status == 'ENDED'}" class="badge-tag">已结束</span>
+                                    <span th:if="${c.status == 'CANCELLED'}" class="badge-tag is-danger">已取消</span>
+                                    <span th:unless="${c.status == 'ACTIVE' or c.status == 'DRAFT' or c.status == 'ENDED' or c.status == 'CANCELLED'}" class="badge-tag" th:text="${c.status}">-</span>
+                                </td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(coupons)}">
+                <div class="sp-empty" style="padding:56px 24px">
+                    <div class="e-ico"><i class="fas fa-ticket"></i></div>
+                    <div class="e-title">还没有优惠券</div>
+                    <div class="e-desc">新建满减、折扣或无门槛券，顾客下单时会自动匹配可用券</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/promotion/coupons/create}"><i class="fas fa-plus"></i>新建优惠券</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

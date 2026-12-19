@@ -1,0 +1,172 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">优惠券管理</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本店全量优惠券，不受下方筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/coupons}">
+          <div class="col-md-2">
+            <label class="form-label small">优惠类型</label>
+            <select name="type" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="FULL_REDUCTION" th:selected="${type == 'FULL_REDUCTION'}">满减券</option>
+              <option value="DISCOUNT" th:selected="${type == 'DISCOUNT'}">折扣券</option>
+              <option value="NO_THRESHOLD" th:selected="${type == 'NO_THRESHOLD'}">无门槛券</option>
+              <option value="FREE_SERVICE" th:selected="${type == 'FREE_SERVICE'}">免费服务券</option>
+              <option value="CATEGORY" th:selected="${type == 'CATEGORY'}">品类券</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">渠道</label>
+            <select name="channel" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
+              <option value="CANCELLED" th:selected="${status == 'CANCELLED'}">已取消</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="标题/券号" th:value="${keyword}">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/marketing/coupons/export(type=${type},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
+            <a th:href="@{/merchant/marketing/coupons}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+            <button type="button" class="btn btn-success btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增优惠券</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="pv2-panel">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-ticket me-2 text-primary"></i>优惠券列表</h6></div>
+      <div class="pv2-panel-bd is-flush">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr><th>券号</th><th>标题</th><th>类型</th><th>优惠力度</th><th>使用门槛</th><th>渠道</th><th>发放量</th><th>已发</th><th>已用</th><th>有效期</th><th>状态</th><th style="width:96px">操作</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="c : ${coupons}">
+                <td class="small font-monospace" th:text="${c.couponNo} ?: '-'">-</td>
+                <td class="fw-semibold" th:text="${c.title}">-</td>
+                <td>
+                  <span th:switch="${c.couponType}">
+                    <span th:case="'FULL_REDUCTION'" class="badge bg-primary">满减券</span>
+                    <span th:case="'DISCOUNT'" class="badge bg-success">折扣券</span>
+                    <span th:case="'NO_THRESHOLD'" class="badge bg-warning text-dark">无门槛券</span>
+                    <span th:case="'FREE_SERVICE'" class="badge bg-info">免费服务券</span>
+                    <span th:case="'CATEGORY'" class="badge bg-secondary">品类券</span>
+                    <span th:case="*" class="badge bg-secondary">-</span>
+                  </span>
+                </td>
+                <td class="text-danger fw-bold" th:text="${c.couponType == 'DISCOUNT' ? (c.discountRate != null ? c.discountRate + '折' : '-') : ('¥' + (c.discountAmount != null ? c.discountAmount : '0'))}">-</td>
+                <td class="small text-muted" th:text="${c.thresholdAmount != null ? ('满¥' + c.thresholdAmount + '可用') : '无门槛'}">-</td>
+                <td th:text="${c.channel}">-</td>
+                <td th:text="${c.totalQuantity}">0</td>
+                <td class="text-primary" th:text="${c.issuedQuantity}">0</td>
+                <td class="text-success" th:text="${c.usedQuantity}">0</td>
+                <td class="small text-muted" th:text="${c.startTime != null ? #temporals.format(c.startTime,'MM/dd') + '~' + #temporals.format(c.endTime,'MM/dd') : '不限时'}">-</td>
+                <td>
+                  <span th:switch="${c.status}">
+                    <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                    <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                    <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
+                    <span th:case="'CANCELLED'" class="badge bg-danger">已取消</span>
+                    <span th:case="*" class="badge bg-secondary">-</span>
+                  </span>
+                </td>
+                <td class="text-nowrap">
+                  <span class="row-actions">
+                    <span class="row-readonly" title="优惠券编辑使用右侧抽屉，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                          th:attr="data-id=${c.id},data-title=${c.title},data-ctype=${c.couponType},data-disc=${c.discountAmount},data-thresh=${c.thresholdAmount},data-rate=${c.discountRate},data-channel=${c.channel},data-scope=${c.applicableScope},data-per=${c.limitPerPerson},data-qty=${c.totalQuantity},data-start=${c.startTime},data-end=${c.endTime},data-status=${c.status},data-remark=${c.remark}"
+                          onclick="openEdit(this)">编辑</button>
+                  <form th:if="${c.status == 'ACTIVE' or c.status == 'DRAFT'}" method="post" th:action="@{/merchant/marketing/coupons/toggle/{id}(id=${c.id})}" style="display:inline">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">停用/启用</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(coupons)}"><td colspan="12" class="text-center text-muted py-4">暂无优惠券</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<div id="couponDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
+  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-ticket me-2 text-primary"></i>新增/编辑优惠券</h5><button class="btn-close" onclick="closeCoupon()"></button></div>
+  <form method="post" th:action="@{/merchant/marketing/coupons/save}">
+    <input type="hidden" name="id" id="couponId">
+    <div class="mb-3"><label class="form-label">优惠券标题</label><input type="text" name="title" id="couponTitle" class="form-control" required></div>
+    <div class="row mb-3">
+      <div class="col-6"><label class="form-label">优惠类型</label><select name="couponType" id="couponType" class="form-select">
+        <option value="FULL_REDUCTION">满减券</option><option value="DISCOUNT">折扣券</option><option value="NO_THRESHOLD">无门槛券</option><option value="FREE_SERVICE">免费服务券</option><option value="CATEGORY">品类券</option>
+      </select></div>
+      <div class="col-6"><label class="form-label">渠道</label><select name="channel" id="couponChannel" class="form-select">
+        <option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option>
+      </select></div>
+    </div>
+    <div class="row mb-3">
+      <div class="col-6"><label class="form-label">减免金额(¥)</label><input type="number" step="0.01" name="discountAmount" id="couponDisc" class="form-control"></div>
+      <div class="col-6"><label class="form-label">使用门槛(¥)</label><input type="number" step="0.01" name="thresholdAmount" id="couponThresh" class="form-control"></div>
+    </div>
+    <div class="row mb-3">
+      <div class="col-6"><label class="form-label">折扣率(0-1，折扣券用)</label><input type="number" step="0.01" name="discountRate" id="couponRate" class="form-control"></div>
+      <div class="col-6"><label class="form-label">适用范围</label><select name="applicableScope" id="couponScope" class="form-select">
+        <option value="ALL">全部商品</option><option value="CATEGORY">指定分类</option><option value="PRODUCT">指定商品</option>
+      </select></div>
+    </div>
+    <div class="row mb-3">
+      <div class="col-6"><label class="form-label">每人限领</label><input type="number" name="limitPerPerson" id="couponPer" class="form-control" value="1"></div>
+      <div class="col-6"><label class="form-label">发放总量</label><input type="number" name="totalQuantity" id="couponQty" class="form-control" value="100"></div>
+    </div>
+    <div class="mb-3"><label class="form-label">有效期</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="couponStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="couponEnd" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="couponRemark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="couponStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
+    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeCoupon()">取消</button></div>
+  </form>
+</div>
+<script>
+function openCreate(){document.getElementById('couponDrawer').style.display='flex';resetForm();}
+function openEdit(btn){var d=btn.dataset;document.getElementById('couponId').value=d.id||'';document.getElementById('couponTitle').value=d.title||'';document.getElementById('couponType').value=d.ctype||'FULL_REDUCTION';document.getElementById('couponDisc').value=d.disc||'';document.getElementById('couponThresh').value=d.thresh||'';document.getElementById('couponRate').value=d.rate||'';document.getElementById('couponChannel').value=d.channel||'ALL';document.getElementById('couponScope').value=d.scope||'ALL';document.getElementById('couponPer').value=d.per||1;document.getElementById('couponQty').value=d.qty||100;document.getElementById('couponStart').value=(d.start||'').substring(0,16);document.getElementById('couponEnd').value=(d.end||'').substring(0,16);document.getElementById('couponStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';document.getElementById('couponRemark').value=d.remark||'';document.getElementById('couponDrawer').style.display='flex';}
+function closeCoupon(){document.getElementById('couponDrawer').style.display='none';}
+function resetForm(){document.getElementById('couponId').value='';document.getElementById('couponTitle').value='';document.getElementById('couponType').value='FULL_REDUCTION';document.getElementById('couponDisc').value='';document.getElementById('couponThresh').value='';document.getElementById('couponRate').value='';document.getElementById('couponChannel').value='ALL';document.getElementById('couponScope').value='ALL';document.getElementById('couponPer').value=1;document.getElementById('couponQty').value=100;document.getElementById('couponStart').value='';document.getElementById('couponEnd').value='';document.getElementById('couponStatus').value='DRAFT';document.getElementById('couponRemark').value='';}
+</script>
+</body>
+</html>

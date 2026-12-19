@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">297裂变活动</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content">
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+      <span th:text="${success}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-cog me-2 text-primary"></i>知遇会员活动配置（2人回本·7人成团·9人解锁分红）</h6>
+      </div>
+      <div class="card-body">
+        <form method="post" th:action="@{/merchant/fission/save}">
+          <input type="hidden" name="id" th:value="${plans != null and !plans.isEmpty() ? plans[0].id : null}">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small">活动名称</label>
+              <input type="text" name="title" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].title : '297知遇会员裂变活动'}" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">会员名称</label>
+              <input type="text" name="memberName" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].memberName : '知遇会员'}" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-danger">入会金额（元）★小程序展示用</label>
+              <input type="number" step="0.01" min="0.01" name="price" class="form-control form-control-sm border-danger" th:value="${plans != null and !plans.isEmpty() ? plans[0].price : '297.00'}" required>
+              <div class="form-text text-danger">改这里即改小程序「知遇会员」页显示的入会金额（含标题、回本金额、分享文案）</div>
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-coins me-2"></i>直推奖励（2人回本）</h6></div>
+            <div class="col-md-4">
+              <label class="form-label small">直推奇数比例（%）第1/3/5人</label>
+              <input type="number" step="0.01" name="level1Rate" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].level1Rate : '20.00'}">
+              <div class="form-text">默认20% = 59.4元</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">直推偶数比例（%）第2/4/6人</label>
+              <input type="number" step="0.01" name="level2Rate" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].level2Rate : '80.00'}">
+              <div class="form-text">默认80% = 237.6元，2人累计297元回本</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">分润层级（合规）</label>
+              <select name="maxLevels" class="form-select form-select-sm">
+                <option value="2" th:selected="${plans != null and !plans.isEmpty() and plans[0].maxLevels == 2}">二级（合规）</option>
+                <option value="1" th:selected="${plans != null and !plans.isEmpty() and plans[0].maxLevels == 1}">一级</option>
+              </select>
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-users me-2"></i>7人成团机制</h6></div>
+            <div class="col-md-4">
+              <label class="form-label small">成团人数</label>
+              <input type="number" name="teamSize" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].teamSize : '7'}">
+              <div class="form-text">1团长+6团员</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">成团奖金（元）</label>
+              <input type="number" step="0.01" name="teamBonus" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].teamBonus : '180.00'}">
+              <div class="form-text">7人成团后团长获得</div>
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-trophy me-2"></i>长期分红（9人解锁）</h6></div>
+            <div class="col-md-4">
+              <label class="form-label small">解锁分红-成团数</label>
+              <input type="number" name="dividendThresholdTeams" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].dividendThresholdTeams : '3'}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">解锁分红-直推数</label>
+              <input type="number" name="dividendThresholdInvites" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].dividendThresholdInvites : '9'}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small">分红比例（每日流水%）</label>
+              <input type="number" step="0.01" name="dividendRate" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].dividendRate : '2.00'}">
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-wallet me-2"></i>提现设置</h6></div>
+            <div class="col-md-4">
+              <label class="form-label small">最低提现（元）</label>
+              <input type="number" step="0.01" name="withdrawMin" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].withdrawMin : '100.00'}">
+              <div class="form-text">T+1到账，无手续费</div>
+            </div>
+
+            <div class="col-12"><hr><h6 class="text-primary"><i class="fas fa-gift me-2"></i>297礼包商品（从商品库选择）</h6></div>
+            <div class="col-12">
+              <div class="alert alert-info small">
+                <i class="fas fa-info-circle me-1"></i>
+                礼包商品需先在<a th:href="@{/merchant/products}" class="alert-link">商品列表</a>中创建，然后在此处填写商品ID（多个用逗号分隔）。每个商品购买后生成独立核销码，本人到店核销使用。
+              </div>
+              <label class="form-label small">礼包商品ID（多个用逗号分隔）</label>
+              <input type="text" name="productId" class="form-control form-control-sm" th:value="${plans != null and !plans.isEmpty() ? plans[0].productId : ''}" placeholder="例如：1,2,3">
+            </div>
+
+            <div class="col-12 mt-3">
+              <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存配置</button>
+              <a th:href="@{/merchant/fission}" class="btn btn-outline-secondary ms-2">重置</a>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-list me-2 text-primary"></i>活动列表</h6>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>ID</th><th>活动名称</th><th>会员名称</th><th>金额</th><th>直推比例</th><th>成团人数</th><th>成团奖金</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr th:each="p : ${plans}">
+                <td th:text="${p.id}"></td>
+                <td th:text="${p.title}"></td>
+                <td><span class="badge bg-info" th:text="${p.memberName}"></span></td>
+                <td class="fw-bold" th:text="'¥' + ${p.price}"></td>
+                <td th:text="${p.level1Rate} + '%/' + ${p.level2Rate} + '%'"></td>
+                <td th:text="${p.teamSize}"></td>
+                <td th:text="'¥' + ${p.teamBonus}"></td>
+                <td>
+                  <span class="badge" th:classappend="${p.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'" th:text="${p.status == 'ACTIVE'} ? '启用中' : '已停用'"></span>
+                </td>
+                <td class="small" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
+                <td>
+                  <form method="post" th:action="@{'/merchant/fission/toggle/' + ${p.id}}" style="display:inline">
+                    <button type="submit" class="btn btn-sm btn-outline-warning" th:text="${p.status == 'ACTIVE'} ? '停用' : '启用'"></button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(plans)}"><td colspan="10" class="text-center text-muted py-4">暂无活动，请在上方配置并保存</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

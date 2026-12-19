@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">店员管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">店员与权限</div>
+                    <div class="sp-sub">管理本店店长、验光师与店员的账号、角色和启用状态</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/staff/create}"><i class="fas fa-plus"></i>添加店员</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div th:if="${!#strings.isEmpty(success)}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${!#strings.isEmpty(error)}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div style="margin-bottom:12px" class="sp-toolbar">
+                <div class="sp-pill-group">
+                <a class="sp-pill" th:classappend="${role==null and status==null ? 'active' : ''}" th:href="@{/admin/store/staff}">全部</a>
+                <a class="sp-pill" th:classappend="${role=='MANAGER' ? 'active' : ''}" th:href="@{/admin/store/staff?role=MANAGER}">店长</a>
+                <a class="sp-pill" th:classappend="${role=='OPTICIAN' ? 'active' : ''}" th:href="@{/admin/store/staff?role=OPTICIAN}">验光师</a>
+                <a class="sp-pill" th:classappend="${role=='STAFF' ? 'active' : ''}" th:href="@{/admin/store/staff?role=STAFF}">店员</a>
+                <a class="sp-pill" th:classappend="${status=='DISABLED' ? 'active' : ''}" th:href="@{/admin/store/staff?status=DISABLED}">已禁用</a>
+                </div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(staffList)}">
+                <div class="card-body p-0" style="overflow-x:auto">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:64px">ID</th>
+                            <th style="width:130px">用户名</th>
+                            <th style="width:110px">姓名</th>
+                            <th style="width:140px">电话</th>
+                            <th style="width:100px">角色</th>
+                            <th style="width:100px">状态</th>
+                            <th>创建时间</th>
+                            <th style="width:136px;text-align:right">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${staffList}">
+                            <td class="num" th:text="${s.id}">1</td>
+                            <td style="font-weight:650" th:text="${s.username}">staff01</td>
+                            <td th:text="${#strings.isEmpty(s.realName) ? '—' : s.realName}">张三</td>
+                            <td class="num" th:text="${#strings.isEmpty(s.phone) ? '—' : s.phone}">138xxxx</td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${s.role=='OWNER' ? 'is-brand' : (s.role=='MANAGER' ? 'is-blue' : (s.role=='OPTICIAN' ? 'is-blue' : ''))}"
+                                      th:text="${s.role=='OWNER' ? '店主' : s.role=='MANAGER' ? '店长' : s.role=='OPTICIAN' ? '验光师' : s.role=='STORE_ADMIN' ? '门店管理员' : '店员'}">店员</span>
+                            </td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${s.status=='ACTIVE' ? 'is-brand' : 'is-danger'}"
+                                      th:text="${s.status=='ACTIVE' ? '启用' : '已禁用'}">启用</span>
+                            </td>
+                            <td class="text-muted" style="font-size:12px;white-space:nowrap" th:text="${s.createdAt != null ? #temporals.format(s.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">2026-07-20</td>
+                            <td style="text-align:right;white-space:nowrap">
+                                <span class="so-actions">
+                                <a class="so-act is-primary" th:href="@{/admin/store/staff/edit/{id}(id=${s.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                <div style="display:inline-flex;gap:6px;align-items:center">
+                                <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/staff/edit/{id}(id=${s.id})}" title="编辑"><i class="fas fa-pen"></i></a>
+                                <form method="post" th:action="@{/admin/store/staff/reset-password/{id}(id=${s.id})}" style="display:inline;margin:0" onsubmit="return confirm('重置密码为 123456？')">
+                                    <button class="btn btn-sm btn-outline-primary" title="重置密码"><i class="fas fa-key"></i></button>
+                                </form>
+                                <form method="post" th:action="@{/admin/store/staff/delete/{id}(id=${s.id})}" style="display:inline;margin:0" onsubmit="return confirm('确定删除该店员？')">
+                                    <button class="btn btn-sm btn-outline-primary" title="删除" style="color:var(--sp-danger);border-color:rgba(214,44,31,.38)"><i class="fas fa-trash"></i></button>
+                                </form>
+                                </div>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(staffList)}">
+                <div class="sp-empty" style="padding:56px 24px">
+                    <div class="e-ico"><i class="fas fa-user-group"></i></div>
+                    <div class="e-title">还没有店员账号</div>
+                    <div class="e-desc">添加店员后，他们可以用自己的账号登录门店后台接单、开单、验光</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/staff/create}"><i class="fas fa-plus"></i>添加店员</a></div>
+                </div>
+            </div>
+
+            <div class="sp-note" style="margin-top:14px">
+                <i class="fas fa-circle-info"></i>
+                <div>重置密码统一为 <strong>123456</strong>，店员首次登录后需在「我的账号」里修改。删除账号不可恢复。</div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

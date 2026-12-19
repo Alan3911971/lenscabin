@@ -1,0 +1,119 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为全量媒体素材（本店全部，不受任何筛选影响） -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>AI试戴引导页媒体</h4><div class="page-desc">管理试戴页引导图片和视频素材</div></div></div>
+
+<!-- 上传区域 -->
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px">
+<div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-upload me-2"></i>上传图片/视频</h6></div>
+<div class="card-body">
+<div class="row g-3 align-items-end">
+<div class="col-md-3">
+<label class="form-label small">媒体类型</label>
+<select id="mediaType" class="form-select form-select-sm">
+<option value="IMAGE">图片</option>
+<option value="VIDEO">视频</option>
+</select>
+</div>
+<div class="col-md-4">
+<label class="form-label small">标题</label>
+<input type="text" id="mediaTitle" placeholder="请输入标题" class="form-control form-control-sm">
+</div>
+<div class="col-md-3">
+<label class="form-label small">选择文件</label>
+<input type="file" id="mediaFile" accept="image/*,video/*" class="form-control form-control-sm">
+</div>
+<div class="col-md-2">
+<button class="btn btn-primary btn-sm" onclick="uploadMedia()"><i class="fas fa-upload"></i> 上传</button>
+</div>
+</div>
+<div class="mt-2"><small class="text-muted">支持格式：JPG, PNG, GIF, MP4, WebM | 单个文件不超过50MB</small></div>
+</div>
+</div>
+
+<!-- 媒体列表 -->
+<div class="pv2-panel">
+<div class="pv2-panel-hd d-flex justify-content-between align-items-center">
+<h6 class="mb-0"><i class="fas fa-list me-2"></i>媒体列表</h6>
+<span class="badge bg-secondary" th:text="'共 ' + ${#lists.size(mediaList)} + ' 个'">0 个</span>
+</div>
+<div class="pv2-panel-bd is-flush">
+<div class="table-responsive">
+<table class="table admin-table mb-0">
+<thead><tr><th style="width:60px">预览</th><th>类型</th><th>标题</th><th>URL</th><th>排序</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="m : ${mediaList}">
+<td>
+<div style="width:60px;height:60px;background:#f5f5f5;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center">
+<img th:if="${m.mediaType == 'IMAGE'}" th:src="${m.mediaUrl}" style="width:100%;height:100%;object-fit:cover">
+<i th:if="${m.mediaType == 'VIDEO'}" class="fas fa-video text-muted" style="font-size:24px"></i>
+</div>
+</td>
+<td><span class="badge" th:classappend="${m.mediaType == 'IMAGE' ? 'bg-info' : 'bg-warning'}" th:text="${m.mediaType}">IMAGE</span></td>
+<td class="fw-bold" th:text="${m.title}">-</td>
+<td><small class="text-muted" style="max-width:200px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" th:text="${m.mediaUrl}">-</small></td>
+<td>
+<input type="number" class="form-control form-control-sm" style="width:70px" th:value="${m.sortOrder}" onchange="updateSort(this, [[${m.id}]])">
+</td>
+<td><span class="badge" th:classappend="${m.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${m.status == 'ACTIVE' ? '启用' : '禁用'}">启用</span></td>
+<td>
+<span class="row-actions">
+  <span class="row-readonly" title="媒体素材无独立详情页，预览/标题/排序/状态见本行"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<button class="btn btn-sm btn-outline-secondary me-1" onclick="toggleStatus([[${m.id}]])">切换</button>
+<button class="btn btn-sm btn-outline-danger" onclick="deleteMedia([[${m.id}]])">删除</button>
+</td>
+</tr>
+<tr th:if="${#lists.isEmpty(mediaList)}"><td colspan="7" class="text-center text-muted py-4">暂无媒体文件，请先上传</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function uploadMedia() {
+    var file = document.getElementById('mediaFile').files[0];
+    if (!file) { alert('请选择文件'); return; }
+    var formData = new FormData();
+    formData.append('file', file);
+    formData.append('mediaType', document.getElementById('mediaType').value);
+    formData.append('title', document.getElementById('mediaTitle').value);
+    fetch('/merchant/tryon-media/upload', {method:'POST', body:formData})
+        .then(r=>r.json()).then(d=>{
+            if (d.success) { alert('上传成功'); location.reload(); }
+            else { alert('上传失败: ' + d.message); }
+        }).catch(e=>alert('上传失败: ' + e.message));
+}
+function updateSort(input, id) {
+    fetch('/merchant/tryon-media/update-sort', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify([{id:id, sortOrder:parseInt(input.value)}])
+    }).then(r=>r.json()).then(d=>{ if(!d.success) alert('排序更新失败'); });
+}
+function toggleStatus(id) {
+    fetch('/merchant/tryon-media/toggle-status/' + id, {method:'POST'})
+        .then(r=>r.json()).then(d=>{ if(d.success) location.reload(); else alert('操作失败'); });
+}
+function deleteMedia(id) {
+    if (!confirm('确定删除此媒体文件？')) return;
+    fetch('/merchant/tryon-media/delete/' + id, {method:'POST'})
+        .then(r=>r.json()).then(d=>{ if(d.success) location.reload(); else alert('删除失败'); });
+}
+</script>
+</body></html>

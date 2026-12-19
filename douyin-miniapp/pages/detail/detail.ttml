@@ -1,0 +1,145 @@
+<!--pages/detail/detail.wxml-->
+<view class="page">
+  <!-- 加载状态 -->
+  <view class="loading-state" tt:if="{{loading}}">
+    <view class="spinner"></view>
+    <text>正在加载商品详情...</text>
+  </view>
+
+  <!-- 商品内容 -->
+  <block tt:elif="{{product}}">
+    <!-- 商品图片轮播 -->
+    <swiper class="product-swiper" tt:if="{{product.mainImage}}" indicator-dots="true" indicator-color="rgba(0,0,0,0.2)" indicator-active-color="#1a1a1a" circular="true">
+      <swiper-item>
+        <view class="swiper-image-wrap">
+          <image src="{{product.mainImage}}" mode="aspectFit" class="swiper-image"></image>
+        </view>
+      </swiper-item>
+      <swiper-item tt:if="{{product.image2}}">
+        <view class="swiper-image-wrap">
+          <image src="{{product.image2}}" mode="aspectFit" class="swiper-image"></image>
+        </view>
+      </swiper-item>
+      <swiper-item tt:if="{{product.image3}}">
+        <view class="swiper-image-wrap">
+          <image src="{{product.image3}}" mode="aspectFit" class="swiper-image"></image>
+        </view>
+      </swiper-item>
+    </swiper>
+    <view class="image-placeholder" tt:else>
+      <text class="ph-brand">LensCabin</text>
+      <text class="ph-tip">暂无商品图片</text>
+    </view>
+
+    <!-- 商品信息 -->
+    <view class="product-info">
+      <view class="price-row">
+        <text class="current-price">¥{{product.price}}</text>
+        <text class="original-price" tt:if="{{product.originalPrice}}">¥{{product.originalPrice}}</text>
+        <view class="discount-tag" tt:if="{{product.originalPrice}}">{{product.discount}}折</view>
+      </view>
+      <text class="product-brand">{{product.brand || 'LensCabin'}}</text>
+      <text class="product-name">{{product.name}}</text>
+      <rich-text class="product-desc" tt:if="{{product.description}}" nodes="{{product.description}}"></rich-text>
+      <text class="product-desc" tt:else>精选优质材料，舒适佩戴体验</text>
+    </view>
+
+    <!-- 规格选择 -->
+    <view class="spec-section">
+      <view class="spec-title">选择颜色</view>
+      <view class="color-options">
+        <view class="color-item {{selectedColor === index ? 'active' : ''}}" tt:for="{{colors}}" tt:key="*this" data-index="{{index}}" bindtap="selectColor">
+          <view class="color-dot" style="background:{{item}}"></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 服务保障 -->
+    <view class="service-section">
+      <view class="service-item">
+        <text class="service-icon">🚚</text>
+        <text class="service-text">免费配送</text>
+      </view>
+      <view class="service-item">
+        <text class="service-icon">🔄</text>
+        <text class="service-text">30天无理由退换</text>
+      </view>
+      <view class="service-item">
+        <text class="service-icon">🛡️</text>
+        <text class="service-text">正品保障</text>
+      </view>
+      <view class="service-item">
+        <text class="service-icon">👓</text>
+        <text class="service-text">专业验光</text>
+      </view>
+    </view>
+
+    <!-- 商品详情 -->
+    <view class="detail-section">
+      <view class="detail-title">商品详情</view>
+      <view class="detail-content">
+        <view class="detail-line" tt:if="{{product.material}}">材质　{{product.material}}</view>
+        <view class="detail-line" tt:if="{{product.shape}}">形状　{{product.shape}}</view>
+        <view class="detail-line" tt:if="{{product.weight}}">重量　{{product.weight}}g</view>
+        <view class="detail-line">适用人群　男女通用</view>
+        <view class="detail-line">产地　中国</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 顾客评价（真实数据，接口失败/无评价时整块不渲染） -->
+    <view class="rvwrap" tt:if="{{reviewShow}}">
+      <view class="rvhead">
+        <text class="rvtitle">顾客评价</text>
+        <view class="rvsum" tt:if="{{reviewTotal > 0}}">
+          <text class="rvavg">{{reviewAvg || '-'}}</text>
+          <text class="rvmeta">分 · 共 {{reviewTotal}} 条</text>
+        </view>
+      </view>
+      <view class="rvitem" tt:for="{{reviewList}}" tt:key="id">
+        <view class="rvrow">
+          <text class="rvnick">{{item.nickname}}</text>
+          <text class="rvstar">{{item.starText}}</text>
+        </view>
+        <text class="rvcontent">{{item.content}}</text>
+        <view class="rvimgs" tt:if="{{item.images.length}}">
+          <image class="rvimg" tt:for="{{item.images}}" tt:for-item="img" tt:key="*this" src="{{img}}" mode="aspectFill" data-url="{{img}}" data-urls="{{item.images}}" bindtap="previewReviewImage"></image>
+        </view>
+        <text class="rvtime" tt:if="{{item.createdAtText}}">{{item.createdAtText}}</text>
+      </view>
+    </view>
+    <view class="rvwrap rvempty" tt:elif="{{reviewLoaded}}">
+      <text class="rvtitle">顾客评价</text>
+      <text class="rvemptytx">暂无评价，期待您的第一条评价</text>
+    </view>
+
+    <!-- 底部操作栏 -->
+    <view class="bottom-bar">
+      <view class="bar-item" bindtap="goCustomerService">
+        <text class="bar-icon">💬</text>
+        <text class="bar-text">客服</text>
+      </view>
+      <view class="bar-item" bindtap="goCart">
+        <text class="bar-icon">🛒</text>
+        <text class="bar-text">购物车</text>
+        <view class="cart-badge" tt:if="{{cartCount > 0}}">{{cartCount}}</view>
+      </view>
+      <view class="bar-tryon" tt:if="{{aiTryon}}" bindtap="goTryon" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
+        <view style="display:inline-block;width:18rpx;height:16rpx;background:#fff;border-radius:2rpx"></view>
+        <view style="display:inline-block;width:0;height:0;border-top:10rpx solid transparent;border-bottom:10rpx solid transparent;border-left:12rpx solid #fff"></view>
+        <text>AI 试戴</text>
+      </view>
+      <view class="bar-row" style="display:flex;gap:8px">
+        <view class="bar-btn cart-btn" bindtap="addToCart" style="flex:1;background:#fff;color:#333;border:1px solid #ddd">加入购物车</view>
+        <view class="bar-btn buy-btn" bindtap="buyNow" style="flex:1;background:#e74c3c;color:#fff">立即购买</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 空状态 -->
+  <view class="empty-state" tt:else>
+    <text class="empty-icon">😔</text>
+    <text class="empty-title">商品不存在或已下架</text>
+    <view class="empty-btn" bindtap="goBack">返回商品列表</view>
+  </view>
+</view>

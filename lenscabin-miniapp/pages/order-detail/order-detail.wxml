@@ -1,0 +1,261 @@
+<!--pages/order-detail/order-detail.wxml-->
+<view class="page">
+  <!-- 订单状态头部 -->
+  <view class="sth">
+    <view class="sthb"></view>
+    <view class="stc">
+      <view class="sic">
+        <text class="sice">{{statusInfo.icon}}</text>
+      </view>
+      <view class="stxw">
+        <text class="stx">{{statusInfo.text}}</text>
+        <text class="sds">{{statusInfo.desc}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 订单流程 -->
+  <view class="card2">
+    <view class="ct">订单流程</view>
+
+    <!-- 加工进度：羊肉串式（签子连线 + 节点串起），取后端加工状态与百分比，无数据不编造 -->
+    <view class="psk" wx:if="{{procInfo && procInfo.hasProc}}">
+      <view class="phead">
+        <text class="pg2">当前：{{procInfo.stageName}}</text>
+        <text class="pp">{{procInfo.pct}}%</text>
+      </view>
+      <view class="pskw">
+        <view class="ptrack" style="left:{{procInfo.trackInset}};right:{{procInfo.trackInset}};">
+          <view class="pfill" style="width:{{procInfo.fillPct}}%;"></view>
+        </view>
+        <view class="pstep {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}"
+              wx:for="{{procInfo.stages}}" wx:key="name">
+          <view class="step-node">
+            <view class="node-core">
+              <view class="step-check" wx:if="{{item.done && !item.current}}"></view>
+              <view class="node-inner" wx:if="{{item.current}}"></view>
+            </view>
+          </view>
+          <text class="step-label">{{item.name}}</text>
+        </view>
+      </view>
+      <view class="fdiv"></view>
+    </view>
+
+    <!-- 物流流程 -->
+    <view class="flsec" wx:if="{{order.deliveryType === 'express'}}">
+      <view class="fltype">
+        <view class="ftic">
+          <view class="ig-arrow">
+            <view class="ig-arrow-b"></view>
+            <view class="ig-arrow-h"></view>
+          </view>
+        </view>
+        <text class="fttx">物流配送</text>
+      </view>
+      <view class="tl">
+        <view class="tli {{item.completed ? 'completed' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{expressFlow}}" wx:key="id">
+          <view class="dot"></view>
+          <view class="line" wx:if="{{index < expressFlow.length - 1}}"></view>
+          <view class="tinfo">
+            <text class="tn">{{item.name}}</text>
+            <text class="tt" wx:if="{{item.time}}">{{item.time}}</text>
+            <text class="td" wx:if="{{item.desc}}">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+      <!-- 物流信息 -->
+      <view class="lginfo" wx:if="{{order.logistics}}">
+        <view class="lghd">
+          <text class="lgcp">{{order.logistics.company}}</text>
+          <text class="lgno">运单号：{{order.logistics.no}}</text>
+        </view>
+        <view class="lgdt">
+          <text class="lgtx">{{order.logistics.lastStatus}}</text>
+          <text class="lgtm">{{order.logistics.lastTime}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 自取流程 -->
+    <view class="flsec" wx:if="{{order.deliveryType === 'pickup'}}">
+      <view class="fltype">
+        <view class="ftic">
+          <view class="ig-pin">
+            <view class="ig-pin-d"></view>
+          </view>
+        </view>
+        <text class="fttx">门店自取</text>
+      </view>
+      <view class="tl">
+        <view class="tli {{item.completed ? 'completed' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{pickupFlow}}" wx:key="id">
+          <view class="dot"></view>
+          <view class="line" wx:if="{{index < pickupFlow.length - 1}}"></view>
+          <view class="tinfo">
+            <text class="tn">{{item.name}}</text>
+            <text class="tt" wx:if="{{item.time}}">{{item.time}}</text>
+            <text class="td" wx:if="{{item.desc}}">{{item.desc}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 加工/物流操作记录（后台真实记录） -->
+    <view class="flsec" wx:if="{{orderLogs.length > 0}}">
+      <view class="fltype">
+        <view class="ftic">
+          <view class="ig-log">
+            <view class="ig-log-l"></view>
+            <view class="ig-log-l"></view>
+            <view class="ig-log-l"></view>
+          </view>
+        </view>
+        <text class="fttx">操作记录</text>
+      </view>
+      <view class="tl">
+        <view class="tli completed" wx:for="{{orderLogs}}" wx:key="id">
+          <view class="dot"></view>
+          <view class="line" wx:if="{{index < orderLogs.length - 1}}"></view>
+          <view class="tinfo">
+            <text class="tn">{{item.action}}</text>
+            <text class="tt">{{item.time}}</text>
+            <text class="td" wx:if="{{item.detail}}">{{item.detail}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 收货信息 -->
+  <view class="card2" wx:if="{{order.deliveryType === 'express'}}">
+    <view class="ct">收货信息</view>
+    <view class="ogrid">
+      <view class="oir">
+        <text class="l">收货人</text>
+        <view class="v">
+          <text class="anm2">{{order.shippingName}}</text>
+          <text class="aph2">{{order.shippingPhone}}</text>
+        </view>
+      </view>
+      <view class="oir">
+        <text class="l">地址</text>
+        <text class="v">{{order.shippingAddress}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 商品信息 -->
+  <view class="card2">
+    <view class="ct">商品信息</view>
+    <view class="glist">
+      <view class="gitem" wx:for="{{order.items}}" wx:key="productId">
+        <view class="gimg2">
+          <image src="{{item.image}}" mode="aspectFit"></image>
+        </view>
+        <view class="ginfo">
+          <text class="gnm">{{item.productName}}</text>
+          <text class="gspec" wx:if="{{item.spec}}">{{item.spec}}</text>
+          <view class="gbt">
+            <text class="gpr">¥{{item.price}}</text>
+            <text class="gqt">x{{item.quantity}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 费用明细 -->
+  <view class="card2">
+    <view class="ct">费用明细</view>
+    <view class="fees">
+      <view class="fee">
+        <text class="feel">商品金额</text>
+        <text class="feev">¥{{order.goodsAmount}}</text>
+      </view>
+      <view class="fee" wx:if="{{order.deliveryType === 'express'}}">
+        <text class="feel">运费</text>
+        <text class="feev">{{order.shippingFee > 0 ? '¥' + order.shippingFee : '免运费'}}</text>
+      </view>
+      <view class="fee" wx:if="{{order.discount > 0}}">
+        <text class="feel">优惠</text>
+        <text class="feev discount">-¥{{order.discount}}</text>
+      </view>
+      <view class="fdiv"></view>
+      <view class="fee pay">
+        <text class="feel">实付金额</text>
+        <text class="feev payv">¥{{order.totalAmount}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 订单信息 -->
+  <view class="card2">
+    <view class="ct">订单信息</view>
+    <view class="ogrid">
+      <!-- 订单编号 - 整行显示，带复制按钮 -->
+      <view class="oir full-width">
+        <text class="l">订单编号</text>
+        <view class="vrow">
+          <text class="v vno">{{order.orderNo}}</text>
+          <view class="cpbtn" bindtap="copyOrderNo">复制</view>
+        </view>
+      </view>
+
+      <!-- 下单时间和支付方式 -->
+      <view class="oir">
+        <text class="l">下单时间</text>
+        <text class="v">{{order.createdAt}}</text>
+      </view>
+      <view class="oir" wx:if="{{order.paymentMethod}}">
+        <text class="l">支付方式</text>
+        <text class="v">{{order.paymentMethod}}</text>
+      </view>
+
+      <!-- 支付时间 - 整行显示（时间较长） -->
+      <view class="oir full-width" wx:if="{{order.payTime}}">
+        <text class="l">支付时间</text>
+        <text class="v">{{order.payTime}}</text>
+      </view>
+
+      <!-- 订单备注 - 整行显示，可能较长 -->
+      <view class="oir full-width" wx:if="{{order.remark}}">
+        <text class="l">订单备注</text>
+        <text class="v rmkv">{{order.remark}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="bottomspace"></view>
+
+  <!-- 底部操作按钮（picked_up 属于终态，走下面的「已完成」分支） -->
+  <view class="bbar" wx:if="{{order.status !== 'completed' && order.status !== 'picked_up'}}">
+    <view class="bic" bindtap="goCustomerService">
+      <view class="bic-ic">
+        <view class="bic-l1"></view>
+        <view class="bic-l2"></view>
+      </view>
+      <text class="bic-tx">联系客服</text>
+    </view>
+    <view class="brow">
+      <view class="bbtn bcart" wx:if="{{order.status === 'pending'}}" bindtap="cancelOrder">取消订单</view>
+      <view class="bbtn bbuy" wx:if="{{order.status === 'pending'}}" bindtap="payOrder">去支付</view>
+      <view class="bbtn bbuy" wx:if="{{order.status === 'shipped' || order.status === 'delivered' || order.status === 'arrived'}}" bindtap="confirmReceive">确认收货</view>
+    </view>
+  </view>
+
+  <!-- 已完成订单底部 -->
+  <view class="bbar" wx:if="{{order.status === 'completed' || order.status === 'picked_up'}}">
+    <view class="bic" bindtap="goCustomerService">
+      <view class="bic-ic">
+        <view class="bic-l1"></view>
+        <view class="bic-l2"></view>
+      </view>
+      <text class="bic-tx">联系客服</text>
+    </view>
+    <view class="brow">
+      <view class="bbtn bcart" bindtap="buyAgain">再次购买</view>
+      <!-- 2026-11-23 D7：评价入口（与「申请退款」并存，互不冲突） -->
+      <view class="bbtn bcart" bindtap="goReview">评价</view>
+      <view class="bbtn bcart" bindtap="applyRefund">申请退款</view>
+    </view>
+  </view>
+</view>

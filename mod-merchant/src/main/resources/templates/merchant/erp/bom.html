@@ -1,0 +1,54 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>BOM管理</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全量 BOM 清单，不受任何筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<a href="/merchant/erp/work-orders" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回工单</a>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3 d-flex justify-content-between"><h6 class="mb-0 fw-bold"><i class="fas fa-sitemap me-2"></i>BOM清单</h6>
+<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建BOM</button></div>
+<div id="createForm" class="p-3 border-bottom bg-light" style="display:none;">
+<form method="post" th:action="@{/merchant/erp/bom/save}" class="row g-2">
+<div class="col-3"><input name="bomCode" class="form-control form-control-sm" placeholder="BOM编号" required></div>
+<div class="col-3"><input name="productName" class="form-control form-control-sm" placeholder="产品名称"></div>
+<div class="col-2"><select name="materialId" class="form-select form-select-sm" required>
+<option value="">选择物料</option>
+<option th:each="m : ${materials}" th:value="${m.id}" th:text="${m.materialName}">物料</option></select></div>
+<div class="col-1"><input name="quantity" class="form-control form-control-sm" value="1" type="number" min="1"></div>
+<div class="col-1"><input name="unit" class="form-control form-control-sm" placeholder="单位" value="个"></div>
+<div class="col-2"><button class="btn btn-sm btn-success w-100">保存</button></div>
+</form></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table table-hover mb-0">
+<thead class="table-light"><tr><th>BOM编号</th><th>产品名称</th><th>物料</th><th>用量</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="b : ${boms}">
+<td th:text="${b.bomCode}">B001</td>
+<td th:text="${b.productName ?: '-'}">产品</td>
+<td th:text="${b.materialName}">物料</td>
+<td th:text="${b.quantity + ' ' + (b.unit ?: '')}">1</td>
+<td>
+<span class="row-actions">
+  <span class="row-readonly" title="BOM 记录无独立详情页，编号/物料/用量见本行"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
+<form method="post" th:action="@{/merchant/erp/bom/delete/{id}(id=${b.id})}" class="d-inline">
+<button class="btn btn-sm btn-outline-danger py-0" onclick="return confirm('删除?')"><i class="fas fa-trash"></i></button>
+</form>
+</td>
+</tr></tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

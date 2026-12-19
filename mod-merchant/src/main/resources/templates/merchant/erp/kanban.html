@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>车间看板</title></head>
+<body style="background:#0f172a;color:#fff;margin:0;padding:20px;min-height:100vh;font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;">
+<div class="kanban-header" style="display:flex;justify-content:space-between;align-items:center;padding:0 10px 20px;border-bottom:2px solid #334155;">
+    <h1 style="margin:0;font-size:28px;font-weight:700;display:flex;align-items:center;gap:12px;">
+        <i class="fas fa-industry" style="color:#60a5fa;"></i> 车间生产看板
+    </h1>
+    <div style="display:flex;gap:20px;align-items:center;">
+        <span id="clock" style="font-size:24px;font-weight:300;color:#94a3b8;font-family:monospace;"></span>
+        <span class="badge" style="background:#15803d;color:#fff;padding:4px 12px;border-radius:4px;font-size:14px;" id="statusBadge">运行中</span>
+    </div>
+</div>
+
+<!-- KPI 卡片 -->
+<div class="kpi-row" style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin:24px 0;">
+    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #60a5fa;">
+        <div style="font-size:36px;font-weight:700;color:#60a5fa;" th:text="${kanban.totalOrders}">0</div>
+        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">总工单</div>
+    </div>
+    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #facc15;">
+        <div style="font-size:36px;font-weight:700;color:#facc15;" th:text="${kanban.pending}">0</div>
+        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">待排产</div>
+    </div>
+    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #60a5fa;">
+        <div style="font-size:36px;font-weight:700;color:#60a5fa;" th:text="${kanban.inProcess}">0</div>
+        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">生产中</div>
+    </div>
+    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #22c55e;">
+        <div style="font-size:36px;font-weight:700;color:#22c55e;" th:text="${kanban.completed}">0</div>
+        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">已完成</div>
+    </div>
+    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #ef4444;">
+        <div style="font-size:36px;font-weight:700;color:#ef4444;" th:text="${kanban.totalDefective}">0</div>
+        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">不良品</div>
+    </div>
+</div>
+
+<!-- 低库存告警 -->
+<div th:if="${kanban.lowStockCount > 0}" style="background:#451a1a;border:1px solid #ef4444;border-radius:8px;padding:14px 20px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
+    <i class="fas fa-exclamation-triangle" style="color:#ef4444;font-size:20px;"></i>
+    <span style="font-weight:600;">库存预警:</span>
+    <span th:text="|${kanban.lowStockCount} 种物料库存不足|">0</span>
+    <span th:each="item : ${kanban.lowStockItems}" class="badge" style="background:#ef4444;padding:2px 8px;border-radius:4px;" th:text="${item}">物料</span>
+</div>
+
+<!-- 底部: 正常显示模式 -->
+<div class="regular-mode" style="margin-top:10px;">
+    <a th:href="@{/merchant/dashboard}" class="btn btn-sm btn-outline-light" style="color:#94a3b8;border-color:#334155;text-decoration:none;padding:6px 16px;border-radius:6px;font-size:13px;">
+        <i class="fas fa-arrow-left me-1"></i> 返回后台
+    </a>
+    <span class="ms-3 text-muted" style="color:#475569;font-size:12px;">页面每 30 秒自动刷新 · Ctrl+Shift+F 全屏查看</span>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// 实时时钟
+function updateClock() {
+    var now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleString('zh-CN', {hour12:false});
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// 自动刷新（30秒）
+setTimeout(function(){ location.reload(); }, 30000);
+</script>
+</body>
+</html>

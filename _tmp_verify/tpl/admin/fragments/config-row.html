@@ -1,0 +1,52 @@
+<!--
+  系统配置单行渲染片段（展示层分块用，纯视图层，不新增后端逻辑）。
+  入参 entry：Map.Entry<String, SaasConfig>；上下文 rawValues 为后端 MASK-002 提供的密钥原值 Map。
+  行为与原 saas-config.html 完全一致：
+   - 密钥行：可见 password 框(无 name, 不提交) + 隐藏 .secret-raw(name=config_<key>, 携带原值)
+   - 普通行：text 输入框(name=config_<key>)
+  仅渲染后端已存在的键；不存在的目标态键不在此处生成任何可提交字段。
+-->
+<div xmlns:th="http://www.thymeleaf.org"
+     th:fragment="cfgRow(entry)"
+     th:with="isSecret=${#strings.contains(entry.key, 'secret_key')
+                        or #strings.contains(entry.key, 'api_key')
+                        or #strings.contains(entry.key, 'password')
+                        or #strings.contains(entry.key, 'private_key')
+                        or #strings.contains(entry.key, 'token')
+                        or #strings.contains(entry.key, 'mch_id')
+                        or #strings.contains(entry.key, 'mch_key')
+                        or #strings.endsWith(entry.key, '.key')
+                        or #strings.contains(entry.key, 'geo.provider.list')}"
+     class="row mb-3 align-items-center">
+    <div class="col-md-3">
+        <small class="text-muted" th:text="${entry.value.description}">说明</small>
+        <span th:if="${isSecret}" class="badge bg-warning text-dark ms-2">密钥</span>
+        <!-- P2：白名单已登记但库中尚无行（draftKeys 由控制器注入），保存即首次建档 -->
+        <span th:if="${draftKeys != null and draftKeys.contains(entry.key)}"
+              class="badge bg-secondary ms-2">未初始化</span>
+    </div>
+    <div class="col-md-7">
+        <div th:if="${isSecret}" class="input-group">
+            <input type="password" class="form-control secret-input"
+                   th:data-key="${entry.key}"
+                   th:value="${entry.value.configValue}"
+                   th:data-original="${entry.value.configValue}"
+                   autocomplete="off"
+                   spellcheck="false">
+            <button type="button" class="btn btn-outline-secondary toggle-secret"
+                    th:title="'显示/隐藏 ' + ${entry.key}">
+                <i class="fas fa-eye"></i>
+            </button>
+        </div>
+        <input th:if="${isSecret}" type="hidden" class="secret-raw"
+               th:name="'config_' + ${entry.key}"
+               th:value="${rawValues != null and rawValues.containsKey(entry.key) ? rawValues[entry.key] : entry.value.configValue}">
+        <input th:unless="${isSecret}" type="text" class="form-control"
+               th:name="'config_' + ${entry.key}"
+               th:value="${entry.value.configValue}"
+               th:placeholder="${entry.value.configValue}">
+    </div>
+    <div class="col-md-2">
+        <code class="small text-muted" th:text="${entry.key}">key</code>
+    </div>
+</div>

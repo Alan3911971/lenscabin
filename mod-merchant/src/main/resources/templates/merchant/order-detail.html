@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）本轮跳过：本页是「订单详情」页（单笔订单的完整详情与时间线），
+  不是列表页，没有「全量列表 → 指标卡 → 筛选区 → 操作列」的语义，故按规范加注释说明后跳过。
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|订单详情 - ${order.orderNo} - LensCabin|">订单详情</title>
+  
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+    .od-section-title{font-size:14px;font-weight:600;color:var(--ink);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;}
+    .od-section-title::before{content:'';width:4px;height:14px;background:var(--gilt);border-radius:2px;}
+    .od-label{color:var(--muted);font-size:12px;margin-bottom:2px;}
+    .od-value{color:var(--ink);font-size:13px;font-weight:500;}
+    .od-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px;}
+    .prescription-eye{border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--cream);}
+    .prescription-eye h6{color:var(--gilt-dark);font-weight:600;margin-bottom:12px;}
+    .timeline{position:relative;padding-left:24px;}
+    .timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--line);}
+    .timeline-item{position:relative;padding-bottom:20px;}
+    .timeline-item::before{content:'';position:absolute;left:-20px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--gilt);border:2px solid #fff;box-shadow:0 0 0 2px var(--gilt);}
+    .timeline-item.active::before{background:var(--gilt);}
+    .timeline-item.pending::before{background:var(--surface);border-color:var(--muted);box-shadow:0 0 0 2px var(--muted);}
+    .timeline-time{font-size:11px;color:var(--muted);}
+    .timeline-title{font-size:13px;font-weight:600;color:var(--ink);}
+    .timeline-desc{font-size:12px;color:var(--muted);}
+    .nav-tabs .nav-link{color:var(--ink);font-weight:500;border:none;border-bottom:2px solid transparent;}
+    .nav-tabs .nav-link.active{color:var(--gilt);border-bottom-color:var(--gilt);background:transparent;}
+    .nav-tabs{border-bottom:1px solid var(--line);}
+
+    /* ===== 订单详情 · 按钮系统与列表页统一（2026-12-17 像素君）=====
+       与 orders.html 的 .obtn-* 同一套：高度/圆角/字重/icon 间距/焦点态一致，走 ybg-v3 令牌。 */
+    .obtn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 32px; padding: 0 13px;
+      border: 1px solid transparent; border-radius: var(--r-btn);
+      font-size: var(--fs-body); font-weight: 500; line-height: 1; white-space: nowrap;
+      cursor: pointer; text-decoration: none;
+      transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
+    }
+    .obtn i { font-size: 12px; }
+    .obtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .obtn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-body-s); }
+    .obtn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .obtn-primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: var(--on-accent); }
+    .obtn-secondary { background: var(--surface); color: var(--text-2); border-color: var(--line-strong); }
+    .obtn-secondary:hover { background: var(--accent-hover); color: var(--accent-text); border-color: var(--accent-border); }
+    .obtn-danger { background: var(--danger); color: var(--text-inv); border-color: var(--danger); }
+    .obtn-danger:hover { filter: brightness(.94); color: var(--text-inv); }
+    .obtn-danger-outline { background: var(--surface); color: var(--danger-text); border-color: var(--danger-border); }
+    .obtn-danger-outline:hover { background: var(--danger-dim); color: var(--danger-text); }
+    /* 流程推进按钮：品牌绿次级（原 warning/info 的彩块太跳） */
+    .obtn-flow { background: var(--surface); color: var(--accent-text); border-color: var(--accent-border); }
+    .obtn-flow:hover { background: var(--accent-hover); border-color: var(--accent); color: var(--accent-text); }
+    /* 成功态（确认完成）：绿色实心但比主操作更沉稳 */
+    .obtn-success { background: var(--success); color: var(--on-accent); border-color: var(--success); }
+    .obtn-success:hover { filter: brightness(.94); color: var(--on-accent); }
+
+    /* ===== 订单详情 · v3 视觉增强层（2026-12-17 像素君）=====
+       对齐 order-detail-preview.html 的 Hero / 操作条 / 图标Tab / 大字段卡 / 时间线质感。
+       只新增 od-* 样式，不改动任何 th:* 绑定、id、onclick 与 JS。 */
+    .merchant-content.pv2 { padding: 24px 28px 56px; }
+
+    /* Hero 头部 */
+    .od-hero { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line);
+               border-radius: var(--r-hero, 16px); box-shadow: var(--sh-hero); padding: 24px 28px; margin-bottom: 16px; }
+    .od-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }
+    .od-hero-top { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+    .od-kicker { font-size: var(--fs-caption); color: var(--text-3); letter-spacing: .08em; font-weight: 600; }
+    .od-no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 24px; font-weight: 700;
+             margin: 6px 0 12px; display: flex; align-items: center; gap: 10px; }
+    .od-copy { width: 26px; height: 26px; border: 1px solid var(--line-strong); border-radius: 7px;
+               background: var(--surface); color: var(--text-3); cursor: pointer; display: inline-flex;
+               align-items: center; justify-content: center; font-size: 11px; }
+    .od-copy:hover { color: var(--accent); border-color: var(--accent-border); }
+    .od-tags { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .od-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+               font-size: 12.5px; font-weight: 600; background: var(--surface-3); color: var(--text-2); }
+    .od-pill b { color: var(--text); font-weight: 700; }
+    .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+    .od-pill.status { font-size: 14px; padding: 7px 16px; }
+    .od-pill.st-done { background: var(--success-dim, rgba(14,122,107,.09)); color: var(--success-text); }
+    .od-pill.st-paid { background: var(--info-dim, rgba(47,125,225,.10)); color: var(--info-text); }
+    .od-pill.st-wait { background: var(--warning-dim, rgba(199,119,0,.11)); color: var(--warning-text); }
+    .od-pill.st-bad  { background: var(--danger-dim); color: var(--danger-text); }
+    .od-metrics { display: flex; gap: 30px; flex-wrap: wrap; }
+    .od-metric { min-width: 100px; }
+    .od-metric.divider { border-left: 1px solid var(--line); padding-left: 30px; }
+    .od-metric .lab { font-size: var(--fs-caption); color: var(--text-3); margin-bottom: 6px; }
+    .od-metric .val { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .od-metric .val.profit { color: var(--success-text); }
+    .od-metric .val.strike { color: var(--text-3); text-decoration: line-through; font-size: 17px; font-weight: 500; }
+
+    /* 主操作条 */
+    .od-actionbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+                    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-note, 12px);
+                    padding: 12px 18px; margin-bottom: 16px; }
+    .od-flow-hint { font-size: 12.5px; color: var(--text-3); }
+    .od-flow-hint b { color: var(--accent-text); }
+    .od-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* 图标 Tab */
+    .nav-tabs.od-tabs { gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+    .nav-tabs.od-tabs .nav-link { color: var(--text-2); font-weight: 600; font-size: 13.5px; border: 0;
+                                  border-bottom: 2.5px solid transparent; padding: 11px 14px; }
+    .nav-tabs.od-tabs .nav-link i { color: var(--text-3); }
+    .nav-tabs.od-tabs .nav-link.active { color: var(--accent-text); border-bottom-color: var(--accent); background: transparent; }
+    .nav-tabs.od-tabs .nav-link.active i { color: var(--accent); }
+
+    /* 卡片 / 大字段 */
+    .merchant-content.pv2 .od-card { background: var(--surface); border: 1px solid var(--line);
+                                     border-radius: var(--r-note, 12px); box-shadow: var(--sh-card);
+                                     padding: 22px 24px; margin-bottom: 16px; }
+    .od-section-title { font-size: var(--fs-h2, 17px); font-weight: 700; color: var(--text);
+                        margin-bottom: 18px; padding: 0; border: 0; display: flex; align-items: center; gap: 9px; }
+    .od-section-title::before { display: none; }
+    .od-label { font-size: var(--fs-caption); color: var(--text-3); margin-bottom: 7px; letter-spacing: .01em; }
+    .od-value { font-size: 15.5px; color: var(--text); font-weight: 500; line-height: 1.4; }
+    .od-value.font-monospace { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14.5px; }
+    .prescription-eye { border: 1px solid var(--line); border-radius: var(--r-note, 12px);
+                        padding: 18px 20px; background: var(--surface-2); }
+    .prescription-eye h6 { color: var(--accent-text); font-weight: 700; margin-bottom: 16px; }
+
+    /* 时间线增强 */
+    .timeline { position: relative; padding: 8px 0 4px; }
+    .timeline::before { left: 12px; top: 26px; bottom: 26px; width: 2px; }
+    .timeline-item { padding-left: 8px; padding-bottom: 24px; }
+    .timeline-item::before { left: -18px; top: 6px; width: 14px; height: 14px; box-shadow: 0 0 0 3px var(--surface); }
+    .timeline-item.active::before { background: var(--accent); border-color: var(--accent); }
+    .timeline-title { font-size: 14.5px; }
+    .timeline-time { font-size: 12.5px; }
+    .timeline-desc { font-size: 12.5px; }
+  
+</style>
+</head>
+<body>
+
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+      </div>
+    </div>
+
+
+    <!-- 订单头部 · Hero -->
+    <div class="od-hero">
+      <div class="od-hero-top">
+        <div>
+          <div class="od-kicker">订单编号 / ORDER NO.</div>
+          <div class="od-no">
+            <span th:text="${order.orderNo}">-</span>
+            <button type="button" class="od-copy" title="复制订单号" onclick="copyOrderNo(this)"><i class="fas fa-copy"></i></button>
+          </div>
+          <div class="od-tags">
+            <span class="od-pill status"
+                  th:classappend="${order.status == 'COMPLETED' or order.status == 'DELIVERED'} ? ' st-done' : (${order.status == 'PAID'} ? ' st-paid' : (${order.status == 'REFUNDED' or order.status == 'CANCELLED'} ? ' st-bad' : ' st-wait'))">
+              <span class="badge-dot"></span>
+              <span th:if="${order.status == 'COMPLETED'}">已完成</span>
+              <span th:if="${order.status == 'PAID'}">已支付</span>
+              <span th:if="${order.status == 'PENDING'}">待支付</span>
+              <span th:if="${order.status == 'REFUNDED'}">已退款</span>
+              <span th:if="${order.status == 'CANCELLED'}">已取消</span>
+              <span th:if="${order.status == 'SHIPPED'}">已发货</span>
+              <span th:if="${order.status == 'DELIVERED'}">已送达</span>
+              <span th:if="${order.status == 'PROCESSING'}">加工中</span>
+              <span th:if="${order.status == 'PENDING_PROCESS'}">待加工</span>
+              <span th:if="${order.status == 'PENDING_DELIVERY'}">待质检</span>
+              <span th:if="${order.status == null or order.status == ''}">-</span>
+            </span>
+            <span class="od-pill" th:if="${storeCode != null and !storeCode.isEmpty()}">店主 <b th:text="${storeCode}">-</b></span>
+            <span class="od-pill" th:if="${order.subOrderType == 'FINISHED'}">成品订单</span>
+            <span class="od-pill" th:if="${order.subOrderType == 'CUSTOM'}">定制订单</span>
+            <span class="od-pill" th:if="${order.subOrderType == 'SERVICE'}">服务订单</span>
+            <span class="od-pill" th:if="${order.channelType == 'STORE'}">门店</span>
+            <span class="od-pill" th:if="${order.channelType == 'ONLINE'}">线上用户</span>
+            <span class="od-pill" th:if="${order.channelType == 'THIRD_PARTY'}">渠道</span>
+            <span class="od-pill" th:if="${orderSourceLabel != null}" th:text="${orderSourceLabel}">-</span>
+            <span class="od-pill" th:if="${order.createdAt != null}" th:text="'下单 ' + ${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">下单 -</span>
+          </div>
+        </div>
+        <div class="od-metrics">
+          <div class="od-metric">
+            <div class="lab">订单总额</div>
+            <div class="val strike" th:text="'¥' + (${order.totalAmount != null ? order.totalAmount : '0'})">¥0</div>
+          </div>
+          <div class="od-metric">
+            <div class="lab">实付金额</div>
+            <div class="val" th:text="'¥' + (${order.actualPayAmount != null ? order.actualPayAmount : '0'})">¥0</div>
+          </div>
+          <div class="od-metric divider" th:if="${orderProfit != null}">
+            <div class="lab">本单利润</div>
+            <div class="val profit" th:text="'¥' + ${orderProfit}">¥0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主操作条 -->
+    <div class="od-actionbar">
+      <div class="od-flow-hint">当前进度：<b th:text="${order.processingStatus != null and !order.processingStatus.isEmpty() ? order.processingStatus : (order.status ?: '-')}">待处理</b></div>
+      <div class="od-actions">
+        <a href="/merchant/orders" class="obtn obtn-secondary obtn-sm"><i class="fas fa-arrow-left"></i>返回</a>
+        <button th:if="${order.status != 'COMPLETED' and order.status != 'CANCELLED' and order.status != 'REFUNDED'}" onclick="confirmCloseOrder()" class="obtn obtn-danger-outline obtn-sm"><i class="fas fa-times"></i>关闭订单</button>
+        <button th:if="${order.status == 'PAID' or order.status == 'PENDING_PROCESS'}" onclick="updateOrderStatus('PROCESSING')" class="obtn obtn-flow obtn-sm"><i class="fas fa-cogs"></i>开始加工</button>
+        <button th:if="${order.status == 'PROCESSING'}" onclick="updateOrderStatus('PENDING_DELIVERY')" class="obtn obtn-flow obtn-sm"><i class="fas fa-check-double"></i>完成质检</button>
+        <button th:if="${order.status == 'SHIPPED'}" onclick="updateOrderStatus('COMPLETED')" class="obtn obtn-success obtn-sm"><i class="fas fa-check"></i>确认完成</button>
+      </div>
+    </div>
+
+    <!-- Tab 导航 -->
+    <ul class="nav nav-tabs od-tabs mb-3" id="orderTab" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="basic-tab" data-bs-toggle="tab" data-bs-target="#basic" type="button"><i class="fas fa-file-alt me-2"></i>基础信息</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="prescription-tab" data-bs-toggle="tab" data-bs-target="#prescription" type="button"><i class="fas fa-eye me-2"></i>验光处置单</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="product-tab" data-bs-toggle="tab" data-bs-target="#product" type="button"><i class="fas fa-glasses me-2"></i>商品明细</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="process-tab" data-bs-toggle="tab" data-bs-target="#process" type="button"><i class="fas fa-cogs me-2"></i>加工进度</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="payment-tab" data-bs-toggle="tab" data-bs-target="#payment" type="button"><i class="fas fa-credit-card me-2"></i>支付物流</button>
+      </li>
+      <li class="nav-item" role="presentation" th:if="${order.marketingType != null and order.marketingType != '' and order.marketingType != 'NONE'}">
+        <button class="nav-link" id="marketing-tab" data-bs-toggle="tab" data-bs-target="#marketing" type="button">
+          <i class="fas fa-bullhorn me-2"></i>
+          <span th:if="${order.marketingType} == 'GROUP_BUY'">拼团信息</span>
+          <span th:if="${order.marketingType} == 'FLASH_SALE'">秒杀信息</span>
+          <span th:if="${order.marketingType} == 'FISSION'">裂变佣金</span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation" th:if="${tryonRecord != null}">
+        <button class="nav-link" id="tryon-tab" data-bs-toggle="tab" data-bs-target="#tryon" type="button"><i class="fas fa-camera me-2"></i>试戴会话</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="log-tab" data-bs-toggle="tab" data-bs-target="#log" type="button"><i class="fas fa-history me-2"></i>操作日志</button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- 基础信息 -->
+      <div class="tab-pane fade show active" id="basic">
+        <div class="od-card">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">客户信息</div>
+            <button type="button" class="obtn obtn-primary obtn-sm" onclick="toggleContactEdit()"><i class="fas fa-edit"></i>修改收货信息</button>
+          </div>
+          <div id="contactView">
+            <div class="row g-3">
+              <div class="col-md-3"><div class="od-label">客户姓名</div><div class="od-value" th:text="${order.consumerName} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">联系电话</div><div class="od-value" th:text="${order.consumerPhone} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">会员ID</div><div class="od-value" th:text="${order.memberId} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">开单员工</div><div class="od-value" th:text="${order.staffName} ?: '-'">-</div></div>
+              <div class="col-md-6"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName != null ? order.receiverName : (order.consumerName != null ? order.consumerName : '-')}">-</div></div>
+              <div class="col-md-6"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone != null ? order.receiverPhone : (order.consumerPhone != null ? order.consumerPhone : '-')}">-</div></div>
+              <div class="col-12"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress != null ? order.receiverAddress : (order.shippingAddress != null ? order.shippingAddress : '-')}">-</div></div>
+            </div>
+          </div>
+          <div id="contactEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-contact/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-3"><div class="od-label">客户姓名</div><input type="text" class="form-control form-control-sm" name="consumerName" th:value="${order.consumerName}"></div>
+                <div class="col-md-3"><div class="od-label">联系电话</div><input type="text" class="form-control form-control-sm" name="consumerPhone" th:value="${order.consumerPhone}"></div>
+                <div class="col-md-3"><div class="od-label">收件人</div><input type="text" class="form-control form-control-sm" name="receiverName" th:value="${order.receiverName != null ? order.receiverName : order.consumerName}"></div>
+                <div class="col-md-3"><div class="od-label">收件电话</div><input type="text" class="form-control form-control-sm" name="receiverPhone" th:value="${order.receiverPhone != null ? order.receiverPhone : order.consumerPhone}"></div>
+                <div class="col-12"><div class="od-label">收件地址</div><input type="text" class="form-control form-control-sm" name="receiverAddress" th:value="${order.receiverAddress != null ? order.receiverAddress : order.shippingAddress}" placeholder="省市区+详细地址"></div>
+              </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="obtn obtn-secondary obtn-sm me-2" onclick="toggleContactEdit()">取消</button>
+                <button type="submit" class="obtn obtn-primary obtn-sm"><i class="fas fa-save"></i>保存</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="od-card">
+          <div class="od-section-title">订单信息</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">下单时间</div><div class="od-value" th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">支付时间</div><div class="od-value" th:text="${order.payTime != null} ? ${#temporals.format(order.payTime, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">订单金额</div><div class="od-value text-danger" th:text="'¥' + ${order.totalAmount} ?: '0'">0</div></div>
+            <div class="col-md-3"><div class="od-label">实付金额</div><div class="od-value text-danger" th:text="'¥' + ${order.actualPayAmount} ?: '0'">0</div></div>
+            <div class="col-md-3"><div class="od-label">配送方式</div><div class="od-value" th:text="${order.deliveryMode} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">加工方式</div><div class="od-value" th:text="${order.processMode} ?: '-'">-</div></div>
+            <div class="col-md-6"><div class="od-label">订单备注</div><div class="od-value" th:text="${order.notes} ?: '-'">-</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 验光处置单信息 -->
+      <div class="tab-pane fade" id="prescription">
+        <div class="od-card">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">验光处置单</div>
+            <button type="button" class="obtn obtn-primary obtn-sm" onclick="togglePrescriptionEdit()"><i class="fas fa-edit"></i>修改</button>
+          </div>
+          <!-- 只读显示 -->
+          <div id="prescriptionView">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="prescription-eye">
+                  <h6><i class="fas fa-eye me-2"></i>左眼 (OS)</h6>
+                  <div class="row g-3">
+                    <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.leftSph} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.leftCyl} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.leftAxis} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.leftPd} ?: '-'">-</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="prescription-eye">
+                  <h6><i class="fas fa-eye me-2"></i>右眼 (OD)</h6>
+                  <div class="row g-3">
+                    <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.rightSph} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.rightCyl} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.rightAxis} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.rightPd} ?: '-'">-</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- 编辑表单 -->
+          <div id="prescriptionEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-info/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="prescription-eye">
+                    <h6><i class="fas fa-eye me-2"></i>左眼 (OS)</h6>
+                    <div class="row g-3">
+                      <div class="col-6"><div class="od-label">球镜 (SPH)</div><input type="number" step="0.01" name="leftSph" class="form-control form-control-sm" th:value="${order.leftSph}"></div>
+                      <div class="col-6"><div class="od-label">柱镜 (CYL)</div><input type="number" step="0.01" name="leftCyl" class="form-control form-control-sm" th:value="${order.leftCyl}"></div>
+                      <div class="col-6"><div class="od-label">轴位 (AXIS)</div><input type="number" name="leftAxis" class="form-control form-control-sm" th:value="${order.leftAxis}"></div>
+                      <div class="col-6"><div class="od-label">瞳距 (PD)</div><input type="number" step="0.01" name="leftPd" class="form-control form-control-sm" th:value="${order.leftPd}"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="prescription-eye">
+                    <h6><i class="fas fa-eye me-2"></i>右眼 (OD)</h6>
+                    <div class="row g-3">
+                      <div class="col-6"><div class="od-label">球镜 (SPH)</div><input type="number" step="0.01" name="rightSph" class="form-control form-control-sm" th:value="${order.rightSph}"></div>
+                      <div class="col-6"><div class="od-label">柱镜 (CYL)</div><input type="number" step="0.01" name="rightCyl" class="form-control form-control-sm" th:value="${order.rightCyl}"></div>
+                      <div class="col-6"><div class="od-label">轴位 (AXIS)</div><input type="number" name="rightAxis" class="form-control form-control-sm" th:value="${order.rightAxis}"></div>
+                      <div class="col-6"><div class="od-label">瞳距 (PD)</div><input type="number" step="0.01" name="rightPd" class="form-control form-control-sm" th:value="${order.rightPd}"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="obtn obtn-secondary obtn-sm me-2" onclick="togglePrescriptionEdit()">取消</button>
+                <button type="submit" class="obtn obtn-primary obtn-sm"><i class="fas fa-save"></i>保存</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- 商品明细 -->
+      <div class="tab-pane fade" id="product">
+        <div class="od-card">
+          <div class="od-section-title">镜框</div>
+          <div class="row g-3">
+            <div class="col-md-4"><div class="od-label">镜框名称</div><div class="od-value" th:text="${order.frameName} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">镜框单价</div><div class="od-value" th:text="'¥' + ${order.framePrice} ?: '0'">0</div></div>
+          </div>
+        </div>
+        <div class="od-card">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">镜片</div>
+            <button type="button" class="obtn obtn-primary obtn-sm" onclick="toggleLensEdit()"><i class="fas fa-edit"></i>修改</button>
+          </div>
+          <!-- 只读显示 -->
+          <div id="lensView">
+            <div class="row g-3">
+              <div class="col-md-4"><div class="od-label">镜片名称</div><div class="od-value" th:text="${order.lensName} ?: '-'">-</div></div>
+              <div class="col-md-2"><div class="od-label">镜片单价</div><div class="od-value" th:text="'¥' + (${order.lensPrice != null ? order.lensPrice : '0'})">0</div></div>
+              <div class="col-md-3"><div class="od-label">镜片规格</div><div class="od-value" th:text="${order.lensSpecs} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">镜片品牌</div><div class="od-value" th:text="${order.lensBrand} ?: '-'">-</div></div>
+            </div>
+          </div>
+          <!-- 编辑表单 -->
+          <div id="lensEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-info/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-4"><div class="od-label">镜片名称</div><input type="text" name="lensName" class="form-control form-control-sm" th:value="${order.lensName}"></div>
+                <div class="col-md-2"><div class="od-label">镜片单价</div><input type="number" step="0.01" name="lensPrice" class="form-control form-control-sm" th:value="${order.lensPrice}"></div>
+                <div class="col-md-3"><div class="od-label">镜片规格</div><input type="text" name="lensSpecs" class="form-control form-control-sm" th:value="${order.lensSpecs}" placeholder="如：1.67非球面"></div>
+                <div class="col-md-3"><div class="od-label">镜片品牌</div><input type="text" name="lensBrand" class="form-control form-control-sm" th:value="${order.lensBrand}" placeholder="如：蔡司、依视路"></div>
+              </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="obtn obtn-secondary obtn-sm me-2" onclick="toggleLensEdit()">取消</button>
+                <button type="submit" class="obtn obtn-primary obtn-sm"><i class="fas fa-save"></i>保存</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="od-card">
+          <div class="od-section-title">费用汇总</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">镜框金额</div><div class="od-value" th:text="'¥' + (${order.framePrice != null ? order.framePrice : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">镜片金额</div><div class="od-value" th:text="'¥' + (${order.lensPrice != null ? order.lensPrice : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">加工费</div><div class="od-value" th:text="'¥' + (${order.processingFee != null ? order.processingFee : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">订单总价</div><div class="od-value text-danger" th:text="'¥' + (${order.totalAmount != null ? order.totalAmount : '0'})">0</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 加工进度 -->
+      <div class="tab-pane fade" id="process">
+        <div class="od-card">
+          <div class="od-section-title">加工状态</div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-3"><div class="od-label">当前状态</div><div class="od-value" th:text="${order.processingStatus} ?: '待处理'">待处理</div></div>
+            <div class="col-md-3"><div class="od-label">加工师</div><div class="od-value" th:text="${order.processorName} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">开始时间</div><div class="od-value" th:text="${order.processingStartAt != null} ? ${#temporals.format(order.processingStartAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">完成时间</div><div class="od-value" th:text="${order.processingEndAt != null} ? ${#temporals.format(order.processingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+          </div>
+          <div class="timeline">
+            <div class="timeline-item" th:classappend="${order.status != null and (order.status == 'PAID' or order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED') ? 'active' : 'pending'}">
+              <div class="timeline-title">订单创建</div>
+              <div class="timeline-time" th:text="${order.createdAt != null} ? ${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单已创建</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PAID' or order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">支付完成</div>
+              <div class="timeline-time" th:text="${order.payTime != null} ? ${#temporals.format(order.payTime, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.paymentMethod != null} ? '支付方式：' + ${order.paymentMethod} : '等待支付'">等待支付</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">待加工</div>
+              <div class="timeline-time" th:text="${order.submittedAt != null} ? ${#temporals.format(order.submittedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单进入加工队列</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">加工中</div>
+              <div class="timeline-time" th:text="${order.processingStartAt != null} ? ${#temporals.format(order.processingStartAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.processorName != null} ? '加工师：' + ${order.processorName} : '等待加工'">等待加工</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">质检完成</div>
+              <div class="timeline-time" th:text="${order.processingEndAt != null} ? ${#temporals.format(order.processingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">等待质检</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">待取货/已发货</div>
+              <div class="timeline-time" th:text="${order.arrivedAt != null} ? ${#temporals.format(order.arrivedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.deliveryMode != null} ? '配送方式：' + ${order.deliveryMode} : '等待交付'">等待交付</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">已完成</div>
+              <div class="timeline-time" th:text="${order.pickedUpAt != null} ? ${#temporals.format(order.pickedUpAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单已完成</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 支付物流 -->
+      <div class="tab-pane fade" id="payment">
+        <div class="od-card">
+          <div class="od-section-title">订单费用构成</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">镜框金额</div><div class="od-value" th:text="'¥' + ${order.framePrice != null ? order.framePrice : '0'}">0</div></div>
+            <div class="col-md-3"><div class="od-label">镜片金额</div><div class="od-value" th:text="'¥' + ${order.lensPrice != null ? order.lensPrice : '0'}">0</div></div>
+            <div class="col-md-3"><div class="od-label">加工服务费</div><div class="od-value" th:text="'¥' + ${order.processingFee != null ? order.processingFee : '0'}">0</div></div>
+            <div class="col-md-3"><div class="od-label">验光服务费</div><div class="od-value" th:text="${order.hasPrescriptionService == 'YES' ? '含' : '不含'}">-</div></div>
+            <div class="col-md-3"><div class="od-label">订单总额</div><div class="od-value text-danger fw-bold" th:text="'¥' + ${order.totalAmount != null ? order.totalAmount : '0'}">0</div></div>
+            <div class="col-md-3"><div class="od-label">实付金额</div><div class="od-value text-danger fw-bold" th:text="'¥' + ${order.actualPayAmount != null ? order.actualPayAmount : '0'}">0</div></div>
+            <div class="col-md-3" th:if="${order.originalAmount != null}"><div class="od-label">活动原价</div><div class="od-value text-muted text-decoration-line-through" th:text="'¥' + ${order.originalAmount}">0</div></div>
+            <div class="col-md-3" th:if="${order.discountAmount != null}"><div class="od-label">优惠抵扣</div><div class="od-value text-success" th:text="'-¥' + ${order.discountAmount}">0</div></div>
+            <!-- 2026-12-03：店主最关心的两个数 —— 结算成本与这一单到手利润 -->
+            <div class="col-md-3" th:if="${settleCost != null}"><div class="od-label">结算成本</div><div class="od-value text-secondary" th:text="'-¥' + ${settleCost}">0</div></div>
+            <div class="col-md-3" th:if="${orderProfit != null}"><div class="od-label">本单利润</div><div class="od-value text-success fw-bold" th:text="'¥' + ${orderProfit}">0</div></div>
+          </div>
+        </div>
+        <div class="od-card">
+          <div class="od-section-title">支付信息</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">支付方式</div><div class="od-value" th:text="${order.paymentMethod} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">订单金额</div><div class="od-value" th:text="'¥' + ${order.totalAmount} ?: '0'">0</div></div>
+            <div class="col-md-3"><div class="od-label">实付金额</div><div class="od-value" th:text="'¥' + ${order.actualPayAmount} ?: '0'">0</div></div>
+            <div class="col-md-3"><div class="od-label">支付时间</div><div class="od-value" th:text="${order.payTime != null} ? ${#temporals.format(order.payTime, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+          </div>
+        </div>
+        <div class="od-card">
+          <div class="od-section-title">物流信息</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">配送方式</div><div class="od-value" th:text="${order.deliveryMode} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">快递公司</div><div class="od-value" th:text="${order.expressCompany} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">快递单号</div><div class="od-value font-monospace" th:text="${order.expressNo} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">取镜码</div><div class="od-value font-monospace" th:text="${order.pickupCode} ?: '-'">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName != null} ? ${order.receiverName} : (${order.consumerName != null} ? ${order.consumerName} : '-')">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone != null} ? ${order.receiverPhone} : (${order.consumerPhone != null} ? ${order.consumerPhone} : (${order.phone != null} ? ${order.phone} : '-'))">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress != null} ? ${order.receiverAddress} : (${order.shippingAddress != null} ? ${order.shippingAddress} : '-')">-</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 拼团信息 -->
+      <div class="tab-pane fade" id="marketing" th:if="${order.marketingType != null and order.marketingType != '' and order.marketingType != 'NONE'}">
+        <div class="od-card" th:if="${order.marketingType} == 'GROUP_BUY'">
+          <div class="od-section-title">拼团信息</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">团号</div><div class="od-value font-monospace" th:text="${order.marketingCode} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动名称</div><div class="od-value" th:text="${order.marketingName} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">团员角色</div><div class="od-value" th:text="${order.groupRole} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">成团状态</div><div class="od-value">
+              <span th:if="${order.groupStatus} == 'PENDING'" class="badge bg-warning">成团中</span>
+              <span th:if="${order.groupStatus} == 'SUCCESS'" class="badge bg-success">已成团</span>
+              <span th:if="${order.groupStatus} == 'FAILED'" class="badge bg-danger">拼团失败</span>
+              <span th:if="${order.groupStatus == null}">-</span>
+            </div></div>
+            <div class="col-md-2"><div class="od-label">成团进度</div><div class="od-value" th:text="${order.groupCurrentNum} + ' / ' + ${order.groupRequiredNum}">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动开始</div><div class="od-value" th:text="${order.marketingStartAt != null} ? ${#temporals.format(order.marketingStartAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动结束</div><div class="od-value" th:text="${order.marketingEndAt != null} ? ${#temporals.format(order.marketingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+          </div>
+        </div>
+        <div class="od-card" th:if="${order.marketingType} == 'FLASH_SALE'">
+          <div class="od-section-title">秒杀信息</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">秒杀活动</div><div class="od-value" th:text="${order.marketingName} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动编号</div><div class="od-value font-monospace" th:text="${order.marketingCode} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">原价</div><div class="od-value text-muted text-decoration-line-through" th:text="'¥' + ${order.originalAmount} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">秒杀价</div><div class="od-value text-danger" th:text="'¥' + ${order.actualPayAmount} ?: '-'">-</div></div>
+            <div class="col-md-2"><div class="od-label">优惠金额</div><div class="od-value text-danger" th:text="'¥' + ${order.discountAmount} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动开始</div><div class="od-value" th:text="${order.marketingStartAt != null} ? ${#temporals.format(order.marketingStartAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动结束</div><div class="od-value" th:text="${order.marketingEndAt != null} ? ${#temporals.format(order.marketingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+          </div>
+        </div>
+        <div class="od-card" th:if="${order.marketingType} == 'FISSION'">
+          <div class="od-section-title">裂变佣金</div>
+                    <div class="row g-3 mb-3">
+            <div class="col-md-3"><div class="od-label">活动名称</div><div class="od-value" th:text="${order.marketingName} ?: '知遇会员裂变'">知遇会员裂变</div></div>
+            <div class="col-md-3"><div class="od-label">裂变层级</div><div class="od-value"><span th:if="${order.fissionLevel != null}" th:text="${order.fissionLevel}">-</span><span th:if="${order.fissionLevel == null and fissionMember != null}" th:text="'L' + ${fissionMember.dividendLevel}">-</span><span th:if="${order.fissionLevel == null and fissionMember == null}">-</span></div></div>
+            <div class="col-md-3"><div class="od-label">活动编号</div><div class="od-value font-monospace" th:text="${order.marketingCode} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">活动ID</div><div class="od-value" th:text="${order.marketingId} ?: '-'">-</div></div>
+          </div>
+          <div class="row g-3" th:if="${fissionMember != null}">
+            <div class="col-12"><div class="od-subtitle">会员信息</div></div>
+            <div class="col-md-3"><div class="od-label">会员ID</div><div class="od-value" th:text="${fissionMember.id}">-</div></div>
+            <div class="col-md-3"><div class="od-label">入会时间</div><div class="od-value" th:text="${fissionMember.joinedAt != null} ? ${#temporals.format(fissionMember.joinedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">会员状态</div><div class="od-value"><span class="badge bg-success" th:if="${fissionMember.status == 'ACTIVE'}">正常</span><span class="badge bg-secondary" th:unless="${fissionMember.status == 'ACTIVE'}" th:text="${fissionMember.status}">-</span></div></div>
+            <div class="col-md-3"><div class="od-label">分红等级</div><div class="od-value" th:text="'L' + ${fissionMember.dividendLevel}">-</div></div>
+            <div class="col-md-3"><div class="od-label">直推人数</div><div class="od-value" th:text="${fissionMember.directCount}">0</div></div>
+            <div class="col-md-3"><div class="od-label">团队人数</div><div class="od-value" th:text="${fissionMember.teamCount}">0</div></div>
+            <div class="col-md-3"><div class="od-label">累计收益</div><div class="od-value text-success" th:text="'¥' + ${fissionMember.totalEarned}">¥0.00</div></div>
+            <div class="col-md-3"><div class="od-label">可提现余额</div><div class="od-value text-primary" th:text="'¥' + ${fissionMember.balance}">¥0.00</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionPromoter != null}">
+            <div class="col-12"><div class="od-subtitle">推荐人</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人ID</div><div class="od-value" th:text="${fissionPromoter.id}">-</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人姓名</div><div class="od-value" th:text="${fissionPromoter.nickname != null} ? ${fissionPromoter.nickname} : (${fissionPromoter.realName != null} ? ${fissionPromoter.realName} : '-')">-</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人手机</div><div class="od-value" th:text="${fissionPromoter.phone} ?: '-'">-</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionMember != null and fissionMember.promoterId == null}">
+            <div class="col-12"><div class="text-muted small">该会员为创始会员，无推荐人</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionMember == null}">
+            <div class="col-12"><div class="alert alert-warning mb-0"><i class="fas fa-info-circle me-2"></i>该订单暂未关联裂变会员（消费者未注册或未通过裂变链接下单）</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 试戴会话 -->
+      <div class="tab-pane fade" id="tryon" th:if="${tryonRecord != null}">
+        <div class="od-card">
+          <div class="od-section-title">关联试戴会话</div>
+          <div class="row g-3">
+            <div class="col-md-3"><div class="od-label">会话ID</div><div class="od-value font-monospace" th:text="${tryonRecord.id}">-</div></div>
+            <div class="col-md-3"><div class="od-label">试戴来源</div><div class="od-value">
+              <span class="badge bg-info" th:text="${tryonSourceName} ?: '-'">-</span>
+            </div></div>
+            <div class="col-md-3"><div class="od-label">设备编号</div><div class="od-value font-monospace" th:text="${tryonRecord.deviceSn} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">试戴时间</div><div class="od-value" th:text="${tryonRecord.createdAt != null} ? ${#temporals.format(tryonRecord.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">镜框</div><div class="od-value" th:text="${tryonRecord.frameName} ?: '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">试戴时长</div><div class="od-value" th:text="${tryonRecord.durationSec} + ' 秒'">0</div></div>
+            <div class="col-md-3"><div class="od-label">操作类型</div><div class="od-value" th:text="${tryonRecord.action} ?: '-'">-</div></div>
+          </div>
+        </div>
+        <div class="od-card" th:if="${tryonRecord.snapshotUrl != null or tryonRecord.resultImage != null}">
+          <div class="od-section-title">试戴效果图</div>
+          <div class="row g-3">
+            <div class="col-md-6" th:if="${tryonRecord.snapshotUrl != null}">
+              <div class="od-label">试戴截图</div>
+              <img th:src="${tryonRecord.snapshotUrl}" class="img-fluid rounded" style="max-width:300px">
+            </div>
+            <div class="col-md-6" th:if="${tryonRecord.resultImage != null and tryonRecord.snapshotUrl == null}">
+              <div class="od-label">AI试戴结果</div>
+              <img th:src="${tryonRecord.resultImage}" class="img-fluid rounded" style="max-width:300px">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 操作日志 -->
+      <div class="tab-pane fade" id="log">
+        <div class="od-card">
+          <div class="od-section-title">操作日志</div>
+          <table class="table admin-table">
+            <thead><tr><th>时间</th><th>操作人</th><th>操作内容</th></tr></thead>
+            <tbody>
+              <tr th:each="log : ${orderLogs}">
+                <td th:text="${log.createdAt != null} ? ${#temporals.format(log.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                <td th:text="${log.operator} ?: '系统'">系统</td>
+                <td><span th:text="${log.action}">操作</span> <span class="text-muted small" th:if="${log.detail}" th:text="' - ' + ${log.detail}"></span></td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(orderLogs)}"><td colspan="3" class="text-center text-muted py-3">暂无操作日志</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// 复制订单号（Hero 一键复制）
+function copyOrderNo(btn) {
+  var no = btn.previousElementSibling ? btn.previousElementSibling.textContent.trim() : '';
+  if (!no) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(no).then(function(){ flashCopied(btn); });
+  } else {
+    var ta = document.createElement('textarea'); ta.value = no; document.body.appendChild(ta);
+    ta.select(); try { document.execCommand('copy'); flashCopied(btn); } catch(e) {}
+    document.body.removeChild(ta);
+  }
+}
+function flashCopied(btn) {
+  var old = btn.innerHTML;
+  btn.innerHTML = '<i class="fas fa-check"></i>';
+  btn.style.color = 'var(--accent)';
+  setTimeout(function(){ btn.innerHTML = old; btn.style.color = ''; }, 1400);
+}
+
+function togglePrescriptionEdit() {
+    var view = document.getElementById('prescriptionView');
+    var edit = document.getElementById('prescriptionEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function toggleContactEdit() {
+    var view = document.getElementById('contactView');
+    var edit = document.getElementById('contactEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function toggleLensEdit() {
+    var view = document.getElementById('lensView');
+    var edit = document.getElementById('lensEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function updateOrderStatus(status) {
+    var orderId = [[${order.id}]];
+    var statusNames = {
+        'PROCESSING': '开始加工',
+        'PENDING_DELIVERY': '完成质检',
+        'SHIPPED': '发货',
+        'COMPLETED': '确认完成'
+    };
+    if (!confirm('确认要执行"' + (statusNames[status] || status) + '"操作吗？')) return;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/merchant/orders/status/' + orderId;
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'status';
+    input.value = status;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function confirmCloseOrder() {
+    var orderId = [[${order.id}]];
+    if (!confirm('确认要关闭此订单吗？此操作不可逆！')) return;
+    var reason = prompt('请输入关闭原因：');
+    if (!reason) return;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/merchant/orders/status/' + orderId;
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'status';
+    input.value = 'CANCELLED';
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

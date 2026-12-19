@@ -1,0 +1,62 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>操作日志 - LensCabin SaaS</title></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('操作日志')}"></div><div class="admin-content pv2">
+
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">操作日志</h1>
+              </div>
+            </div>
+<!-- 指标卡：口径为当前查询范围内（按所选模块查询）的全部审计日志 -->
+<div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+<!-- 模块筛选（规范外壳 pv2-panel pv2-filters，原有链接与参数原样保留） -->
+<div class="pv2-panel pv2-filters"><div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件 · 模块</span><div class="pv2-panel-actions"><a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/saas/logs}"><i class="fas fa-undo me-1"></i>重置全部</a></div></div><div class="pv2-panel-bd">
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-sm" th:classappend="${module == null or module == ''} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/saas/logs}">全部</a>
+        <a class="btn btn-sm" th:classappend="${module == 'SAAS' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/saas/logs(module=SAAS)}">SAAS</a>
+        <a class="btn btn-sm" th:classappend="${module == 'FACTORY' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/saas/logs(module=FACTORY)}">商家</a>
+        <a class="btn btn-sm" th:classappend="${module == 'MERCHANT' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/saas/logs(module=MERCHANT)}">门店</a>
+        <a class="btn btn-sm" th:classappend="${module == 'SITE' ? 'btn-primary' : 'btn-outline-secondary'}" th:href="@{/admin/saas/logs(module=SITE)}">站点</a>
+    </div>
+</div></div>
+
+<div class="pv2-panel card border-0 shadow-sm core-v2"><div class="pv2-panel-hd card-header core-v2 bg-white py-3 d-flex justify-content-between align-items-center">
+    <h6 class="mb-0 fw-bold"><i class="fas fa-history me-2"></i>审计日志</h6>
+    <span class="text-muted small" th:text="|共 ${#lists.size(logs)} 条|">0条</span>
+</div>
+<div class="pv2-panel-bd card-body core-v2 p-0"><table class="table admin-table mb-0"><thead><tr><th>时间</th><th>用户ID</th><th>账号(脱敏)</th><th>模块</th><th>动作</th><th>资源类型</th><th>资源ID</th><th>结果</th><th>原因</th><th>IP</th><th>耗时</th><th style="width:96px">操作</th></tr></thead>
+<tbody><tr th:each="l : ${logs}">
+    <td class="small text-muted" th:text="${#temporals.format(l.createTime, 'yyyy-MM-dd HH:mm:ss')}">-</td>
+    <td class="small font-monospace" th:text="${l.userId != null ? l.userId : '-'}">-</td>
+    <td><span class="fw-bold small" th:text="${l.username}">admin</span></td>
+    <td><span class="badge bg-info" th:text="${l.module}">SAAS</span></td>
+    <td class="small" th:text="${l.action}">user.login</td>
+    <td class="small text-muted" th:text="${l.resourceType ?: '-'}">-</td>
+    <td class="small text-muted font-monospace" th:text="${l.resourceId ?: '-'}">-</td>
+    <td><span class="badge" th:classappend="${l.result == 'SUCCESS' ? 'bg-success' : 'bg-danger'}" th:text="${l.result}">SUCCESS</span></td>
+    <td class="small text-muted" th:text="${l.reason ?: '-'}">-</td>
+    <td class="small text-muted font-monospace" th:text="${l.ip ?: '-'}">-</td>
+    <td class="small text-muted" th:text="${l.durationMs != null ? (l.durationMs + 'ms') : '-'}">-</td>
+    <td>
+        <span class="so-actions">
+            <span class="so-readonly" title="审计日志为只读记录，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+        </span>
+    </td>
+</tr>
+<tr th:if="${#lists.isEmpty(logs)}"><td colspan="12" class="text-center text-muted py-4">暂无日志</td></tr>
+</tbody></table></div></div></div></div></div><div th:replace="~{admin/layout :: scripts}"></div></body></html>

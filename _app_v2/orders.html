@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>订单详情 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=20261022b">
+<link rel="stylesheet" href="native.css?v=20261022a">
+</head>
+<body data-nav="记录">
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="history.back()">‹</div>
+    <h1>订单详情</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+  <div class="scroll" id="s">
+    <div class="load">加载中…</div>
+  </div>
+  <div class="tabbar">
+    <div class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</div>
+    <div class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</div>
+    <div class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</div>
+    <div class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</div>
+    <div class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</div>
+  </div>
+</div>
+<script src="app.js?v=20261022b"></script>
+<script>
+(function () {
+  'use strict';
+  /* 2026-10-21：刷新按钮 onclick="load()"，函数在本 IIFE 内 → 挂 window */
+  /* 2026-10-22：↻ 点了原来**一点反馈都没有** —— 数据没变化时界面纹丝不动，
+     店员只会以为按钮是坏的（全量点击审计判为「点了没任何反应」）。
+     手动点的刷新给一句「已刷新」，首屏自动加载不提示。 */
+  var MANUAL = false;
+  window.load = function () { MANUAL = true; return load(); };
+  var F = AppFmt;
+  if (!AppToken.get()) { AppGo('login.html'); return; }
+  var id = (location.search.match(/id=(\d+)/) || [])[1];
+
+  function load() {
+    if (!id) {
+      // 走到这页说明有人直接打开、或链接丢了参数。
+      // 一句「没有订单 ID」等于把店员堵死 —— 必须给能走的路：
+      // 要么回待办自己找那一单，要么去记录里翻。
+      document.getElementById('s').innerHTML =
+        '<div class="empty">'
+        + '<span class="ic">' + AppIcons.make('search', 30) + '</span>'
+        + '<b>没有指定订单</b>'
+        + '<div class="sub">可能是链接丢了参数。回待办列表点具体某一单，就能看到它的详情。</div>'
+        + '<div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">'
+        + '<button class="btn" onclick="AppGo(\'todo.html\')">回待办</button>'
+        + '<button class="btn sec" onclick="AppGo(\'records.html\')">去记录</button>'
+        + '</div></div>';
+      return;
+    }
+    // 只拉这一笔，别拉 200 笔再在浏览器里 filter。
+    // 生产实测（2026-10-18）：size=200&withItems=true → 125KB / 40ms；
+    // size=1 → 1.3KB / 7ms。订单量涨上去这个差距会继续放大。
+    // 用后端新加的 id 参数精确查 —— **不能拿 keyword 传 ID**：
+    // keyword 只匹配订单号/顾客名/手机/镜架/镜片，不含 id，
+    // 实测 keyword=108 会命中 id=74 的 Alan 单，前端再 filter 就误报"找不到这笔订单"。
+    AppApi.orders({ id: id, size: 1, withItems: true }).then(function (r) {
+      var s = document.getElementById('s');
+      if (!r.success) { s.innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>'; return; }
+      var o = (r.list || [])[0];
+      if (!o || String(o.id) !== String(id)) {
+        s.innerHTML = '<div class="empty"><span class="ic">' + AppIcons.make('search', 30) + '</span>' +
+          '<b>找不到这笔订单</b>' +
+          '<div class="sub">它可能已被删除，或不属于本店。</div>' +
+          '<div style="margin-top:16px"><button class="btn" onclick="AppGo(\'todo.html\')">回待办</button></div>' +
+          '</div>';
+        return;
+      }
+      var h = '';
+
+      h += '<div class="card"><div class="sh">订单</div>' +
+        kv('订单号', o.orderNo) +
+        kv('顾客', F.dash(o.consumerName) + ' / ' + F.phone(o.consumerPhone)) +
+        kv('状态', F.orderStatus(o.status)) +
+        kv('来源', F.dash(o.orderSource)) +
+        kv('支付', F.dash(o.paymentMethod) === '—' ? '未收费' : o.paymentMethod) +
+        kv('下单时间', F.ago(o.createdAt)) +
+        '</div>';
+
+      h += '<div class="card"><div class="sh">👓 处方</div>';
+      var anyRx = o.leftSph || o.rightSph || o.leftCyl || o.rightCyl;
+      if (!anyRx) {
+        h += '<div class="note-bar warn">⚠️ 这单<b>没有处方</b>，发货前需先补录验光度数。' +
+          '加工前必须先补录，不能拿假度数开工。</div>';
+      } else {
+        h += '<div class="rx"><div class="b"><div class="t">右眼 OD</div><div class="d">' +
+          F.esc(F.rxEye(o.rightSph, o.rightCyl, o.rightAxis)) + '</div></div>' +
+          '<div class="b"><div class="t">左眼 OS</div><div class="d">' +
+          F.esc(F.rxEye(o.leftSph, o.leftCyl, o.leftAxis)) + '</div></div></div>' +
+          kv('瞳距 PD', F.dash(o.leftPd === null ? o.rightPd : o.leftPd));
+      }
+      h += '</div>';
+
+      if (o.items && o.items.length) {
+        h += '<div class="card"><div class="sh">🕶 商品</div>';
+        o.items.forEach(function (it) {
+          h += '<div class="kv"><span class="k">' + F.esc(F.dash(it.itemType)) + '</span><span class="v">' +
+            F.esc(F.dash(it.frameName)) + ' ×' + F.esc(it.quantity) + ' · ' + F.esc(F.money0(it.subtotal)) + '</span></div>';
+        });
+        h += '</div>';
+      }
+
+      h += '<div class="card"><div class="sh">💰 金额</div>' +
+        kv('商品原价', F.money(o.totalAmount)) +
+        kv('实收', F.money(o.actualPayAmount)) +
+        kv('首单优惠', o.firstOrderDiscount ? '-' + F.money0(o.firstOrderDiscount) : null) +
+        kv('加工费', F.money(o.processingFee)) +
+        '</div>';
+
+      h += '<div class="card"><div class="sh">🔧 加工</div>' +
+        kv('加工状态', F.procStatus(o.processingStatus)) +
+        kv('加工人', F.dash(o.processorName)) +
+        kv('工费', o.processWage ? F.money(o.processWage) : null) +
+        kv('外包', o.outsourced ? ('是 · ' + F.dash(o.outsourcedTo)) : '否（本店加工）') +
+        kv('磨边机', F.dash(o.processMachineNo)) +
+        kv('中心/边缘厚', (o.processCenterThickness ? o.processCenterThickness : '—') + ' / ' +
+           (o.processEdgeThickness ? o.processEdgeThickness : '—')) +
+        '</div>';
+
+      if (o.receiverAddress) {
+        h += '<div class="card"><div class="sh">🚚 收货</div>' +
+          kv('收件人', F.dash(o.receiverName)) +
+          kv('电话', F.phone(o.receiverPhone)) +
+          kv('地址', o.receiverAddress) +
+          kv('快递', F.dash(o.expressCompany) + ' ' + F.dash(o.expressNo)) +
+          '</div>';
+      }
+
+      s.innerHTML = h;
+      if (MANUAL) { MANUAL = false; AppToast('已刷新'); }
+    });
+  }
+
+  function kv(k, v) {
+    var miss = (v === null || v === undefined) ? ' class="v miss"' : ' class="v"';
+    return '<div class="kv"><span class="k">' + k + '</span><span' + miss + '>' +
+      (v === null || v === undefined ? '—' : F.esc(v)) + '</span></div>';
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

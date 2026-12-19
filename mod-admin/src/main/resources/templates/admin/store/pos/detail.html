@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|配镜单 #${order.id} - LensCabin|">配镜单详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('配镜单详情')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="|配镜单 #${order.id}|">配镜单</div>
+                    <div class="sp-sub" th:text="${order.customerName}">客户</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/pos/orders}"><i class="fas fa-arrow-left"></i> 返回订单</a>
+                    <a class="btn" th:href="@{/admin/print/preview/1}" target="_blank"><i class="fas fa-print"></i> 打印</a>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="sp-sec"><i class="fas fa-industry"></i> 生产状态</div>
+                <div class="card-body">
+                    <div th:if="${erpWorkOrders != null and !erpWorkOrders.isEmpty()}" style="display:flex;gap:8px;flex-wrap:wrap">
+                        <span th:each="wo : ${erpWorkOrders}" class="badge-tag is-blue" th:text="|工单 ${wo.workOrderNo} · ${wo.status}|">工单</span>
+                    </div>
+                    <div th:if="${erpWorkOrders == null or erpWorkOrders.isEmpty()}">
+                        <span class="badge-tag">未同步到生产</span>
+                        <div class="sp-hint" style="margin-top:8px">确认加工后会把该单送厂并生成工单</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-user"></i> 客户与单据</div>
+                        <div class="card-body">
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><div class="k">客户</div><div class="v" th:text="${order.customerName}">-</div></div>
+                                <div class="sp-kv-row"><div class="k">电话</div><div class="v" th:text="${order.customerPhone}">-</div></div>
+                                <div class="sp-kv-row"><div class="k">状态</div><div class="v"><span class="badge-tag is-brand" th:text="${order.status}">PENDING</span></div></div>
+                                <div class="sp-kv-row"><div class="k">下单时间</div><div class="v" th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-glasses"></i> 镜架与镜片</div>
+                        <div class="card-body">
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><div class="k">镜架</div><div class="v" th:text="${order.frameName != null ? order.frameName : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">镜架品牌</div><div class="v" th:text="${order.frameBrand != null ? order.frameBrand : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">镜架价</div><div class="v num" th:text="|¥${order.framePrice}|">¥0</div></div>
+                                <div class="sp-kv-row"><div class="k">镜片</div><div class="v" th:text="${order.lensName != null ? order.lensName : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">镜片品牌</div><div class="v" th:text="${order.lensBrand != null ? order.lensBrand : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">折射率</div><div class="v" th:text="${order.lensRefractiveIndex != null ? order.lensRefractiveIndex : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">镜片价</div><div class="v num" th:text="|¥${order.lensPrice}|">¥0</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="sp-sec"><i class="fas fa-coins"></i> 金额与备注</div>
+                <div class="card-body">
+                    <div class="sp-kv">
+                        <div class="sp-kv-row"><div class="k">总金额</div><div class="v num" style="font-size:20px;font-weight:750;color:var(--sp-brand-deep)" th:text="|¥${order.totalAmount}|">¥0</div></div>
+                        <div class="sp-kv-row"><div class="k">实收</div><div class="v num" th:text="|¥${order.paidAmount}|">¥0</div></div>
+                        <div class="sp-kv-row"><div class="k">加工费</div><div class="v num" th:text="|¥${order.processingFee}|">¥0</div></div>
+                        <div class="sp-kv-row"><div class="k">备注</div><div class="v" th:text="${order.remark != null and !order.remark.isEmpty() ? order.remark : '—'}">—</div></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

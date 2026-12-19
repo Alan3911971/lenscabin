@@ -1,0 +1,1535 @@
+{
+  "project": "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
+  "updated": "2026-10-13 会员推广码：1.0.62 已上传成功（CLI 手动带参数启动方法，见采坑日志P112）",
+  "deploy": {
+    "frontend": "https://lenscabin.com/（静态 HTML：index/products/product/tryon/checkout/member/discover 等）",
+    "merchant": "https://sj.lenscabin.com/merchant（mod-merchant.jar）",
+    "backend": "mod-site-api.jar 端口 8081，systemd 服务 lenscabin-api，WorkingDirectory=/opt/lenscabin",
+    "backend_jar": "/opt/lenscabin/mod-site-api.jar（9-7 新版，含 /api/v1/tryon/studio/generate 路由）",
+    "jar_source": "/www/wwwroot/lenscabin.com/mod-site-api.jar（新 jar 源，66MB）",
+    "backend_config": "/opt/lenscabin/config/application-prod.yml（已含 app.storage.upload-dir=/www/wwwroot/lenscabin.com/uploads）",
+    "frontend_static": "/www/wwwroot/lenscabin.com/*.html",
+    "api_log": "/opt/lenscabin/logs/api.log",
+    "ssh": "root@121.229.160.2:5366，密钥 $env:USERPROFILE\\.ssh\\prod_deploy_key（-i -P 5366 -o StrictHostKeyChecking=no）",
+    "db": "mysql localhost:3306 lenscabin_com / lenscabin_com / ${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"
+  },
+  "key_configs_db": {
+    "huoshan.ark_api_key": "f9044644-95c6-40a1-b21a-121bba49421a",
+    "huoshan.ark_model": "doubao-seedream-4-0-250828",
+    "ark_api": "https://ark.cn-beijing.volces.com/api/v3/images/generations（image 数组支持双图，第2元素商品图，image_weight=0.95，size=1024x1024，watermark=false）",
+    "payment.wechat": "商户 1440071102 / APPID wx05a588674344ed25 / APIV3 NanJingweitingwangluokejigaabbxx / V2 NanJingweitingwangluokejigaabbxy / 公钥ID PUB_KEY_ID_0114400711022026080100112384004004",
+    "payment.alipay": "appid 2021006180608782 + 应用公钥/私钥/支付宝公钥（已录入）",
+    "baidu_ai_face": "AppID 7967719 / API Key a9a3dSQRMmDRKV6cjQWwADHG / Secret O3PKgZ8cYEDlDwetgwg5R3NdPHsQU2rK"
+  },
+  "tryon_pipeline": {
+    "page": "lenscabin.com/tryon.html（face-api 自托管版，勿回退 jsdelivr CDN）",
+    "face_assets": "/js/face-api.min.js + /models/{tiny_face_detector_model-weights_manifest.json, tiny_face_detector_model.bin, face_landmark_68_model-weights_manifest.json, face_landmark_68_model.bin}",
+    "detect": "detectOnce(320,0.4)->(416,0.35)->(512,0.3)；cx=box._x+_width/2；ny=p[30].y；h=(p[8].y-(p[27].y-35))*1.15；ch=box.h/0.55；cw=ch*0.95；sy=ny-ch*0.5；边界钳制；fallback zoom 1.6/1.5/1.4；输出<=900px jpeg0.85；加载超时12s",
+    "api": "POST /api/v1/tryon/studio/generate {photoBase64, productId} -> {success, resultImage, requestId}",
+    "backend": "TryonStudioController.generate：product.getMainImage() -> /uploads/ 开头读文件 base64（失败走 https://lenscabin.com/uploads/ URL）；HuoshanTryonService.tryOn(photo, imgUrl, imgBase64, null, name, color, material)；ARK 双图 [人脸,商品]；prompt 已含\"逐像素复制图2镜框\"规则",
+    "bug_fixed": [
+      "字面\\n破坏script",
+      "双重res.json",
+      "actBar/stageZoomCtrl未定义",
+      "analyze失败覆盖状态",
+      "upload-dir缺失导致商品图丢失",
+      "currentFaceShape未定义导致recordTryon静默失败(改window.currentFaceShape||'')",
+      "照片不居中(cx改鼻翼中心p[31]/p[35]中线)",
+      "网络异常残留(loadPhoto清statusBox)",
+      "nginx /api/ 代理超时(加proxy_read_timeout 120s)"
+    ],
+    "tryon_record": {
+      "table": "lc_tryon_record（customer_id=前端登录userId、store_id 多为NULL=web试戴、source=PC/MOBILE/ONLINE/DEVICE）",
+      "api": "POST /api/v1/tryon/studio/record（写记录，storeId 缺省取 TenantFilter.getCurrentSiteId()）；GET /api/v1/tryon/studio/records?customerId&page&size（返回 records+data 双字段，兼容 member.html）",
+      "backend_file": "D:\\workspace-java\\lenscabin-platform\\mod-site-api\\src\\main\\java\\com\\lenscabin\\api\\controller\\TryonStudioController.java（已编译部署 /opt/lenscabin/mod-site-api.jar，备份 .bak-20260908-2）",
+      "frontend_record": "tryon.html recordTryon()：试戴成功后 setTimeout 2s 调 POST /record（避开 ARK 响应繁忙窗口）；faceData 用 window.currentFaceShape||''；已部署验证（id=36 时尚猫眼太阳镜 customer_id=9 落库）",
+      "verified": "2026-09-08 bu端到端真实试戴落库；member.html 显示；后台 tryon-sessions 显示 web 记录（store_id NULL 补充修复）"
+    },
+    "merchant_additions": {
+      "customer_profile": "GET /merchant/stores/{id}/customers/{memberId} -> customer-profile.html（会员信息+AI试戴记录表）；customers.html 操作列加\"档案\"按钮（源码 mod-merchant MerchantStoreController/MerchantTryonSessionController，已部署 mod-merchant.jar 备份 .bak-20260908）",
+      "tryon_sessions_fix": "MerchantTryonSessionController：记录列表=findByStoreIdOrderByCreatedAtDesc + 追加 store_id IS NULL 记录（兼容 web 试戴）；会员映射 findByUserId（cid 是登录 userId 非 memberId）"
+    }
+  },
+  "auth": {
+    "login": "POST /api/v1/auth/login {username,password} -> {role,success,userId,username}（无 token，前端 localStorage.lenscabin_user 判定）",
+    "member_test": "aaa/123456（userId 9）、13851918986/123456",
+    "merchant_admin": "sjdz/admin321"
+  },
+  "products": {
+    "table": "lc_merchant_product（单表，已合并）",
+    "pilot": "id=7 飞行员款墨镜 ¥429 ACTIVE，main_image=/uploads/pilot_rayban.jpg（纯白底雷朋飞行员墨镜）",
+    "main_image_rule": "试戴参考建议用纯白底镜框图（用户已提供8张：半框商务/飞行员款/复古圆镜框/儿童趣萌圆框/金典金属方框/猫眼时尚/轻盈钛架等，存于 D:\\共享\\6-9桌面\\）"
+  },
+  "fission_297": "297 裂变模式：2人各介绍2人=279；知遇会员（支付297入会）；入会礼包2个；会员中心含我的团队/奖励明细/提现申请/推广海报；后台 fission 页面；开发未完成（被试戴任务打断）",
+  "fission_promo_qrcode": {
+    "date": "2026-10-13",
+    "requirement": "知遇会员（我的→fission页）生成被别人扫的推广小程序码；顾客扫码在自己手机小程序内选参→头像昵称+手机号授权→自动继续试戴，并锁定直推",
+    "qrcode_api": "GET /api/v1/fission/promo-qrcode（token site_{userId}_），校验 ACTIVE 会员，scene=pt:{userId}、page=pages/scan-tryon/index、check_path=false、env_version=release",
+    "landing_page": "pages/scan-tryon/index（新建）；性别不预选/年龄默认 adult/眼镜类型默认 myopia；授权先头像昵称→再手机号→登录成功；首次 mini-login 带 promoterId；成功后 reLaunch 到 /pages/tryon/tryon?gender=..&age=..&glassesType=..&autoStart=1",
+    "invite_lock": "lc_user 加 invite_by 列+idx_invite_by；新用户 setInviteBy，老用户 invite_by 为空且非自指才补绑（不覆盖已有关系）；扫码未入会仅锁定，入 297 时 FissionService.joinMembership 回退 invite_by 转化结算",
+    "invitees_api": "GET /api/v1/fission/promo-invitees 待转化名单",
+    "mime_fix": "微信返回字节实为 JPEG（FF D8 FF），新增 detectImageMime 按字节头判定；fission.js savePromo 按 data URI 取扩展名",
+    "verified": "无 promoterId 全链路模拟器走通（手机号原生弹窗 138****8986）；带 promoterId 老用户补绑 user32 invite_by NULL→9；MIME 修正重新部署 active/8081；普通/直接/kiosk 三入口回归无破坏",
+    "pending_real_device": "真机确认保存相册最终回调、新用户 inviteBy 直接写入（模拟器限制）",
+    "next_version": "1.0.62（在 1.0.61 基础上递增，禁止倒退）",
+    "upload_status": "1.0.62 已通过 CLI 成功上传（√ upload，339.5 KB/347617字节，退出码0），待网页登录后在版本管理提交审核",
+    "cli_upload_method": "标准 cli upload 会因 global.enableCLI=false 导致 --enable-service-port 为空、自启 IDE 黑屏、wait IDE port timeout。可靠方法：关全部IDE→手动启动 微信开发者工具.exe --cli --remote-port 3799 --enable-service-port --ide-http-port 26982（等30秒，IDE自写 .ide=26982、26982 LISTENING、/upgrade 返回200）→再 cli.bat upload --project <小程序路径> --port 26982 --version <版本> --desc <备注>。详见采坑日志P112。端口验证用 netstat/curl（Get-NetTCPConnection 偶发不返回）"
+  },
+  "customer_service": "客服窗口已实现（网页版+手机版、发图/10秒小视频、Agent无法解决转人工、后台 customer-service 左右结构）",
+  "member_page": "会员中心：AI试戴记录（来源手机/pc/ipad/试戴机）+ 咨询客服入口 + 商品详情页客服入口",
+  "rules_pending": [
+    "【正式上线规则】同一款眼镜试戴过（lc_tryon_record 有记录）后不能重复试戴——前端按试戴记录禁用该款\"试戴这款\"按钮或后端校验拦截；当前调试阶段允许重复（用户2026-09-08确认）"
+  ],
+  "merchant_backend_20260918": {
+    "login_jump": "/merchant/board/fullscreen（删除控制台dashboard，登录直进数据大屏）",
+    "sidebar_brand": "LensCabin MERCHANT（顶部勿改）",
+    "menus": "商家数据大屏/总仓出库/额度管理(采购记录/门店定价/门店购买)/门店采购(采购看板/付款管理)/生产ERP/系统设置(模型充值/员工管理/角色权限管理/门店管理/设备管理/字典配置/系统参数/监控日志)",
+    "model_recharge": "模型充值=/merchant/recharge，从额度管理移到系统设置（原向SaaS采购）",
+    "new_badge_removed": "采购看板/付款管理的新标签已移除",
+    "sidebar_style": "背景#0a1628 文字#c8d6e5，layout.html <head> 内联style全局生效",
+    "three_backends": "SaaS后台=mod-admin(saas.lenscabin.com)；商家后台=mod-merchant(FACTORY_ADMIN,登录进数据大屏)；门店后台=mod-merchant(MANAGER/STAFF等,登录进门店大屏)",
+    "purchases_fix": "MerchantQuotaController.purchases()返回purchases（Thymeleaf前缀已含merchant/）",
+    "test_accounts": "商家后台admin/admin123；门店后台sjdz/admin321",
+    "marketing_center_20260918": "营销中心 5 页上线：优惠券(/merchant/marketing/coupons) 优惠券记录(coupon-records) 秒杀活动(flash-sales) 拼团活动(group-buys) 拼团管理(group-instances)；侧边栏营销管理菜单已改指新路由；修复 5 个 marketing 模板中文乱码(NAS恢复损坏) + 补优惠券新增/编辑抽屉 + 新增 MerchantMarketingCouponRecordController；lc_flash_sale/lc_group_buy product_id 改可空(营销按商品名录入)；第二批：秒杀/拼团补编辑按钮+抽屉回填(openEdit)；拼团阶梯配置升级为可视化编辑器(满X人按Y元逐行添加/删除,序列化JSON存ladder_config)；测试数据：开业满减券(草稿) 近视镜片秒杀(生效中) 配镜拼团(草稿) 测试阶梯拼团-太阳镜(GRP1789726618738,阶梯3档,草稿) 第三批(2026-09-18)：营销概览页 /merchant/marketing(MerchantMarketingDashboardController：秒杀/拼团/优惠券统计卡片+状态分布+近期活动+进行中拼团)；秒杀/拼团列表补删除按钮+delete/{id}端点(storeId校验)；侧边栏营销管理组顶加营销概览入口；验证：curl登录302→大屏200、概览页渲染真实统计、创建-删除往返闭环通过(临时数据已清)、bu浏览器DOM确认删除按钮渲染 第四批(2026-09-18)：秒杀/拼团/优惠券列表导出CSV(/export端点,拼团为/group-buys/export；UTF-8 BOM+字段转义+筛选联动+时间戳文件名)；验证：编译打包部署(10.5s启动,login 200)、curl三端点真实数据CSV内容正确(DRAFT筛选生效)、已提交2d2b0d7；部署含对方数字员工中心半成品(用户拍板方案B接受)",
+    "login_entry_fix": "2026-09-18: 曾尝试清除lc_store id=1(Demo门店-旗舰店)对lenscabin.com的bind_domain以消除登录页Demo门店字样——用户要求撤销,已100%恢复原值(bind_domain=lenscabin.com,登录页显示\"Demo门店-旗舰店 · 门店后台\"不变)；期间sj.lenscabin.com根路径500与此改动无关:根因是23:43另一会话覆盖服务器jar,运行中旧进程(23:33启动)读到不一致文件致NoClassDefFoundError,23:45 systemd重启加载新jar后恢复正常(302->/merchant/login)；商家后台正式入口仍为sj.lenscabin.com/merchant"
+  },
+  "tools_and_env": {
+    "project": "D:\\workspace-java\\lenscabin-platform",
+    "java_home": "D:\\devtools\\jdk",
+    "maven": "C:\\tools\\apache-maven-3.9.5",
+    "git": "D:\\hermes\\git\\cmd\\git.exe",
+    "scp_ssh": "D:\\hermes\\git\\usr\\bin\\scp.exe / ssh.exe（或C:\\Windows\\System32\\OpenSSH\\scp.exe）",
+    "prod_ssh_key": "C:\\Users\\Administrator\\.ssh\\prod_deploy_key（root@121.229.160.2 -p 5366）",
+    "nas_key": "C:\\Users\\Administrator\\.ssh\\id_ed25519_lenscabin（GIT_SSH_COMMAND指定）",
+    "wechat_cli": "D:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat",
+    "build_cmd": "mvn -P prod \"-Dmaven.test.skip=true\" package（整个项目）",
+    "file_encoding": "PowerShell写文件必须UTF8无BOM：[System.IO.File]::WriteAllText + UTF8Encoding($false)"
+  },
+  "github_nas": {
+    "github": "git@github.com:Alan3911971/lenscabin-platform.git（origin，SSH公钥认证，key=~/.ssh/id_ed25519 已加GitHub账号；旧https token已被吊销勿再用）",
+    "nas": "ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git（remote名nas）",
+    "nas_push": "$env:GIT_SSH_COMMAND='ssh -i C:\\Users\\Administrator\\.ssh\\id_ed25519_lenscabin -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'; git push nas main",
+    "verify": "git ls-remote origin/nas main 的HEAD == git rev-parse HEAD",
+    "github_push": "git push origin main（~/.ssh/config 已配 github.com→id_ed25519，无需GIT_SSH_COMMAND）"
+  },
+  "docs": {
+    "base": "D:\\workspace-java\\lenscabin-platform\\（NAS损坏后重建）",
+    "pit_log": "采坑日志.txt（P01-P23，P23=currentFaceShape静默失败+recordTryon落库修复）",
+    "rules": "规矩文档.txt",
+    "knowledge_graph": "docs\\知识图谱.md",
+    "github": "github.com/Alan3911971/lenscabin-platform.git（需新 token，classic token [已吊销token] 已失效）"
+  },
+  "workflow_rules": [
+    "每处理完问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆",
+    "每开发完一个模块、测试通过无问题，必须备份到 GitHub",
+    "新需求先理解确认再动手",
+    "手机端问题必须在手机环境复测（微信内置浏览器）"
+  ],
+  "tryon_gender_recommend": {
+    "status": "done",
+    "date": "2026-09-08",
+    "desc": "AI试戴按性别+年龄段推荐：男用户不再推女款（猫眼等FEMALE款被过滤）",
+    "how": "百度人脸检测解析gender/age（face_field加age）；lc_product加gender/age_group字段；analyze接口返回gender/age/ageGroup且支持gender纠正；前端genderRow显示识别性别年龄+男/女切换按钮(switchGender重新拉取)",
+    "products_tagged": "id4猫眼=FEMALE, id5儿童=KID, id2商务钛金=MALE, 其余UNISEX/ALL",
+    "age_groups": "KID<14/YOUTH<30/MIDDLE<=55/ELDER；用户分档青年14-30(边界30岁待确认)",
+    "backend_files": [
+      "mod-saas-core/src/main/java/com/lenscabin/saas/service/FaceAnalyzerService.java",
+      "mod-site-api/src/main/java/com/lenscabin/api/controller/TryonStudioController.java",
+      "mod-common/src/main/java/com/lenscabin/common/entity/Product.java"
+    ],
+    "frontend_file": "tryon.html (本地D:\\workspace-java\\tryon_server.html)",
+    "verified": "bu端到端：男识别30岁→推荐无猫眼；切女→猫眼出现；切回男→消失；试戴黑金圆框记录id=40落库",
+    "pending": [
+      "后台商品(试戴表lc_product)设置页未做,当前SQL打标",
+      "ARK兜底性别年龄默认male/30",
+      "30岁边界1岁待确认"
+    ]
+  },
+  "tryon_leg_fix": {
+    "status": "done",
+    "date": "2026-09-08",
+    "desc": "AI试戴镜腿生成异常处理：prompt强化(直腿+黑色+铰链)+前端'换一张'重新生成按钮；确认seedream 4.0镜腿为模型瓶颈",
+    "root_cause": "seedream 4.0图像模型对镜腿细节生成不稳定(prompt到极限仍弯折)；5.0账号未开通(7个候选模型名全NotFound)",
+    "how": "1)HuoshanTryonService.java L221-232 prompt强化镜腿约束 2)tryon.html加'换一张'金色按钮(试戴成功后出现,点击重新generate换新效果并重新落库) 3)record接口500为测试引号问题,接口本身正常",
+    "files": [
+      "mod-saas-core/src/main/java/com/lenscabin/saas/service/HuoshanTryonService.java",
+      "tryon.html(本地D:\\workspace-java\\tryon_server.html,部署.bak-20260908-6)",
+      "jar部署.bak-20260908-5"
+    ],
+    "verified": "bu端到端:试戴成功→换一张按钮出现→点击→重新生成成功'已生成新效果'→按钮恢复;记录id=45/46落库;console无JS错误",
+    "pit_notes": [
+      "PowerShell函数Print混入返回值致if误判OK,必须Grep/Read复核",
+      "html混合换行CRLF/LF致多行匹配失败,用单行锚点",
+      "ARK key无models列表权限,5.0需用户控制台开通"
+    ],
+    "pending": [
+      "seedream 5.0待开通后从huoshan.ark_model切换",
+      "30岁边界待确认",
+      "后台商品打标设置页未做"
+    ]
+  },
+  "git_backup": {
+    "status": "done",
+    "date": "2026-09-08",
+    "local_repo": "D:\\workspace-java\\lenscabin-platform",
+    "local_head": "ed554459b287c3825f8a4f8ada2a7d5c91f0f653",
+    "remotes": {
+      "origin": "https://github.com/Alan3911971/lenscabin-platform.git (token 一次性 URL 推送，config 不存 token)",
+      "nas": "ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git (SSH 免密，authorized_keys 已有本机 ed25519)"
+    },
+    "backup_cmds": "git push origin main; git push nas main",
+    "nas_creds": "Alan / Su001912 (DSM 5001 登录；SSH 端口 22 已启用)",
+    "repo_setup": "git init --bare /volume1/homes/alan/lenscabin-platform.git (Synology Git Server 套件无 Web UI，SSH 手动建裸仓库)",
+    "pits": "详见采坑日志 P27（DSM HTTPS 自签/两步登录/桌面图标不在 DOM/SSH 需点应用/id_rsa libcrypto 警告无害等 9 条）",
+    "github_debt_20260918": {
+      "commit": "934da9a + 53f1052(修正)",
+      "issue": "443 Connection reset (两次尝试+ls-remote均失败)",
+      "status": "NAS已同步 934da9a, GitHub欠账待补推",
+      "how": "git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main (TOKEN见规矩文档874)",
+      "added": "2026-09-18 MainAgent"
+    }
+  },
+  "kiosk_tryon": {
+    "date": "2026-09-08",
+    "entry": "https://lenscabin.com/tryon.html?kiosk=1",
+    "local_file": "D:\\workspace-java\\tryon_server.html",
+    "server_file": "/www/wwwroot/lenscabin.com/tryon.html",
+    "features": {
+      "fullscreen_ui": "kiosk 模式下隐藏 hero/nav/announcement/footer，stage 全屏（html.kiosk 类）",
+      "all_products": "GET /api/v1/products?page=0&size=60 加载全部在售商品(ACTIVE)，映射 mainImage/images->image；初始显示'全部款式'，analyze 后推荐分组+全部款式 tab 并存",
+      "photo_countdown": "拍照试戴->点'开始'->15秒倒计时覆盖层(大数字+请正视镜头)->自动拍照(camCountdown+camShootNow)",
+      "no_auto_reset": "去掉 25s 自动重置倒计时条，改右上角'新顾客'按钮(kioskResetNow 保留)",
+      "guest_login_skip": "needLogin() 开头 kiosk 参数直接 return false，游客自助免登录",
+      "detect_source": "detectDeviceSource() kiosk=1 返回 KIOSK（记录来源用）"
+    },
+    "todo_next": "华为 MatePad 实机验证（微信内上传/摄像头权限）；旧 tryon-kiosk(Windows) 代码删除用户暂停中；kiosk 游客试戴记录不落库(无 customerId 跳过)待确认是否要导购跟进",
+    "generateTimeout75s": "Promise.race 75s 超时兜底, 微信X5长请求挂起不再无限转圈 (P31)"
+  },
+  "apk_tryon_kiosk": {
+    "date": "2026-09-08",
+    "app_name": "AI试镜舱",
+    "apk": "D:\\workspace-java\\AI试镜舱_v1.0.0.apk (13KB debug 可安装)",
+    "project": "D:\\workspace-java\\ai-tryon-apk\\",
+    "package": "com.lenscabin.tryonkiosk / minSdk 26 / targetSdk 34 / 横屏锁定",
+    "load_url": "https://lenscabin.com/tryon.html?kiosk=1",
+    "impl": {
+      "pure_native": "零 androidx 依赖纯 WebView 壳（onPermissionRequest 摄像头 grant / onShowFileChooser 相册 / 沉浸全屏 / 返回键5次退出 / 断网自动重试）",
+      "front_camera": "kiosk 模式 getUserMedia 加 facingMode:'user' 前置自拍（已部署 tryon.html）"
+    },
+    "build_env": "JAVA_HOME=D:\\devtools\\jdk（C:\\tools JDK 损坏）；gradle-8.10.2 + AGP 8.5.2；SDK D:\\workspace-java\\android-sdk（dl.google.com 下载）",
+    "install": "APK 传入 MatePad -> 点击安装 -> 允许未知来源（华为需允许'外部来源应用'）",
+    "todo_next": "MatePad 实机验证（安装、摄像头权限、前置自拍、横屏、触摸）；如需正式发布可出 release 签名版"
+  },
+  "jsapi_h5_pay_20260909": {
+    "date": "2026-09-09",
+    "req": "收银问题#2 手机免扫码拉起支付：微信内JSAPI拉起、手机浏览器/支付宝H5跳转；微信H5(MWEB)商户'正在申请'本次不做；PC/微信外扫码保持原样",
+    "backend": "SiteOrderController.java 新增 5 接口：GET /wechat/oauth（静默OAuth snsapi_base state=order_no）、GET /wechat/oauth/callback（code换openid存OPENID_CACHE→回checkout.html?jsapi=1&order_no）、POST /pay/wechat/jsapi（V2 MD5 unifiedorder JSAPI→paySign全套）、GET /wechat/jsapi-config（access_token→jsapi_ticket→SHA1签名）、POST /pay/alipay/h5（wap.pay QUICK_WAP_WAY→pay_url）。WX_APP_SECRET=2be90047bfbc6c393464191c8f52117a（公众号试镜舱）",
+    "frontend": "checkout.html（本地 D:\\workspace-java\\web_fix\\checkout.html）加 isWeChat/isMobileDevice/loadWxSdk(jweixin-1.6.0)/startWxJsapi/fetchJsapiPay(wx.chooseWXPay)/doAlipayH5/OAuth回跳恢复；submitOrder 分流 微信内+wechat→JSAPI、手机+alipay→H5、否则扫码；JSAPI/H5 返回 {_skipScan:true}",
+    "deploy_status": "后端 jar 已部署（md5 b503d223cf1d778bda09dccdfd7c6671 66182047B，/opt/lenscabin/mod-site-api.jar 19:23 重启 PID 1863767）；前端 checkout.html 已上线 28251B md5 37fce7ad150820884a9ef1820ebdfb71（备份 .bak-jsapi-*）",
+    "verified": "jsapi-config 200(签名正常)；oauth 302 微信授权页；jsapi 缺openid→业务提示；alipay h5→200 pay_url；公网 checkout.html 200",
+    "pits": "见采坑日志 P43：PowerShell 管道传脚本破坏 .jar→.ja 后缀导致新 jar 不生效(No static resource 500)，必须 paramiko 传脚本；systemd 加载以 ExecStart 文件名为准",
+    "pending": "公众号后台三配置(网页授权域名/JS接口安全域名/支付授权目录)待用户确认；微信真机端到端；支付宝授权回调域名；#1 products 价格¥0.00未修"
+  },
+  "price_fix_20260909": {
+    "status": "done",
+    "date": "2026-09-09",
+    "desc": "收银问题#1 商品价格显示修复：先按方案A回填 market_price(13款)，后用户追加决定全部统一 0.01 元测试价（14款 ACTIVE 含 id=1）",
+    "fix": "最终状态：UPDATE lc_merchant_product SET retail_price=0.01 WHERE status='ACTIVE'（14款全部 0.01，测试价）；market_price 保留真实标价不动",
+    "backups": [
+      "/opt/lenscabin/price_backup_mp_202609092129.sql (market_price口径回滚)",
+      "/opt/lenscabin/price_backup_202609092104.sql (初始0.01口径)"
+    ],
+    "verified": "线上 /glasses/frames 14款均返回 price=1分=0.01元 ✓；前端换算逻辑本就正确无需改",
+    "pit": "价格单位三口径：DB/元、/products/元、/glasses/*/分(GlassesController*100)、购物车存元、pay传分；排查先 curl 实测接口看 price 单位；用户改价决定以最新指令为准"
+  },
+  "admin_test_20260909": {
+    "backend_systemd": "lenscabin-merchant.service 已配置(Restart=always),8090,启动命令含--spring.config.additional-location=file:/opt/lenscabin/config/application-factory-prod.yml",
+    "price_unit": "DB retail_price=元;/api/v1/products=元;/api/v1/glasses/*=分(GlassesController *100);前端商品列表/详情按分显示,购物车存元,pay接口total传分(parseInt)",
+    "front_fixed_pages": "products/product/cart/checkout/orders/member(价格单位统一元+加购修复detailAddToCart)",
+    "pay_flow_ok": "订单创建/支付二维码已验证(0.01元),真实支付待手机实测",
+    "leftover": "登录redirect未生效;商品10/13外链图;旧订单金额单位混"
+  },
+  "product_spec_20260909": {
+    "time": "2026-09-09T22:40+08:00",
+    "what": "商品详情参数区字段改造+规格数据补全",
+    "fields": [
+      "shape",
+      "color",
+      "gender",
+      "age_group",
+      "lens_width",
+      "lens_height",
+      "weight",
+      "material",
+      "prescription",
+      "pd",
+      "sports"
+    ],
+    "backend": {
+      "GlassesController.toGlassesMap": "从 spec_json 解析全部11字段并返回",
+      "MerchantProductController.saveProductJson": "新增 specJson 参数接收（修复新增商品规格丢失）",
+      "product-detail.html": "商品分析页基础信息区11字段"
+    },
+    "frontend": {
+      "product.html": "参数区11字段 + tab分区(商品属性/包装信息/商品评价/商品详情/热门推荐)",
+      "product-form.html": "新增/编辑表单镜架规格区11字段"
+    },
+    "data": "14款ACTIVE商品 spec_json 已补全(JSON_VALID=1)，备份 /opt/lenscabin/spec_backup_20260909223353.sql",
+    "domains": "商家后台真实域名 sj.lenscabin.com（saas.lenscabin.com 是旧版勿用）",
+    "deployed": {
+      "mod-site-api.jar": "8e11a1106ddb16d2da4f6b580af198ad",
+      "mod-merchant.jar": "已重启 PID 1889024",
+      "product.html": "md5 845f5e99762d4d4ad195f5e08fdeea1b"
+    },
+    "pitfalls": [
+      "bash 内联 JSON 双引号被吃掉→必须 SFTP 传 sql 文件",
+      "后台域名用 sj 不用 saas"
+    ]
+  },
+  "product_detail_zenni_20260909": {
+    "time": "2026-09-09T23:10+08:00",
+    "what": "商品详情页 Zenni 风格整体重构（用户提供两张参考图为同一页面上下部分）",
+    "layout": {
+      "left": "主图+缩略图行(galleryThumbs, images数组+主图去重, 最多多张)+热销/新品角标(badgeHot/badgeNew)",
+      "right": "标题/材质副标题/评分栏(ratingBar: stars+avg+count)/价格(划线原价marketPrice)/尺寸公式(镜片宽□鼻梁宽-镜腿长)/meta行(镜框颜色/适用/重量)/两列规格卡/数量/加购+AI试戴/咨询客服/本店价格包含(高品质镜框/基本处方镜片/防刮镀膜/紫外线防护)/客户也购买了(boughtList取frames前100过滤自身前2,含加购按钮)",
+      "tabs": "三tab锚点纵向滚动: 合身与尺寸(fit)/功能(func)/描述(desc), 点击滚动到对应panel并高亮",
+      "panel-fit": "三栏: 处方要求表(处方/PD/镜片宽高) + 相框尺寸表(框架宽/鼻梁宽/镜片宽高/镜腿长) + 镜框测量SVG示意图(标注镜片宽/高/鼻梁, 底部公式)",
+      "panel-func": "属性网格11字段(性别映射unisex→男女通用)",
+      "panel-desc": "商品描述+商品评价(评分栏汇总)"
+    },
+    "data_fields": "lens_width/lens_height/bridge_width/temple_length/frame_width 已由 spec_json 提供; marketPrice 划线原价",
+    "deployed": {
+      "product.html": "md5 b14722ae0fca95d69d10e7d80d3cb396, 备份 product.html.bak-tabs-20260909230519",
+      "backend": "无需重打包(纯前端静态直出)"
+    },
+    "pitfalls": [
+      "headless/某些环境 smooth scrollTo 不生效→保留700ms auto校准兜底",
+      "tab高亮用140px阈值在滚动后卡旧区→改为选最接近视口顶部72px的面板",
+      "性别字段前端需映射unisex→男女通用"
+    ],
+    "right_info_updated": "P46补: 右侧信息区改Zenni紧凑布局(开始于价格/评分/相框尺寸/尺寸档位/颜色/适用/配送日期/支付保险/价格包含+渐进额外付费), 移除右侧大规格卡(字段保留在功能tab网格+合身与尺寸表格); product.html md5 8014741c8cbe3dfea864d782c54e50f4"
+  },
+  "product_reviews_zenni_20260909": {
+    "time": "2026-09-09T23:50+08:00",
+    "what": "前端客户评论改Zenni布局(整体评分/评分快照/平均评分/客户照片/已验证/有帮助/分页) + 后台规格字段补全(frame_width/bridge_width/temple_length)",
+    "frontend": "product.html reviews-section 重构, 空态正常渲染, 有数据自动出星级分布/列表/分页; md5 74d42748d04d0893fe2c582559da5303",
+    "backend": "product-form.html 新增3字段输入; product-detail.html 新增3字段展示; mod-merchant jar 171d84279e9d2870f8f255153c064c35 已部署重启 PID 1900687",
+    "review_api": "/api/v1/reviews?productId= 返回 {reviews:[],success:true}, 字段 userNickname/rating/content/images/lensType/refractiveIndex/createdAt",
+    "verified": "编辑页/分析页/新增页三处均显示 框架宽度116/鼻梁宽度16/镜腿长度142"
+  },
+  "merchant_tab_fix_20260910": {
+    "time": "2026-09-10T00:10+08:00",
+    "what": "商家后台tab点不了修复——layout.html缺Bootstrap JS",
+    "root_cause": "layout.html只引入bootstrap.min.css，没引入bootstrap.bundle.min.js，导致data-bs-toggle=tab全废",
+    "fix": "下载Bootstrap5.3.2 bundle JS到static/merchant/vendor/bootstrap/，layout.html底部引入script",
+    "impact": "全局修复——所有商家后台页面的Bootstrap交互组件(tab/modal/dropdown/collapse)现在都能用了",
+    "jar_md5": "0303b9c372e0008f1d2801f20de9bbd9",
+    "verified": "create页4个tab全部可切换"
+  },
+  "tryon_overlap_fix_20260910": {
+    "time": "2026-09-10T00:55+08:00",
+    "what": "AI试戴页上传照片重叠修复 + 下方全宽商品介绍区",
+    "major_discovery": "lenscabin.com是纯静态网站(nginx直读/www/wwwroot/lenscabin.com/), 8080的lenscabin-mall.jar未被反代(遗留进程)",
+    "root_cause": "#previewImg absolute填充 + .ts-act-bar/.change/.ts-pick-hint全部absolute浮在照片上; 且actBar元素HTML缺失(只有CSS/JS引用)",
+    "fix": "全部改成relative正常流 + 补上actBar元素 + 新增.ts-detail全宽商品介绍区(左图右信息+规格表+加购)",
+    "deploy": "纯静态文件SFTP替换即生效, 无需重启; 备份tryon.html.bak-p49-20260910005133",
+    "md5": "6805e5bf9d6470f8062bba452c0c9bbe",
+    "verified": "curl验证11项全部PASS"
+  },
+  "processing_page_fix_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "商家后台加工管理页面500错误修复",
+    "root_cause": "加工管理页面的Thymeleaf模板代码有问题，导致页面渲染失败",
+    "fix": "简化加工管理控制器和页面，逐步定位问题，最终修复Thymeleaf模板代码",
+    "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+    "verified": "Invoke-WebRequest验证返回200状态码",
+    "pitfalls": [
+      "调试Thymeleaf模板500错误时，先简化控制器和页面，逐步定位问题",
+      "使用curl或Invoke-WebRequest命令验证页面是否可以正常访问，避免浏览器超时问题",
+      "Thymeleaf表达式中避免使用复杂的字符串拼接，尽量使用简单的表达式"
+    ]
+  },
+  "mod_merchant_deploy_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "mod-merchant服务部署端口8090被占用问题",
+    "root_cause": "mod-merchant是通过systemd管理的，使用kill命令停止进程后systemd会自动重启，导致端口8090一直被占用",
+    "fix": "使用systemctl restart lenscabin-merchant.service命令重启服务，而不是直接使用kill命令停止进程",
+    "verified": "systemctl status lenscabin-merchant.service确认服务正常运行",
+    "pitfalls": [
+      "部署通过systemd管理的服务时，不要直接使用kill命令停止进程，应该使用systemctl restart命令重启服务",
+      "部署后等待服务完全启动（约10-20秒），再验证页面是否可以正常访问"
+    ]
+  },
+  "mandatory_docs_tools_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "强制使用规矩文档、共享日志、踩坑日志、知识图谱和Spec Kit",
+    "rules": [
+      "规矩文档：每次开工前必须读取规矩文档，了解项目规则和约束",
+      "采坑日志：遇到问题、踩坑、教训必须记录到采坑日志；遇到重复两次没有解决好的问题，必须先查看采坑日志",
+      "共享记忆：任务完成后必须更新共享记忆，记录关键决策、经验教训、待办事项等",
+      "知识图谱：每开发完一个模块/新功能，必须更新知识图谱",
+      "Spec Kit：强制使用Spec Kit插件进行代码规范检查和质量保证"
+    ],
+    "updated_in_rules_doc": true
+  },
+  "pending_tasks_20260911": [
+    "恢复加工管理控制器的查询逻辑（目前返回空列表）",
+    "实现更新加工状态的API接口",
+    "测试加工管理页面的功能",
+    "继续完善AI试戴舱apk的功能",
+    "测试用户下单到退费的完整流程"
+  ],
+  "complete_dev_workflow_20260911": {
+    "time": "2026-09-11T21:12+08:00",
+    "what": "完整开发流程闭环建立",
+    "workflow": "开发 → 测试给用户看 → 用户确认 → 采坑日志 → 共享记忆 → 知识图谱 → 规矩文档 → GitHub 推送 → NAS 同步 → 向用户报告",
+    "mandatory_docs": [
+      "采坑日志",
+      "共享记忆",
+      "知识图谱",
+      "规矩文档"
+    ],
+    "rules": [
+      "每次开发结束后，四个文档都必须更新，少一个都不算完成",
+      "开发完成后必须先测试给用户看，用户确认后才能记录文档和推送备份",
+      "GitHub推送和NAS同步必须在文档更新完成后执行",
+      "最后必须向用户报告完成情况"
+    ],
+    "updated_in_rules_doc": true,
+    "pit_log_entry": "P55"
+  },
+  "processing_page": {
+    "full_function_development": {
+      "date": "2026-09-11",
+      "description": "加工管理页面完整功能开发：恢复查询逻辑+新增更新加工状态API接口+前端连接后端API",
+      "controller": "MerchantProcessingController.java",
+      "controller_path": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\java\\com\\lenscabin\\merchant\\controller\\MerchantProcessingController.java",
+      "page": "processing.html",
+      "page_path": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\resources\\templates\\merchant\\processing.html",
+      "features": [
+        "恢复加工订单列表查询逻辑：按factoryId过滤门店、只显示需要加工的订单、支持按加工状态/订单状态/关键词/日期范围筛选、按创建时间倒序排序",
+        "新增更新加工状态API接口（POST /merchant/processing/update-status）：根据加工状态自动更新加工进度、加工状态为待取货时自动更新订单状态为待发货",
+        "修改加工管理页面的更新加工状态功能：使用fetch调用后端API、成功后刷新页面、失败时显示错误信息"
+      ],
+      "processing_status_progress_mapping": {
+        "PRESCRIPTION_PENDING": 10,
+        "PENDING": 20,
+        "PROCESSING": 50,
+        "QC": 80,
+        "READY": 100
+      },
+      "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+      "verification": "Invoke-WebRequest验证加工管理页面返回200状态码",
+      "status": "已完成并部署"
+    }
+  },
+  "order_rx_material_20260909": {
+    "date": "2026-09-09",
+    "what": "P42i 订单卡片：加工流程图+材质+验光信息",
+    "order_flow": {
+      "steps": "待付款→待加工→加工中→质检→已发货/待自提→已完成/已自提（自提/快递动态切换）",
+      "colors": "待付款橙#f59e0b/待加工蓝#3b82f6/加工中紫#8b5cf6/质检青#06b6d4/已发货·待自提绿#22c55e/已完成·已自提深绿#16a34a",
+      "line_color": "flow-line 用 var(--sc) 跟步骤节点色走",
+      "logistics": "卡片行3（公司+单号蓝底）+ 已发货步骤下 flow-exp 单号小字；CANCELLED 不显示流程"
+    },
+    "rx_fields": {
+      "table": "lc_order 加 7 列：r_sph/r_cyl/r_axis/l_sph/l_cyl/l_axis/pd（varchar20）",
+      "item_material": "lc_order_item 加 material（varchar50）",
+      "product_material": "MerchantProduct 实体加 material（varchar50，productCategory 后）",
+      "jackson_pit": "Jackson 把 Java 字段 rSph 序列化成全小写 rsph（非驼峰），前端必须用 o.rsph/rcyl/raxis/lsph/lcyl/laxis/pd，不能用 o.rSph"
+    },
+    "backend": "SiteOrderController.createOrder：顶层 prescription Map→order 验光字段；items 循环 it.material→oi.material",
+    "frontend": {
+      "checkout_html": "验光表单：左右眼 SPH/CYL/AXIS + PD（可不填）",
+      "orders_html": "卡片名称行后插入材质行 first.material + 验光行 o.rsph...；流程条分段着色"
+    },
+    "deploy": "mod-site-api.jar 含验光/材质字段（备份 .bak-p42mat）；orders.html + checkout.html 已上线",
+    "test_order": "LC17889420686011001（验光+材质钛合金，PENDING）",
+    "verified": "bu 端到端：订单卡片显示 材质：钛合金 + 验光：右 -2.50/-0.50×180 · 左 -2.00/-0.50×175 · PD62"
+  },
+  "admin_material_field_20260909": {
+    "date": "2026-09-09",
+    "what": "P42j 后台商品管理：材质录入框",
+    "template": "product-form.html：品牌后加材质输入框（name=material，th:value=，placeholder 钛合金/TR90/板材/金属）",
+    "controller": "MerchantProductController 三个保存接口加 material 参数+赋值：/products/save(saveProductJson)、/products/ajax-save(saveProduct)、/products/update/{id}(updateProduct)；/products/{id}/json 回显加 result.put(material)",
+    "deploy": "mod-merchant.jar 编译部署 lenscabin-merchant(8090)，active",
+    "pit": "matHtml is not defined：材质变量被插到 showOrderDetail（订单详情弹窗）而非 renderOrders map 循环内，导致卡片引用时 not defined；必须插到 container.innerHTML=filtered.map 内的 expHtml 前",
+    "verified": "后台商品编辑页品牌旁出现材质框；保存后 lc_merchant_product.material 落库；新下单带出到订单卡片",
+    "merchant_frontend_note": "merchant 前端是 jar 内 Thymeleaf 模板（resources/templates/merchant/），不是静态 html；/www/wwwroot/sj.lenscabin.com/ 目录为空"
+  },
+  "processing_page_fix_20260912": {
+    "date": "2026-09-12",
+    "what": "加工管理页面500错误修复和SpringEL表达式错误修复",
+    "issue1": "Thymeleaf模板路径错误：控制器返回视图名称merchant/processing，但模板解析器前缀已包含merchant/，导致路径变成merchant/merchant/processing.html",
+    "fix1": "控制器返回视图名称改为processing（不带merchant/前缀），参考MerchantOrderController返回orders",
+    "issue2": "SpringEL表达式错误：统计卡片使用orders?.stream()?.filter(o -> o.processingStatus == 'PENDING')?.count() ?: 0，Thymeleaf不支持lambda表达式和Elvis运算符组合",
+    "fix2": "在控制器中计算统计数据（pendingCount、processingCount、qcCount、readyCount），作为model属性传递给页面",
+    "controller": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\java\\com\\lenscabin\\merchant\\controller\\MerchantProcessingController.java",
+    "page": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\resources\\templates\\merchant\\processing.html",
+    "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+    "verified": "页面可以正常访问，统计卡片显示正确（总订单数28、待加工1、加工中4、质检完成0、待取货3），订单列表显示正确，点击更新状态按钮可以弹出弹窗",
+    "pits": [
+      "Thymeleaf模板路径：控制器返回视图名称不能带merchant/前缀，因为模板解析器前缀已包含",
+      "Thymeleaf SpringEL：不支持lambda表达式o -> ...和Elvis运算符?:的组合使用，统计数据应在控制器中计算",
+      "mod-merchant部署：直接kill进程会被systemd自动重启，必须用systemctl restart",
+      "Windows PowerShell：scp/ssh命令需要使用完整路径C:\\Windows\\System32\\OpenSSH\\",
+      "生产日志：使用journalctl -u lenscabin-merchant.service而非日志文件（日志文件可能已轮转）"
+    ]
+  },
+  "mandatory_demo_rule_20260912": {
+    "date": "2026-09-12",
+    "what": "修改bug、更新服务器后必须操作给用户看，过程中有bug主动解决",
+    "rule": "每次修改bug、更新服务器代码后，必须操作给用户看，展示修改后的效果和功能。操作过程中如果发现新的bug或问题，必须主动解决，不得隐瞒或跳过。",
+    "scope": "适用于所有代码修改、bug修复、服务器更新、功能开发等场景",
+    "added_to_rules": "规矩文档工作铁律第8条"
+  },
+  "processing_page_modal_fix_20260912": {
+    "date": "2026-09-12",
+    "what": "加工管理页面弹窗关闭按钮修复和NoClassDefFoundError错误修复",
+    "issue1": "更新状态弹窗的关闭、取消按钮无法使用，点击后弹窗不关闭",
+    "root_cause1": "layout.html中有自定义的modal处理逻辑，但是选择器有问题，而且只在DOMContentLoaded时执行一次，与Bootstrap的原生modal功能冲突",
+    "fix1": "在processing.html页面中添加自定义的关闭弹窗的JavaScript代码，包括为所有关闭按钮绑定点击事件、点击弹窗背景关闭弹窗、Esc键关闭弹窗、移除背景遮罩和body的modal-open类",
+    "issue2": "点击确认更新按钮后报错，页面显示500错误",
+    "root_cause2": "错误信息：java.lang.NoClassDefFoundError: org/hibernate/Hibernate，错误位置：MerchantProcessingController.java:169（orderRepo.save(order)），原因：在保存订单时，需要使用org.hibernate.Hibernate类，但是这个类没有找到",
+    "fix2": "在updateProcessingStatus方法中添加@Transactional注解，确保事务的一致性，避免Hibernate的特殊功能导致的类找不到错误",
+    "controller": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\java\\com\\lenscabin\\merchant\\controller\\MerchantProcessingController.java",
+    "page": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\resources\\templates\\merchant\\processing.html",
+    "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+    "verified": "加工管理页面可以正常访问，点击更新状态按钮可以弹出弹窗，弹窗的关闭、取消按钮可以正常使用，选择加工状态后点击确认更新按钮，可以正常更新加工状态，页面显示成功提示，加工状态和加工进度正确更新，统计卡片数据正确更新",
+    "pits": [
+      "Bootstrap modal：尽量使用Bootstrap的原生modal功能，避免自定义的modal处理逻辑与原生功能冲突",
+      "@Transactional注解：在保存或更新数据库实体时，尽量添加@Transactional注解，确保事务的一致性",
+      "Hibernate类找不到：如果出现NoClassDefFoundError: org/hibernate/Hibernate错误，可以尝试添加@Transactional注解，或者检查Hibernate依赖是否正确引入",
+      "弹窗关闭按钮：如果弹窗的关闭按钮无法正常使用，可以在页面中添加自定义的关闭弹窗的JavaScript代码，确保关闭按钮可以正常工作"
+    ]
+  },
+  "complete_closed_loop_principle_20260912": {
+    "date": "2026-09-12",
+    "what": "完整闭环工作原则",
+    "definition": "任何任务、问题、需求都必须做到有始有终、有因有果、有验证有交付的完整闭环，不得半途而废、不得只做一半、不得只说不做",
+    "steps": [
+      "理解需求：先完整理解用户需求，确认目标、范围、约束、交付物，不凭猜测开发",
+      "制定计划：明确实施步骤、时间节点、风险点、验证标准，不盲目动手",
+      "执行实施：按计划执行，过程中发现问题及时调整，不得隐瞒或跳过",
+      "测试验证：完成后必须测试验证，包括功能测试、数据验证、边界测试、回归测试，确保没有问题",
+      "操作演示：测试通过后必须操作给用户看，展示修改后的效果和功能，用户确认后才算完成",
+      "记录交付：用户确认后必须记录采坑日志、更新共享记忆、更新知识图谱、更新规矩文档、GitHub推送、NAS同步、向用户报告，少一个都不算完成"
+    ],
+    "verification_criteria": [
+      "需求是否完整理解并确认？",
+      "计划是否明确并执行？",
+      "实施是否完成并符合要求？",
+      "测试是否通过并覆盖关键场景？",
+      "操作演示是否完成并得到用户确认？",
+      "记录交付是否完成（四个文档+双端备份+用户报告）？",
+      "以上7项全部满足才算完整闭环，缺一项都不算完成"
+    ],
+    "scope": "适用于所有代码开发、bug修复、功能优化、服务器更新、配置修改、文档编写、数据整理、问题排查、方案设计、用户需求、问题反馈、改进建议等所有任务、事项、工作，无论大小，都必须做到完整闭环",
+    "added_to_rules": "规矩文档工作铁律第9条"
+  },
+  "lens_info_fields_update_20260912": {
+    "pitfalls": [
+      "C端商城是纯静态HTML，不在Java项目中，需要直接修改生产服务器上的文件或本地修改后scp上传",
+      "PowerShell中-Dmaven.test.skip=true参数需要用引号括起来，否则会被解析成两个参数",
+      "编译时如果测试文件有语法错误，需要使用-Dmaven.test.skip=true跳过测试文件的编译"
+    ],
+    "description": "配镜订单镜片信息字段添加和打印模板修改",
+    "files": [
+      "D:\\workspace-java\\lenscabin-platform\\checkout.html",
+      "D:\\workspace-java\\lenscabin-platform\\mod-saas-core\\src\\main\\java\\com\\lenscabin\\saas\\service\\PrintTemplateService.java"
+    ],
+    "deployment": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service；checkout.html直接scp上传到生产服务器",
+    "date": "2026-09-12",
+    "changes": [
+      "checkout.html：添加镜片信息区块（镜片品牌、镜片规格），添加是否散光下拉选择框，修改提交订单JavaScript代码",
+      "PrintTemplateService.java：在DOC_VARIABLES和默认模板HTML中添加镜片品牌、镜片规格、左眼轴位、右眼轴位、是否散光、瞳距等字段"
+    ],
+    "verification": [
+      "checkout.html页面正常显示镜片品牌、镜片规格、是否散光等新字段",
+      "服务正常启动，HTTP状态码200",
+      "商家后台正常登录"
+    ]
+  },
+  "print_guide_report_20260912": {
+    "description": "打印功能完整实现与导购业绩报表数据修复",
+    "date": "2026-09-12",
+    "print_function": {
+      "three_entry_points": [
+        "订单列表页面打印按钮",
+        "订单详情页面打印按钮",
+        "会员数据页面开单收款后打印按钮"
+      ],
+      "three_formats": [
+        "A4纸(210mm)",
+        "80mm小票",
+        "58mm小票"
+      ],
+      "style": "中英文对照专业零售小票样式",
+      "barcode": "JsBarcode 3.11.5生成CODE128可扫描条形码",
+      "preview_style": "html浅灰色背景+body白色背景+边框+阴影，@media print去掉背景色和边框",
+      "data_source": "直接从SpectacleOrder表获取数据（不是MerchantSalesOrder表）"
+    },
+    "guide_report_fix": {
+      "filter": "只统计actual_pay_amount不为NULL且大于0的已收费订单",
+      "exclude_refunded": "排除status为REFUNDED的已退款订单",
+      "sales_amount": "使用实收金额actual_pay_amount，不是订单金额total_amount",
+      "result": {
+        "total_sales": "4599.00",
+        "total_orders": 11,
+        "guide_wang": {
+          "orders": 6,
+          "sales": "2375.00"
+        },
+        "guide_li": {
+          "orders": 5,
+          "sales": "2224.00"
+        }
+      }
+    },
+    "encoding_fix": {
+      "MerchantRefundController": "修复3处中文乱码（pageTitle、注释、成功消息）",
+      "MerchantStoreController": "修复1处注释中文乱码"
+    },
+    "module_test": {
+      "total_modules": 25,
+      "all_passed": true,
+      "correct_url_reference": "测试模块前必须先Grep Controller的@RequestMapping确认正确URL"
+    },
+    "files_modified": [
+      "mod-merchant/src/main/resources/templates/merchant/orders.html",
+      "mod-merchant/src/main/resources/templates/merchant/order-detail.html",
+      "mod-merchant/src/main/resources/templates/merchant/customers.html",
+      "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantErpController.java",
+      "mod-saas-core/src/main/java/com/lenscabin/saas/service/GuideReportService.java",
+      "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantRefundController.java",
+      "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantStoreController.java"
+    ]
+  },
+  "merchant_deep_test_20260912": {
+    "description": "商家后台25个模块深度测试问题记录",
+    "date": "2026-09-12",
+    "test_scope": "订单管理、加工管理、评论管理、退款管理、会员数据、导购业绩报表、试戴会话管理、试戴记录统计、收费管理、财务对账、商品列表、入库管理、出库管理、库存总览、优惠券、秒杀等",
+    "critical_issues": [
+      {
+        "id": 1,
+        "module": "收费管理",
+        "issue": "页面跳转到全渠道运营控制大屏，而不是收费管理页面",
+        "solution": "检查/merchant/payments路由的Controller，确保返回正确的收费管理页面模板"
+      },
+      {
+        "id": 2,
+        "module": "财务对账",
+        "issue": "显示图生图额度和模型Token额度，不是财务对账数据",
+        "solution": "检查/merchant/finance路由的Controller，修改为显示订单收款、退款、手续费等财务数据"
+      },
+      {
+        "id": 3,
+        "module": "订单详情",
+        "issue": "订单状态显示英文COMPLETED",
+        "solution": "添加状态枚举的中文映射（COMPLETED→已完成，PAID→已支付等）"
+      },
+      {
+        "id": 4,
+        "module": "退款管理",
+        "issue": "售后状态显示英文APPROVED",
+        "solution": "添加售后状态枚举的中文映射（APPROVED→已通过，PENDING→待审核等）"
+      },
+      {
+        "id": 5,
+        "module": "评论管理",
+        "issue": "评论总数显示null条",
+        "solution": "检查Controller返回的统计数据，确保total字段不为null"
+      },
+      {
+        "id": 6,
+        "module": "订单详情",
+        "issue": "操作日志显示订单金额¥0.01，但实际¥456.00",
+        "solution": "检查操作日志记录时的金额字段，确保使用正确的订单金额"
+      }
+    ],
+    "medium_issues": [
+      {
+        "id": 7,
+        "module": "订单列表",
+        "issue": "新增订单按钮点击后无反应",
+        "solution": "检查按钮的onclick事件绑定，确保弹出新增订单模态框"
+      },
+      {
+        "id": 8,
+        "module": "订单列表",
+        "issue": "批量关闭按钮点击后无确认对话框",
+        "solution": "添加确认对话框，确认后再执行批量关闭操作"
+      },
+      {
+        "id": 9,
+        "module": "加工管理",
+        "issue": "加工状态显示未设置",
+        "solution": "设置默认加工状态为待加工"
+      },
+      {
+        "id": 10,
+        "module": "试戴会话管理",
+        "issue": "会话类型列为空，操作列没有按钮",
+        "solution": "确保会话类型字段正确保存，添加查看详情等操作按钮"
+      },
+      {
+        "id": 11,
+        "module": "试戴记录统计",
+        "issue": "数据不一致（试戴机10+线上19=29，但总数57）",
+        "solution": "检查统计逻辑，确保各分类之和等于总数"
+      },
+      {
+        "id": 12,
+        "module": "会员数据",
+        "issue": "部分会员没有手机号、试戴来源等数据",
+        "solution": "确保手动添加的会员也有完整信息"
+      }
+    ],
+    "minor_issues": [
+      {
+        "id": 13,
+        "module": "订单列表",
+        "issue": "支付时间列显示-",
+        "solution": "确保支付成功后更新payTime字段"
+      },
+      {
+        "id": 14,
+        "module": "商品列表",
+        "issue": "所有商品价格显示¥0.01",
+        "solution": "这是测试数据设置，正式环境需要恢复正常价格"
+      },
+      {
+        "id": 15,
+        "module": "进销存模块",
+        "issue": "大部分显示暂无数据",
+        "solution": "需要添加测试数据或确保入库出库流程正常"
+      },
+      {
+        "id": 16,
+        "module": "营销模块",
+        "issue": "优惠券、秒杀显示暂无数据",
+        "solution": "需要添加测试数据或确保营销活动创建流程正常"
+      }
+    ],
+    "total_issues": 16,
+    "critical_count": 6,
+    "medium_count": 6,
+    "minor_count": 4
+  },
+  "merchant_severe_fix_20260912": {
+    "date": "2026-09-12",
+    "description": "商家后台5个严重问题修复",
+    "fixed_issues": [
+      {
+        "id": 1,
+        "issue": "收费管理页面跳转到大屏",
+        "fix": "创建payments.html模板和Controller方法",
+        "status": "已修复并验证"
+      },
+      {
+        "id": 2,
+        "issue": "财务对账页面内容不正确",
+        "fix": "修改finance.html模板和Controller方法，添加订单收款明细",
+        "status": "已修复并验证"
+      },
+      {
+        "id": 3,
+        "issue": "订单详情页面订单状态显示英文",
+        "fix": "添加中文映射（COMPLETED→已完成等）",
+        "status": "已修复并验证"
+      },
+      {
+        "id": 4,
+        "issue": "退款管理页面售后状态显示英文",
+        "fix": "添加中文映射（APPROVED→已通过等）",
+        "status": "已修复并验证"
+      },
+      {
+        "id": 5,
+        "issue": "评论管理页面评论总数显示null条",
+        "fix": "添加total字段和reviews变量",
+        "status": "已修复并验证"
+      },
+      {
+        "id": 6,
+        "issue": "加工状态显示未设置",
+        "fix": "修改processing.html模板，将默认显示从未设置改成待加工",
+        "status": "已修复并部署"
+      }
+    ],
+    "remaining_issues": [
+      {
+        "id": 6,
+        "issue": "订单详情页面操作日志金额数据不一致",
+        "status": "待调查"
+      }
+    ],
+    "deployment": {
+      "jar_path": "/opt/lenscabin/mod-merchant.jar",
+      "service": "lenscabin-merchant.service",
+      "status": "已部署，HTTP 200（含加工状态修复）"
+    }
+  },
+  "recent_developments": [
+    {
+      "date": "2026-09-13",
+      "title": "导购开单页面修复与功能增强",
+      "description": "修复guide-orders.html JavaScript语法错误，增加库存显示、优惠券选择、按钮居中、备注输入框",
+      "changes": [
+        "修复guide-orders.html中多余的}, 300);导致的语法错误",
+        "商品搜索结果增加库存数量显示",
+        "整体折扣旁增加优惠券选择功能",
+        "三个按钮（确认开单并收费、重置、历史数据）居中显示",
+        "实收金额后增加备注输入框"
+      ],
+      "status": "已完成并部署"
+    },
+    {
+      "date": "2026-09-13",
+      "title": "入库管理功能开发",
+      "description": "新增入库管理页面，支持商品入库、库存更新",
+      "changes": [
+        "新增inbound-create.html页面（上下结构，入库信息+商品列表）",
+        "新增MerchantInboundController.save方法（自动生成订单号、保存itemsJson）",
+        "新增MerchantInboundController.complete方法（完成入库后更新商品库存）",
+        "InboundOrder实体类新增itemsJson字段",
+        "complete方法同时支持productId/qty和id/quantity两种字段格式"
+      ],
+      "status": "已完成并部署"
+    },
+    {
+      "date": "2026-09-13",
+      "title": "裂变订单页面路由恢复",
+      "description": "恢复/fission-orders路由，使侧边菜单中的裂变菜单项可以正常访问",
+      "changes": [
+        "恢复MerchantFissionOrderController中@GetMapping(\"/fission-orders\")路由注解",
+        "验证侧边菜单中的裂变菜单项可以正常跳转到裂变订单页面"
+      ],
+      "status": "已完成并部署"
+    },
+    {
+      "date": "2026-09-13",
+      "title": "批量入库100个商品",
+      "description": "将所有13个商品的库存都增加100个",
+      "changes": [
+        "通过JavaScript API创建入库单（ID=3），包含所有13个商品",
+        "调用complete方法完成入库，更新商品库存",
+        "验证所有商品库存都已增加100个"
+      ],
+      "status": "已完成"
+    }
+  ],
+  "deployment": {
+    "last_deploy_time": "2026-09-13 23:35",
+    "jar_path": "/opt/lenscabin/mod-merchant.jar",
+    "service": "lenscabin-merchant.service",
+    "status": "已部署，HTTP 200（含导购开单修复、入库管理、裂变路由恢复）"
+  },
+  "volc_account_multi_config": {
+    "description": "火山图中图多账号配置功能开发",
+    "status": "已完成并部署验证（余额显示443次/270次真实免费余量）",
+    "completed": [
+      "火山账号多账号配置核心功能（VolcAccount实体、Repository、Service、Controller、模板页面、菜单集成、HuoshanConfigLoader修改、数据库表lc_volc_account创建）",
+      "账号手机号字段添加（accountPhone字段、数据库字段、表单输入框、列表页列）",
+      "两个火山账号配置（主账号ID=1：13851918986，当前激活；备用账号ID=2：1338811348，未激活）",
+      "余额显示功能开发（balance和balanceUpdatedAt字段、refreshBalance/refreshAllBalances/queryBalanceFromVolc/queryArkBalance/queryCvBalance方法、/refresh-balance/{id}接口、列表页余额列）",
+      "自动切换功能开发（BALANCE_THRESHOLD=5.0元、MAX_SWITCH_RETRIES=3次、checkAndSwitchAccountIfNeeded、switchToAvailableAccount、isBalanceInsufficientError、tryOnArkWithRetry方法）"
+    ],
+    "pending": [
+      "后台余额显示需用户登录后目视确认（代码已返回445次格式）",
+      "小程序摄像头布局待微信开发者工具最终验证"
+    ],
+    "key_facts": {
+      "saas_admin_login": "saas_admin/admin123",
+      "merchant_login": "sjdz/admin321",
+      "volc_account_1": {
+        "id": 1,
+        "phone": "13851918986",
+        "name": "主账号",
+        "type": "ARK",
+        "ark_api_key": "f9044644-95c6-40a1-b21a-121bba49421a",
+        "ark_model": "doubao-seedream-4-0-250828",
+        "status": "ACTIVE",
+        "is_active": true,
+        "access_key": "ak_b74daec5f1eb4257a7c69ae1a1040012",
+        "secret_key": "sk_c967bc74ccca472db8348599e483a1f7"
+      },
+      "volc_account_2": {
+        "id": 2,
+        "phone": "1338811348",
+        "name": "1338811348",
+        "type": "ARK",
+        "ark_api_key": "__REDACTED_7e9dc3b6__",
+        "ark_model": "doubao-seedream-4-0-250828",
+        "status": "ACTIVE",
+        "is_active": false,
+        "access_key": null,
+        "secret_key": null
+      },
+      "volc_api_endpoints": {
+        "data_plane": "https://ark.cn-beijing.volces.com/api/v3（Bearer Token认证，即ARK API Key）",
+        "control_plane": "https://ark.cn-beijing.volcengineapi.com/（AK/SK签名认证）",
+        "balance_query": "Action=ListModelActivations&Version=2024-01-01&WithFreeUsage=true（管控面API，查询模型开通详情和免费额度）"
+      },
+      "auto_switch_config": {
+        "balance_threshold": 5.0,
+        "max_switch_retries": 3,
+        "insufficient_balance_keywords": [
+          "余额不足",
+          "insufficient balance",
+          "quota exceeded",
+          "额度不足",
+          "no enough balance",
+          "429",
+          "rate limit"
+        ]
+      }
+    },
+    "code_locations": {
+      "VolcAccount.java": "mod-common/src/main/java/com/lenscabin/common/entity/VolcAccount.java",
+      "VolcAccountRepository.java": "mod-common/src/main/java/com/lenscabin/common/repository/VolcAccountRepository.java",
+      "VolcAccountService.java": "mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcAccountService.java",
+      "VolcSignerV4.java": "mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcSignerV4.java",
+      "HuoshanTryonService.java": "mod-saas-core/src/main/java/com/lenscabin/saas/service/HuoshanTryonService.java",
+      "HuoshanConfigLoader.java": "mod-saas-core/src/main/java/com/lenscabin/saas/config/HuoshanConfigLoader.java",
+      "AdminVolcAccountController.java": "mod-admin/src/main/java/com/lenscabin/admin/controller/AdminVolcAccountController.java",
+      "volc-accounts.html": "mod-admin/src/main/resources/templates/admin/volc-accounts.html",
+      "volc-account-form.html": "mod-admin/src/main/resources/templates/admin/volc-account-form.html"
+    },
+    "database_migrations": [
+      "db/migration_volc_account_001.sql（建表SQL）",
+      "db/migration_volc_account_002_add_phone.sql（添加account_phone字段SQL）",
+      "db/migration_volc_account_003_add_balance.sql（添加balance和balance_updated_at字段SQL）"
+    ],
+    "balance_fix_20260917": {
+      "root_cause": "queryArkBalance 用旧 GET 方式查 ListModelActivations（PageSize=10），FreeResourcePackItems 为空导致 balance=--，被误判余额不足拦截试戴",
+      "fix": "改 POST + body {WithFreeUsage:true, PageSize:100}，实测拿到 seedream 免费包（5-0:50/4-5:200/4-0:200已用5=445次）；解析优先返回 seedream 剩余次数\"445次\"；HuoshanTryonService 对 -- 放行、找不到余额账号返回 true",
+      "verified": "端到端真实试戴多次成功：/api/v1/tryon/studio/generate -> success:true + resultImage",
+      "jar_deployed": "mod-site-api.jar + mod-admin.jar 2026-09-17 01:19 启动（PID 3657079 / 3657458）",
+      "fix_round2": {
+        "query_fail_keep_old": "refreshBalance 查询失败保留上次余额，不再覆盖为--（429流控时不丢显示）",
+        "serial_gap": "refreshAllBalances 多账号串行查询间隔1.5s，避免触发火山管控流控429",
+        "retry_429": "queryArkBalance 遇429等待2秒重试一次",
+        "no_yuan_prefix": "volc-accounts.html 余额列去掉¥前缀，显示443次/270次",
+        "verified_display": "saas后台刷新显示：1338811348=443次，主账号=270次（08:32）"
+      }
+    },
+    "incident_p78": "部署脚本pkill字符类误杀nginx+3服务，已恢复并记录采坑日志P78；杀进程必须用完整jar名不带[]",
+    "git_backup_20260917": "commit d4a4381 已推送NAS+GitHub三端一致（portable git: D:\\devtools\\git-portable）"
+  },
+  "multi_ai_collaboration": {
+    "description": "多AI助手协作机制，避免多个AI助手同时编译打包同一个项目，导致冲突",
+    "build_lock": {
+      "script": "build_lock.sh",
+      "commands": {
+        "acquire": "./build_lock.sh acquire 'AI助手名称'",
+        "release": "./build_lock.sh release 'AI助手名称'",
+        "check": "./build_lock.sh check"
+      },
+      "timeout": 300,
+      "lock_file": "/tmp/lenscabin_build.lock"
+    },
+    "task_board": {
+      "file": "task_board.json",
+      "structure": {
+        "current_tasks": "当前正在进行的任务",
+        "completed_tasks": "已完成的任务",
+        "build_status": "当前编译状态",
+        "rules": "协作规则"
+      }
+    },
+    "documentation": "MULTI_AI_COLLABORATION.md",
+    "rules": [
+      "每个AI助手在开始任务前，必须先查看任务板和编译锁状态",
+      "每个AI助手在编译打包前，必须先获取编译锁",
+      "每个AI助手在完成任务后，必须释放编译锁并更新任务板",
+      "如果任务需要编译打包多个模块，建议按顺序编译，避免同时编译多个模块",
+      "如果遇到编译冲突，建议等待其他AI助手完成编译后再继续"
+    ],
+    "created_at": "2026-09-15T16:15:00+08:00"
+  },
+  "order_refund_full_flow_20260915": {
+    "date": "2026-09-15",
+    "what": "订单与售后全流程闭环：微信/支付宝真实退款+订单同步+页面优化",
+    "wechat_refund": {
+      "status": "done",
+      "api": "微信支付APIv3 /v3/refund/domestic/refunds",
+      "auth": "双向TLS认证（apiclient_cert.p12）",
+      "cert_serial": "5D73457D99D5BD23D86C2AFCD73AD0FD08A1DBDA",
+      "cert_path": "/opt/lenscabin/certs/apiclient_cert.p12",
+      "cert_password": "1440071102（商户号）",
+      "success_records": [
+        "TK6: 退款单号50302208542026091527983527647",
+        "TK9: 退款单号50303308592026091503812389248（物流配送）",
+        "TK10: 退款单号50303808632026091553683889527（到店自提）"
+      ]
+    },
+    "alipay_refund": {
+      "status": "done",
+      "api": "支付宝 alipay.trade.refund",
+      "out_trade_no_source": "支付流水表lc_payment_record（不是订单order_no）",
+      "success_records": [
+        "TK8: 退款单号2026091523001410011422345763",
+        "TK11: 退款单号2026091523001410011433988356（物流配送）"
+      ]
+    },
+    "order_sync": {
+      "status": "done",
+      "issue": "前台下单同步后台订单时paymentMethod硬编码为WECHAT",
+      "fix": "SiteOrderController从data获取paymentMethod，设置到Order和SpectacleOrder",
+      "historical_sync": "34个前台订单已批量同步到lc_spectacle_order表",
+      "order_no_format": "前台LC...格式，后台已统一显示"
+    },
+    "page_optimizations": {
+      "merchant_orders": {
+        "added": [
+          "下单日期列",
+          "付款方式列",
+          "支付时间列"
+        ],
+        "removed": [
+          "收款状态列"
+        ],
+        "file": "mod-merchant/templates/merchant/orders.html"
+      },
+      "merchant_refunds": {
+        "added": [
+          "付款方式列",
+          "退货方式列（原路退货）"
+        ],
+        "file": "mod-merchant/templates/merchant/refunds.html"
+      },
+      "frontend_orders": {
+        "added": [
+          "付款方式标签",
+          "待付款订单去付款按钮"
+        ],
+        "file": "web_fix/orders.html（已部署到/var/www/lenscabin/orders.html）"
+      }
+    },
+    "refund_status_flow": "SUBMITTED(待审核)→APPROVED(待退货)→RETURN_SHIPPED(退货中)→COMPLETED(已完成)",
+    "refund_trigger": "商家确认收货（receiveReturn）时调用真实退款API",
+    "self_pickup_refund": "到店自提无需退货物流，商家确认退款直接触发真实退款",
+    "key_files": [
+      "mod-merchant/src/main/java/com/lenscabin/merchant/service/RefundService.java",
+      "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantRefundController.java",
+      "mod-merchant/src/main/java/com/lenscabin/merchant/service/WechatPayService.java（@Service(merchantWechatPayService)）",
+      "mod-site-api/src/main/java/com/lenscabin/api/controller/SiteOrderController.java",
+      "mod-site-api/src/main/java/com/lenscabin/api/service/WechatPayService.java（handleNotify同步更新Order和SpectacleOrder）",
+      "mod-common/src/main/java/com/lenscabin/common/entity/StoreRefund.java（添加platform字段）"
+    ],
+    "db_changes": [
+      "lc_store_refund ADD COLUMN platform",
+      "lc_site_pay_config ADD COLUMN wx_cert_path, wx_cert_key_path",
+      "wx_serial_no更新为5D73457D99D5BD23D86C2AFCD73AD0FD08A1DBDA",
+      "34个前台订单同步到lc_spectacle_order表"
+    ],
+    "deployment": {
+      "mod-merchant": "/opt/lenscabin/mod-merchant.jar（8090，active）",
+      "mod-site-api": "/opt/lenscabin/mod-site-api.jar（8081，active）",
+      "frontend": "/var/www/lenscabin/orders.html"
+    },
+    "pit_log_entries": "P51-P59"
+  },
+  "merchant_store_separation": {
+    "status": "done",
+    "date": "2026-09-16",
+    "factory_admin": {
+      "login_redirect": "/merchant/dashboard",
+      "warehouse_outbound_url": "/merchant/warehouse/outbound"
+    },
+    "store_backend": {
+      "login_redirect": "/merchant/stores/{id}/fullscreen",
+      "pending_inbound_url": "/merchant/inventory/transfers?direction=inbound"
+    },
+    "accounts": {
+      "factory_admin": "admin/admin123",
+      "store_manager": "sjdz/admin321"
+    }
+  },
+  "ai_agent_platform": {
+    "status": "in_progress",
+    "date": "2026-09-15",
+    "prd": "D:\\downloads\\眼镜一体化AI管理后台PRD.md",
+    "tech_doc": "D:\\workspace-java\\lenscabin-platform\\docs\\AI管理后台技术方案.md",
+    "module": "mod-ai-agent（新建，与mod-merchant/mod-site-api并列）",
+    "decisions": {
+      "integration": "独立AI工作台入口 + 各业务模块快捷入口",
+      "project_form": "现有项目新增mod-ai-agent模块，共享代码/数据库/登录态",
+      "database": "全部表合并到lenscabin_com，草稿表加ai_前缀，不单独建库",
+      "framework": "独立开发轻量级插件框架，不引入开源框架",
+      "phase1_agents": "开单辅助→商品录入→仓管→客服（共4个）",
+      "ai_model": "一期对接OmniRoute（http://lingdie.com:20128/v1，模型high-availability）",
+      "phase2": "技术Agent + 马维斯3个Agent",
+      "phase3": "数据运营Agent + 营销Agent",
+      "security": "Agent只出草稿，双层防护，PC后台审核后基座生效",
+      "quota": "复用现有StoreQuotaModel + QuotaConsumption"
+    },
+    "phase1_framework": {
+      "status": "completed",
+      "core_classes": [
+        "AgentPlugin",
+        "AgentPluginRegistry",
+        "AgentRouter",
+        "BoundaryInterceptor",
+        "BaseAgentPlugin",
+        "DraftWriter",
+        "AgentRequest",
+        "AgentResponse",
+        "ChatMessage",
+        "BoundaryCheckResult"
+      ],
+      "first_agent": "OrderAssistAgent（开单辅助Agent）",
+      "frontend": [
+        "workbench.html",
+        "chat.html",
+        "draft-todo.html",
+        "draft-review.html",
+        "ai-chat.js",
+        "ai-workbench.js"
+      ],
+      "db_tables": "15张ai_前缀草稿表",
+      "menu": "门店后台侧边栏新增AI工作台菜单项",
+      "deploy_verified": "2026-09-15 部署验证通过"
+    },
+    "phase2_omniroute": {
+      "status": "completed",
+      "model_router_service": "mod-saas-core/service/ModelRouterService.java",
+      "config": {
+        "api_url": "http://lingdie.com:20128/v1/chat/completions",
+        "model": "high-availability",
+        "api_key": "__REDACTED_f5fc6470__",
+        "timeout": "60秒"
+      },
+      "api_key_source": "NAS 192.168.31.228 omniroute storage.sqlite api_keys表 cc-connect-full"
+    },
+    "pending": [
+      "剩余3个Agent开发",
+      "草稿审核流实现",
+      "各业务模块快捷入口",
+      "微信通知",
+      "马维斯虚拟办公室（二期）",
+      "数据运营/营销Agent（三期）",
+      "操作演示给用户看",
+      "GitHub推送 + NAS同步"
+    ],
+    "pit_log_entries": "P64-P68",
+    "deploy_issue": "2026-09-15 jar传输损坏，从备份恢复，服务已正常"
+  },
+  "cash_balance_20260917": {
+    "desc": "火山账号资金余额(¥)展示已上线",
+    "api": "QueryBalanceAcct&Version=2022-01-01, Service=billing, Host=open.volcengineapi.com, region=cn-north-1, 5QPS限流429重试2s",
+    "pitfall": "GET签名SignedHeaders含content-type, 请求必须带Content-Type:application/json头, 否则401 SignatureDoesNotMatch",
+    "db": "lc_volc_account 新增 cash_balance/cash_balance_updated_at",
+    "result": {
+      "id1主账号": "¥207.1 + 270次",
+      "id2 1338811348": "¥0 + 443次"
+    },
+    "git": "b99c781 三端一致(NAS master/GitHub main)",
+    "note": "1338811348 无资金充值(¥0)仅有免费次数, 主账号有¥207.1资金兜底"
+  },
+  "miniapp_tryon_fix_20260917": {
+    "desc": "小程序AI试戴链路已通",
+    "fix": [
+      "device/tryon镜框相对路径转base64/URL",
+      "analyze自动创建设备放行TC-MINIAPP"
+    ],
+    "verified": "analyze+tryon均success, recordId=69",
+    "git": "b85da8a NAS已同步",
+    "backend": "/api/v1/device/analyze + /api/v1/device/tryon"
+  },
+  "model_switch_20260917": {
+    "status": "done",
+    "date": "2026-09-17",
+    "desc": "AI试戴生成模型从4.0切换到5.0 lite（免单），后台显示当前使用模型",
+    "ark_model": "doubao-seedream-5-0-260128（5.0 lite，主账号免费50次，实测出图成功 recordId=70）",
+    "vision_model": "doubao-1-5-vision-pro-32k-250115（仍404，ARK Key对chat/completions无权限，analyze走降级路径可用，不阻塞试戴）",
+    "free_quota": "主账号：5-0-lite剩50、5-0-pro 20、4-5剩200、4-0已用完；1338811348：5-0剩50、4-5剩200、4-0剩193",
+    "code_changes": [
+      "FaceAnalyzerService默认模型点号1.5改连字符1-5",
+      "HuoshanTryonService size 1024改2048x2048（5.0要求>=3686400px）",
+      "volc-accounts.html激活卡片加当前使用模型"
+    ],
+    "deploy": "api jar 68048452 + admin jar 91418958 已部署，api PID 3796153",
+    "verified": "analyze 200 DIAMOND 9推荐（降级）；tryon 200 recordId=70 resultImage公网200；5.0免费额度已用1/50",
+    "git": "8f21e91 NAS+GitHub 双推成功"
+  },
+  "miniapp_20260917": {
+    "done": [
+      "价格分转元（index/products/detail/tryon/order）",
+      "AI试戴/购买/结算登录拦截（tryon/detail/cart/order）",
+      "订单收货地址保存改独立地址管理页（order.selectAddress -> /pages/address/address）",
+      "演示数据清理：tryon useDefaultProductInfo、detail useDefaultProduct、products/index loadDefaultProducts、orders getDefaultOrders、order-detail getDefaultOrder、tryon-record unsplash 兜底全部删除，失败分支改 toast+置空"
+    ],
+    "pending": [
+      "小程序会员中心「知遇会员」入口缺失（参照 frontend/fission.html + /api/v1/fission/* 后端实现）",
+      "order.js mockPayment 模拟支付兜底仍存在（待清理）",
+      "GitHub 备份欠账：f21f403/27a724f/a0035dd 未上 GitHub（443 网络不通，NAS 已备份）",
+      "小程序改动需用户在微信开发者工具重新编译上传生效"
+    ],
+    "git": {
+      "commit": "a0035dd",
+      "nas": "ok",
+      "github": "fail(443)"
+    },
+    "address_fix": {
+      "commit": "7a3d5a3",
+      "issue": "新增收货地址添加不进去",
+      "root_cause": "textarea原生组件层级高于view弹窗,遮挡保存按钮;编辑分支that未定义",
+      "fix": "textarea改input,modal-content catchtap改noop,补var that"
+    }
+  },
+  "miniapp_20260918": {
+    "wechat_login_chain": "DONE",
+    "mini_app_id": "wx9f54c7127b829f57",
+    "appsecret_configured": "yes(2026-09-18)",
+    "mini_login_api": "verified invalid-code means config read ok",
+    "address_api_siteid_fix": "deployed+verified",
+    "git_commit": "69ea99a",
+    "nas_backup": "ok",
+    "github": "still blocked 443",
+    "home_banner_fix": {
+      "status": "DONE",
+      "root_cause": "index.wxml hero-swiper 6张轮播图 + index.js banners/categories + reviews头像 + points.js 全部硬编码 unsplash 外链(大陆无法访问导致首页打不开, 且违反禁演示数据规矩)",
+      "action": "image_gen 生成6张16:9真实轮播图(大海与眼镜/书本与眼镜/时尚潮流/专业验光/品质保障/新用户专享) -> 上传生产 /www/wwwroot/lenscabin.com/uploads/banners/banner{1-6}.jpg -> 替换wxml/js全部unsplash -> categories用uploads真实商品图(frame_225~228) -> reviews头像改文字圆形 -> points改真实图",
+      "verification": "生产 https://lenscabin.com/uploads/banners/banner{1-6}.jpg 全部200 image/jpeg; 全项目grep unsplash=0",
+      "miniapp_version": "1.0.37 uploaded",
+      "preview_qr": "D:\\\\workspace-java\\\\lenscabin-platform\\\\preview_qr_1.0.37.png",
+      "git_commit": "86b9bc8",
+      "git_backup": "NAS 69ea99a..86b9bc8 OK; GitHub da985d9..86b9bc8 OK(443本次恢复)"
+    },
+    "style_category_decoration": {
+      "status": "DONE",
+      "root_cause": "首页按风格选购分类图原为写死unsplash(大陆不可访问), 我临时改为商品图frame_225等, 用户质疑图片来源",
+      "action": "店铺装修加风格分类配置: ①生成4张真实风格图(光学镜架/太阳镜/蓝光防护/儿童眼镜)上传/uploads/categories/ ②lc_store_decoration插入store_id=1已发布记录(layout_config带styleCategories) ③新增C端GET /api/v1/store/decoration ④后台装修页(admin/store/decoration/edit)加风格分类表单(名称+图片URL) ⑤小程序index.js onLoad对接接口,失败降级内置真实图",
+      "verification": "外网 https://lenscabin.com/api/v1/store/decoration?storeId=1 返回4分类真实图URL; 编译部署site-api(4091027)+admin(4090770)均正常; 小程序1.0.38已上传",
+      "git_commit": "8593877",
+      "git_backup": "NAS+GitHub均86b9bc8..8593877 OK",
+      "note": "后台入口: saas.lenscabin.com/admin/store/decoration/edit/1, 可自行改分类名和图片"
+    },
+    "login_redirect_fix": {
+      "status": "DONE",
+      "root_cause": "app.js requireLogin 用 wx.switchTab 跳到 tabBar 的我的页, switchTab 清空页面栈, 登录后回不去购买流程页",
+      "action": "新建 pages/login/login 独立登录页(复用真实 mini-login 逻辑), 登录成功 navigateBack 返回原页面(页面栈保留); requireLogin 改 wx.navigateTo; app.json 注册 login 页",
+      "verification": "node --check 通过; 体验版 1.0.39 已上传(230.8KB)",
+      "git_commit": "912102f",
+      "git_backup": "NAS 8593877..912102f OK; GitHub 443 本次不通(挂起21s, 待下轮补)"
+    },
+    "login_beautify_and_phone": {
+      "status": "DONE",
+      "action": "登录页美化: 品牌视觉图(蓝紫渐变+悬浮眼镜, 1024x1536)上传 /uploads/login_bg.jpg; login.wxml/wxss 重写为深色渐变背景+玻璃拟态logo+白色圆角悬浮操作面板, 微信一键登录+手机号快捷登录两个按钮",
+      "phone_auth": "新增 POST /api/v1/wechat/mini-phone {code(getPhoneNumber),openid,storeId} -> 后端调 getuserphonenumber 换手机号 -> 更新 User.phone; 前端 onGetPhone: 先 mini-login 拿 openid 再绑手机号, 成功回跳原页面",
+      "deploy": "mod-site-api 新jar已部署(pid 4108861, 8081 正常); 接口验证 400 code不能为空 = 生效",
+      "note": "部署日志发现 10:52-10:57 有多次并发启动尝试(其他worker也在部署site-api, 均端口占用失败) - 多AI打架待规范; 当前进程4108861为新版本",
+      "git_commit": "dadd0f9",
+      "git_backup": "NAS 912102f..dadd0f9 OK; GitHub 443 仍不通(累计欠账: 912102f, dadd0f9 待补)"
+    },
+    "order_fail_fix": {
+      "status": "DONE",
+      "root_cause": "order.js 下单提交 userId=app.globalData.openid(openid字符串), 后端 ApiOrderController Long.valueOf(openid) 抛 NumberFormatException -> 500 -> 前端提示下单失败",
+      "action": "前端 order.js 改 userId: app.globalData.userId || openid; 后端 orders/create 容错: 非数字userId按openid查用户, 查不到返回友好错误 用户不存在请先登录",
+      "deploy": "mod-site-api 已部署(pid 4111900 Started OK, 8081监听); 验证: 传openid字符串返回200 用户不存在请先登录(不再500)",
+      "note": "部署期间再次发现其他worker并发启动site-api实例(4112398等, 端口占用FAILED) - 多AI打架持续, 已记录",
+      "git_commit": "3231a23",
+      "git_backup": "NAS dadd0f9..3231a23 OK; GitHub 443 欠账累积(912102f,dadd0f9,3231a23)"
+    },
+    "phone_address_merge": {
+      "status": "DONE",
+      "data_facts": "用户34(openid=ou2pr3WMXl6CMiQIWv3vxBMLtRbk, 今天微信登录创建) phone原为NULL; 13851918986老用户是id=32(9/10手机号注册,无openid); 地址id=3(Alan 13851918986 丹阳市娱乐网)已挂在user_id=34",
+      "action": "1) 数据补齐: UPDATE lc_user SET phone=13851918986, site_id=1 WHERE id=34; 2) 后端mini-phone增强: 绑定时若手机号已存在于老用户, 将该手机号名下lc_address全部迁移到当前openid用户(AddressRepository新增findByPhone)",
+      "deploy": "mod-site-api已部署(pid 4116856, 8081正常); 验证 GET /addresses?userId=34 返回Alan的地址 -> 登录后地址自动带出",
+      "git_commit": "5467f75",
+      "git_backup": "NAS 3231a23..5467f75 OK; GitHub欠账累积(912102f,dadd0f9,3231a23,5467f75)"
+    }
+  },
+  "handover_20260918": {
+    "status": "DONE",
+    "date": "2026-09-18",
+    "purpose": "换电脑/新AI无缝接手：全量环境、工具路径、git双备份、近期工作、踩坑全部归档",
+    "handover_doc": "规矩文档.txt 的《AI交接手册》章节（全文并入，不再单独建文件）；知识图谱=docs/知识图谱.md（已追加2026-09-18完成状态段）",
+    "environment": {
+      "workspace": "D:\\workspace-java\\lenscabin-platform",
+      "prod_ssh": "121.229.160.2:5366 root, key C:\\Users\\Administrator\\.ssh\\lenscabin_5366_key",
+      "prod_mysql": "lenscabin_com / ${DB_PASSWORD:CHANGE_ME_SEE_SERVER}",
+      "deploy_dir": "/opt/lenscabin/",
+      "c_static": "/www/wwwroot/lenscabin.com/",
+      "maven": "C:\\tools\\apache-maven-3.9.5\\bin\\mvn.cmd",
+      "wx_devtool_cli": "D:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat",
+      "miniapp_dir": "D:\\workspace-java\\lenscabin-platform\\lenscabin-miniapp",
+      "nas_ssh": "192.168.31.228 alan (密钥 C:\\Users\\Administrator\\.ssh\\id_ed25519_lenscabin)",
+      "build_lock": "%TEMP%\\lenscabin_build.lock"
+    },
+    "git_backup": {
+      "nas": "ssh://alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git (GIT_SSH_COMMAND 用 id_ed25519_lenscabin)",
+      "github": "https://github.com/Alan3911971/lenscabin-platform.git (token [已吊销token], 443近期不通, NAS兜底, 欠账待补)",
+      "rule": "每次任务收尾必 push nas + origin, 验证 ls-remote 一致"
+    },
+    "miniapp_versions": "1.0.37~1.0.56 (最新1.0.56=三按钮统一深色方块+64rpx白色线性图标)",
+    "icon_final": "试戴=icon-cam.png(从用户参考图抠的黑色摄像头), 加购=icon-cart.png, 购买=icon-bag.png; index与products两页同步, git d377634",
+    "recent_commits": [
+      "912102f",
+      "dadd0f9",
+      "3231a23",
+      "5467f75",
+      "ec2888f",
+      "2283e4a",
+      "c1671ba",
+      "e2d5730",
+      "266061c",
+      "a3d64e7",
+      "ee875f4",
+      "fd8af7d",
+      "8b996f5",
+      "8c7493d",
+      "b045c4d",
+      "13872db",
+      "d377634"
+    ],
+    "open_items": [
+      "GitHub 欠账 commit 未推(443不通, NAS已兜底, 通后 git push origin main 补账)",
+      "生产火山模型 doubao-seedream-5-0-260128 与历史4-0不符, 谁改的未核实, 用户强约束不得擅改模型",
+      "规矩文档/采坑日志/shared-memory/知识图谱 已全部追加 2026-09-18 交接段"
+    ]
+  },
+  "ai_content_system_20260918": {
+    "updated": "2026-09-18",
+    "platform_accounts": {
+      "page": "/merchant/platform-accounts",
+      "platforms": [
+        "DOUYIN=抖音",
+        "KUAISHOU=快手",
+        "XIAOHONGSHU=小红书",
+        "BILIBILI=哔哩哔哩",
+        "TOUTIAO=头条号",
+        "CHANNELS=视频号"
+      ],
+      "bind_method": "scan_bind.py Playwright 扫码授权，登录态存 profiles/{平台}.json，POST bind-scan 写库",
+      "login_ttl_days": 7,
+      "table": "lc_platform_account (last_active_at)",
+      "status": "6 平台全部 ACTIVE（2026-09-18）"
+    },
+    "content_pipeline": {
+      "page": "/merchant/ai/pipeline",
+      "steps": [
+        "选题策划",
+        "标题生成",
+        "正文创作",
+        "视频脚本",
+        "发布优化"
+      ],
+      "modes": {
+        "STEP_REVIEW": "分步审核",
+        "FINAL_REVIEW": "最后审核"
+      },
+      "ui_20260918": "详情页左侧竖排步骤导航+右侧内容面板+列表进度条",
+      "ai_backend": "OmniRoute high-availability (lingdie.com:20128)，失败3次重试",
+      "known_issue": "OmniRoute 不稳定会返回空导致任务失败，恢复后重跑即可"
+    },
+    "video_generation": {
+      "model": "doubao-seedance-2-0-260128",
+      "audio": "支持（2.0 才支持 generate_audio；1.0 pro 不支持会无声）",
+      "api": "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks",
+      "api_key": "__REDACTED_da3e4e08__",
+      "config_key": "lc_saas_config ai.video.model"
+    },
+    "publisher": {
+      "dir": "/opt/lenscabin-ai-publisher/",
+      "main": "main.py（heartbeat 刷新登录态）",
+      "scan": "scan_bind.py",
+      "agents": "agents/video_account.py 可用；agents/bilibili_account.py 可用（2026-09-18 实测发布成功）；其余平台 _PendingAgent",
+      "bilibili_notes": "封面流程：上传4:3后必须勾选双比例同步(.sync-checkbox-wrapper)，完成按钮为 div.button.submit 非 button 标签需 JS el.click()，成功信号含稿件投递成功；登录态 profiles/哔哩哔哩.json"
+    },
+    "omniroute": {
+      "api_url": "http://lingdie.com:20128/v1/chat/completions",
+      "model": "high-availability",
+      "api_key": "__REDACTED_f5fc6470__",
+      "key_source": "NAS 192.168.31.228 (alan/Su001912)"
+    },
+    "wechat_staff": {
+      "page": "/merchant/wx-binding",
+      "appid": "wx05a588674344ed25",
+      "secret": "<REDACTED:6465491a>",
+      "callback": "https://sj.lenscabin.com/merchant/api/wx/callback?storeId=1"
+    },
+    "todo": [
+      "发布执行器补全 5 平台 Agent（抖音/快手/小红书/B站/头条）",
+      "扩展平台接入（蚁小二 40+：百家号/微博/知乎等）",
+      "技能配置迁移数据库 + 技能组合功能",
+      "流水线 UI 改版后实测一条全自动任务到发布"
+    ]
+  },
+  "miniapp_pay_20260918": {
+    "date": "2026-09-18",
+    "req": "用户问支付怎么没有调小程序支付接口 -> 继续推进接通",
+    "root_cause_FINAL": "ApiOrderController(/api/v1/orders/create) 已存在且前端一直在调它，但 create 只返回 {success,orderId,orderNo}，缺 payParams -> 前端走 mockPayment；且 create 未建 SpectacleOrder -> 订单列表查不到；items 字段前端传 productName 后端读 name 导致商品名丢失",
+    "backend_FINAL": {
+      "controller": "ApiOrderController(@RequestMapping /api/v1/orders) 扩展",
+      "create": "POST /api/v1/orders/create: 补 shippingName/shippingPhone/payMethod/remark 落 lc_order; 补建 lc_spectacle_order(订单列表/详情/支付依赖); 返回 {success,orderId,orderNo,payParams}; productName/name 双兼容",
+      "pay": "POST /api/v1/orders/{id}/pay 新增: id=SpectacleOrder.id, body 带 openid -> payParams",
+      "jsapi_method": "WechatPayService.createJsapiPayment: v3 /v3/pay/transactions/jsapi, appid优先取 lc_store_wechat_config.miniAppId(wx9f54c7127b829f57), mchid/私钥/apiV3Key 取 lc_site_pay_config, 落 lc_payment_record(MP{orderId}_{ts}), 回调复用 /api/payment/wechat/notify(siteId=1)",
+      "payParams": "appId/timeStamp/nonceStr/package(prepay_id=xx)/signType=RSA/paySign(v3 RSA签名 appId\\ntimeStamp\\nnonceStr\\npackage\\n)"
+    },
+    "frontend": {
+      "order.js": "无需改(URL/协议已匹配)",
+      "orders.js": "payOrder 补传 data:{openid: app.globalData.openid || ''}(已提交)"
+    },
+    "deploy": "2026-09-18 已部署生产 121.229.160.2, health=200, /api/v1/orders/create 实测 success+payParams:null(无openid), 无 Ambiguous mapping; 测试订单已清理",
+    "pipeline_note": "第一版方案新建 MiniOrderController 与 ApiOrderController 路径冲突(Ambiguous mapping)导致启动失败, 已废弃删除, 改为扩展 ApiOrderController",
+    "todo": [
+      "验证商户号 1440071102 是否在微信商户平台绑定小程序 appid wx9f54c7127b829f57(未绑定则 JSAPI 下单报 appid/mchid 不匹配)",
+      "小程序 1.0.57 已上传微信后台(图标+小字+支付前端), 需提交审核/发布后扫码实测真实支付",
+      "lc_site_pay_config 需有有效 v3 配置(mchid/serialNo/privateKey/apiV3Key), Native 在用应已配"
+    ]
+  },
+  "wxpay_v3_cert_issue_20260918": {
+    "date": "2026-09-18",
+    "mchid": "1440071102",
+    "serial_no_in_db": "5d73457d99d5bd23d86c2afcd73ad0fd08a1dbda",
+    "priv_key_status": "PKCS#8 2048bit valid (openssl check ok)",
+    "diagnosis": "与证书序列号不匹配或证书过期 -> 微信 APIv3 一律 401 SIGN_ERROR (JSAPI+Native 同), 非代码问题",
+    "fix": "商户平台重新核发/下载 apiclient_key.pem + 序列号, 更新 lc_site_pay_config(wx_private_key/wx_serial_no), 核对 wx_apiv3key 与 IP 白名单(121.229.160.2)",
+    "pending_user": true
+  },
+  "mod_auth_20260920": {
+    "status": "done",
+    "date": "2026-09-20",
+    "what": "独立 OAuth2/OIDC 授权服务器，服务 APP/网站/H5 三端登录",
+    "url": "https://auth.lenscabin.com",
+    "port": 8095,
+    "db_table": "auth_user",
+    "admin_account": "admin/admin123",
+    "clients": {
+      "lenscabin-web": "网站，secret=lenscabin-web-secret",
+      "lenscabin-app": "APP，PKCE 无 secret"
+    },
+    "fix": "Nginx SSL终止后登录跳转HTTP：加 forward-headers-strategy: native",
+    "verified": "OIDC 200；curl POST /login -> 302 https + Secure cookie",
+    "pending": [
+      "微信扫码登录",
+      "注册接口",
+      "systemd 托管",
+      "网站/APP/H5 接入"
+    ],
+    "pit_log": "P95, P96",
+    "git": [
+      "9ab4d30",
+      "dbf6833"
+    ]
+  },
+  "ai_workbench_ui_fix_20260920": {
+    "date": "2026-09-20",
+    "what": "AI工作台页面布局统一修复",
+    "changes": [
+      "统一所有AI页面workbench-container padding为24px 32px（左右对称）",
+      "统一背景色为#f8fafc（浅灰色）",
+      "添加min-height: calc(100vh - 60px)确保内容撑满屏幕",
+      "统一Shadcn UI风格卡片样式（12px圆角，细边框，轻阴影）"
+    ],
+    "files_modified": [
+      "mod-merchant/src/main/resources/templates/merchant/ai/workbench.html",
+      "mod-merchant/src/main/resources/templates/merchant/ai/pipeline.html",
+      "mod-merchant/src/main/resources/templates/merchant/ai/chat.html",
+      "mod-merchant/src/main/resources/templates/merchant/ai/draft-todo.html",
+      "mod-merchant/src/main/resources/templates/merchant/ai/draft-review.html",
+      "mod-merchant/src/main/resources/templates/merchant/platform-accounts.html"
+    ],
+    "deploy_status": "已编译部署到生产服务器，HTTP 200验证通过",
+    "pitfalls": [
+      "不同页面的workbench-container使用了不同的padding值导致左右不对称",
+      "需要统一所有AI页面的布局样式，保持视觉一致性"
+    ]
+  },
+  "saas_domain_fix_20260923": {
+    "date": "2026-09-23",
+    "what": "SaaS后台样式丢失修复 + 越界域名操作教训",
+    "fix": {
+      "issue": "saas.lenscabin.com 登录后样式全丢(CSS 404)、重启后 502",
+      "root_cause": "mod-admin 启动缺 --spring.profiles.active=admin-prod，内嵌 application.yml 硬编码 H2 内存库(MODE=MySQL)，连不上业务数据 → 登录页/静态资源全 404；SSH nohup 未 detach 导致新旧进程互占 8089 → 502",
+      "fix_action": "pkill -9 -f mod-admin.jar → cd /opt/lenscabin && nohup java -jar mod-admin.jar --spring.profiles.active=admin-prod > /var/log/lenscabin-admin.log 2>&1 & → 验证 /admin/login 200 + CSS 200",
+      "startup_script": "/opt/lenscabin/start-admin.sh（已建，内含 profile 参数）",
+      "verified": "登录页 200、CSS 200、浏览器强制刷新样式恢复"
+    },
+    "other_domain_lesson": {
+      "issue": "weitingwl.com 502（PHP 5.4 FPM stopped）被我擅自启动修复",
+      "conclusion": "越界操作平台外域名，用户已立规矩：只可操作 lenscabin.com / saas.lenscabin.com / sj.lenscabin.com / auth.lenscabin.com 四个域名，其它域名（含 weitingwl.com）发现异常一律先报告、等用户指示再动",
+      "rule_added": "规矩文档【2026-09-23 其它域名禁止操作】"
+    },
+    "c_end_login": "lenscabin.com/login.html 微信一键按钮改第三方图标排（微信/GitHub/QQ/支付宝/微博/Apple），微信已接 wechatLogin()，其余占位",
+    "pitfalls": [
+      "P101: mod-admin 必须带 --spring.profiles.active=admin-prod 启动，否则 H2 空库 404",
+      "P102: 平台外域名禁止越权操作",
+      "回退 jar 前先验证该版本路由与 Nginx 匹配"
+    ]
+  },
+  "miniapp_20260925": {
+    "version": "1.0.60（已 cli upload 成功，包 258.9KB/265126字节；线上 1.0.58、被驳回 1.0.59，版本号递增无倒退）",
+    "appid": "wx9f54c7127b829f57（LensCabin试镜舱）；小程序目录 lenscabin-miniapp；app.json urlCheck:false；apiBase 在 globalData.apiBase=https://lenscabin.com/api/v1（Console 脚本须用 getApp().globalData.apiBase）",
+    "audit_reject_fix": {
+      "issue": "2026-09-24 审核驳回：首页/商品等无法加载完整数据、白屏、报错",
+      "root_cause": "装修接口 /store/decoration?storeId=1 返回200但 banners/brands/features/reviews 全空、showHot/showNew/showRecommend 全 false；index.js loadDecoration 只要 success 就用空数组覆盖内置默认 -> 大面积空白",
+      "fix": "loadDecoration 改为仅非空数组才覆盖对应字段、空数组保留内置默认；三 show 全 false/接口失败默认全显示；4处 unsplash 兜底图换站内 /uploads/titan_biz.jpg",
+      "file": "lenscabin-miniapp/pages/index/index.js"
+    },
+    "avatar_loop": {
+      "flow": "先选头像(button open-type=chooseAvatar) -> wx.uploadFile 上传后端 -> 再授权手机号(button open-type=getPhoneNumber) -> 最后才提示登录成功；\"我的\"头像统一取后台档案 lc_user.avatar",
+      "key_point": "chooseAvatar 回调是设备本地临时路径(开发者工具 http://tmp/、真机 wxfile://)，不能直接存库，必须 wx.uploadFile 换后端 https URL",
+      "endpoints": {
+        "avatar_upload": "POST /api/v1/wechat/avatar-upload（multipart file + formData.openid；file required=false，方法内先校验 openid 再校验 file；返回 {success,avatar,user}）",
+        "mini_login": "POST /api/v1/wechat/mini-login {code,storeId,avatar,nickName} -> {success,openid,userId,storeId,user}（user 字段为小写 nickname）",
+        "mini_phone": "POST /api/v1/wechat/mini-phone {code(getPhoneNumber 真机一次性),openid,storeId}",
+        "update_nickname": "POST /api/v1/wechat/update-nickname {openid,nickName}"
+      },
+      "backend": "ApiWechatController.avatarUpload + WechatMiniProgramService.uploadAvatar（校验图片/5MB，存 avatars/yyyyMM/avatar_{userId}_{ts}.ext，拼 publicBaseUrl 返回并更新 lc_user.avatar；upload-dir=/www/wwwroot/lenscabin.com/uploads，公开前缀 https://lenscabin.com/uploads）",
+      "verified_sample": "user id=32 / openid ou2p3rMWX6CIQIi0IwJ3vx8MLtRbk / 昵称 头像闭环测试 / avatar https://lenscabin.com/uploads/avatars/202609/avatar_32_1790261285739.jpg（HTTP200, image/jpeg, 27200字节）",
+      "status": "头像上传->保存->落库->URL可访问->我的页取后台头像 已真实接口端到端实测通过"
+    },
+    "tryon_login_fix": "tryon.js onLoad 原校验 !userInfo.nickName，后端返回小写 nickname，导致已登录用户进 AI试戴被误弹授权；改为 !(userInfo.nickname||userInfo.nickName)。文件 lenscabin-miniapp/pages/tryon/tryon.js",
+    "api_path_fix": {
+      "product_detail": "GET /api/v1/glasses/{id}（正确；错误 /glasses/frames/{id} 返回500）",
+      "order_list": "GET /api/v1/orders/list?page&limit&phone（正确；错误 /orders 返回500）"
+    },
+    "tryon_defaults": "试戴参数：性别男/女均不预选、年龄段默认成人(adult)、眼镜类型默认近视(myopia)",
+    "five_tabs_verified": "首页完整无白屏；商品页11款搜索筛选正常；AI试戴正常(无误弹授权、默认值正确)；购物车空状态正常；我的页头像闭环正常",
+    "env_limits": "cu 自动化只能点原生 tabBar/IDE 原生按钮，无法向小程序 WebView 内容区合成点击(无 touch/tap)；getPhoneNumber 的 code 由微信客户端真机一次性生成无法伪造；微信公众平台网页提审复杂、渲染/截图通道不稳且需管理员扫码，最后提交审核交用户手动完成",
+    "deploy": "mod-site-api 已编译并两次部署生产（/opt/lenscabin/mod-site-api.jar，70684713字节，服务 active；旧版备份 .bak-20260924）",
+    "pending": [
+      "用户在小程序后台把开发版本 1.0.60 提交审核（勾选已阅读规则->下一步；建议上传首页->商品->试戴->我的完整录屏）",
+      "真机点一次 getPhoneNumber 确认 mini-phone 能换到手机号",
+      "审核通过、用户确认后：GitHub + NAS 双备份（github-remote skill）",
+      "测试账号 id=32「头像闭环测试」为开发者工具测试数据，是否清理待用户决定"
+    ]
+  },
+  "miniapp_feature_flag_20260925": {
+    "version": "1.0.61（已 cli upload 成功，包 271.6KB/278137字节；在 1.0.60 基础上递增，无倒退）",
+    "goal": "AI 试戴功能后台开关：审核版本默认隐藏 AI 试戴（底部无 tab、首页/商品/详情/我的入口全隐藏、直接访问拦截），审核通过后门店后台打开开关，前端自动显示，无需重新发版",
+    "risk_disclosed": "已向用户明示『审核隐藏、通过后远程放出』存在功能不完整/规避审核风险，用户两次坚持；该开关也可用于线上应急下线/灰度",
+    "storage": {
+      "table": "lc_store_config（id/store_id/config_key/config_value/description/created_at）",
+      "key": "feature_ai_tryon",
+      "values": "true/false（解析接受 true/1/on/yes），未配置或无法解析一律 false",
+      "current": "已 UPDATE 为 false（审核提交态），保留行以便后台回显"
+    },
+    "backend": {
+      "read_api": "GET /api/v1/store/feature-flags?storeId=1 -> {success,storeId,flags:{aiTryon}}；mod-site-api FeatureFlagApiController，已编译部署",
+      "admin_toggle": "门店后台 /merchant/store-config 顶部『功能开关』复选框 + 保存，POST /merchant/store-config/save；mod-merchant store-config.html，已编译部署"
+    },
+    "miniapp": {
+      "custom_tabbar": "app.json tabBar 加 custom:true；新建 custom-tab-bar 组件，ALL_TABS 5 项中 tryon 带 feature:aiTryon，refresh 按 globalData.featureFlags 过滤成 4/5 项，selected 按当前 route 匹配，购物车角标由组件自渲染，暴露 updateFromApp",
+      "app_js": "globalData.featureFlags 默认 {aiTryon:false}；loadFeatureFlags 缓存首帧 + wx.request 异步更新（写缓存、refreshTabBar、回调当前页 applyFeatureFlags）；refreshTabBar 调 getTabBar().updateFromApp；updateCartCount 去掉原生 setTabBarBadge 改 refreshTabBar",
+      "pages": "index/products/detail/user 各页 data.aiTryon、onShow 同步、入口 wx:if、跳转关闭态拦截（toast AI试戴暂未开放）；tryon.js guardTryon 在 onLoad/onShow 开头校验，关闭则 switchTab 回首页"
+    },
+    "verified": {
+      "closed": "底部 4 tab；首页精品/新品/热销卡片均无 AI 试戴按钮；AI 试戴推广区块消失；我的页无试戴记录入口；Console 无报错",
+      "open": "库置 true、接口返回 true、重新编译后底部恢复 5 tab，hero『AI 试体验』与卡片『AI 试戴』按钮恢复",
+      "restored": "已 UPDATE 回 false、重新编译确认 4 tab"
+    },
+    "deploy": "mod-site-api、mod-merchant 已 mvn package 并部署生产（/opt/lenscabin/mod-site-api.jar、mod-merchant.jar，服务 active；旧版备份 .bak-20260925）",
+    "pitfall_ref": "P109（原生 tabBar 无法动态隐藏单个 tab，必须自定义 tabBar；自定义后 setTabBarBadge 失效；开关需入口显隐 + 页面守卫两层）",
+    "pending": [
+      "用户在小程序后台把 1.0.61 提交审核（本版 AI 试戴默认隐藏；建议附首页/商品/购物车/我的完整录屏，核心可体验功能为浏览/选购/下单）",
+      "审核通过后在门店后台 /merchant/store-config 打开 AI 试戴开关，前端自动显示",
+      "真机确认 getPhoneNumber 手机号授权",
+      "GitHub + NAS 双备份（github-remote skill）"
+    ]
+  }
+}

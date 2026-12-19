@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>导购佣金结算 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .cm-table th:nth-child(1){width:104px}
+        .cm-table th:nth-child(2){width:130px}
+        .cm-table th:nth-child(3){width:96px}
+        .cm-table th:nth-child(4){width:130px}
+        .cm-table th:nth-child(5){width:120px}
+        .cm-table th:nth-child(6){width:96px}
+        .cm-table th:nth-child(7){width:150px}
+        .cm-amt { color: var(--sp-brand-deep); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('导购佣金结算')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购佣金结算</div>
+                    <div class="sp-sub">按周期统计门店订单并生成导购佣金，比例为 5%</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回概览</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card border-0 mb-3">
+                <form class="sp-filter-row" th:action="@{/admin/store/finance/calculate}" method="post">
+                    <div class="fld">
+                        <label>结算周期</label>
+                        <input type="month" name="period" class="form-control" style="width:180px" placeholder="2026-08">
+                    </div>
+                    <div class="acts">
+                        <button class="btn btn-primary"><i class="fas fa-calculator"></i> 计算佣金</button>
+                    </div>
+                    <span class="sp-count" style="margin-left:auto">按所选周期统计门店订单，生成 5% 导购佣金记录</span>
+                </form>
+            </div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(commissions)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(commissions)} 条佣金记录|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table cm-table">
+                        <thead><tr>
+                            <th>导购</th><th class="text-end">订单金额</th><th class="text-end">佣金比例</th><th class="text-end">佣金金额</th><th>周期</th><th>状态</th><th>生成时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="c : ${commissions}">
+                                <td th:text="|导购 ${c.guideId}|">-</td>
+                                <td class="num text-end" th:text="|¥${c.orderAmount}|">-</td>
+                                <td class="num text-end" th:text="${c.commissionRate != null ? #numbers.formatPercent(c.commissionRate, 0) : '—'}">-</td>
+                                <td class="sp-money text-end cm-amt" th:text="|¥${c.commissionAmount}|">-</td>
+                                <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${c.period}">-</td>
+                                <td>
+                                    <span th:if="${c.status == 'PENDING'}" class="badge-tag is-amber">待结算</span>
+                                    <span th:if="${c.status == 'SETTLED'}" class="badge-tag is-blue">已结算</span>
+                                    <span th:if="${c.status == 'PAID'}" class="badge-tag is-brand">已支付</span>
+                                    <span th:unless="${c.status == 'PENDING' or c.status == 'SETTLED' or c.status == 'PAID'}" class="badge-tag" th:text="${c.status}">-</span>
+                                </td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(c.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(commissions)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-hand-holding-dollar"></i></div>
+                    <div class="e-title">还没有佣金记录</div>
+                    <div class="e-desc">选择结算周期后点「计算佣金」，系统按订单金额生成 5% 佣金</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回财务概览</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

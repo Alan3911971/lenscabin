@@ -1,0 +1,1004 @@
+/* ==========================================================================
+   LensCabin SaaS 后台 · V2 作战台版面层（ops console）
+   --------------------------------------------------------------------------
+   来源：_preview/_design/v2-ops-console.css（商家后台已生产验证的同一套版面规则）
+   适配：作用域 .merchant-content -> .admin-content，规则内容与顺序零改动，
+        因此 SaaS 页与商家页视觉完全同源，不产生第二套设计语言。
+   依赖：layout-v2.css 的 .pv2 骨架类（页头/KPI/面板/筛选/分页/表单）
+   约束：纯 CSS 增量层，不改 DOM、不改 JS、不伪造数据
+   加载：admin/layout.html head 末尾（store-spec.css 之后）
+   ========================================================================== */
+
+/* ── 1. 局部令牌（不依赖 design-v2-system 是否先加载） ── */
+.admin-content {
+    --oc-bg: #EDF2F1;
+    --oc-card: #FFFFFF;
+    --oc-soft: #EAF4F1;
+    --oc-soft2: #F4F9F7;
+    --oc-line: #DFEAE7;
+    --oc-line-2: #C7D8D3;
+    --oc-ink: #0F1728;
+    --oc-ink-2: #527168;
+    /* 10.5–12.5px 小字实际落点（面板 meta / 空状态 / 卡内第二行），
+       原 #6B847C 在白卡上仅 4.03:1、浅画布上 3.74:1，均低于 AA 4.5。
+       压深到 #5C7570：白卡 4.96:1、画布 4.60:1。别改回去。 */
+    --oc-ink-3: #5C7570;
+    --oc-brand: #0E7A6B;
+    --oc-brand-deep: #0A5F54;
+    --oc-info: #0E7490;
+    --oc-warn: #966000;
+    --oc-danger: #C62828;
+    --oc-info-soft: #E6F4F7;
+    --oc-warn-soft: #FFF6E6;
+    --oc-danger-soft: #FDECEA;
+    --oc-r: 12px;
+    --oc-shadow: 0 1px 2px rgba(15, 23, 40, .06), 0 10px 22px -16px rgba(14, 122, 107, .30);
+    --oc-mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    --oc-sans: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+    padding: 18px 22px 28px !important;
+    background: var(--oc-bg);
+    color: var(--oc-ink);
+    font-family: var(--oc-sans);
+}
+
+/* ── 1.1 夜间映射：V2 层自带的 --oc-* 原本只有浅色一套，深色主题下
+       会出现「近黑标题落在近黑画布」「浅字落在白卡」两类失效
+       （实测 pv2-title 1.04:1、表格正文 1.12:1）。此处按项目既有夜间
+       色板补齐，只换令牌值，不动任何版面规则。 ── */
+html[data-theme="dark"] .admin-content {
+    --oc-bg: #0C1416;
+    --oc-card: var(--surface);
+    --oc-soft: #1A2A28;
+    --oc-soft2: #16211F;
+    --oc-line: #26332F;
+    --oc-line-2: #35473F;
+    --oc-ink: var(--text);
+    --oc-ink-2: #9FB2B0;
+    --oc-ink-3: #8FA8A0;
+    --oc-brand: #34B39B;
+    --oc-brand-deep: #7FD8C4;
+    --oc-info: #4FB3CC;
+    --oc-warn: #E0A33A;
+    --oc-danger: #F0776A;
+    --oc-info-soft: #12333B;
+    --oc-warn-soft: #33280F;
+    --oc-danger-soft: #331B18;
+    --oc-primary-soft: #1A2740;
+    --oc-violet-soft: #26192E;
+    --oc-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 22px -16px rgba(0, 0, 0, .7);
+}
+
+/* ── 1.2 夜间补丁：本节以下所有规则只作用于夜间。
+       V2 层正文里有 54 条规则把「表面/描边/胶囊」写成了浅色字面量
+       （如卡头 #FCFDFC、表头 #F7FAF9、默认徽章 #EFF3F2、分页禁选 #F4F7F6），
+       夜间不改就会「浅字落白底」。这里按语义归并成几组令牌等价值，
+       浅色主题一个字节不动。 ── */
+html[data-theme="dark"] .admin-content .pv2-panel-hd,
+html[data-theme="dark"] .admin-content .card-header {
+    background: var(--oc-soft2) !important;
+}
+
+html[data-theme="dark"] .admin-content .pv2-stat:has(.is-accent) {
+    background: linear-gradient(180deg, var(--oc-soft2) 0%, var(--oc-card) 68%) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > thead > tr > th,
+html[data-theme="dark"] .admin-content .admin-table > thead > tr > th:last-child,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > thead > tr > th,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > thead > tr > th:last-child {
+    background: var(--oc-soft2) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr:hover > td,
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr:hover > td:last-child,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr:hover > td,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr:hover > td:last-child,
+html[data-theme="dark"] .admin-content .pagination .page-item.disabled .page-link {
+    background: var(--oc-soft) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr > td,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr > td {
+    border-bottom-color: var(--oc-line) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table .progress { background: var(--oc-soft) !important; }
+
+/* 中性胶囊：默认徽章 / 深色徽章 / 次要徽章
+   注意必须 :not() 掉带语义的状态类——本条特异性(0,3,1)高于
+   .status-badge.status-pending(0,3,0)，否则会把琥珀/青色状态压成灰。 */
+html[data-theme="dark"] .admin-content .status-badge:not(.status-pending):not(.status-processing):not(.status-delivery):not(.status-completed):not(.status-paid):not(.status-refunded),
+html[data-theme="dark"] .admin-content .badge.bg-dark,
+html[data-theme="dark"] .admin-content .badge.bg-secondary,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#5f6368"] {
+    background: var(--oc-soft) !important;
+    color: var(--oc-ink-2) !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 蓝紫系胶囊：已退款 / 主色 / 蓝底状态 */
+html[data-theme="dark"] .admin-content .status-badge.status-refunded,
+html[data-theme="dark"] .admin-content .badge.bg-primary,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#3f51b5"],
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#0b5fd0"] {
+    background: var(--oc-primary-soft) !important;
+    color: #A9BDF2 !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+html[data-theme="dark"] .admin-content .status-badge.status-delivery,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#9c27b0"] {
+    background: var(--oc-violet-soft) !important;
+    color: #C6A7EE !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 红系：底色已是 --oc-danger-soft，只需把字面量文字色换成夜间危险色 */
+html[data-theme="dark"] .admin-content .badge.bg-danger,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#e91e63"],
+html[data-theme="dark"] .admin-content .alert-danger {
+    color: var(--oc-danger) !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+html[data-theme="dark"] .admin-content .alert-info,
+html[data-theme="dark"] .admin-content .alert-warning,
+html[data-theme="dark"] .admin-content .alert-success,
+html[data-theme="dark"] .admin-content .badge.bg-info,
+html[data-theme="dark"] .admin-content .badge.bg-warning,
+html[data-theme="dark"] .admin-content .badge.bg-success {
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 品牌填充：夜间 --oc-brand 提亮到 #34B39B 后白字只剩 2.6:1，
+   填充改回 #0E7A6B（白字 4.63:1）；文字场景仍走提亮后的 --oc-brand。 */
+html[data-theme="dark"] .admin-content .btn-primary,
+html[data-theme="dark"] .admin-content .pagination .page-item.active .page-link {
+    background: #0E7A6B !important;
+    border-color: #0E7A6B !important;
+}
+
+html[data-theme="dark"] .admin-content .pv2-count,
+html[data-theme="dark"] .admin-content .card:hover,
+html[data-theme="dark"] .admin-content .pv2-stat:hover,
+html[data-theme="dark"] .admin-content .admin-table .form-check-input,
+html[data-theme="dark"] .admin-content .btn-outline-secondary:hover,
+html[data-theme="dark"] .admin-content .pagination .page-link:hover {
+    border-color: var(--oc-line-2) !important;
+}
+
+/* ── 2. 页头：标题 + 计数 chip + 副标题 / 右侧操作 ── */
+.admin-content .pv2-head {
+    display: flex !important;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 2px 0 16px !important;
+    margin: 0 0 16px !important;
+    border-bottom: 1px solid var(--oc-line);
+}
+.admin-content .pv2-head-titles { min-width: 0; }
+.admin-content .pv2-title {
+    margin: 0 !important;
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    letter-spacing: -.3px !important;
+    color: var(--oc-ink) !important;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.admin-content .pv2-title > i {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    background: var(--oc-soft); color: var(--oc-brand);
+    display: inline-grid; place-items: center; font-size: 13px !important;
+}
+.admin-content .pv2-count {
+    font: 700 10.5px var(--oc-mono) !important;
+    letter-spacing: .3px; color: var(--oc-brand) !important;
+    background: var(--oc-soft) !important;
+    border: 1px solid #D3E8E2;
+    border-radius: 999px !important;
+    padding: 3px 9px !important;
+    white-space: nowrap;
+}
+.admin-content .pv2-sub {
+    margin: 6px 0 0 !important;
+    font-size: 12.5px !important;
+    line-height: 1.65 !important;
+    color: var(--oc-ink-2) !important;
+    max-width: 82ch;
+}
+.admin-content .pv2-sub b {
+    color: var(--oc-ink); font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.admin-content .pv2-head-actions {
+    display: flex !important; align-items: center; gap: 8px !important; flex: none;
+}
+.admin-content .pv2-head-actions .btn,
+.admin-content .pv2-head-actions a.btn {
+    height: 34px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 13px !important; border-radius: 8px !important;
+    font-size: 12.5px !important; font-weight: 700 !important;
+    white-space: nowrap;
+}
+
+/* ── 3. KPI：一整条被竖线切分 → 独立卡片阵列 ── */
+.admin-content .pv2-stats {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)) !important;
+    gap: 12px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 0 16px !important;
+    overflow: visible !important;
+}
+.admin-content .pv2-stat {
+    position: relative;
+    display: flex !important;
+    flex-direction: column;      /* 与 workbench V2 一致：标签在上、数值在下 */
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    min-height: 84px;
+    padding: 13px 15px 14px !important;
+    background: var(--oc-card) !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow);
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.admin-content .pv2-stat:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 4px 18px -10px rgba(14, 122, 107, .45);
+}
+.admin-content .pv2-stat::before {
+    content: ""; position: absolute; left: 15px; right: 15px; top: 0;
+    height: 2px; border-radius: 0 0 2px 2px;
+    background: var(--oc-line-2);
+}
+.admin-content .pv2-stat-lbl {
+    font-size: 11.5px !important;
+    font-weight: 600;
+    letter-spacing: .2px;
+    color: var(--oc-ink-2) !important;
+    white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+}
+.admin-content .pv2-stat-val {
+    font-size: 25px !important;
+    font-weight: 700 !important;
+    line-height: 1.06 !important;
+    letter-spacing: -.6px;
+    color: var(--oc-ink) !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+    margin-top: auto;
+}
+.admin-content .pv2-stat-val.is-accent { color: var(--oc-brand) !important; }
+.admin-content .pv2-stat:has(.is-accent) {
+    background: linear-gradient(180deg, #F2FAF8 0%, #FFFFFF 68%) !important;
+}
+.admin-content .pv2-stat:has(.is-accent)::before { background: var(--oc-brand); }
+
+/* ── 4. 面板：卡片化 + 卡头（竖条 + 标题 + 右侧 meta） ── */
+.admin-content .pv2-panel {
+    background: var(--oc-card) !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--oc-shadow) !important;
+    margin-bottom: 16px !important;
+    overflow: hidden;
+}
+.admin-content .pv2-panel-hd {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 16px !important;
+    background: #FCFDFC !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+}
+.admin-content .pv2-panel-title {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: var(--oc-ink) !important;
+    letter-spacing: -.1px;
+}
+.admin-content .pv2-panel-title::before {
+    content: ""; width: 3px; height: 14px; border-radius: 2px;
+    background: var(--oc-brand); flex: none;
+}
+.admin-content .pv2-panel-title > i { display: none; }   /* 竖条取代图标，减少噪音 */
+.admin-content .pv2-panel-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.admin-content .pv2-panel-meta {
+    font: 700 10.5px var(--oc-mono) !important;
+    letter-spacing: .3px;
+    color: var(--oc-ink-3) !important;
+    background: var(--oc-soft2);
+    border: 1px solid var(--oc-line);
+    border-radius: 999px;
+    padding: 3px 9px;
+}
+.admin-content .pv2-panel-bd { padding: 16px 16px 18px !important; }
+.admin-content .pv2-panel-bd.is-flush { padding: 0 !important; }
+
+/* ── 5. 筛选：6 列挤压 → 4 列舒适栅格 + 36px 控件 ── */
+.admin-content .pv2-filters .pv2-panel-bd { padding: 14px 16px 16px !important; }
+.admin-content .pv2-filters form.row,
+.admin-content .pv2-filters .row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 12px 14px !important;
+    margin: 0 !important;
+}
+.admin-content .pv2-filters [class*="col-"] {
+    width: auto !important; max-width: none !important;
+    flex: none !important; padding: 0 !important; margin: 0 !important;
+}
+.admin-content .pv2-filters .col-md-4,
+.admin-content .pv2-filters .col-md-5,
+.admin-content .pv2-filters .col-md-6 { grid-column: span 2; }
+.admin-content .pv2-filters .text-end {
+    grid-column: 1 / -1;
+    display: flex !important; justify-content: flex-end; align-items: center; gap: 8px;
+    padding-top: 4px !important;
+    margin-top: 2px;
+    border-top: 1px dashed var(--oc-line);
+}
+.admin-content .pv2-filters .form-label {
+    margin: 0 0 5px !important;
+    font-size: 11px !important;
+    font-weight: 600;
+    letter-spacing: .2px;
+    color: var(--oc-ink-2) !important;
+}
+.admin-content .pv2-filters .form-control,
+.admin-content .pv2-filters .form-select,
+.admin-content .pv2-filters .input-group-text {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--oc-line-2) !important;
+    background: var(--oc-card) !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+}
+.admin-content .pv2-filters .input-group .form-control:first-child { border-radius: 8px 0 0 8px !important; }
+.admin-content .pv2-filters .input-group .form-control:last-child { border-radius: 0 8px 8px 0 !important; }
+.admin-content .pv2-filters .form-control:focus,
+.admin-content .pv2-filters .form-select:focus {
+    border-color: var(--oc-brand) !important;
+    box-shadow: 0 0 0 3px rgba(14, 122, 107, .13) !important;
+    outline: none !important;
+}
+.admin-content .pv2-filters .btn { height: 36px; padding: 0 14px !important; font-size: 12.5px !important; border-radius: 8px !important; }
+
+/* ── 6. 表格：作战台密度与层级 ── */
+.admin-content .pv2-panel .table-responsive { scrollbar-width: thin; }
+.admin-content .pv2-panel .table-responsive::-webkit-scrollbar { height: 9px; }
+.admin-content .pv2-panel .table-responsive::-webkit-scrollbar-thumb {
+    background: #CBD9D5; border-radius: 5px;
+}
+.admin-content .admin-table,
+.admin-content .order-table {
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.admin-content .admin-table > thead > tr > th {
+    position: sticky; top: 0; z-index: 2;
+    height: 40px;
+    padding: 0 12px !important;
+    background: #F7FAF9 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: .4px;
+    color: var(--oc-ink-2) !important;
+    text-transform: none;
+    white-space: nowrap;
+}
+.admin-content .admin-table > tbody > tr > td {
+    height: 54px;
+    padding: 8px 12px !important;
+    border: 0 !important;
+    border-bottom: 1px solid #EEF4F2 !important;
+    vertical-align: middle !important;
+    background: transparent;
+}
+.admin-content .admin-table > tbody > tr:last-child > td { border-bottom: 0 !important; }
+.admin-content .admin-table > tbody > tr:hover > td { background: #F7FBFA !important; }
+.admin-content .admin-table .small { font-size: 11.5px !important; }
+.admin-content .admin-table .font-monospace,
+.admin-content .admin-table a.font-monospace {
+    font-family: var(--oc-mono) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: -.2px;
+}
+.admin-content .admin-table .amount-cell,
+.admin-content .admin-table .text-end.amount-cell {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+.admin-content .admin-table .text-danger.amount-cell { color: #B3261E !important; }
+.admin-content .admin-table .text-success.amount-cell { color: var(--oc-brand-deep) !important; }
+
+/* 加工进度：细条 + 语义色统一 */
+.admin-content .admin-table .progress {
+    height: 5px !important; width: 74px !important;
+    border-radius: 3px; background: #E7EFEC !important;
+}
+.admin-content .admin-table .progress-bar { border-radius: 3px; }
+.admin-content .admin-table .progress-bar.bg-primary { background: var(--oc-brand) !important; }
+.admin-content .admin-table .progress-bar.bg-success { background: #16866F !important; }
+.admin-content .admin-table .progress-bar.bg-warning { background: #D89A2B !important; }
+
+/* ── 7. 状态徽标：语义化 soft 底 + 深字（含内联杂色映射） ── */
+.admin-content .status-badge {
+    display: inline-flex !important; align-items: center;
+    height: 21px;
+    padding: 0 8px !important;
+    border-radius: 6px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: .1px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    background: #EFF3F2; color: var(--oc-ink-2);
+}
+.admin-content .status-badge.status-pending { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2; }
+.admin-content .status-badge.status-processing { background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF; }
+.admin-content .status-badge.status-delivery { background: #EFEBFA !important; color: #5B4A9E !important; border-color: #DED6F2; }
+.admin-content .status-badge.status-completed,
+.admin-content .status-badge.status-paid { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2; }
+.admin-content .status-badge.status-refunded { background: #F1F3F5 !important; color: #5A6672 !important; border-color: #E1E6EA; }
+
+/* 内联杂色 → 语义 soft（模板里 th:if 分支配的固定色） */
+.admin-content .status-badge[style*="background:#5f6368"] { background: #EFF3F2 !important; color: #55625C !important; border-color: #E1E8E5 !important; }
+.admin-content .status-badge[style*="background:#3f51b5"] { background: #E9EEFB !important; color: #33459B !important; border-color: #D6DEF6 !important; }
+.admin-content .status-badge[style*="background:#e91e63"] { background: #FDECEF !important; color: #B01942 !important; border-color: #F8D8DF !important; }
+.admin-content .status-badge[style*="background:#2e7d32"] { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.admin-content .status-badge[style*="background:#b45309"] { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important; }
+.admin-content .status-badge[style*="background:#067f45"] { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.admin-content .status-badge[style*="background:#0b5fd0"] { background: #E9F0FC !important; color: #134C9E !important; border-color: #D6E2F7 !important; }
+.admin-content .status-badge[style*="background:#9c27b0"] { background: #F5EAF8 !important; color: #7A2C8C !important; border-color: #EBD9F0 !important; }
+
+/* ── 8. 操作列：sticky 右固定 + 28px 方形图标按钮（原来挤成两行） ── */
+.admin-content .admin-table > thead > tr > th:last-child,
+.admin-content .admin-table > tbody > tr > td:last-child {
+    position: sticky; right: 0; z-index: 3;
+    background: var(--oc-card) !important;
+    box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .35);
+    white-space: nowrap;
+    text-align: right;
+    padding: 6px 12px 6px 8px !important;
+}
+.admin-content .admin-table > thead > tr > th:last-child { background: #F7FAF9 !important; }
+.admin-content .admin-table > tbody > tr:hover > td:last-child { background: #F7FBFA !important; }
+.admin-content .admin-table td:last-child > .btn {
+    width: 27px !important; height: 27px !important; padding: 0 !important;
+    min-width: 0;
+    display: inline-grid !important; place-items: center;
+    border-radius: 7px !important;
+    font-size: 11px !important;
+    margin: 2px 0 2px 3px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--oc-ink-3) !important;
+    vertical-align: middle;
+    transition: all .14s ease;
+}
+.admin-content .admin-table td:last-child > .btn:hover {
+    border-color: #CFE2DD !important;
+    color: var(--oc-brand) !important;
+    background: var(--oc-soft) !important;
+}
+.admin-content .admin-table td:last-child > .btn-outline-primary:hover { border-color: var(--oc-brand) !important; color: var(--oc-brand) !important; }
+.admin-content .admin-table td:last-child > .btn-outline-success:hover { border-color: #16866F !important; color: #16866F !important; }
+.admin-content .admin-table td:last-child > .btn-outline-danger:hover { border-color: var(--oc-danger) !important; color: var(--oc-danger) !important; }
+
+/* 表格内复选框 */
+.admin-content .admin-table .form-check-input {
+    width: 15px !important; height: 15px !important; margin: 0 !important;
+    border: 1px solid #B9CCC7 !important; border-radius: 4px !important;
+    cursor: pointer;
+}
+.admin-content .admin-table .form-check-input:checked {
+    background-color: var(--oc-brand) !important; border-color: var(--oc-brand) !important;
+}
+
+/* ── 9. 通用按钮 / 链接在内容区的统一 ── */
+.admin-content .btn { border-radius: 8px !important; font-weight: 600; }
+.admin-content .btn-sm { font-size: 12.5px !important; }
+.admin-content .btn-primary,
+.admin-content .btn-success {
+    background: var(--oc-brand) !important; border-color: var(--oc-brand) !important;
+    color: #fff !important;
+}
+.admin-content .btn-primary:hover,
+.admin-content .btn-success:hover { background: var(--oc-brand-deep) !important; border-color: var(--oc-brand-deep) !important; }
+.admin-content .btn-outline-primary { color: var(--oc-brand) !important; border-color: var(--oc-line-2) !important; }
+.admin-content .btn-outline-primary:hover { background: var(--oc-soft) !important; border-color: var(--oc-brand) !important; color: var(--oc-brand-deep) !important; }
+.admin-content .btn-outline-secondary { color: var(--oc-ink-2) !important; border-color: var(--oc-line-2) !important; background: var(--oc-card) !important; }
+.admin-content .btn-outline-secondary:hover { background: var(--oc-soft2) !important; border-color: #B9CCC7 !important; color: var(--oc-ink) !important; }
+.admin-content .text-primary { color: var(--oc-brand) !important; }
+
+/* ── 10. 表单控件在面板内的通用高度（非筛选区） ── */
+.admin-content .pv2-panel .form-control,
+.admin-content .pv2-panel .form-select { border-color: var(--oc-line-2); border-radius: 8px; font-size: 12.5px; }
+.admin-content .pv2-panel .form-control:focus,
+.admin-content .pv2-panel .form-select:focus {
+    border-color: var(--oc-brand); box-shadow: 0 0 0 3px rgba(14, 122, 107, .13);
+}
+
+/* ── 11. 空状态（tbody 无数据时的占位行，仅视觉强化） ── */
+.admin-content .admin-table > tbody > tr > td[colspan] {
+    padding: 34px 12px !important;
+    text-align: center;
+    color: var(--oc-ink-3) !important;
+    font-size: 12.5px;
+}
+
+
+
+/* ==========================================================================
+   13. 通用元素层：Bootstrap 原色徽标 / 裸表格 / 卡片 / 分页 / 提示条 / 标签页
+   说明：这 143 页里有相当一部分不是 pv2 结构，而是 Bootstrap 原生 .card/.table/.badge，
+        逐页改 DOM 不现实，先把「元素级」统一到 V2 语言（不改结构与交互）。
+   ========================================================================== */
+
+/* 13.1 徽标：bg-dark/bg-danger 等原色 → V2 soft 语义（bg-dark 黑底是最大视觉噪音） */
+.admin-content .badge {
+    display: inline-flex !important; align-items: center;
+    height: 21px; padding: 0 8px !important;
+    border-radius: 6px !important;
+    font-size: 11px !important; font-weight: 700 !important; line-height: 1 !important;
+    letter-spacing: .1px; border: 1px solid transparent;
+}
+.admin-content .badge.bg-dark {
+    background: #EFF3F2 !important; color: #55625C !important; border-color: #E1E8E5 !important;
+}
+.admin-content .badge.bg-danger {
+    background: var(--oc-danger-soft) !important; color: #B3261E !important; border-color: #F8D8DF !important;
+}
+.admin-content .badge.bg-success {
+    background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important;
+}
+.admin-content .badge.bg-warning {
+    background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important;
+}
+.admin-content .badge.bg-info {
+    background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF !important;
+}
+.admin-content .badge.bg-primary {
+    background: #E9EEFB !important; color: #33459B !important; border-color: #D6DEF6 !important;
+}
+.admin-content .badge.bg-secondary {
+    background: #EEF2F1 !important; color: #5F6B72 !important; border-color: #E1E8E5 !important;
+}
+
+/* 13.2 裸表格（非 admin-table）→ 同一套作战台表格 */
+.admin-content .table:not(.admin-table):not(.order-table) {
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    color: var(--oc-ink) !important;
+    border-collapse: separate; border-spacing: 0;
+}
+.admin-content .table:not(.admin-table) > thead > tr > th {
+    height: 38px; padding: 0 12px !important;
+    background: #F7FAF9 !important; border: 0 !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 11px !important; font-weight: 600 !important; letter-spacing: .4px;
+    color: var(--oc-ink-2) !important; white-space: nowrap; vertical-align: middle;
+}
+.admin-content .table:not(.admin-table) > tbody > tr > td {
+    height: 48px; padding: 8px 12px !important;
+    border: 0 !important; border-bottom: 1px solid #EEF4F2 !important;
+    vertical-align: middle !important; background: transparent;
+}
+.admin-content .table:not(.admin-table) > tbody > tr:last-child > td { border-bottom: 0 !important; }
+.admin-content .table:not(.admin-table) > tbody > tr:hover > td { background: #F7FBFA !important; }
+.admin-content .table:not(.admin-table) .small { font-size: 11.5px !important; }
+.admin-content .table-striped > tbody > tr:nth-of-type(odd) > * { background: transparent !important; }
+.admin-content .table-striped > tbody > tr:nth-of-type(odd) > td { background: transparent !important; }
+
+/* 13.3 卡片：Bootstrap .card → V2 卡片（营销看板/各类统计卡） */
+.admin-content .card {
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow) !important;
+    background: var(--oc-card) !important;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.admin-content .card:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 6px 20px -12px rgba(14, 122, 107, .42) !important;
+}
+.admin-content .card-header {
+    min-height: 46px; padding: 0 16px !important;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #FCFDFC !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    font-size: 13px !important; font-weight: 700 !important; color: var(--oc-ink) !important;
+}
+.admin-content .card-body { padding: 16px !important; }
+.admin-content .card-body.py-3 { padding: 13px 15px !important; }
+.admin-content .card .text-muted { color: var(--oc-ink-2) !important; }
+.admin-content .card .fs-4 { font-size: 24px !important; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.admin-content .card .fs-5 { font-size: 19px !important; font-variant-numeric: tabular-nums; }
+
+/* 13.4 分页：Bootstrap 方块 → V2 圆角轻量 */
+.admin-content .pagination { gap: 4px; margin: 0; }
+.admin-content .pagination .page-link {
+    min-width: 30px; height: 30px; padding: 0 9px !important;
+    display: inline-grid; place-items: center;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: 7px !important;
+    background: var(--oc-card) !important; color: var(--oc-ink-2) !important;
+    font-size: 12px !important; font-weight: 600;
+}
+.admin-content .pagination .page-link:hover { background: var(--oc-soft2) !important; color: var(--oc-brand) !important; border-color: #B9CCC7 !important; }
+.admin-content .pagination .page-item.active .page-link {
+    background: var(--oc-brand) !important; border-color: var(--oc-brand) !important; color: #fff !important;
+}
+.admin-content .pagination .page-item.disabled .page-link { opacity: .45; background: #F4F7F6 !important; }
+.admin-content .page-item .page-link[disabled] { opacity: .45; }
+
+/* 13.5 提示条 / 空态 */
+.admin-content .alert {
+    border-radius: 10px !important;
+    border: 1px solid var(--oc-line) !important;
+    font-size: 12.5px !important;
+    padding: 10px 14px !important;
+}
+.admin-content .alert-success { background: var(--oc-soft) !important; color: var(--oc-brand-deep) !important; border-color: #D3E8E2 !important; }
+.admin-content .alert-danger { background: var(--oc-danger-soft) !important; color: #B3261E !important; border-color: #F8D8DF !important; }
+.admin-content .alert-warning { background: var(--oc-warn-soft) !important; color: var(--oc-warn) !important; border-color: #F3E2C2 !important; }
+.admin-content .alert-info { background: var(--oc-info-soft) !important; color: var(--oc-info) !important; border-color: #D3E9EF !important; }
+/* 空提示条（success="" 时 th:text 输出空串，模板仍渲染容器）→ 不占位 */
+.admin-content .alert:empty { display: none !important; }
+
+/* 13.6 标签页：Bootstrap nav-tabs → V2 胶囊条 */
+.admin-content .nav-tabs {
+    border-bottom: 1px solid var(--oc-line) !important;
+    gap: 4px;
+}
+.admin-content .nav-tabs .nav-link {
+    height: 34px; display: inline-flex; align-items: center;
+    padding: 0 13px !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px 8px 0 0 !important;
+    color: var(--oc-ink-2) !important; font-size: 12.5px !important; font-weight: 600;
+}
+.admin-content .nav-tabs .nav-link:hover { color: var(--oc-brand) !important; background: var(--oc-soft2) !important; }
+.admin-content .nav-tabs .nav-link.active {
+    background: var(--oc-card) !important; color: var(--oc-brand) !important;
+    border-color: var(--oc-line) var(--oc-line) #fff !important; font-weight: 700;
+}
+
+/* 13.7 空页头（模板未传 pageTitle 时 pv2-head 会只剩一条分隔线） */
+.admin-content .pv2-head:empty,
+.admin-content .pv2-head:not(:has(*)) { display: none !important; border: 0 !important; }
+.admin-content .pv2-head-titles:empty { display: none !important; }
+
+
+/* 13.8 「整行都是卡片」的 Bootstrap 栅格 → 等分卡片阵列（统计卡最常见的旧写法）
+       :has 只认「每个直接子列里都有 .card」的行，混排行不受影响 */
+.admin-content .row:has(> [class*="col-"] > .card) {
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 1fr !important;
+    gap: 12px !important;
+    margin: 0 0 16px !important;
+}
+.admin-content .row:has(> [class*="col-"] > .card) > [class*="col-"] {
+    width: auto !important; max-width: none !important; flex: none !important;
+    padding: 0 !important; margin: 0 !important;
+}
+.admin-content .row:has(> [class*="col-"] > .card) > [class*="col-"] > .card {
+    height: 100%;
+}
+/* 卡内指标排版：标签 11.5 / 数值 25 mono 数字 */
+.admin-content .card-body > .text-muted.small,
+.admin-content .card-body > .small.text-muted { font-size: 11.5px !important; font-weight: 600; letter-spacing: .2px; }
+
+
+/* 13.9 「整行卡片」里的 KPI 内文：统一左对齐 + 数字档位（兼容 h4 / .fs-4 / .fw-bold 三种旧写法） */
+.admin-content .row:has(> [class*="col-"] > .card) .card-body.text-center { text-align: left !important; }
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > h3,
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > h4,
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > h5,
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > .fw-bold:not(.small) {
+    font-size: 24px !important; line-height: 1.1 !important; font-weight: 700 !important;
+    letter-spacing: -.5px !important; margin: 0 !important;
+    color: var(--oc-ink) !important; font-variant-numeric: tabular-nums;
+}
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > .text-muted.small,
+.admin-content .row:has(> [class*="col-"] > .card) .card-body > .small.text-muted {
+    display: block; font-size: 11.5px !important; font-weight: 600; letter-spacing: .2px;
+    color: var(--oc-ink-2) !important; margin: 0 0 6px !important;
+}
+
+/* ── 14. 响应式 ── */
+@media (max-width: 1320px) {
+    .admin-content .pv2-filters form.row,
+    .admin-content .pv2-filters .row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 1040px) {
+    .admin-content { padding: 14px 14px 24px !important; }
+    .admin-content .pv2-filters form.row,
+    .admin-content .pv2-filters .row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .admin-content .pv2-head { flex-wrap: wrap; align-items: flex-start; }
+}
+
+/* ==========================================================================
+   15. 无侧栏独立页（车间看板 / 大屏 / 打印视图 / 登录壳）
+       merchant.css 里 body{display:flex} 是给「侧栏 + 主区」双栏用的；
+       没有侧栏的页面被这条规则横向并排，会整页崩塌（卡片拉成竖条、内容垂直居中）。
+   ========================================================================== */
+body:not(:has(.merchant-sidebar)):not(:has(.admin-sidebar)) {
+    display: block !important;
+}
+
+/* 15.1 车间生产看板（erp/kanban）：深色全屏 → V2 浅色看板 */
+body:has(.kanban-header) {
+    background: var(--oc-bg, #EFF3F2) !important;
+    color: var(--oc-ink, #0F1728) !important;
+    padding: 18px 22px !important;
+    font-family: var(--oc-sans, "Microsoft YaHei", "PingFang SC", sans-serif) !important;
+}
+body:has(.kanban-header) .kanban-header {
+    border-bottom: 1px solid #CBD9D5 !important;
+    padding: 0 4px 14px !important;
+}
+body:has(.kanban-header) .kanban-header h1 {
+    font-size: 21px !important; font-weight: 700 !important; color: #0F1728 !important;
+    letter-spacing: -.3px;
+}
+body:has(.kanban-header) .kanban-header h1 i { color: #0E7A6B !important; }
+body:has(.kanban-header) #clock { color: #527168 !important; font: 600 13px var(--oc-mono, monospace) !important; }
+body:has(.kanban-header) .kpi-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 12px !important; margin: 16px 0 !important;
+}
+body:has(.kanban-header) .kpi-card {
+    background: var(--oc-card) !important;
+    border: 1px solid #CBD9D5 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 40, .04), 0 8px 24px -18px rgba(14, 122, 107, .35) !important;
+    padding: 16px 18px !important;
+    text-align: left !important;
+    border-left-width: 4px !important;
+}
+body:has(.kanban-header) .kpi-card > div:first-child {
+    font-size: 30px !important; line-height: 1.05 !important; letter-spacing: -.8px;
+    font-variant-numeric: tabular-nums;
+}
+body:has(.kanban-header) .kpi-card > div:last-child {
+    color: #527168 !important; font-size: 11.5px !important; font-weight: 600;
+    margin-top: 6px !important;
+}
+body:has(.kanban-header) .alert {
+    background: #FDECEA !important; color: #B3261E !important;
+    border: 1px solid #F8D8DF !important; border-radius: 10px !important;
+}
+
+/* ==========================================================================
+   16. 页头统一：站内并存三套页头（.pv2-head / .page-header+h4 / 无）
+       统一成同一视觉语言，并且只在「页内已有标题」时隐藏顶栏的重复标题。
+   ========================================================================== */
+.admin-content .page-header {
+    display: flex !important; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+    padding: 2px 0 14px !important;
+    margin: 0 0 16px !important;
+    border-bottom: 1px solid var(--oc-line) !important;
+    background: transparent !important;
+}
+.admin-content .page-header h1,
+.admin-content .page-header h2,
+.admin-content .page-header h3,
+.admin-content .page-header h4,
+.admin-content .page-header h5 {
+    margin: 0 !important;
+    font-size: 21px !important; font-weight: 700 !important;
+    line-height: 1.25 !important; letter-spacing: -.3px !important;
+    color: var(--oc-ink) !important;
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+.admin-content .page-header h1 > i,
+.admin-content .page-header h2 > i,
+.admin-content .page-header h4 > i {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    background: var(--oc-soft); color: var(--oc-brand);
+    display: inline-grid; place-items: center; font-size: 12px !important;
+}
+.admin-content .page-desc,
+.admin-content .page-header .text-muted,
+.admin-content .page-header small {
+    display: block;
+    margin: 6px 0 0 !important;
+    font-size: 12.5px !important; line-height: 1.65;
+    color: var(--oc-ink-2) !important;
+    font-weight: 400;
+}
+.admin-content .page-header > .d-flex,
+.admin-content .page-header > div:last-child:not(:first-child) { flex: none; }
+
+/* 16.1 顶栏标题 → 面包屑：页内已有大标题时，顶栏改为小字号层级定位（与 workbench 一致），
+       既不重复抢视线，也不留一块空白 */
+body:has(.admin-content .pv2-title) .admin-header .page-title,
+body:has(.admin-content .page-header h1) .admin-header .page-title,
+body:has(.admin-content .page-header h2) .admin-header .page-title,
+body:has(.admin-content .page-header h3) .admin-header .page-title,
+body:has(.admin-content .page-header h4) .admin-header .page-title {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: .1px !important;
+    color: var(--oc-ink-3) !important;
+    display: inline-flex !important; align-items: center; gap: 6px;
+    white-space: nowrap;
+}
+body:has(.admin-content .pv2-title) .admin-header .page-title::before,
+body:has(.admin-content .page-header h4) .admin-header .page-title::before,
+body:has(.admin-content .page-header h1) .admin-header .page-title::before {
+    content: "商家后台 / ";
+    color: #9FB2AC; font-weight: 500; letter-spacing: .1px;
+}
+
+/* 16.2 内容区通用标题（没有 page-header 包裹的裸 h2/h3 也统一色调与字重） */
+.admin-content > h2, .admin-content > h3 { color: var(--oc-ink); letter-spacing: -.2px; }
+
+/* ==========================================================================
+   17. 收编 layout-v2.css 的旧「指标带」（一条大卡 + 竖线分隔 + 内卡透明）
+       V2 语言要求 KPI 是独立卡阵列（workbench 已确认）：各自圆角、各自阴影、12px 间距。
+       原规则权重 (0,4,0)，这里用 (0,5,0) + !important 精确覆盖。
+   ========================================================================== */
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) {
+    display: grid !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 1fr !important;
+    gap: 12px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 0 16px !important;
+    overflow: visible !important;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] {
+    border-left: 0 !important;
+    padding: 0 !important;
+    min-width: 0;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card {
+    background: var(--oc-card) !important;
+    border: 1px solid var(--oc-line-2) !important;
+    border-radius: var(--oc-r) !important;
+    box-shadow: var(--oc-shadow) !important;
+    margin: 0 !important;
+    height: 100%;
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card:hover {
+    transform: translateY(-1px);
+    border-color: #B9D2CC !important;
+    box-shadow: 0 6px 20px -12px rgba(14, 122, 107, .42) !important;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card > .card-body {
+    padding: 13px 15px 14px !important;
+    text-align: left !important;
+    display: flex; flex-direction: column; gap: 6px; height: 100%;
+    min-height: 84px;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .card-body > div:first-child {
+    font-size: 11.5px !important; font-weight: 600 !important;
+    color: var(--oc-ink-2) !important; margin: 0 !important;
+    letter-spacing: .2px;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4 {
+    font-size: 25px !important; line-height: 1.1 !important; font-weight: 700 !important;
+    letter-spacing: -.6px !important; color: var(--oc-ink) !important;
+    margin-top: auto;
+}
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4.text-danger { color: #B3261E !important; }
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .fs-4.text-success { color: var(--oc-brand-deep) !important; }
+/* 卡内第二行说明（如「成交单 0 · 客单价 —」） */
+.admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] .card-body > div:last-child:not(:first-child) {
+    font-size: 11px !important; color: var(--oc-ink-3) !important;
+    margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 13.10 宽表格末列吸附（Bootstrap .table 没有操作列结构时也会横向溢出，末列常被裁半） */
+.admin-content .table:not(.admin-table) > thead > tr > th:last-child,
+.admin-content .table:not(.admin-table) > tbody > tr > td:last-child {
+    position: sticky; right: 0; z-index: 2;
+    background: var(--oc-card); white-space: nowrap;
+    box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .30);
+}
+.admin-content .table:not(.admin-table) > thead > tr > th:last-child { background: #F7FAF9; }
+.admin-content .table:not(.admin-table) > tbody > tr:hover > td:last-child { background: #F7FBFA; }
+
+/* ==========================================================================
+   14. Dashboard V2（2026-12-13）：控制台专属增量
+   来源：_preview/_design/dashboard-v2-design.html（已确认稿）
+   依赖：上面 1–13 节的 pv2 令牌/页头/KPI/面板，以及 layout-v2.css 骨架
+   约束：只作用于 .admin-content 内，不改全局、不改其它页面
+   ========================================================================== */
+
+/* 14.1 双栏：2fr / 1fr。绕开 Bootstrap .row 的 -15px 负 margin 基准（裸 .row 会算错宽度） */
+.admin-content .dash-2col {
+    display: grid !important; grid-template-columns: 2fr 1fr; gap: 12px !important;
+    width: 100%; margin: 0 0 16px !important;
+}
+.admin-content .dash-2col > [class*="col-"] { width: auto !important; padding: 0 !important; min-width: 0; }
+@media (max-width: 1040px) { .admin-content .dash-2col { grid-template-columns: 1fr; } }
+
+/* 14.2 分节小标 */
+.admin-content .sec-divider {
+    display: flex; align-items: center; gap: 10px; margin: 4px 0 12px;
+    font-size: 11px; font-weight: 700; letter-spacing: .6px; color: var(--oc-ink-3);
+}
+.admin-content .sec-divider::after { content: ""; flex: 1; height: 1px; background: var(--oc-line); }
+
+/* 14.3 图表空态（图表未加载/无数据时的占位，替换空白 canvas） */
+.admin-content .pv2-empty {
+    min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 7px; color: var(--oc-ink-3); font-size: 12.5px; text-align: center; width: 100%;
+}
+.admin-content .pv2-empty i { font-size: 26px; color: var(--oc-line-2); margin-bottom: 3px; }
+.admin-content .pv2-empty small { font-size: 11px; font-family: var(--oc-mono, ui-monospace, monospace); color: var(--oc-ink-3); }
+
+/* 14.4 待确认提示条：V2 警示语义，替换 bootstrap alert-warning */
+.admin-content .pv2-notice {
+    display: flex; align-items: center; gap: 10px; padding: 11px 14px; margin-bottom: 16px;
+    background: var(--oc-warn-soft); border: 1px solid #F3E2C2; border-radius: var(--oc-r, 10px);
+    color: var(--oc-warn); font-size: 12.5px; font-weight: 600;
+}
+.admin-content .pv2-notice i { font-size: 14px; }
+.admin-content .pv2-notice .spacer { flex: 1; }
+.admin-content .pv2-notice a { color: var(--oc-warn); font-weight: 700; text-decoration: none; white-space: nowrap; }
+html[data-theme="dark"] .admin-content .pv2-notice { border-color: #5A4418; background: rgba(150, 96, 0, .12); }
+
+/* 14.5 面板内轻量表格（最近订单 / 商家列表） */
+.admin-content .pv2-mini-table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: var(--oc-ink); }
+.admin-content .pv2-mini-table th {
+    text-align: left; padding: 9px 14px; font-size: 11px; font-weight: 700; letter-spacing: .3px;
+    color: var(--oc-ink-3); background: var(--oc-soft2); border-bottom: 1px solid var(--oc-line);
+}
+.admin-content .pv2-mini-table td { padding: 10px 14px; color: var(--oc-ink); border-bottom: 1px solid var(--oc-line); }
+.admin-content .pv2-mini-table tbody tr:last-child td { border-bottom: 0; }
+.admin-content .pv2-mini-table tbody tr:hover td { background: var(--oc-soft2); }
+.admin-content .pv2-mini-table .mono { font-family: var(--oc-mono, ui-monospace, monospace); font-size: 11.5px; }
+
+/* 14.6 状态胶囊：ok / warn / muted 三态（语义色，勿用 :not() 泛化去覆盖） */
+.admin-content .pv2-tag-ok,
+.admin-content .pv2-tag-warn,
+.admin-content .pv2-tag-muted {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    white-space: nowrap;
+}
+.admin-content .pv2-tag-ok { color: var(--oc-brand); background: var(--oc-soft); border: 1px solid #D3E8E2; }
+.admin-content .pv2-tag-warn { color: var(--oc-warn); background: var(--oc-warn-soft); border: 1px solid #F3E2C2; }
+.admin-content .pv2-tag-muted { color: var(--oc-ink-3); background: var(--oc-soft2); border: 1px solid var(--oc-line); }
+html[data-theme="dark"] .admin-content .pv2-tag-ok { border-color: #1E5B50; }
+html[data-theme="dark"] .admin-content .pv2-tag-warn { border-color: #5A4418; }

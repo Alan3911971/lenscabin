@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">分发管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+              <div>
+                <div class="sp-title" th:text="${pageTitle}">分发管理</div>
+                <div class="sp-sub">把种草内容一次分发到多个平台，并记录每个平台的发布结果</div>
+              </div>
+              <div class="sp-actions">
+                <a th:href="@{/admin/publish/content?storeId=} + ${storeId}" class="btn btn-primary"><i class="fas fa-plus"></i> 内容分发</a>
+              </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <!-- 统计卡片 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">总分发</div>
+                    <div class="k-value" th:text="${stats['total']}">0</div>
+                    <div class="k-foot" th:text="${scope == 'all' ? '全部渠道的历史分发记录' : '系统已支持的 5 个主营渠道'}">内容分发与 AI 创作两条链路的任务</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">已发布</div>
+                    <div class="k-value" th:text="${stats['published']}">0</div>
+                    <div class="k-foot">平台回写发布成功</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">已跳过</div>
+                    <div class="k-value" th:text="${stats['skipped']}">0</div>
+                    <div class="k-foot" th:text="${scope == 'all' ? '账号未绑定或平台不支持，未实际发布' : '账号未绑定，未实际发布'}">账号未绑定或平台不支持，未实际发布</div>
+                </div>
+                <div class="sp-kpi is-danger">
+                    <div class="k-label">失败</div>
+                    <div class="k-value" th:text="${stats['failed']}">0</div>
+                    <div class="k-foot">发布过程报错，需重试</div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <!-- 左: 分发任务列表 -->
+                <div class="col-md-8">
+                    <div class="pv2-panel">
+                        <div class="sp-toolbar">
+                            <span class="sp-count"><i class="fas fa-tasks"></i> 分发任务 · 共 <span th:text="${tasksTotal}">0</span> 条 <span class="sp-hint" th:if="${totalPages > 1}">· 第 <span th:text="${page}">1</span>/<span th:text="${totalPages}">1</span> 页</span></span>
+                            <div class="d-flex gap-2">
+                                <form method="get" th:action="${publishActionBase}" class="d-flex gap-1">
+                                    <input type="hidden" name="storeId" th:value="${storeId}"><input type="hidden" name="page" value="1">
+                                    <select name="scope" class="form-select form-select-sm" style="width:auto;">
+                                        <option value="main" th:selected="${scope != 'all'}">主营渠道</option>
+                                        <option value="all" th:selected="${scope == 'all'}">全部记录</option>
+                                    </select>
+                                    <select name="platform" class="form-select form-select-sm" style="width:auto;">
+                                        <option value="">全部平台</option>
+                                        <option th:each="pn : ${platformNames}" th:value="${pn.key}" th:text="${pn.value}"
+                                            th:selected="${platform == pn.key}"></option>
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i></button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="pv2-panel-bd is-flush">
+                            <div th:if="${#lists.isEmpty(tasks)}" class="sp-empty">
+                                <div class="e-ico"><i class="fas fa-video"></i></div>
+                                <div class="e-title">暂无分发任务</div>
+                                <div class="e-desc">创建内容后可通过「内容分发」发布到多平台</div>
+                            </div>
+                            <div class="table-responsive" th:unless="${#lists.isEmpty(tasks)}">
+                                <table class="sp-table">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>内容</th>
+                                            <th>平台</th>
+                                            <th>状态</th>
+                                            <th>结果</th>
+                                            <th>来源</th>
+                                            <th>时间</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr th:each="t : ${tasks}">
+                                            <td class="small" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                                                th:text="${t['contentTitle'] != null ? t['contentTitle'] : '未命名内容'}"
+                                                th:title="${t['contentTitle']}">内容标题</td>
+                                            <td>
+                                                <span class="badge-tag" th:text="${platformNames.get(t['platform']) != null ? platformNames.get(t['platform']) : t['platform']}">平台</span>
+                                            </td>
+                                            <td>
+                                                <span th:if="${t['status'] == 'PENDING'}" class="badge-tag is-amber">待发布</span>
+                                                <span th:if="${t['status'] == 'PUBLISHING' or t['status'] == 'PROCESSING'}" class="badge-tag is-blue">发布中</span>
+                                                <span th:if="${t['status'] == 'SUCCESS' or t['status'] == 'PUBLISHED'}" class="badge-tag is-brand">已发布</span>
+                                                <span th:if="${t['status'] == 'FAILED'}" class="badge-tag is-danger">失败</span>
+                                                <span th:if="${t['status'] == 'SKIPPED'}" class="badge-tag">已跳过</span>
+                                                <span th:if="${t['status'] == 'SCHEDULED'}" class="badge-tag">定时</span>
+                                            </td>
+                                            <td class="small" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                                                th:text="${t['result'] != null and !#strings.isEmpty(t['result']) ? t['result'] : '—'}"
+                                                th:title="${t['result']}">—</td>
+                                            <td class="small" th:text="${t['source'] == 'AI' ? 'AI' : '内容'}">来源</td>
+                                            <td class="small" th:text="${t['createdAt'] != null ? #temporals.format(t['createdAt'], 'MM-dd HH:mm') : '—'}">时间</td>
+                                            <td>
+                                                <div class="d-flex gap-1 align-items-center">
+                                                    <a th:if="${t['videoUrl'] != null and #strings.startsWith(t['videoUrl'], 'http')}"
+                                                       th:href="${t['videoUrl']}" target="_blank" rel="noopener"
+                                                       class="so-act">查看</a>
+                                                    <form method="post" th:action="${publishActionBase + '/retry/' + t['id']}" class="d-inline"
+                                                          th:if="${t['source'] == 'VIDEO' and t['status'] == 'FAILED'}">
+                                                        <input type="hidden" name="storeId" th:value="${storeId}"><input type="hidden" name="page" value="1">
+                                                        <button class="so-act" title="重试"><i class="fas fa-redo"></i></button>
+                                                    </form>
+                                                    <form method="post" th:action="${publishActionBase + '/cancel/' + t['id']}" class="d-inline"
+                                                          th:if="${t['source'] == 'VIDEO' and (t['status'] == 'PENDING' or t['status'] == 'SCHEDULED')}">
+                                                        <input type="hidden" name="storeId" th:value="${storeId}"><input type="hidden" name="page" value="1">
+                                                        <button class="so-act" title="取消"><i class="fas fa-ban"></i></button>
+                                                    </form>
+                                                    <span class="sp-hint"
+                                                          th:if="${(t['videoUrl'] == null or !#strings.startsWith(t['videoUrl'], 'http')) and t['source'] == 'AI'}">—</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="d-flex justify-content-center py-3" th:if="${totalPages > 1}">
+                                <ul class="pagination pagination-sm mb-0">
+                                    <li class="page-item" th:classappend="${page <= 1 ? 'disabled' : ''}">
+                                        <a class="page-link"
+                                           th:href="${publishActionBase + '?page=' + (page - 1) + '&scope=' + scope + (platform != null and !#strings.isEmpty(platform) ? '&platform=' + platform : '')}">上一页</a>
+                                    </li>
+                                    <li class="page-item disabled">
+                                        <span class="page-link" th:text="${page + ' / ' + totalPages}">1 / 1</span>
+                                    </li>
+                                    <li class="page-item" th:classappend="${page >= totalPages ? 'disabled' : ''}">
+                                        <a class="page-link"
+                                           th:href="${publishActionBase + '?page=' + (page + 1) + '&scope=' + scope + (platform != null and !#strings.isEmpty(platform) ? '&platform=' + platform : '')}">下一页</a>
+                                    </li>
+                                </ul>
+                            </div>
+                            <div class="px-3 pb-3" th:if="${hiddenCount > 0}">
+                                <div class="sp-hint">已折叠 <span th:text="${hiddenCount}">0</span> 条未支持平台的历史测试记录。
+                                    <a th:href="${publishActionBase + '?scope=all'}" class="ms-1">查看全部</a>
+                                </div>
+                            </div>
+                            <div class="px-3 pb-3" th:if="${scope == 'all'}">
+                                <div class="sp-hint">当前展示全部历史记录。
+                                    <a th:href="${publishActionBase + '?scope=main'}" class="ms-1">只看主营渠道</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右: 平台账号 -->
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm">
+                        <div class="sp-toolbar">
+                            <span class="sp-count"><i class="fas fa-share-alt"></i> 平台账号 · <span th:text="${accountTotal}">0</span> 个 · 已授权 <span th:text="${accountConfigured}">0</span></span>
+                            <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('accountForm').style.display='block'">
+                                <i class="fas fa-plus"></i> 添加
+                            </button>
+                        </div>
+                        <div class="card-body p-0">
+                            <!-- 添加/编辑表单 -->
+                            <div id="accountForm" class="badge-tag p-3 border-bottom" style="display:none;">
+                                <form method="post" th:action="${publishActionBase + '/account/save'}">
+                                    <input type="hidden" name="storeId" th:value="${storeId}"><input type="hidden" name="page" value="1">
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <select name="platform" class="form-select form-select-sm" required>
+                                                <option value="">选择平台</option>
+                                                <option th:each="pn : ${platformNames}" th:value="${pn.key}" th:text="${pn.value}"></option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="text" name="accountName" class="form-control form-control-sm" placeholder="账号昵称">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="number" name="dailyLimit" class="form-control form-control-sm" value="10" placeholder="日限">
+                                        </div>
+                                        <div class="col-12">
+                                            <input type="text" name="appId" class="form-control form-control-sm mb-1" placeholder="App ID / Client ID">
+                                            <input type="text" name="appSecret" class="form-control form-control-sm mb-1" placeholder="App Secret">
+                                            <input type="text" name="accessToken" class="form-control form-control-sm" placeholder="Access Token">
+                                        </div>
+                                        <div class="col-12">
+                                            <button class="btn btn-sm btn-primary w-100"><i class="fas fa-save me-1"></i>保存</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div th:if="${#lists.isEmpty(accounts)}" class="sp-empty">
+                                <div class="e-ico"><i class="fas fa-share-alt"></i></div>
+                                <div class="e-title">未配置平台账号</div>
+                                <div class="e-desc">未配置平台账号时无法提交分发，请先添加并完成授权</div>
+                            </div>
+                            <div th:unless="${#lists.isEmpty(accounts)}">
+                                <div class="list-group list-group-flush">
+                                    <div th:each="a : ${accounts}" class="list-group-item py-2">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <span class="badge-tag is-blue me-1"
+                                                      th:text="${a.platformName != null and !#strings.isEmpty(a.platformName) ? a.platformName : (platformNames.get(a.platform) != null ? platformNames.get(a.platform) : (a.platform == 'CHANNELS' ? '微信视频号' : a.platform))}">平台</span>
+                                                <strong class="small" th:text="${a.accountName != null ? a.accountName : a.platform}">账号</strong>
+                                                <span th:if="${a.accessToken != null and !a.accessToken.isBlank()}" class="badge-tag is-brand ms-1">已配置</span>
+                                                <span th:if="${a.accessToken == null or a.accessToken.isBlank()}" class="badge-tag is-amber ms-1">未配置</span>
+                                            </div>
+                                            <form method="post" th:action="${publishActionBase + '/account/delete/' + a.id}" class="d-inline">
+                                                <input type="hidden" name="storeId" th:value="${storeId}"><input type="hidden" name="page" value="1">
+                                                <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                                            </form>
+                                        </div>
+                                        <small class="sp-hint" th:if="${a.appId != null}" th:text="|AppID: ${a.appId}|">AppID</small>
+                                        <small class="sp-hint ms-2" th:text="|日限: ${a.dailyLimit}|">日限</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 平台说明 -->
+                    <div class="card border-0 shadow-sm mt-4">
+                        <div class="sp-sec"><i class="fas fa-circle-info"></i> 平台接入说明</div>
+                        <div class="card-body small">
+                            <ul class="mb-0 ps-3">
+                                <li class="mb-1"><strong>抖音</strong>: 在 <a href="https://open.douyin.com" target="_blank">抖音开放平台</a> 创建应用获取 AppID/Secret</li>
+                                <li class="mb-1"><strong>快手</strong>: 在 <a href="https://open.kuaishou.com" target="_blank">快手开放平台</a> 注册开发者</li>
+                                <li class="mb-1"><strong>小红书</strong>: 在 <a href="https://open.xiaohongshu.com" target="_blank">小红书开放平台</a> 申请</li>
+                                <li class="mb-1">平台 API 未接入或账号未授权时，任务会直接标记失败并说明原因，不生成模拟播放/点赞数据</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

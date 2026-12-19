@@ -1,0 +1,229 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>额度充值 - 商家</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header('额度充值')}"></div>
+<div class="merchant-content pv2 pv2-form">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="'额度充值'">页面</h1>
+  </div>
+</div>
+
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+<div class="alert alert-info">
+    <i class="fas fa-info-circle me-1"></i>
+    选择充值套餐或自定义次数，通过微信支付完成付款后，额度自动到账，可立即使用。
+</div>
+
+<div class="row g-3">
+    <!-- AI试戴额度充值 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm" style="border-radius:10px;overflow:hidden">
+            <div class="card-header" style="background:#f8fafc">
+                <h6 class="mb-0 fw-bold">
+                    <i class="fas fa-image" style="color:#4f46e5;margin-right:8px"></i>
+                    AI试戴额度充值
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-muted small">当前剩余</span>
+                    <span class="fw-bold text-success" th:text="${tryon.balance} + ' 次'">0 次</span>
+                </div>
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-muted small">单价</span>
+                    <span class="fw-bold" th:text="|¥${tryonUnitPrice} / 次|">¥0.5 / 次</span>
+                </div>
+
+                <form method="post" th:action="@{/merchant/purchases/create}">
+                    <input type="hidden" name="quotaType" value="TRYON">
+
+                    <!-- 快捷套餐选择 -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">选择套餐</label>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="1000" data-price="${tryonUnitPrice}">
+                                    <div class="fw-bold">1000次</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(1000 * tryonUnitPrice, 1, 2)}|">¥500.00</div>
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="5000" data-price="${tryonUnitPrice}">
+                                    <div class="fw-bold">5000次</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(5000 * tryonUnitPrice, 1, 2)}|">¥2500.00</div>
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="10000" data-price="${tryonUnitPrice}">
+                                    <div class="fw-bold">10000次</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(10000 * tryonUnitPrice, 1, 2)}|">¥5000.00</div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 自定义次数 -->
+                    <div class="mb-2">
+                        <label class="form-label small">自定义次数</label>
+                        <input type="number" name="amount" id="tryonAmount" class="form-control" min="1" value="1000" required oninput="calcTryon()" th:attr="data-price=${tryonUnitPrice}">
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small">备注</label>
+                        <input type="text" name="remark" class="form-control" placeholder="选填">
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="text-muted small">应付金额</span>
+                        <span class="fs-5 fw-bold text-danger" id="tryonTotal">¥0</span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fab fa-weixin me-1"></i>微信支付并充值
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模型Token充值 -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm" style="border-radius:10px;overflow:hidden">
+            <div class="card-header" style="background:#f8fafc">
+                <h6 class="mb-0 fw-bold">
+                    <i class="fas fa-microchip" style="color:#0ea5e9;margin-right:8px"></i>
+                    模型Token充值
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-muted small">当前剩余</span>
+                    <span class="fw-bold text-success" th:text="${quotaModel.balance} + ' Token'">0 Token</span>
+                </div>
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-muted small">单价</span>
+                    <span class="fw-bold" th:text="|¥${modelUnitPrice} / Token|">¥0.01 / Token</span>
+                </div>
+
+                <form method="post" th:action="@{/merchant/purchases/create}">
+                    <input type="hidden" name="quotaType" value="MODEL">
+
+                    <!-- 快捷套餐选择 -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">选择套餐</label>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn-model" data-amount="100000" data-price="${modelUnitPrice}">
+                                    <div class="fw-bold">10万Token</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(100000 * modelUnitPrice, 1, 2)}|">¥1000.00</div>
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn-model" data-amount="500000" data-price="${modelUnitPrice}">
+                                    <div class="fw-bold">50万Token</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(500000 * modelUnitPrice, 1, 2)}|">¥5000.00</div>
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button type="button" class="btn btn-outline-primary w-100 package-btn-model" data-amount="1000000" data-price="${modelUnitPrice}">
+                                    <div class="fw-bold">100万Token</div>
+                                    <div class="small text-muted" th:text="|¥${#numbers.formatDecimal(1000000 * modelUnitPrice, 1, 2)}|">¥10000.00</div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 自定义次数 -->
+                    <div class="mb-2">
+                        <label class="form-label small">自定义Token数</label>
+                        <input type="number" name="amount" id="modelAmount" class="form-control" min="1" value="100000" required oninput="calcModel()" th:attr="data-price=${modelUnitPrice}">
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small">备注</label>
+                        <input type="text" name="remark" class="form-control" placeholder="选填">
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="text-muted small">应付金额</span>
+                        <span class="fs-5 fw-bold text-danger" id="modelTotal">¥0</span>
+                    </div>
+
+                    <div class="pv2-formfoot"><button type="submit" class="btn btn-primary w-100">
+                        <i class="fab fa-weixin me-1"></i>微信支付并充值
+                    </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+</div>
+</div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+function calcTryon() {
+    var input = document.getElementById('tryonAmount');
+    var n = parseFloat(input.value) || 0;
+    var price = parseFloat(input.dataset.price) || 0;
+    var t = n * price;
+    document.getElementById('tryonTotal').textContent = '¥' + t.toFixed(2);
+}
+
+function calcModel() {
+    var input = document.getElementById('modelAmount');
+    var n = parseFloat(input.value) || 0;
+    var price = parseFloat(input.dataset.price) || 0;
+    var t = n * price;
+    document.getElementById('modelTotal').textContent = '¥' + t.toFixed(2);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // AI试戴套餐按钮
+    document.querySelectorAll('.package-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            document.getElementById('tryonAmount').value = btn.dataset.amount;
+            calcTryon();
+            // 高亮选中
+            document.querySelectorAll('.package-btn').forEach(function(b) {
+                b.classList.remove('btn-primary');
+                b.classList.add('btn-outline-primary');
+            });
+            btn.classList.remove('btn-outline-primary');
+            btn.classList.add('btn-primary');
+        });
+    });
+
+    // 模型Token套餐按钮
+    document.querySelectorAll('.package-btn-model').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            document.getElementById('modelAmount').value = btn.dataset.amount;
+            calcModel();
+            // 高亮选中
+            document.querySelectorAll('.package-btn-model').forEach(function(b) {
+                b.classList.remove('btn-primary');
+                b.classList.add('btn-outline-primary');
+            });
+            btn.classList.remove('btn-outline-primary');
+            btn.classList.add('btn-primary');
+        });
+    });
+
+    // 初始化计算
+    calcTryon();
+    calcModel();
+});
+</script>
+</body>
+</html>

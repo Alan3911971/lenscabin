@@ -1,0 +1,214 @@
+﻿import os
+import sys
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+OUT = 'D:/workspace-java/lenscabin-platform/frontend/mockup-2026-10-17'
+HEI = 'C:/Windows/Fonts/simhei.ttf'
+def F(p, s): return ImageFont.truetype(p, s)
+GOLD=(212,175,55);GOLD_SOFT=(244,220,160);BLACK=(26,26,26);NEAR=(34,34,34);WHITE=(255,255,255);BG_WARM=(248,247,245);BG_CARD=(255,255,255);RED=(231,76,60);TEXT=(51,51,51);TEXT_SUB=(107,107,107);TEXT_MUTED=(154,154,154);LINE=(229,229,229);LINE_SOFT=(240,240,240)
+W=750
+def card(d, x, y, w, h, fill=WHITE, radius=16, shadow=True):
+    if shadow:
+        sh = Image.new('RGBA', (w+24, h+24), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sh)
+        sd.rounded_rectangle((12, 12, w+12, h+12), radius=radius, fill=(0, 0, 0, 18))
+        sh = sh.filter(ImageFilter.GaussianBlur(8))
+        d.bitmap((x-12, y-12), sh)
+    d.rounded_rectangle((x, y, x+w, y+h), radius=radius, fill=fill)
+def txt(d, s, x, y, font, fill=TEXT, anchor='la'):
+    d.text((x, y), s, fill=fill, font=font, anchor=anchor)
+def line_h(d, x1, y1, x2, y2, fill=LINE, width=1):
+    d.line((x1, y1, x2, y2), fill=fill, width=width)
+def gold_grad(h, w=W):
+    im = Image.new('RGB', (w, h))
+    for i in range(h):
+        t = i / max(h-1, 1)
+        rr = int(26*(1-t) + 184*t); gg = int(26*(1-t) + 144*t); bb = int(26*(1-t) + 46*t)
+        im.paste((rr, gg, bb), (0, i, w, i+1))
+    return im
+import os.path as P
+products = []
+products.append({'id':12,'name':'1.56 ' + chr(0x53d8) + chr(0x8272) + chr(0x955c) + chr(0x7247),'price':298.0,'orig':None,'brand':'LensCabin','img':'_lens_titan.png','stock':160})
+products.append({'id':14,'name':chr(0x534a) + chr(0x6846) + chr(0x949b) + chr(0x67b6) + chr(0x773c) + chr(0x955c),'price':418.0,'orig':None,'brand':'LensCabin','img':'_half_mykita.jpg','stock':121})
+products.append({'id':13,'name':chr(0x9690) + chr(0x5f62) + chr(0x773c) + chr(0x955c) + chr(0x62a4) + chr(0x7406) + chr(0x6db2) + ' 500ml','price':88.0,'orig':None,'brand':'','img':'_care500.png','stock':300})
+def safe_open(name):
+    p=P.join(OUT,name)
+    if os.path.exists(p):
+        try: return Image.open(p).convert('RGB')
+        except: return None
+    return None
+def draw_product_card(d, x, y, w, ph, p, ty_label=None):
+    imh = ph + 280
+    card(d, x, y, w, imh, radius=16)
+    ib = 12
+    iw = w - 24
+    d.rounded_rectangle((x+ib, y+ib, x+ib+iw, y+ib+ph), radius=12, fill=(245,245,243))
+    src = safe_open(p['img'])
+    if src:
+        sw, sh = src.size
+        r = min(iw/sw, ph/sh)
+        nw, nh = int(sw*r), int(sh*r)
+        ox = x+ib+(iw-nw)//2
+        oy = y+ib+(ph-nh)//2
+        d._img.paste(src.resize((nw, nh), Image.LANCZOS), (ox, oy))
+    tx = x + 18
+    ty = y + ph + 30
+    if p['brand']:
+        txt(d, p['brand'].upper(), tx, ty, F(HEI, 18), fill=TEXT_MUTED)
+        ty += 24
+    txt(d, p['name'], tx, ty, F(HEI, 26), fill=BLACK)
+    ty += 36
+    txt(d, 'LC-' + str(p['id']).zfill(3), tx, ty, F(HEI, 18), fill=TEXT_MUTED)
+    ty += 36
+    px = x + 18
+    txt(d, chr(0x00a5) + str(int(p['price'])), px, ty, F(HEI, 30), fill=RED)
+    if p['orig'] and p['orig'] > p['price']:
+        txt(d, chr(0x00a5) + str(int(p['orig'])), px+96, ty+10, F(HEI, 20), fill=TEXT_MUTED)
+    bx = x + 18
+    by = y + ph + 192
+    d.rounded_rectangle((bx, by, x+w-18, by+42), radius=8, fill=BLACK)
+    rect_x = bx + (w - 36 - 80)
+    d.rectangle((rect_x, by+14, rect_x+12, by+28), fill=WHITE)
+    d.polygon([(rect_x+15, by+14),(rect_x+15, by+28),(rect_x+25, by+21)], fill=WHITE)
+    txt(d, 'AI ' + chr(0x8bd5) + chr(0x6234) + chr(0x8fd9) + chr(0x6b3e), bx + (w - 36) / 2, by + 10, F(HEI, 22), fill=WHITE, anchor='ma')
+def draw_a1_real():
+    img = Image.new('RGB', (W, 2400), BG_WARM)
+    d = ImageDraw.Draw(img)
+    d._img = img
+    f13 = F(HEI, 24); f12 = F(HEI, 22); f11 = F(HEI, 18); f10 = F(HEI, 16)
+    fb = F(HEI, 28); fbig = F(HEI, 36); ftitle = F(HEI, 44)
+    y = 0
+    d.rectangle((0, 0, W, 56), fill=BLACK)
+    txt(d, '20:21', 30, 18, f11, fill=WHITE)
+    txt(d, '100%', W-30, 18, f11, fill=WHITE, anchor='ra')
+    d.rectangle((0, 56, W, 56+68), fill=BLACK)
+    txt(d, 'LensCabin ' + chr(0x8bd5) + chr(0x955c) + chr(0x8231), W/2, 56+20, F(HEI, 30), fill=GOLD_SOFT, anchor='ma')
+    y = 56 + 68
+    d.rectangle((0, y, W, y+56), fill=(20,20,20))
+    txt(d, chr(0x2728) + ' ' + chr(0x77e5) + chr(0x9047) + chr(0x8d35) + chr(0x5ba2) + ' ' + chr(0x5168) + chr(0x573a) + chr(0x6298) + chr(0x626a) + chr(0x00a5) + '99' + chr(0x8d77), W/2, y+18, f11, fill=(220,220,220), anchor='ma')
+    y += 56
+    card(d, 30, y, W-60, 220, radius=20)
+    img.paste(gold_grad(220, W-60), (30, y))
+    d.rounded_rectangle((30, y, 30+W-60, y+220), radius=20, outline=GOLD, width=2)
+    txt(d, 'ATELIER', 60, y+30, ftitle, fill=GOLD_SOFT)
+    txt(d, chr(0x4e2d) + chr(0x56fd) + chr(0x9020) + ' ' + chr(0x9ed1) + chr(0x91d1) + chr(0x9650) + chr(0x91cf), 60, y+88, fb, fill=WHITE)
+    txt(d, chr(0x9650) + chr(0x91cf) + chr(0x9886) + chr(0x4f17) + ' ' + chr(0x6d3b) + chr(0x52a8) + chr(0x8fdb) + chr(0x884c), 60, y+120, f12, fill=(230,230,230))
+    d.rounded_rectangle((60, y+150, 230, y+192), radius=24, fill=GOLD)
+    txt(d, chr(0x7acb) + chr(0x5373) + chr(0x62a2) + chr(0x8d2d) + ' ' + chr(0x203a), 145, y+158, f13, fill=BLACK, anchor='ma')
+    y += 240
+    d.rounded_rectangle((30, y, W-30, y+72), radius=36, fill=WHITE)
+    txt(d, chr(0x1f50d), 60, y+22, fbig, fill=TEXT_MUTED)
+    txt(d, chr(0x641c) + chr(0x7d22) + chr(0x773c) + chr(0x955c) + '/' + chr(0x54c1) + chr(0x724c) + '/' + chr(0x8bd5) + chr(0x6234) + chr(0x578b) + chr(0x53f7), 110, y+24, f13, fill=TEXT_MUTED)
+    y += 90
+    txt(d, chr(0x4eca) + chr(0x65e5) + chr(0x63a8) + chr(0x8350), 60, y, ftitle, fill=BLACK)
+    txt(d, chr(0x732e) + chr(0x4e3a) + chr(0x4f60) + chr(0x7684) + chr(0x773c) + chr(0x955c), 60, y+50, f12, fill=TEXT_SUB)
+    y += 90
+    pg_w = int((W - 60 - 16) / 2)
+    pg_h = 360
+    for i in range(2):
+        x = 30 + i * (pg_w + 16)
+        draw_product_card(d, x, y, pg_w, pg_h, products[i])
+    y += pg_h + 280
+    return img.crop((0,0,W,y+40))
+im = draw_a1_real()
+p = P.join(OUT, 'REAL-A1-home.png')
+im.save(p, 'PNG', optimize=True)
+print('OK', im.size, os.path.getsize(p)//1024, 'KB')
+im2 = draw_products_real()
+p2 = P.join(OUT, 'REAL-A2-products.png')
+im2.save(p2, 'PNG', optimize=True)
+print('OK products', im2.size, os.path.getsize(p2)//1024, 'KB')
+def draw_products_real():
+    img = Image.new('RGB', (W, 1900), BG_WARM)
+    d = ImageDraw.Draw(img)
+    d._img = img
+    f13 = F(HEI, 24); f12 = F(HEI, 22); f11 = F(HEI, 18); f10 = F(HEI, 16)
+    fb = F(HEI, 28); fbig = F(HEI, 32); ftitle = F(HEI, 36)
+    y = 0
+    d.rectangle((0, 0, W, 56), fill=BLACK)
+    txt(d, 'LensCabin', W/2, 56+20, F(HEI, 30), fill=GOLD_SOFT, anchor='ma')
+    d.rectangle((0, 56, W, 56+68), fill=BLACK)
+    y = 56 + 68
+    d.rectangle((30, y, W-30, y+72), fill=WHITE)
+    d.rounded_rectangle((30, y, W-30, y+72), radius=36, outline=(232,232,232))
+    txt(d, chr(0x1f50d), 60, y+22, fbig, fill=TEXT_MUTED)
+    txt(d, chr(0x641c) + chr(0x7d22) + chr(0x773c) + chr(0x955c), 110, y+24, f12, fill=TEXT_MUTED)
+    y += 92
+    tabs = [chr(0x5168) + chr(0x90e8), 'AI ' + chr(0x7cbe) + chr(0x54c1), 'AI ' + chr(0x65b0) + chr(0x54c1), 'AI ' + chr(0x70ed) + chr(0x9500)]
+    tx = 30
+    for i, tab in enumerate(tabs):
+        color = BLACK if i == 0 else TEXT_SUB
+        bold = True if i == 0 else False
+        f_use = fb if bold else f13
+        txt(d, tab, tx + 16, y + 18, f_use, fill=color)
+        if i == 0:
+            d.rectangle((tx + 8, y + 56, tx + 100, y + 60), fill=BLACK)
+        tx += (W - 60) // 4
+    y += 80
+    cats = [chr(0x5168) + chr(0x90e8), chr(0x955c) + chr(0x7247), chr(0x773c) + chr(0x955c), chr(0x62a4) + chr(0x7406) + chr(0x6db2)]
+    cx = 30
+    for cat in cats:
+        d.rounded_rectangle((cx, y, cx + (W - 60) // 4 - 16, y + 56), radius=28, fill=(245,245,245))
+        txt(d, cat, cx + (W - 60) // 8 - 8, y + 14, f13, fill=TEXT)
+        cx += (W - 60) // 4
+    y += 80
+    txt(d, chr(0x5171) + ' 3 ' + chr(0x6b3e) + chr(0x5546) + chr(0x54c1), 60, y, f12, fill=TEXT_MUTED)
+    y += 50
+    pg_w = (W - 60 - 16) // 2
+    pg_h = 340
+    for i, p in enumerate(products):
+        x = 30 + (i % 2) * (pg_w + 16)
+        yy = y + (i // 2) * (pg_h + 280)
+        draw_product_card(d, x, yy, pg_w, pg_h, p)
+    y = y + (len(products) // 2) * (pg_h + 280) + pg_h + 280 + 60
+    return img.crop((0,0,W,y))
+im2 = draw_products_real()
+p2 = P.join(OUT, 'REAL-A2-products.png')
+im2.save(p2, 'PNG', optimize=True)
+print('OK products', im2.size, os.path.getsize(p2)//1024, 'KB')
+def draw_products_real():
+    img = Image.new("RGB", (W, 1900), BG_WARM)
+    d = ImageDraw.Draw(img)
+    d._img = img
+    f13 = F(HEI, 24); f12 = F(HEI, 22); f11 = F(HEI, 18); f10 = F(HEI, 16)
+    fb = F(HEI, 28); fbig = F(HEI, 32)
+    y = 0
+    d.rectangle((0, 0, W, 56), fill=BLACK)
+    txt(d, "LensCabin", W/2, 56+20, F(HEI, 30), fill=GOLD_SOFT, anchor="ma")
+    d.rectangle((0, 56, W, 56+68), fill=BLACK)
+    y = 56 + 68
+    d.rectangle((30, y, W-30, y+72), fill=WHITE)
+    d.rounded_rectangle((30, y, W-30, y+72), radius=36, outline=(232,232,232))
+    txt(d, chr(0x1f50d), 60, y+22, fbig, fill=TEXT_MUTED)
+    txt(d, chr(0x641c) + chr(0x7d22) + chr(0x773c) + chr(0x955c), 110, y+24, f12, fill=TEXT_MUTED)
+    y += 92
+    tabs = [chr(0x5168) + chr(0x90e8), "AI " + chr(0x7cbe) + chr(0x54c1), "AI " + chr(0x65b0) + chr(0x54c1), "AI " + chr(0x70ed) + chr(0x9500)]
+    tx = 30
+    for i, tab in enumerate(tabs):
+        color = BLACK if i == 0 else TEXT_SUB
+        f_use = fb if i == 0 else f13
+        txt(d, tab, tx + 16, y + 18, f_use, fill=color)
+        if i == 0:
+            d.rectangle((tx + 8, y + 56, tx + 100, y + 60), fill=BLACK)
+        tx += (W - 60) // 4
+    y += 80
+    cats = [chr(0x5168) + chr(0x90e8), chr(0x955c) + chr(0x7247), chr(0x773c) + chr(0x955c), chr(0x62a4) + chr(0x7406) + chr(0x6db2)]
+    cx = 30
+    for cat in cats:
+        d.rounded_rectangle((cx, y, cx + (W - 60) // 4 - 16, y + 56), radius=28, fill=(245,245,245))
+        txt(d, cat, cx + (W - 60) // 8 - 8, y + 14, f13, fill=TEXT)
+        cx += (W - 60) // 4
+    y += 80
+    txt(d, chr(0x5171) + " 3 " + chr(0x6b3e) + chr(0x5546) + chr(0x54c1), 60, y, f12, fill=TEXT_MUTED)
+    y += 50
+    pg_w = (W - 60 - 16) // 2
+    pg_h = 340
+    for i, p in enumerate(products):
+        x = 30 + (i % 2) * (pg_w + 16)
+        yy = y + (i // 2) * (pg_h + 280)
+        draw_product_card(d, x, yy, pg_w, pg_h, p)
+    y = y + (len(products) // 2) * (pg_h + 280) + pg_h + 280 + 60
+    return img.crop((0,0,W,y))
+im2 = draw_products_real()
+p2 = P.join(OUT, "REAL-A2-products.png")
+im2.save(p2, "PNG", optimize=True)
+print("OK products", im2.size, os.path.getsize(p2)//1024, "KB")

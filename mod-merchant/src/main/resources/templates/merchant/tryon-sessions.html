@@ -1,0 +1,215 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">试戴会话管理</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+<div class="page-header"><div><h4>试戴会话管理</h4><div class="page-desc">区分线上试戴会话与AI试戴机试戴会话</div></div></div>
+
+<!-- 试戴会话统计卡片 -->
+<div class="pv2-stats">
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">试戴总数</span>
+    <span class="pv2-stat-val" th:text="${totalTryon}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">今日试戴</span>
+    <span class="pv2-stat-val is-ok" th:text="${todayTryon}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">本周试戴</span>
+    <span class="pv2-stat-val" th:text="${weekTryon}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">本月试戴</span>
+    <span class="pv2-stat-val" th:text="${monthTryon}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">有会员信息</span>
+    <span class="pv2-stat-val" th:text="${withMember}">0</span>
+  </div>
+  <div class="pv2-stat">
+    <span class="pv2-stat-lbl">设备试戴</span>
+    <span class="pv2-stat-val is-accent" th:text="${deviceTryon}">0</span>
+  </div>
+</div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+  <div class="pv2-panel-bd">
+    <form class="row g-2 align-items-end" method="get">
+      <div class="col-md-2">
+        <label class="form-label small">会话类型</label>
+        <select name="source" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">全部</option>
+          <option value="ONLINE" th:selected="${currentSource == 'ONLINE'}">线上试戴会话</option>
+          <option value="DEVICE" th:selected="${currentSource == 'DEVICE'}">AI试戴机会话</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small">设备编号</label>
+        <input type="text" name="deviceSn" class="form-control form-control-sm" placeholder="输入设备SN" th:value="${deviceSn}">
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter me-1"></i>筛选</button>
+        <a th:href="@{/merchant/tryon-sessions}" class="btn btn-outline-secondary btn-sm">重置</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+  <div class="pv2-panel-bd is-flush">
+    <div class="table-responsive">
+      <table class="table table-hover admin-table mb-0">
+        <thead><tr>
+          <th>ID</th><th>会话类型</th><th>会员</th><th>设备编号</th><th>镜框</th><th>时长(秒)</th><th>试戴时间</th><th>操作</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="r : ${records}">
+            <td th:text="${r.id}">-</td>
+            <td>
+              <span th:if="${r.source == 'ONLINE'}" class="badge bg-info text-white">线上试戴</span>
+              <span th:if="${r.source == 'DEVICE'}" class="badge bg-danger text-white">AI试戴机</span>
+              <span th:if="${r.source == null}" class="badge bg-secondary">-</span>
+            </td>
+            <td class="small">
+              <span th:if="${r.customerId != null and memberMap.containsKey(r.customerId)}" th:text="${memberMap[r.customerId].name}">-</span>
+              <span th:if="${r.customerId != null and !memberMap.containsKey(r.customerId)}" class="text-muted">匿名会员</span>
+              <span th:if="${r.customerId == null}" class="text-muted">-</span>
+            </td>
+            <td class="small font-monospace" th:text="${r.deviceSn ?: '-'}">-</td>
+            <td class="small" th:text="${r.frameName ?: '-'}">-</td>
+            <td th:text="${r.durationSec ?: 0}">0</td>
+            <td class="small text-muted" th:text="${r.createdAt != null} ? ${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+            <td>
+              <button class="row-act "
+                <i class="fas fa-eye"></i>
+              </button>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(records)}"><td colspan="8" class="text-center text-muted py-4">暂无试戴会话</td></tr>
+        </tbody>
+      </table>
+      <!-- 分页控件 -->
+      <div class="d-flex justify-content-end align-items-center mt-3 p-2 bg-light rounded" th:if="${totalPages > 1}">
+        <span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${totalPages} + ' 页'">-</span>
+        <div class="d-flex align-items-center gap-2 me-3">
+          <span class="small text-muted">每页显示：</span>
+          <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+            <option value="10" th:selected="${size == 10}">10条</option>
+            <option value="20" th:selected="${size == 20}">20条</option>
+            <option value="50" th:selected="${size == 50}">50条</option>
+            <option value="100" th:selected="${size == 100}">100条</option>
+            <option value="200" th:selected="${size == 200}">200条</option>
+            <option value="500" th:selected="${size == 500}">500条</option>
+            <option value="1000" th:selected="${size == 1000}">1000条</option>
+          </select>
+        </div>
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            <li class="page-item" th:classappend="${page == 1} ? 'disabled'">
+              <a class="page-link" th:href="@{/merchant/tryon-sessions(page=${page - 1}, size=${size}, source=${currentSource}, deviceSn=${deviceSn})}">上一页</a>
+            </li>
+            <li class="page-item active" th:if="${page > 1}">
+              <a class="page-link" th:href="@{/merchant/tryon-sessions(page=${page - 1}, size=${size}, source=${currentSource}, deviceSn=${deviceSn})}" th:text="${page - 1}">1</a>
+            </li>
+            <li class="page-item active">
+              <span class="page-link" th:text="${page}">1</span>
+            </li>
+            <li class="page-item" th:if="${page < totalPages}">
+              <a class="page-link" th:href="@{/merchant/tryon-sessions(page=${page + 1}, size=${size}, source=${currentSource}, deviceSn=${deviceSn})}" th:text="${page + 1}">2</a>
+            </li>
+            <li class="page-item" th:classappend="${page == totalPages} ? 'disabled'">
+              <a class="page-link" th:href="@{/merchant/tryon-sessions(page=${page + 1}, size=${size}, source=${currentSource}, deviceSn=${deviceSn})}">下一页</a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+      <script>
+      function changePageSize(size) {
+        var url = new URL(window.location.href);
+        url.searchParams.set('size', size);
+        url.searchParams.set('page', '1');
+        window.location.href = url.toString();
+      }
+      </script>
+    </div>
+  </div>
+</div>
+
+</div></div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+document.querySelectorAll('[data-bs-toggle="modal"]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var id = this.dataset.id;
+    var modal = document.getElementById('sessionModal' + id);
+    if(!modal) return;
+    var source = this.dataset.source;
+    var sourceText = source === 'ONLINE' ? '线上试戴会话' : (source === 'DEVICE' ? 'AI试戴机会话' : '-');
+    var html = '<table class="table table-sm"><tbody>' +
+      '<tr><th>会话类型</th><td>' + sourceText + '</td></tr>' +
+      '<tr><th>设备编号</th><td>' + (this.dataset.devicesn || '-') + '</td></tr>' +
+      '<tr><th>镜框</th><td>' + (this.dataset.framename || '-') + '</td></tr>' +
+      '<tr><th>时长</th><td>' + (this.dataset.duration || 0) + ' 秒</td></tr>' +
+      '<tr><th>操作类型</th><td>' + (this.dataset.action || '-') + '</td></tr>' +
+      '<tr><th>试戴时间</th><td>' + (this.dataset.created || '-') + '</td></tr>';
+    if(this.dataset.snapshot) html += '<tr><th>试戴效果图</th><td><img src="' + this.dataset.snapshot + '" class="img-fluid rounded" style="max-width:300px"></td></tr>';
+    if(this.dataset.resultimage && !this.dataset.snapshot) html += '<tr><th>结果图</th><td><img src="' + this.dataset.resultimage + '" class="img-fluid rounded" style="max-width:300px"></td></tr>';
+    if(this.dataset.facedata) html += '<tr><th>面部数据</th><td><small class="text-muted">' + this.dataset.facedata.substring(0,100) + '...</small></td></tr>';
+    html += '</tbody></table>';
+    var body = modal.querySelector('.modal-body');
+    if(body) body.innerHTML = html;
+  });
+});
+</script>
+
+<!-- 动态生成模态框 -->
+<div th:each="r : ${records}" class="modal fade" th:id="'sessionModal' + ${r.id}" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">试戴会话详情 #<span th:text="${r.id}"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
+        <!--
+          「基于此会话开单」原来写的是 @{/merchant/stores/{id}/customers(id=${r.storeId})}：
+            ① 把 storeId 当成 path 变量 {id} 传，而 path 上本来就是它，等于白传一遍；
+            ② 真正的意图（试戴记录）一个参数都没带过去，点完只落到会员列表页；
+            ③ r.storeId 为 null 的线上试戴记录会拼出 /merchant/stores//customers。
+          现在改成跳导购开单页，并用 query 把 storeId / tryonRecordId 一起带过去，
+          由 guide-orders 的 list() 预填表单（顾客、镜架、试戴图都带过去）。
+        -->
+        <!--/* 2026-12-02：不再走后台导购开单，顾客直接在小程序下单，隐藏「基于此会话开单」入口。
+               原逻辑：有门店归属时跳 /merchant/guide-orders 预填表单；无门店归属时给禁用态说明。 */-->
+        <!--/*
+        <a th:if="${r.storeId != null}"
+           th:href="@{/merchant/guide-orders(storeId=${r.storeId}, tryonRecordId=${r.id})}"
+           class="btn btn-primary"><i class="fas fa-file-invoice me-1"></i>基于此会话开单</a>
+        <span th:if="${r.storeId == null}" class="btn btn-secondary disabled"
+              title="这条是线上试戴记录，没有归属门店，无法据此开单"><i class="fas fa-file-invoice me-1"></i>基于此会话开单</span>
+        */-->
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

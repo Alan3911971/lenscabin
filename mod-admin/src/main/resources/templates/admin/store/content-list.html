@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">内容管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .cl-table th:nth-child(1){width:auto}
+        .cl-table th:nth-child(2){width:90px}
+        .cl-table th:nth-child(3){width:92px}
+        .cl-table th:nth-child(4){width:78px}
+        .cl-table th:nth-child(5){width:150px}
+        .cl-table th:nth-child(6){width:112px}
+        .cl-sum { font-size: 12px; color: var(--sp-ink-3); margin-top: 3px;
+                  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">内容管理</div>
+                    <div class="sp-sub">门店小程序里的文章、公告与图文素材</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/content/create}"><i class="fas fa-plus"></i> 新建内容</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="sp-toolbar">
+                <div class="sp-pill-group">
+                    <a class="sp-pill" th:classappend="${type == null ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content}">全部</a>
+                    <a class="sp-pill" th:classappend="${type == 'ARTICLE' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='ARTICLE')}">文章</a>
+                    <a class="sp-pill" th:classappend="${type == 'NOTICE' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='NOTICE')}">公告</a>
+                    <a class="sp-pill" th:classappend="${type == 'IMAGE_TEXT' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='IMAGE_TEXT')}">图文</a>
+                </div>
+                <div class="ms-auto sp-count" th:text="|共 ${#lists.size(contents)} 篇|"></div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(contents)}">
+                <div class="table-wrap">
+                    <table class="sp-table cl-table">
+                        <thead><tr>
+                            <th>标题</th><th>类型</th><th>状态</th><th class="text-end">浏览</th><th>更新时间</th><th style="width:96px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${contents}">
+                            <td>
+                                <div style="font-weight:650" th:text="${c.title}">标题</div>
+                                <div class="cl-sum" th:if="${c.summary != null and !#strings.isEmpty(c.summary)}" th:text="${c.summary}"></div>
+                            </td>
+                            <td>
+                                <span th:if="${c.contentType == 'ARTICLE'}" class="badge-tag is-blue">文章</span>
+                                <span th:if="${c.contentType == 'NOTICE'}" class="badge-tag is-amber">公告</span>
+                                <span th:if="${c.contentType == 'IMAGE_TEXT'}" class="badge-tag is-blue">图文</span>
+                            </td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${c.status == 'PUBLISHED' ? 'is-brand' : ''}"
+                                      th:text="${c.status == 'PUBLISHED' ? '已发布' : '草稿'}">草稿</span>
+                            </td>
+                            <td class="num text-end" th:text="${c.viewCount}">0</td>
+                            <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.updatedAt != null ? #temporals.format(c.updatedAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                            <td>
+                                <div class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <div class="d-flex gap-2 justify-content-end">
+                                     <a class="btn btn-sm" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                     <form method="post" th:action="@{/admin/store/content/delete/{id}(id=${c.id})}" style="margin:0">
+                                        <button class="btn btn-sm btn-danger" onclick="return confirm('删除后不可恢复，确定删除？')"><i class="fas fa-trash"></i></button>
+                                     </form>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(contents)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-file-lines"></i></div>
+                    <div class="e-title" th:text="${type == null ? '还没有内容' : '该类型下暂无内容'}">还没有内容</div>
+                    <div class="e-desc">门店公告建议一次只发一条，避免小程序内容栏堆积过期信息</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/content/create}"><i class="fas fa-plus"></i> 新建内容</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

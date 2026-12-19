@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>提现管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .wd-table th:nth-child(1){width:60px}
+        .wd-table th:nth-child(2){width:130px}
+        .wd-table th:nth-child(3){width:96px}
+        .wd-table th:nth-child(5){width:150px}
+        .wd-table th:nth-child(6){width:150px}
+        .wd-table th:nth-child(7){width:100px}
+        .wd-amount { font-size: 14px; color: var(--sp-brand-deep); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('提现管理')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">提现管理</div>
+                    <div class="sp-sub">门店资金提现申请，批准后由财务打款；打款前请核对银行账户</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回概览</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(withdrawals)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(withdrawals)} 笔申请|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table wd-table">
+                        <thead><tr>
+                            <th>ID</th><th class="text-end">金额</th><th>状态</th><th>银行账户</th><th>申请时间</th><th>支付时间</th><th style="width:170px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="w : ${withdrawals}">
+                                <td class="num" style="color:var(--sp-ink-3)" th:text="${w.id}">-</td>
+                                <td class="sp-money text-end wd-amount" th:text="|¥${w.amount}|">-</td>
+                                <td>
+                                    <span th:if="${w.status == 'PENDING'}" class="badge-tag is-amber">待审核</span>
+                                    <span th:if="${w.status == 'APPROVED'}" class="badge-tag is-brand">已批准</span>
+                                    <span th:if="${w.status == 'REJECTED'}" class="badge-tag is-danger">已拒绝</span>
+                                    <span th:if="${w.status == 'PAID'}" class="badge-tag is-blue">已支付</span>
+                                    <span th:unless="${w.status == 'PENDING' or w.status == 'APPROVED' or w.status == 'REJECTED' or w.status == 'PAID'}" class="badge-tag" th:text="${w.status}">-</span>
+                                </td>
+                                <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${w.bankAccount}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(w.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${w.paidAt != null ? #temporals.format(w.paidAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        <form th:if="${w.status == 'PENDING'}" th:action="@{/admin/store/finance/withdraw/approve/{id}(id=${w.id})}" method="post" class="d-inline" onsubmit="return confirm('确认批准这笔提现？批准后财务即可打款。');">
+                                            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="fas fa-check"></i> 批准</button>
+                                        </form>
+                                        <span th:unless="${w.status == 'PENDING'}" style="color:var(--sp-ink-3);font-size:12px">—</span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(withdrawals)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-money-bill-wave"></i></div>
+                    <div class="e-title">暂无提现申请</div>
+                    <div class="e-desc">门店发起提现后出现在这里，批准即进入财务打款队列</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回财务概览</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>
+

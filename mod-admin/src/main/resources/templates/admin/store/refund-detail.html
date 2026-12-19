@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">退款审核</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .ai-card { border-left: 3px solid var(--sp-line-2); }
+        .ai-PASS { border-left-color: var(--sp-brand); }
+        .ai-REVIEW { border-left-color: var(--sp-amber); }
+        .ai-REJECT { border-left-color: var(--sp-danger); }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="|退款申请 #${refund.id}|">退款申请</div>
+                    <div class="sp-sub">
+                        <span th:text="${refund.customerName != null ? refund.customerName : '顾客'}">顾客</span>
+                        <span style="margin:0 6px;color:var(--sp-line-2)">·</span>
+                        <span th:text="${refund.refundType == 'RETURN' ? '退货退款' : (refund.refundType == 'REFUND_ONLY' ? '仅退款' : (refund.refundType == 'EXCHANGE' ? '换货' : refund.refundType))}">退货退款</span>
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/refunds}"><i class="fas fa-arrow-left"></i> 退款列表</a>
+                </div>
+            </div>
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error mb-3"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sx-grid sx-grid-2-wide">
+                <div>
+                    <div class="card mb-3">
+                        <div class="sx"><span class="sx-n">1</span><span class="sx-t">申请信息</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><div class="k">顾客</div><div class="v" th:text="${refund.customerName != null ? refund.customerName : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">手机号</div><div class="v" th:text="${refund.customerPhone != null ? refund.customerPhone : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">订单号</div><div class="v" style="font-family:ui-monospace,monospace;font-size:12px" th:text="${review != null and review.orderNo != null ? review.orderNo : '#' + refund.orderId}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">退款类型</div><div class="v" th:text="${refund.refundType == 'RETURN' ? '退货退款' : (refund.refundType == 'REFUND_ONLY' ? '仅退款' : (refund.refundType == 'EXCHANGE' ? '换货' : refund.refundType))}">退货退款</div></div>
+                                <div class="sp-kv-row"><div class="k">申请金额</div><div class="v num" style="font-size:16px;font-weight:700;color:var(--sp-brand-deep)" th:text="|¥${refund.refundAmount}|">¥0</div></div>
+                                <div class="sp-kv-row"><div class="k">状态</div><div class="v">
+                                    <span class="badge-tag is-brand" th:if="${refund.status eq 'APPROVED'}">已通过</span>
+                                    <span class="badge-tag" th:if="${refund.status eq 'REJECTED'}" style="color:var(--sp-danger)">已驳回</span>
+                                    <span class="badge-tag" th:if="${refund.status eq 'COMPLETED'}">已退款</span>
+                                    <span class="badge-tag is-blue" th:if="${refund.status eq 'RETURN_SHIPPED'}">已寄回</span>
+                                    <span class="badge-tag is-amber" th:if="${refund.status eq 'SUBMITTED'}">待审核</span>
+                                    <span class="badge-tag" th:if="${refund.status != 'APPROVED' and refund.status != 'REJECTED' and refund.status != 'COMPLETED' and refund.status != 'RETURN_SHIPPED' and refund.status != 'SUBMITTED'}" th:text="${refund.status}">—</span>
+                                </div></div>
+                                <div class="sp-kv-row"><div class="k">原因</div><div class="v" th:text="${refund.reason != null ? refund.reason : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">审核人</div><div class="v" th:text="${refund.handledBy != null ? refund.handledBy : '—'}">—</div></div>
+                                <div class="sp-kv-row"><div class="k">提交时间</div><div class="v" th:text="${refund.createdAt != null ? #temporals.format(refund.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div></div>
+                            </div>
+                            <div th:if="${refund.returnExpressNo != null}" class="sp-hint" style="margin-top:10px">
+                                <i class="fas fa-truck"></i> 退货物流：
+                                <span th:text="${refund.returnExpressCompany != null ? refund.returnExpressCompany : '—'}">—</span>
+                                <span th:text="${refund.returnExpressNo}">—</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card ai-card" th:classappend="${review != null ? 'ai-' + review.conclusion : ''}">
+                        <div class="sx"><span class="sx-n">2</span><span class="sx-t">AI 初审意见</span>
+                            <span th:if="${review != null}" class="badge-tag" style="margin-left:6px"
+                                  th:classappend="${review.conclusion eq 'PASS' ? 'is-brand' : (review.conclusion eq 'REVIEW' ? 'is-amber' : '')}"
+                                  th:text="${review.conclusion eq 'PASS' ? '资格通过' : (review.conclusion eq 'REVIEW' ? '存疑重点审核' : '初审驳回')}">通过</span>
+                            <span class="sx-line"></span>
+                        </div>
+                        <div class="card-body">
+                            <div th:if="${review == null}" class="sp-empty" style="padding:22px 0">
+                                <div class="e-title">暂无 AI 初审记录</div>
+                                <div class="e-desc">可直接进行人工审核</div>
+                            </div>
+                            <div th:if="${review != null}">
+                                <div class="sp-kv" style="display:grid;grid-template-columns:repeat(2,1fr)">
+                                    <div class="sp-kv-row"><div class="k">订单存在</div><div class="v" th:text="${review.orderExists ? '是' : '否'}">是</div></div>
+                                    <div class="sp-kv-row"><div class="k">已支付</div><div class="v" th:text="${review.paid ? '是' : '否'}">是</div></div>
+                                    <div class="sp-kv-row"><div class="k">时效内</div><div class="v" th:text="${review.withinTime ? '是（30 天内）' : '否（超 30 天）'}">是</div></div>
+                                    <div class="sp-kv-row"><div class="k">镜架+镜片套餐</div><div class="v" th:text="${review.isBundle ? '是' : '否'}">是</div></div>
+                                    <div class="sp-kv-row"><div class="k">订单金额</div><div class="v num" th:text="|¥${review.orderAmount}|">¥0</div></div>
+                                    <div class="sp-kv-row"><div class="k">AI 建议退费</div><div class="v num" style="font-weight:700;color:var(--sp-brand-deep)" th:text="|¥${review.suggestRefundAmount}|">¥0</div></div>
+                                    <div class="sp-kv-row"><div class="k">原因归类</div><div class="v" th:text="${review.reasonCategory != null ? review.reasonCategory : '—'}">—</div></div>
+                                    <div class="sp-kv-row"><div class="k">运费</div><div class="v" style="font-size:12px;color:var(--sp-ink-2)">套餐退费需承担退货运费（人工确认）</div></div>
+                                </div>
+                                <div style="margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px"
+                                     th:classappend="${review.conclusion eq 'PASS' ? 'sp-receipt' : (review.conclusion eq 'REVIEW' ? 'sp-note is-warn' : 'sp-error')}"
+                                     th:text="${review.suggestion}">建议</div>
+                                <div th:if="${review.reviewedAt != null}" class="sp-hint" style="margin-top:10px">
+                                    人工审核：<strong th:text="${review.reviewedBy != null ? review.reviewedBy : '—'}">—</strong>
+                                    于 <span th:text="${review.reviewedAt}">—</span>
+                                    <span th:text="${review.auditConclusion eq 'APPROVE' ? '（通过）' : '（驳回）'}"></span>
+                                    <span th:if="${review.auditRemark != null and !review.auditRemark.isBlank()}" th:text="|｜备注：${review.auditRemark}|"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="card mb-3" th:if="${refund.status == 'SUBMITTED'}">
+                        <div class="sx"><span class="sx-n">3</span><span class="sx-t">人工终审</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <div class="sp-hint" style="margin-top:0;margin-bottom:12px">AI 只做初审，最终结果必须人工确认。</div>
+                            <form method="post" th:action="@{/admin/store/refunds/{id}/audit(id=${refund.id})}" style="margin-bottom:14px">
+                                <input type="hidden" name="action" value="approve">
+                                <input type="text" name="remark" class="form-control" placeholder="审核备注（可选）" style="margin-bottom:8px">
+                                <button class="btn btn-primary" type="submit" style="width:100%"><i class="fas fa-check"></i> 通过审核</button>
+                            </form>
+                            <form method="post" th:action="@{/admin/store/refunds/{id}/audit(id=${refund.id})}">
+                                <input type="hidden" name="action" value="reject">
+                                <input type="text" name="remark" class="form-control" placeholder="驳回原因（必填）" required style="margin-bottom:8px">
+                                <button class="btn" type="submit" style="width:100%;color:var(--sp-danger)"><i class="fas fa-xmark"></i> 驳回申请</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="card" th:if="${refund.status == 'RETURN_SHIPPED' or refund.status == 'APPROVED'}">
+                        <div class="sx"><span class="sx-n">4</span><span class="sx-t">退款执行</span><span class="sx-line"></span></div>
+                        <div class="card-body">
+                            <div style="font-size:13px;color:var(--sp-ink-2);line-height:1.8">
+                                <span th:if="${refund.status == 'APPROVED'}">已通过审核，等待顾客填写退货物流。</span>
+                                <span th:if="${refund.status == 'RETURN_SHIPPED'}">顾客已寄回（<span th:text="${refund.returnExpressNo}">—</span>），确认收货后执行退款。</span>
+                            </div>
+                            <form method="post" th:action="@{/admin/store/refunds/{id}/complete(id=${refund.id})}" th:if="${refund.status == 'RETURN_SHIPPED'}" style="margin-top:12px">
+                                <button class="btn btn-primary" type="submit" style="width:100%"><i class="fas fa-money-bill-wave"></i> 确认收货并退款</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

@@ -1,0 +1,361 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 青绿 v3 设计体系覆盖层
+ * 文件：static/merchant/theme-ybg-v3.css
+ * 规范真源：docs/ybg-v3-spec-extract.md（宜必购平台运营 App 设计规范 v1.0）
+ * 设计：UI Designer / 2026-12-09
+ *
+ * 定位：纯增量视觉层。不改任何模板 DOM、th:* 属性、id/name/onclick、JS 与数据。
+ *      只在 theme.css 之后加载，靠「后置 + 同特异性」接管令牌与组件视觉。
+ *
+ * 加载链（layout.html head）：
+ *      merchant.css -> theme.css -> layout-v2.css -> theme-ybg-v3.css（本文件，必须最后）
+ *
+ * 覆盖范围：所有 link theme.css 的页面（145 个统一 head + 6 个独立 head = 151 页）。
+ *      大屏 merchant-board-fullscreen / store-board-fullscreen 为内嵌深色令牌，
+ *      已由 _tools/apply_ybg_v3.py 单独换成青绿浅色，不依赖本层。
+ *      dashboard.html / factory 子系统 / store-board-preview / test 为独立皮肤，
+ *      不 link theme.css，不在本层覆盖范围内（见交付说明的边界清单）。
+ *
+ * 昼 / 夜统一：v3 规范只定义浅色一套令牌。故 :root 与 html[data-theme="dark"]
+ *      指向同一套青绿浅色值——theme-switch.js 夜间写 data-theme="dark" 也不会
+ *      回退到旧红系深色。这样全站视觉语言一致，且默认看到的即用户确认的浅色样板。
+ *
+ * 无障碍：强制采用规范 §02/§08 的 4 组 WCAG 2.1 实算修正值
+ *      辅助文字/卡片 #707784 (4.51:1)、辅助文字/画布 #6A717D (4.56:1)
+ *      警示文字 #A56200 (4.50:1)、危险文字 #D62C1F (4.50:1)
+ *
+ * 回滚：删掉本文件的 link（7 处）即可整站回到 theme.css 原皮肤；本文件可独立删除。
+ * 注意：本文件注释内不出现块注释结束符，改动时留意。
+ * ========================================================================== */
+
+/* ==========================================================================
+ * 1. 青绿 v3 设计令牌（昼 / 夜统一浅色）
+ *    合并选择器：分别按各自特异性计算，后置加载必然盖过 theme.css 的同名定义。
+ * ========================================================================== */
+:root,
+html[data-theme="dark"] {
+
+  /* ---- 1.1 v3 原生色板（16 token，供新组件直接使用） ---- */
+  /* 品牌色阶 */
+  --brand-deep:    #0A5F54;   /* 顶栏、状态栏、主文字强调 */
+  --brand:         #0E7A6B;   /* 主按钮、选中态、关键数字 */
+  --mint:          #34B39B;   /* 图表、进度、成功点 */
+  --brand-soft:    #E9F5F2;   /* 徽章底、回执条底 */
+  --brand-softer:  #F3FAF8;   /* 列表 hover、次级按钮底 */
+  /* 语义色 */
+  --amber:         #C77700;   /* 待处理 / 待接入 */
+  --amber-soft:    #FFF6E6;   /* 警示提示底 */
+  --danger:        #D92D20;   /* 校验失败 / 驳回 */
+  --danger-soft:   #FFF1F0;   /* 危险提示底 */
+  --blue:          #2F7DE1;   /* 信息类、商家模块 */
+  --violet:        #6D5BD0;   /* 品类 / 模块标识 */
+  /* 中性色 */
+  --ybg-ink:       #0F1728;   /* 正文、金额、标题 */
+  --ink-2:         #475467;   /* 说明文字、字段名 */
+  --ink-3:         #707784;   /* 辅助文字·卡片（AA 修正 4.51:1） */
+  --ink-3-canvas:  #6A717D;   /* 辅助文字·画布（AA 修正 4.56:1） */
+  --ybg-line:      #EBEDF0;   /* 分割线、描边 */
+  --canvas:        #F4F7F7;   /* 页面底色 */
+
+  /* ---- 1.2 字号 8 档（规范 §03，供后续页面收敛字号用） ---- */
+  --fs-display: 30px;   --fs-h1: 20px;   --fs-h2: 17px;   --fs-h3: 14px;
+  --fs-body: 13px;      --fs-body-s: 12px; --fs-caption: 10.5px; --fs-micro: 9.5px;
+
+  /* ---- 1.3 间距（4px 基准）/ 圆角阶梯 / 阴影 2 档（规范 §04） ---- */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --r-sm: 8px;  --r-btn: 9px; --r-icon: 10px; --r-note: 12px;
+  --r-kpi: 14px; --r: 16px;  --r-hero: 18px; --r-sheet: 22px;
+  --sh-card: 0 4px 18px -8px rgba(16, 24, 40, .12);
+  --sh-hero: 0 10px 24px -12px rgba(14, 122, 107, .60);
+
+  /* ---- 1.4 规范 §08 变量断链补丁（原型/页面里的无连字符别名） ---- */
+  --ink2: var(--ink-2);
+  --ink3: var(--ink-3);
+  --sh:   var(--sh-card);
+
+  /* ======================================================================
+   * 1.5 接管 theme.css 现有令牌（全站组件规则均引用 var，改令牌即换肤）
+   * ====================================================================== */
+
+  /* 层次：页面底 → 面 → 次级面 → 悬停面 */
+  --bg:            #F4F7F7;
+  --surface:       #FFFFFF;
+  --surface-2:     #F7FAF9;
+  --surface-3:     #EEF3F2;
+  --surface-4:     #E4EBE9;
+
+  /* 边框 */
+  --line:          #EBEDF0;
+  --line-soft:     #F2F5F5;
+  --line-strong:   #D6DCE0;
+
+  /* 文字（AA 修正值已落地） */
+  --text:          #0F1728;   /* 17.90:1 on #FFF */
+  --text-2:        #475467;   /* 7.69:1  on #FFF */
+  --text-3:        #707784;   /* 4.51:1  on #FFF（原 #98A2B3 仅 2.58:1，已修正） */
+  --text-inv:      #FFFFFF;
+
+  /* 主强调 = 青绿品牌主色 */
+  --accent:          #0E7A6B;                    /* 白字 5.23:1 AA */
+  --accent-hi:       #0A5F54;                    /* hover 压暗，白字 7.56:1 AAA */
+  --accent-dim:      rgba(14, 122, 107, .08);
+  --accent-text:     #0A5F54;                    /* 彩字压 brand-soft 6.77:1 AA */
+  --accent-border:   rgba(14, 122, 107, .30);
+  --accent-hover:    rgba(14, 122, 107, .10);
+  --accent-hover-color: #0A5F54;
+  --on-accent:       #FFFFFF;
+  --sidebar-accent:  #0E7A6B;
+
+  /* 成功 / 通过 */
+  --success:         #0E7A6B;
+  --success-dim:     rgba(14, 122, 107, .09);
+  --success-border:  rgba(14, 122, 107, .28);
+  --success-hover:   rgba(14, 122, 107, .16);
+  --success-text:    #0A5F54;
+
+  /* 警示 / 待处理 */
+  --warning:         #C77700;
+  --warning-dim:     rgba(199, 119, 0, .10);
+  --warning-border:  rgba(199, 119, 0, .28);
+  --warning-hover:   rgba(199, 119, 0, .16);
+  --warning-text:    #A56200;                    /* 4.50:1 on #FFF6E6（AA 修正） */
+
+  /* 危险 / 驳回 */
+  --danger-text:     #D62C1F;                    /* 4.50:1 on #FFF1F0（AA 修正） */
+  --danger-dim:      rgba(217, 45, 32, .09);
+  --danger-border:   rgba(217, 45, 32, .28);
+  --danger-hover:    rgba(217, 45, 32, .16);
+
+  /* 信息 */
+  --info:            #2F7DE1;
+  --info-dim:        rgba(47, 125, 225, .09);
+  --info-border:     rgba(47, 125, 225, .28);
+  --info-hover:      rgba(47, 125, 225, .16);
+  --info-text:       #1F5FB5;
+
+  /* 第四色（大屏渠道 / 品类） */
+  --purple:          #6D5BD0;
+  --purple-dim:      rgba(109, 91, 208, .09);
+  --purple-border:   rgba(109, 91, 208, .28);
+  --purple-hover:    rgba(109, 91, 208, .16);
+  --purple-text:     #5342A8;
+
+  /* 尺寸与阴影：PC 后台保留 10px 基础圆角以维持信息密度，
+     v3 的 16px（--r）用于 hero / 大卡片；阴影收敛为规范 2 档 */
+  --radius:       10px;
+  --radius-lg:    14px;
+  --radius-pill:  999px;
+  --shadow:       var(--sh-card);
+  --shadow-lg:    0 10px 24px -12px rgba(14, 122, 107, .28);
+  --ring:         0 0 0 3px rgba(14, 122, 107, .16);
+
+  /* 组件级语义 */
+  --header-bg:        rgba(255, 255, 255, .88);
+  --table-head-bg:    #F3FAF8;
+  --table-head-fg:    #475467;
+  --input-bg:         #FFFFFF;
+  --knob:             #FFFFFF;
+  --switch-off:       #D6DCE0;
+  --sidebar-border:   #EBEDF0;
+  --stripe:           rgba(15, 23, 40, .016);
+  --scrollbar:        #D6DCE0;
+  --scrollbar-hover:  #B9C2CB;
+  --overlay:          rgba(15, 23, 40, .40);
+  --sel-bg:           rgba(14, 122, 107, .16);
+  --sel-fg:           #0F1728;
+  --btn-close-filter: none;
+
+  /* bootstrap 表格变量（theme.css 定义过，随主题一并接管） */
+  --bs-table-bg:            #FFFFFF;
+  --bs-table-border-color:  #EBEDF0;
+  --bs-table-color:         #0F1728;
+
+  /* 旧变量别名（merchant.css / 局部样式仍按老写法引用，一并跟过来） */
+  --ink:                 #0F1728;
+  --ink-soft:            #2C3542;
+  --gilt:                #0E7A6B;
+  --gilt-dark:           #0A5F54;
+  --gilt-light:          #475467;
+  --cream:               #F4F7F7;
+  --paper:               #FFFFFF;
+  --muted:               #475467;
+  --border:              #EBEDF0;
+  --card-bg:             #FFFFFF;
+  --content-bg:          #F4F7F7;
+  --sidebar-bg:          #FFFFFF;
+  --sidebar-hover:       #F3FAF8;
+  --sidebar-active:      #E9F5F2;
+  --sidebar-text:        #475467;
+  --sidebar-text-active: #0A5F54;
+  --text-secondary:      #475467;
+
+  /* layout-v2.css 的 var(--ok-fg, fallback) / var(--danger-fg, fallback) 接管 */
+  --ok-fg:     #0E7A6B;
+  --danger-fg: #D62C1F;
+}
+
+/* ==========================================================================
+ * 2. 旧「红金 / 羊皮纸」写死色接管
+ *    merchant.css 与 theme.css 里存在不走 var() 的硬编码色值，逐条映射到 v3。
+ *    全部后置 + !important，保证覆盖顺序无歧义；DOM / 交互 / 数据一律不动。
+ * ========================================================================== */
+
+/* 顶栏头像：旧深红渐变 → 青绿品牌渐变（白字 7.56:1 / 5.23:1，AA 通过） */
+.admin-header .user-avatar {
+  background: linear-gradient(135deg, #0A5F54 0%, #0E7A6B 100%) !important;
+  color: #fff !important;
+}
+
+/* 裸 .bg-* 实心块：旧金红系 → v3 语义色（白字，对比度 ≥4.5:1）
+   实测 32 处、6 种组合，分三类精确处理：
+     A 自带 text-white 的实心块 17 处（modal-header / card / rounded-circle 圆形图标）
+     B progress-bar 进度条 9 处（实心色条，无文字）
+     C card.bg-opacity-10 淡底卡片 6 处（Bootstrap 10% 透明度 + 深青 text-success 字）
+   C 类绝不可刷成实心深底：深青字压同色底会完全不可读，且破坏 bg-opacity 语义。
+   故统一用 :not([class*="bg-opacity"]) 排除淡底用法；A/B 类才吃实心色。
+   同时必须加 :not(.badge)：带属性选择器的裸类规则特异性会升到 (0,2,0)，
+   与 theme.css 的 .badge.bg-* 打平，覆盖层后加载就会反压掉柔和徽章（实测回归）。
+
+   theme.css 的 .badge.bg-* 作用域只覆盖徽章，管不到这些裸类。 */
+.bg-primary:not([class*="bg-opacity"]):not(.badge),
+.bg-success:not([class*="bg-opacity"]):not(.badge),
+.bg-warning:not([class*="bg-opacity"]):not(.badge),
+.bg-danger:not([class*="bg-opacity"]):not(.badge),
+.bg-info:not([class*="bg-opacity"]):not(.badge),
+.bg-secondary:not([class*="bg-opacity"]):not(.badge) { color: #fff !important; }
+.bg-primary:not([class*="bg-opacity"]):not(.badge)   { background: #0E7A6B !important; }
+.bg-success:not([class*="bg-opacity"]):not(.badge)   { background: #0E7A6B !important; }
+.bg-warning:not([class*="bg-opacity"]):not(.badge)   { background: #C77700 !important; }
+.bg-danger:not([class*="bg-opacity"]):not(.badge)    { background: #D92D20 !important; }
+.bg-info:not([class*="bg-opacity"]):not(.badge)      { background: #2F7DE1 !important; }
+.bg-secondary:not([class*="bg-opacity"]):not(.badge) { background: #707784 !important; }
+
+/* C 类淡底卡片：保留 Bootstrap bg-opacity 语义，只把色相收敛到 v3（不刷实心、不刷白字） */
+.card.bg-primary.bg-opacity-10   { background: rgba(14, 122, 107, .10) !important; color: #0A5F54 !important; }
+.card.bg-success.bg-opacity-10   { background: rgba(14, 122, 107, .10) !important; color: #0A5F54 !important; }
+.card.bg-warning.bg-opacity-10   { background: rgba(199, 119, 0, .10)  !important; color: #A56200 !important; }
+.card.bg-danger.bg-opacity-10    { background: rgba(217, 45, 32, .09)  !important; color: #D62C1F !important; }
+.card.bg-info.bg-opacity-10      { background: rgba(47, 125, 225, .09) !important; color: #1F5FB5 !important; }
+.card.bg-secondary.bg-opacity-10 { background: rgba(112, 119, 132, .10)!important; color: #475467 !important; }
+
+/* 徽章 .badge.bg-* 刻意不接管，交还 theme.css 已有的柔和语义规则：
+   theme.css §495-500 用 var(--success-dim) 淡底 + var(--success-text) 深字 + 细边，
+   这些令牌已在 1.5 节映射为青绿 v3（含 AA 修正文字色），自动生效。
+   若在此用 !important 强制实心深底白字，会把规范「文字 + 底色、不做纯色传达状态」
+   的柔和徽章退化成高饱和色块，与整站「白卡 + 柔和按钮」语言割裂。
+   注意：单类选择器 .bg-success(0,1,0) 不会压过 theme.css 的 .badge.bg-success(0,2,0)，
+   故同时带 badge + bg-* 的元素仍走柔和徽章，二者互不干扰。 */
+
+/* 状态标签（裸类，theme.css 的 .badge.st-* 为柔和版，此处仅兜底不带 badge 的用法） */
+.st-ACTIVE   { background: #0E7A6B !important; color: #fff !important; }
+.st-INACTIVE { background: #707784 !important; color: #fff !important; }
+
+/* 品类标签：按 v3 色阶区分类别，全部深底白字保证可读性 */
+.tt-FRAME,      .tt-SUNGLASSES, .tt-KIDS,
+.tt-SPORTS,     .tt-READING,    .tt-OTHER, .tt-LENS { color: #fff !important; }
+.tt-FRAME       { background: #0A5F54 !important; }
+.tt-LENS        { background: #2F7DE1 !important; }
+.tt-SUNGLASSES  { background: #A56200 !important; }
+.tt-KIDS        { background: #6D5BD0 !important; }
+.tt-SPORTS      { background: #0E7A6B !important; }
+.tt-READING     { background: #475467 !important; }
+.tt-OTHER       { background: #707784 !important; }
+
+/* 主按钮 hover：旧墨黑 → 品牌深色 */
+.btn-primary:hover {
+  background: #0A5F54 !important;
+  border-color: #0E7A6B !important;
+}
+
+/* 输入框占位符：旧米色 → AA 修正辅助文字（画布底 4.56:1） */
+.form-control::placeholder { color: #6A717D !important; opacity: 1 !important; }
+
+/* KPI 数字单位 / 增减：旧米色与旧红绿 → v3 语义 */
+.kpi-card .stat .v .unit        { color: #475467 !important; opacity: 1 !important; }
+.kpi-card .stat .delta.up       { color: #0E7A6B !important; }
+.kpi-card .stat .delta.down     { color: #D62C1F !important; }
+
+/* 侧栏危险链接 */
+.admin-sidebar .nav-link.text-danger { color: #D62C1F !important; }
+
+/* 商品缩略图容器：旧深黑底 → 浅青绿画布 */
+.prod-thumb { background: #F3FAF8 !important; border-color: #EBEDF0 !important; }
+
+/* 状态开关：旧深色轨道 → 浅色轨道（保留选中态由业务 class 控制底色） */
+.status-switch .status-slider              { background: #D6DCE0 !important; box-shadow: none !important; }
+.status-switch .status-slider::before      { background: #fff !important; box-shadow: 0 1px 2px rgba(16,24,40,.20) !important; }
+.status-switch .status-text                { color: #475467 !important; }
+.status-switch.st-INACTIVE .status-text    { color: #707784 !important; }
+.status-switch.st-INACTIVE .status-slider  { background: #EBEDF0 !important; }
+
+/* ==========================================================================
+ * 3. 全局设计系统增强（规范 §03 / §07，零 DOM 侵入）
+ * ========================================================================== */
+
+/* 焦点可见：2px 品牌色描边 + 2px 偏移，不依赖纯颜色变化 */
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #0E7A6B !important;
+  outline-offset: 2px;
+}
+
+/* 数字排版：金额 / 条数 / 比例等宽对齐（规范 §03 tabular-nums） */
+.kpi-card .stat .v, .pv2-stat-value, .amount, .num, td.num, th.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 动效可关闭（规范 §07 prefers-reduced-motion） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+ * 4. 四类数据态可复用基类（规范 §06，设计交接用；页面按需引用，不强制）
+ *    .ybg-skeleton 加载 · .ybg-empty 空 · .ybg-error 网络异常 · .ybg-denied 无权限
+ *    规则：加载用骨架而非全屏转圈；空要说清原因；错误区分是否可重试；
+ *          无权限保留页面框架只锁内容。状态用底色/描边表达，不靠阴影。
+ * ========================================================================== */
+.ybg-state {
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-note) !important;
+  padding: var(--sp-4) !important;
+  background: var(--surface) !important;
+  color: var(--text-2) !important;
+  font-size: var(--fs-body-s);
+}
+.ybg-state .ybg-state-title { color: var(--text) !important; font-size: var(--fs-h3); font-weight: 650; margin-bottom: var(--sp-1); }
+.ybg-state .ybg-state-hint  { color: var(--ink-3-canvas) !important; }
+.ybg-empty  { background: var(--brand-softer) !important; border-color: var(--brand-soft) !important; }
+.ybg-error  { background: var(--danger-soft)  !important; border-color: #F5C9C5 !important; }
+.ybg-error  .ybg-state-title { color: var(--danger-text) !important; }
+.ybg-denied { background: var(--amber-soft)   !important; border-color: #F2D9A8 !important; }
+.ybg-denied .ybg-state-title { color: var(--warning-text) !important; }
+
+.ybg-skeleton {
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, #EEF3F2 25%, #F7FAF9 37%, #EEF3F2 63%);
+  background-size: 400% 100%;
+  animation: ybg-shimmer 1.4s ease infinite;
+}
+@keyframes ybg-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* ==========================================================================
+ * 5. 设计交接说明（Developer Handoff）
+ *   · 色彩：本层 1.1 节 16 个 v3 色板 token；theme.css 旧令牌已在 1.5 节映射完毕，
+ *           业务样式无需改名即可自动换肤；新组件请直接用 --brand / --brand-deep 等。
+ *   · 字号：--fs-* 8 档已提供；存量页面固定 px 未强改（避免破坏 162 页布局），
+ *           新页面按 §03 收敛到 8 档，同页相邻层级不得只差 0.5px。
+ *   · 圆角：PC 后台保留 --radius 10px 维持信息密度；hero / 大卡片用 --r 16px。
+ *   · 阴影：仅 --sh-card / --sh-hero 两档，只表达层级，不表达状态。
+ *   · 四类数据态：本层第 4 节给出可复用基类；各业务页按 store-spec / pv2 组件规范接入，
+ *           不允许留白屏。徽章必须「文字 + 底色」，不做纯色传达状态。
+ *   · 无障碍：所有辅助文字使用 --text-3(#707784) / --ink-3-canvas(#6A717D)；
+ *           警示 #A56200、危险 #D62C1F 均为 WCAG 2.1 实算 ≥4.5:1 的修正值。
+ *   · 验收：浏览器读 getComputedStyle(document.documentElement).getPropertyValue('--accent')
+ *           应返回 #0E7A6B；夜间 data-theme="dark" 时同样返回该值（不允许红绿混杂）。
+ * ========================================================================== */

@@ -1,0 +1,176 @@
+/* ============================================================================
+   列表页「标准块」通用样式 · admin 侧（2026-12-17 像素君）
+   ============================================================================
+   背景：门店后台订单页（admin/store/orders/list.html）确立的列表页视觉标准
+   （Hero 页头 → 指标卡 → 规范筛选区 → 宽松表格 → 「详情 + ⋯更多」操作列）
+   要推广到 admin 全部列表页。此前 .so-actions / .so-act / .so-more-menu 这套
+   操作列样式只内联在订单列表页里，其它页面用不了。
+
+   本文件把这套规则提到公共层，各页面只需用对类名即可获得一致外观。
+   引入位置：admin/layout.html 的 head，排在 saas-ops-v2.css 之后
+            （保证能覆盖既有配色）。
+
+   类名沿用 admin 侧既有的 so-* 命名与 --sp-* 令牌，不引入 merchant 侧命名，
+   避免两套后台风格串味。
+   ========================================================================== */
+
+/* ── 操作列容器 ─────────────────────────────────────────────────────────── */
+.so-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  width: 100%;
+  white-space: nowrap;
+}
+
+/* ── 操作按钮 ───────────────────────────────────────────────────────────── */
+.so-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-line-2);
+  background: var(--sp-card);
+  color: var(--sp-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;                 /* 不允许被表格挤压成扁块 */
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.so-act:hover {
+  border-color: var(--sp-brand);
+  color: var(--sp-brand-deep);
+  background: var(--sp-brand-softer);
+}
+.so-act:focus-visible { outline: 2px solid var(--sp-brand); outline-offset: 2px; }
+
+/* 主按钮（详情）：前景色必须显式给，否则继承 --sp-ink-2 深灰绿 = 深绿底深绿字 */
+.so-act.is-primary {
+  background: var(--sp-brand);
+  border-color: var(--sp-brand);
+  color: #fff;
+}
+.so-act.is-primary:hover {
+  background: var(--sp-brand-hi);
+  border-color: var(--sp-brand-hi);
+  color: #fff;
+}
+.so-act.is-primary span { color: #fff; }
+.so-act.is-primary i { color: #fff; }
+
+/* 更多按钮（⋯）：固定方形，只有图标 */
+.so-act.is-more {
+  width: 30px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--sp-ink-2);
+  flex: none;
+}
+.so-act.is-more i { color: var(--sp-ink-2); }
+
+/* ── 更多下拉菜单 ───────────────────────────────────────────────────────── */
+.so-more-menu {
+  /* 2026-12-18：改 fixed —— 菜单挂到 body（见 static/admin/list-standard.js），
+     用 absolute 会被 .table-responsive 的 overflow-x:auto 裁剪。
+     坐标由公共层按视口计算，故必须 fixed。 */
+  position: fixed;
+  z-index: 1080;
+  min-width: 156px;
+  padding: 5px;
+  background: var(--sp-card);
+  border: 1px solid var(--sp-line-2);
+  border-radius: 11px;
+  box-shadow: 0 12px 30px -12px rgba(16,24,40,.24);
+  display: none;
+}
+.so-more-menu.is-open { display: block; }
+.so-more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sp-ink-2);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.so-more-item:hover { background: var(--sp-brand-softer); color: var(--sp-brand-deep); }
+.so-more-item i { width: 16px; text-align: center; font-size: 11.5px; color: var(--sp-ink-3); }
+.so-more-item:hover i { color: var(--sp-brand); }
+.so-more-item.is-danger { color: var(--sp-danger); }
+.so-more-item.is-danger:hover { background: var(--sp-danger-soft); color: var(--sp-danger); }
+.so-more-item.is-danger i { color: var(--sp-danger); }
+.so-more-sep { height: 1px; margin: 4px 6px; background: var(--sp-line); }
+
+/* ── 指标卡（store 侧 so-metric 风格）─────────────────────────────────────
+   来源：admin/store/orders/list.html 内联样式，提到公共层供所有 store 列表页复用。
+   片段：admin/fragments/list-standard.html :: statsSo(${stats})             */
+.so-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px; margin-bottom: 16px;
+}
+.so-metric {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end;
+  gap: 6px; min-height: 84px; padding: 14px 16px 15px;
+  background: var(--sp-card); border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r); box-shadow: var(--sp-sh);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.so-metric::before {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 0;
+  height: 2px; border-radius: 0 0 2px 2px; background: var(--sp-line-2);
+}
+.so-metric:hover { transform: translateY(-1px); box-shadow: var(--sp-sh-lg); }
+.so-metric.is-mint::before { background: var(--sp-mint); }
+.so-metric.is-amber::before { background: var(--sp-amber); }
+.so-metric.is-blue::before { background: var(--sp-blue); }
+.so-metric.is-brand::before { background: var(--sp-brand); }
+.so-metric.is-danger::before { background: var(--sp-danger); }
+.so-metric.is-brand { background: linear-gradient(180deg, var(--sp-brand-softer) 0%, var(--sp-card) 70%); }
+.so-metric-lbl { font-size: 11.5px; font-weight: 600; letter-spacing: .2px; color: var(--sp-ink-2); }
+.so-metric-val {
+  font-size: 25px; font-weight: 700; line-height: 1.06; letter-spacing: -.6px;
+  color: var(--sp-ink); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.so-metric-val.is-brand { color: var(--sp-brand-deep); }
+.so-metric-foot { font-size: 11.5px; color: var(--sp-ink-3); }
+
+/* ── 只读行标识（2026-12-18 像素君）──────────────────────────────────────────
+   问题：约 45 个页面没有详情页，却复用了 .so-act.is-primary 渲染成
+        「👁详情」品牌色主按钮 —— 看着能点，点了什么也不会发生。
+   修法：没有详情页的行，改用 .so-readonly 渲染成灰色只读标识，
+        明确表达「该行没有独立详情页」，不再用主按钮样式误导。 */
+.so-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  flex: none;
+  white-space: nowrap;
+  border: 1px dashed var(--sp-line);
+  border-radius: var(--sp-r-sm, 6px);
+  background: transparent;
+  color: var(--sp-ink-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: default;
+}
+.so-readonly i { font-size: 11px; flex: none; opacity: .75; }
+.so-readonly span { color: var(--sp-ink-3); }

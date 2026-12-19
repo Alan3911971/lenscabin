@@ -1,0 +1,66 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的积分 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-coins"></i> 我的积分</h2>
+    <p class="order-subtitle">积分余额与流水记录</p>
+    <div th:if="${memberId == null}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+        <div>未找到门店会员档案，请到店建档后再查看积分</div>
+        <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+    </div>
+    <div th:unless="${memberId == null}">
+        <div class="checkout-section" style="text-align:center">
+            <div style="font-size:14px;color:var(--text-tertiary)">当前积分余额</div>
+            <div id="ptBalance" style="font-size:56px;font-weight:700;font-family:var(--font-display);margin:8px 0">--</div>
+            <div style="font-size:13px;color:var(--text-tertiary)">（积分可用于后续兑换）</div>
+        </div>
+        <div id="ptLog" class="order-list" style="margin-top:16px"></div>
+        <div id="ptMore" style="text-align:center;margin-top:16px">
+            <button class="btn-outline" onclick="loadMore()">加载更多</button>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+var PT_MEMBER_ID = /*[[${memberId}]]*/ null;
+var PT_PAGE = 0;
+var PT_TOTAL = 0;
+function ptFetch(page){
+    return fetch("/api/v1/points/log?memberId=" + PT_MEMBER_ID + "&page=" + page + "&size=20").then(function(r){ return r.json(); });
+}
+function ptRender(list){
+    var box = document.getElementById("ptLog");
+    if(!list || !list.length){ if(PT_PAGE === 0){ box.innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-coins"></i></div><div>还没有积分流水</div></div>'; } return; }
+    box.insertAdjacentHTML("beforeend", list.map(function(l){
+        var sign = l.changeAmount >= 0 ? "+" : "";
+        var cls = l.changeAmount >= 0 ? "s-PAID" : "s-CANCELLED";
+        return '<div class="order-card" style="cursor:default">'
+            + '<div><div class="order-meta"><span class="order-status ' + cls + '">' + (l.changeType || "") + '</span><b>' + sign + (l.changeAmount||0) + '</b></div>'
+            + '<div style="font-size:14px">' + (l.remark || "") + '</div>'
+            + '<div class="small text-muted">' + (l.createdAt || "") + '</div></div>'
+            + '<div class="small text-muted">余额: ' + (l.balanceAfter || "-") + '</div></div>';
+    }).join(""));
+}
+(function(){
+    if(PT_MEMBER_ID == null) return;
+    fetch("/api/v1/points?memberId=" + PT_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){ document.getElementById("ptBalance").textContent = (d && d.success) ? d.balance : "--"; });
+    ptFetch(0).then(function(d){
+        if(!d || !d.success) return;
+        PT_TOTAL = d.totalPages || 0;
+        ptRender(d.list);
+        if(PT_PAGE + 1 >= PT_TOTAL){ document.getElementById("ptMore").classList.add("d-none"); }
+    });
+})();
+function loadMore(){
+    PT_PAGE += 1;
+    if(PT_PAGE >= PT_TOTAL){ document.getElementById("ptMore").classList.add("d-none"); return; }
+    ptFetch(PT_PAGE).then(function(d){ if(d && d.success){ ptRender(d.list); } });
+}
+</script>
+</body>
+</html>

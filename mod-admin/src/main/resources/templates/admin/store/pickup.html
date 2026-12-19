@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>取镜管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <style>
+        .pk-pane { display: none; }
+        .pk-pane.active { display: block; }
+        .pk-sub { font-size: 12px; color: var(--sp-ink-3); font-weight: 500; }
+        .pk-code { display: inline-block; padding: 2px 10px; border-radius: var(--sp-r-pill);
+                   background: var(--sp-blue-soft); color: var(--sp-blue); font-weight: 700;
+                   font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+        .pk-overdue td { background: var(--sp-danger-soft); }
+        .pk-days { color: var(--sp-danger); font-weight: 700; font-variant-numeric: tabular-nums; }
+        .pk-sig { border: 1px dashed var(--sp-line-2, #D5DAE0); border-radius: var(--sp-r); background: #fff;
+                  position: relative; }
+        .pk-sig canvas { display: block; width: 100%; height: 150px; cursor: crosshair; }
+        .pk-sig .ph { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+                      color: #B6BCC6; font-size: 13px; pointer-events: none; }
+        .pk-sign-img { max-height: 90px; background: var(--sp-brand-softer); border: 1px solid var(--sp-line);
+                       border-radius: 6px; }
+        @media print {
+            body * { visibility: hidden !important; }
+            #printArea, #printArea * { visibility: visible !important; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('取镜管理')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">取镜管理</div>
+                    <div class="sp-sub">确认到货、通知客户、取镜码核销与电子签收</div>
+                </div>
+                <div class="sp-actions" th:if="${boundStore}">
+                    <button class="btn" onclick="location.reload()"><i class="fas fa-rotate me-1"></i>刷新</button>
+                </div>
+            </div>
+
+            <div class="sp-empty" th:if="${not boundStore}">
+                <div class="e-ico"><i class="fas fa-store-slash"></i></div>
+                <div class="e-title">当前账号未绑定门店</div>
+                <div class="e-desc">取镜管理按门店处理配镜单，请使用门店账号登录</div>
+            </div>
+
+            <th:block th:if="${boundStore}">
+                <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+                <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+                <div class="sp-toolbar">
+                    <div class="sp-pill-group">
+                        <button class="sp-pill active" data-pane="pending">待到货 <span th:text="'(' + ${#lists.size(pendingArrival)} + ')'">(0)</span></button>
+                        <button class="sp-pill" data-pane="arrived">待取镜 <span th:text="'(' + ${#lists.size(arrivedOrders)} + ')'">(0)</span></button>
+                        <button class="sp-pill" data-pane="overdue">逾期未取 <span th:text="'(' + ${#lists.size(overdueOrders)} + ')'">(0)</span></button>
+                        <button class="sp-pill" data-pane="history">已取镜 / 其他 <span th:text="'(' + ${#lists.size(historyOrders)} + ')'">(0)</span></button>
+                    </div>
+                    <input type="search" class="form-control" id="searchKw" style="max-width:260px" placeholder="搜索单号 / 客户姓名 / 手机号">
+                </div>
+
+                <!-- 待到货 -->
+                <div class="pk-pane active" id="pane-pending">
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="sp-table">
+                                <thead><tr>
+                                    <th>配镜单号</th><th>客户</th><th>镜架 / 镜片</th><th class="num">订单金额</th><th>订单状态</th><th>取镜码</th><th class="text-end">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${pendingArrival}" class="pk-row" th:attr="data-kw=${o.orderNo} + ' ' + ${o.consumerName} + ' ' + ${o.consumerPhone}">
+                                    <td class="num" style="font-weight:650" th:text="${o.orderNo}">—</td>
+                                    <td>
+                                        <div th:text="${o.consumerName}">—</div>
+                                        <div class="pk-sub num" th:text="${o.consumerPhone}">—</div>
+                                    </td>
+                                    <td>
+                                        <div th:text="${o.frameName} ?: '—'">—</div>
+                                        <div class="pk-sub" th:text="${o.lensName} ?: ''">—</div>
+                                    </td>
+                                    <td class="num sp-money" th:text="'¥' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',2,'POINT')}">¥0</td>
+                                    <td><span class="badge-tag" th:classappend="${o.orderStatus == 'PAID' ? 'is-blue' : (o.orderStatus == 'PENDING_PROCESS' or o.orderStatus == 'PROCESSING' ? 'is-amber' : (o.orderStatus == 'SHIPPED' or o.orderStatus == 'ARRIVED' ? 'is-blue' : (o.orderStatus == 'CANCELLED' or o.orderStatus == 'REFUNDED' ? 'is-danger' : 'is-brand')))}" th:text="${o.orderStatusName}">—</span></td>
+                                    <td>
+                                        <span class="pk-code" th:if="${o.pickupCode != null}" th:text="${o.pickupCode}">—</span>
+                                        <span class="pk-sub" th:if="${o.pickupCode == null}">未生成</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <button class="btn btn-sm btn-outline-primary" th:attr="data-id=${o.id}" onclick="arrive(this)">
+                                            <i class="fas fa-truck me-1"></i>确认到货
+                                        </button>
+                                        <button class="btn btn-sm" th:if="${o.pickupCode == null}" th:attr="data-id=${o.id}" onclick="genCode(this)">生成码</button>
+                                        <button class="btn btn-sm" th:attr="data-id=${o.id}" onclick="cancelOrder(this)" title="取消订单"><i class="fas fa-xmark"></i></button>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(pendingArrival)}">
+                                    <td colspan="7" class="sp-empty-cell"><i class="fas fa-inbox"></i>没有待到货的配镜单</td>
+                                </tr>
+                                <tr id="empty-pending" style="display:none"><td colspan="7" class="sp-empty-cell"><i class="fas fa-magnifying-glass"></i>没有符合条件的记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 待取镜 -->
+                <div class="pk-pane" id="pane-arrived">
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="sp-table">
+                                <thead><tr>
+                                    <th>配镜单号</th><th>客户</th><th>镜架 / 镜片</th><th class="num">订单金额</th><th>取镜码</th><th>到店时间</th><th class="text-end">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${arrivedOrders}" class="pk-row" th:classappend="${o.overdue ? 'pk-overdue' : ''}"
+                                    th:attr="data-kw=${o.orderNo} + ' ' + ${o.consumerName} + ' ' + ${o.consumerPhone},
+                                            data-id=${o.id}, data-no=${o.orderNo}, data-name=${o.consumerName}, data-phone=${o.consumerPhone},
+                                            data-frame=${o.frameName}, data-lens=${o.lensName}">
+                                    <td class="num" style="font-weight:650" th:text="${o.orderNo}">—</td>
+                                    <td>
+                                        <div th:text="${o.consumerName}">—</div>
+                                        <div class="pk-sub num" th:text="${o.consumerPhone}">—</div>
+                                    </td>
+                                    <td>
+                                        <div th:text="${o.frameName} ?: '—'">—</div>
+                                        <div class="pk-sub" th:text="${o.lensName} ?: ''">—</div>
+                                    </td>
+                                    <td class="num sp-money" th:text="'¥' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',2,'POINT')}">¥0</td>
+                                    <td>
+                                        <span class="pk-code" th:if="${o.pickupCode != null}" th:text="${o.pickupCode}">—</span>
+                                        <button class="btn btn-sm" th:if="${o.pickupCode == null}" th:attr="data-id=${o.id}" onclick="genCode(this)">生成码</button>
+                                    </td>
+                                    <td class="num">
+                                        <span th:text="${o.arrivedAt} ?: '—'">—</span>
+                                        <div class="pk-days" th:if="${o.overdueDays != null and o.overdueDays >= 7}" th:text="'已到店 ' + ${o.overdueDays} + ' 天'">—</div>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <button class="btn btn-sm btn-primary" th:if="${o.receipt == null}" onclick="openReceipt(this)">
+                                            <i class="fas fa-signature me-1"></i>电子签收
+                                        </button>
+                                        <button class="btn btn-sm" th:if="${o.receipt != null}" onclick="viewReceipt(this)">
+                                            <i class="fas fa-file-invoice me-1"></i>签收单
+                                        </button>
+                                        <button class="btn btn-sm" onclick="notifyCustomer(this)" title="重发到货通知"><i class="fas fa-bell"></i></button>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(arrivedOrders)}">
+                                    <td colspan="7" class="sp-empty-cell"><i class="fas fa-inbox"></i>没有待取镜的配镜单</td>
+                                </tr>
+                                <tr id="empty-arrived" style="display:none"><td colspan="7" class="sp-empty-cell"><i class="fas fa-magnifying-glass"></i>没有符合条件的记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 逾期未取 -->
+                <div class="pk-pane" id="pane-overdue">
+                    <div class="sp-note is-warn mb-2">
+                        <i class="fas fa-triangle-exclamation"></i>
+                        <div>到店超过 7 天仍未取镜的订单。可重发到货通知，或联系客户后办理。</div>
+                    </div>
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="sp-table">
+                                <thead><tr>
+                                    <th>配镜单号</th><th>客户</th><th>镜架 / 镜片</th><th class="num">订单金额</th><th>取镜码</th><th>到店时间</th><th class="num">逾期天数</th><th class="text-end">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${overdueOrders}" class="pk-row pk-overdue"
+                                    th:attr="data-kw=${o.orderNo} + ' ' + ${o.consumerName} + ' ' + ${o.consumerPhone},
+                                            data-id=${o.id}, data-no=${o.orderNo}, data-name=${o.consumerName}, data-phone=${o.consumerPhone},
+                                            data-frame=${o.frameName}, data-lens=${o.lensName}">
+                                    <td class="num" style="font-weight:650" th:text="${o.orderNo}">—</td>
+                                    <td>
+                                        <div th:text="${o.consumerName}">—</div>
+                                        <div class="pk-sub num" th:text="${o.consumerPhone}">—</div>
+                                    </td>
+                                    <td>
+                                        <div th:text="${o.frameName} ?: '—'">—</div>
+                                        <div class="pk-sub" th:text="${o.lensName} ?: ''">—</div>
+                                    </td>
+                                    <td class="num sp-money" th:text="'¥' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',2,'POINT')}">¥0</td>
+                                    <td>
+                                        <span class="pk-code" th:if="${o.pickupCode != null}" th:text="${o.pickupCode}">—</span>
+                                        <button class="btn btn-sm" th:if="${o.pickupCode == null}" th:attr="data-id=${o.id}" onclick="genCode(this)">生成码</button>
+                                    </td>
+                                    <td class="num" th:text="${o.arrivedAt} ?: '—'">—</td>
+                                    <td class="num pk-days" th:text="${o.overdueDays}">0</td>
+                                    <td class="text-end text-nowrap">
+                                        <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <button class="btn btn-sm btn-primary" th:if="${o.receipt == null}" onclick="openReceipt(this)">
+                                            <i class="fas fa-signature me-1"></i>电子签收
+                                        </button>
+                                        <button class="btn btn-sm" th:if="${o.receipt != null}" onclick="viewReceipt(this)">
+                                            <i class="fas fa-file-invoice me-1"></i>签收单
+                                        </button>
+                                        <button class="btn btn-sm" onclick="notifyCustomer(this)" title="重发到货通知"><i class="fas fa-bell"></i></button>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(overdueOrders)}">
+                                    <td colspan="8" class="sp-empty-cell"><i class="fas fa-circle-check"></i>没有逾期未取的订单</td>
+                                </tr>
+                                <tr id="empty-overdue" style="display:none"><td colspan="8" class="sp-empty-cell"><i class="fas fa-magnifying-glass"></i>没有符合条件的记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 已取镜 / 已取消 -->
+                <div class="pk-pane" id="pane-history">
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="sp-table">
+                                <thead><tr>
+                                    <th>配镜单号</th><th>客户</th><th>镜架 / 镜片</th><th>状态</th><th>取镜人</th><th>取镜时间</th><th>取镜方式</th><th class="text-end">操作</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="o : ${historyOrders}" class="pk-row"
+                                    th:attr="data-kw=${o.orderNo} + ' ' + ${o.consumerName} + ' ' + ${o.consumerPhone},
+                                            data-id=${o.id}, data-no=${o.orderNo}, data-name=${o.consumerName}, data-phone=${o.consumerPhone},
+                                            data-frame=${o.frameName}, data-lens=${o.lensName}">
+                                    <td class="num" style="font-weight:650" th:text="${o.orderNo}">—</td>
+                                    <td th:text="${o.consumerName}">—</td>
+                                    <td>
+                                        <div th:text="${o.frameName} ?: '—'">—</div>
+                                        <div class="pk-sub" th:text="${o.lensName} ?: ''">—</div>
+                                    </td>
+                                    <td>
+                                        <span class="badge-tag is-brand" th:if="${o.pickupStatus eq 'PICKED_UP'}">已取镜</span>
+                                        <span class="badge-tag" th:if="${o.pickupStatus eq 'CANCELLED'}">已取消</span>
+                                        <span class="badge-tag is-amber" th:if="${o.pickupStatus eq 'UNPAID'}">未支付</span>
+                                    </td>
+                                    <td th:text="${o.pickedUpBy} ?: '—'">—</td>
+                                    <td class="num" th:text="${o.pickedUpAt} ?: '—'">—</td>
+                                    <td th:text="${o.pickupMethod == null ? '—' : (o.pickupMethod eq 'RECEIPT' ? '电子签收' : (o.pickupMethod eq 'CODE_SCAN' ? '取镜码核销' : o.pickupMethod))}">—</td>
+                                    <td class="text-end">
+                                        <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <button class="btn btn-sm" th:if="${o.receipt != null}" onclick="viewReceipt(this)">
+                                            <i class="fas fa-file-invoice me-1"></i>签收单
+                                        </button>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(historyOrders)}">
+                                    <td colspan="8" class="sp-empty-cell"><i class="fas fa-inbox"></i>还没有已取镜、已取消或未支付的记录</td>
+                                </tr>
+                                <tr id="empty-history" style="display:none"><td colspan="8" class="sp-empty-cell"><i class="fas fa-magnifying-glass"></i>没有符合条件的记录</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </th:block>
+
+        </div>
+    </div>
+</div>
+
+<!-- 电子签收 -->
+<div class="modal-overlay" id="receiptModal">
+    <div class="modal-content" style="max-width:640px">
+        <div class="modal-header">
+            <h5><i class="fas fa-signature me-2" style="color:var(--sp-brand)"></i>电子签收</h5>
+            <button type="button" class="modal-close" onclick="closeModal('receiptModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="sp-receipt" id="receiptOrderInfo"></div>
+            <div class="row g-3">
+                <div class="col-6">
+                    <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">签收人姓名</label>
+                    <input type="text" class="form-control" id="signerName" maxlength="50">
+                </div>
+                <div class="col-6">
+                    <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">与客户关系</label>
+                    <select class="form-select" id="signerRelation">
+                        <option value="SELF">本人</option>
+                        <option value="FAMILY">家属代取</option>
+                        <option value="FRIEND">朋友代取</option>
+                    </select>
+                </div>
+                <div class="col-6" id="idCardWrap" style="display:none">
+                    <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">代取人证件后 4 位</label>
+                    <input type="text" class="form-control" id="idCardLast4" maxlength="4" inputmode="numeric" placeholder="代取必填">
+                </div>
+                <div class="col-6">
+                    <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">验配确认</label>
+                    <select class="form-select" id="prescriptionCheck">
+                        <option value="0">未做</option>
+                        <option value="1">佩戴通过</option>
+                        <option value="2">需调整</option>
+                    </select>
+                </div>
+                <div class="col-12" id="checkNotesWrap" style="display:none">
+                    <label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">验配备注</label>
+                    <textarea class="form-control" id="checkNotes" rows="2" maxlength="200" placeholder="佩戴不适或需调整的说明"></textarea>
+                </div>
+            </div>
+            <label class="form-label mt-3" style="font-size:12.5px;color:var(--sp-ink-2)">手写签名</label>
+            <div class="pk-sig">
+                <canvas id="sigCanvas" width="600" height="150"></canvas>
+                <span class="ph" id="sigPlaceholder">请客户在此签名</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <span class="pk-sub">签名作为取镜凭证留存</span>
+                <button class="btn btn-sm" id="btnClearSig"><i class="fas fa-eraser me-1"></i>清空</button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('receiptModal')">取消</button>
+            <button class="btn btn-primary" id="btnDoReceipt"><i class="fas fa-check me-1"></i>确认签收</button>
+        </div>
+    </div>
+</div>
+
+<!-- 签收单 -->
+<div class="modal-overlay" id="viewModal">
+    <div class="modal-content" style="max-width:720px" id="printArea">
+        <div class="modal-header">
+            <h5><i class="fas fa-file-invoice me-2" style="color:var(--sp-brand)"></i>取镜电子签收单</h5>
+            <button type="button" class="modal-close" onclick="closeModal('viewModal')">&times;</button>
+        </div>
+        <div class="modal-body" id="viewBody"></div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('viewModal')">关闭</button>
+            <button class="btn btn-primary" onclick="window.print()"><i class="fas fa-print me-1"></i>打印凭证</button>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+// 接口路径先内联成常量再拼接：Thymeleaf 会把 [[...]] 所在的整条表达式替换掉，直接写 '' + 参数会丢参数
+const BASE_arrive = /*[[@{/admin/store/pickup/api/arrive/}]]*/ '';
+const BASE_notify = /*[[@{/admin/store/pickup/api/notify/}]]*/ '';
+const BASE_generateCode = /*[[@{/admin/store/pickup/api/generate-code/}]]*/ '';
+const BASE_cancel = /*[[@{/admin/store/pickup/api/cancel/}]]*/ '';
+const BASE_receiptView = /*[[@{/admin/store/pickup/api/receipt/}]]*/ '';
+const PK = {
+    arrive: id => BASE_arrive + id,
+    notify: id => BASE_notify + id,
+    generateCode: id => BASE_generateCode + id,
+    cancel: id => BASE_cancel + id,
+    uploadSign: /*[[@{/admin/store/pickup/api/upload-sign}]]*/ '',
+    receipt: /*[[@{/admin/store/pickup/api/receipt}]]*/ '',
+    receiptView: id => BASE_receiptView + id,
+};
+const RELATION = {SELF: '本人', FAMILY: '家属代取', FRIEND: '朋友代取'};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function say(msg, isErr) {
+    const el = document.createElement('div');
+    el.className = 'alert alert-' + (isErr ? 'danger' : 'success') + ' position-fixed top-0 end-0 m-3 shadow';
+    el.style.zIndex = 2000;
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+}
+async function call(url, body) {
+    const res = await fetch(url, {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: JSON.stringify(body || {}),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!res.ok) throw new Error(data.message || ('请求失败（HTTP ' + res.status + '）'));
+    return data;
+}
+
+// 切换分页
+document.querySelectorAll('.sp-pill[data-pane]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.sp-pill[data-pane]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.pk-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + btn.dataset.pane));
+}));
+// 搜索
+document.getElementById('searchKw').addEventListener('input', e => {
+    const kw = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('.pk-pane').forEach(pane => {
+        let shown = 0;
+        const rows = pane.querySelectorAll('.pk-row');
+        rows.forEach(r => {
+            const hit = !kw || (r.dataset.kw || '').toLowerCase().includes(kw);
+            r.style.display = hit ? '' : 'none';
+            if (hit) shown++;
+        });
+        const empty = pane.querySelector('[id^="empty-"]');
+        if (empty) empty.style.display = (kw && rows.length && shown === 0) ? '' : 'none';
+    });
+});
+
+// 到货 / 通知 / 取镜码 / 取消
+async function arrive(btn) {
+    if (!confirm('确认该订单的镜片已加工完成并到店？确认后会向客户发送到货通知。')) return;
+    btn.disabled = true;
+    try {
+        const r = await call(PK.arrive(btn.dataset.id));
+        say(r.message || '已确认到货');
+        location.reload();
+    } catch (e) { say(e.message, true); btn.disabled = false; }
+}
+async function notifyCustomer(btn) {
+    btn.disabled = true;
+    try {
+        const r = await call(PK.notify(btn.dataset.id));
+        say(r.message || '到货通知已重发');
+    } catch (e) { say(e.message, true); }
+    btn.disabled = false;
+}
+async function genCode(btn) {
+    btn.disabled = true;
+    try {
+        const r = await call(PK.generateCode(btn.dataset.id));
+        say(r.message || '取镜码已生成');
+        location.reload();
+    } catch (e) { say(e.message, true); btn.disabled = false; }
+}
+async function cancelOrder(btn) {
+    if (!confirm('确认取消该订单？已支付的订单如需退款请走退款流程。')) return;
+    btn.disabled = true;
+    try {
+        const r = await call(PK.cancel(btn.dataset.id));
+        say(r.message || '订单已取消');
+        location.reload();
+    } catch (e) { say(e.message, true); btn.disabled = false; }
+}
+
+// 电子签收
+let currentRow = null, sigCtx = null, sigDrawing = false, sigInked = false;
+function openReceipt(row) {
+    currentRow = row;
+    document.getElementById('receiptOrderInfo').innerHTML =
+        '<i class="fas fa-receipt"></i><div><b class="num">' + esc(row.dataset.no) + '</b>　' + esc(row.dataset.name)
+        + '　<span class="num">' + esc(row.dataset.phone) + '</span><br><span class="pk-sub">'
+        + esc(row.dataset.frame || '—') + ' / ' + esc(row.dataset.lens || '—') + '</span></div>';
+    document.getElementById('signerName').value = row.dataset.name || '';
+    document.getElementById('signerRelation').value = 'SELF';
+    document.getElementById('idCardWrap').style.display = 'none';
+    document.getElementById('idCardLast4').value = '';
+    document.getElementById('prescriptionCheck').value = '0';
+    document.getElementById('checkNotesWrap').style.display = 'none';
+    document.getElementById('checkNotes').value = '';
+    clearSignature();
+    openModal('receiptModal');
+}
+(function initSignature() {
+    const c = document.getElementById('sigCanvas');
+    sigCtx = c.getContext('2d');
+    sigCtx.lineWidth = 2.5; sigCtx.lineCap = 'round'; sigCtx.lineJoin = 'round'; sigCtx.strokeStyle = '#0F1728';
+    const pos = e => { const r = c.getBoundingClientRect(); return {x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height}; };
+    const start = e => { sigDrawing = true; sigInked = true; document.getElementById('sigPlaceholder').style.display = 'none';
+        const p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y); };
+    const move = e => { if (!sigDrawing) return; const p = pos(e); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); e.preventDefault(); };
+    c.addEventListener('mousedown', start);
+    c.addEventListener('mousemove', move);
+    ['mouseup', 'mouseleave'].forEach(ev => c.addEventListener(ev, () => sigDrawing = false));
+    c.addEventListener('touchstart', start, {passive: true});
+    c.addEventListener('touchmove', move, {passive: false});
+    c.addEventListener('touchend', () => sigDrawing = false);
+})();
+function clearSignature() {
+    const c = document.getElementById('sigCanvas');
+    sigCtx.clearRect(0, 0, c.width, c.height);
+    sigInked = false;
+    document.getElementById('sigPlaceholder').style.display = '';
+}
+document.getElementById('btnClearSig').addEventListener('click', clearSignature);
+document.getElementById('signerRelation').addEventListener('change', e => {
+    document.getElementById('idCardWrap').style.display = e.target.value === 'SELF' ? 'none' : '';
+});
+document.getElementById('prescriptionCheck').addEventListener('change', e => {
+    document.getElementById('checkNotesWrap').style.display = e.target.value === '2' ? '' : 'none';
+});
+document.getElementById('btnDoReceipt').addEventListener('click', async function () {
+    if (!currentRow) return;
+    const signerName = document.getElementById('signerName').value.trim();
+    const relation = document.getElementById('signerRelation').value;
+    const idCard = document.getElementById('idCardLast4').value.trim();
+    const pc = Number(document.getElementById('prescriptionCheck').value);
+    const notes = document.getElementById('checkNotes').value.trim();
+    if (!signerName) return say('请填写签收人姓名', true);
+    if (relation !== 'SELF' && !/^\d{4}$/.test(idCard)) return say('代取必须填写证件后 4 位', true);
+    if (pc === 2 && !notes) return say('验配选择「需调整」时请填写备注说明', true);
+    if (!sigInked) return say('请客户先在签名区手写签名', true);
+    this.disabled = true;
+    const orderId = currentRow.dataset.id;
+    try {
+        const blob = await new Promise(res => document.getElementById('sigCanvas').toBlob(res, 'image/png'));
+        const fd = new FormData();
+        fd.append('file', blob, 'sign-' + orderId + '-' + Date.now() + '.png');
+        const up = await fetch(PK.uploadSign, {method: 'POST', credentials: 'same-origin', body: fd});
+        const upData = await up.json().catch(() => ({}));
+        if (!up.ok || !upData.signatureImg) throw new Error(upData.message || '签名上传失败');
+        const r = await call(PK.receipt, {orderId: Number(orderId), signerName, signerRelation: relation,
+            idCardLast4: idCard || null, signatureImg: upData.signatureImg, prescriptionCheck: pc, checkNotes: notes || null});
+        say(r.message || '签收成功');
+        closeModal('receiptModal');
+        location.reload();
+    } catch (e) { say(e.message, true); this.disabled = false; }
+});
+
+// 签收单查看 / 打印
+async function viewReceipt(row) {
+    const body = document.getElementById('viewBody');
+    body.innerHTML = '<div class="sp-empty-cell"><i class="fas fa-spinner fa-spin me-2"></i>加载中…</div>';
+    openModal('viewModal');
+    try {
+        const res = await fetch(PK.receiptView(row.dataset.id), {headers: {'Accept': 'application/json'}});
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !(data.receipt || data.data)) throw new Error(data.message || data.error || '加载失败（HTTP ' + res.status + '）');
+        const r = data.receipt || data.data;
+        const pc = r.prescriptionCheck === 2 ? '<span style="color:var(--sp-amber);font-weight:700">需调整</span>'
+            : r.prescriptionCheck === 1 ? '<span style="color:var(--sp-brand-deep)">佩戴通过</span>' : '未做';
+        body.innerHTML = '<div class="row g-3">'
+            + '<div class="col-md-6"><div class="sp-kv one">'
+            + '<div class="sp-kv-row"><span class="k">配镜单号</span><span class="v mono">' + esc(data.orderNo) + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">客户</span><span class="v">' + esc(data.consumerName) + '　<span class="num">' + esc(data.consumerPhone) + '</span></span></div>'
+            + '<div class="sp-kv-row"><span class="k">镜架 / 镜片</span><span class="v">' + esc(data.frameName || '—') + '<span class="pk-sub">　' + esc(data.lensName || '') + '</span></span></div>'
+            + '<div class="sp-kv-row"><span class="k">签收人</span><span class="v">' + esc(r.signerName) + '　<span class="badge-tag">' + (RELATION[r.signerRelation] || esc(r.signerRelation)) + '</span></span></div>'
+            + (r.idCardLast4 ? '<div class="sp-kv-row"><span class="k">证件后 4 位</span><span class="v mono">' + esc(r.idCardLast4) + '</span></div>' : '')
+            + '<div class="sp-kv-row"><span class="k">验配确认</span><span class="v">' + pc + '</span></div>'
+            + (r.checkNotes ? '<div class="sp-kv-row"><span class="k">验配备注</span><span class="v">' + esc(r.checkNotes) + '</span></div>' : '')
+            + '<div class="sp-kv-row"><span class="k">经办店员</span><span class="v">' + esc(r.verifiedByName || '—') + '</span></div>'
+            + '<div class="sp-kv-row"><span class="k">签收时间</span><span class="v mono">' + esc(r.createdAt || '—') + '</span></div>'
+            + '</div></div>'
+            + '<div class="col-md-6"><label class="form-label" style="font-size:12.5px;color:var(--sp-ink-2)">手写签名</label>'
+            + (r.signatureImg ? '<div><img class="pk-sign-img" style="width:100%;object-fit:contain" src="' + esc(r.signatureImg) + '" alt="签名"></div>'
+                : '<div class="pk-sub">无签名</div>')
+            + '</div></div>';
+    } catch (e) {
+        body.innerHTML = '<div class="sp-error"><div class="e-title">签收单加载失败</div><div class="e-desc">' + esc(e.message) + '</div></div>';
+    }
+}
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+</script>
+</body>
+</html>
+
+
+

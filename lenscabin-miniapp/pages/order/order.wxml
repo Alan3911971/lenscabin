@@ -1,0 +1,164 @@
+<!--pages/order/order.wxml-->
+<view class="page">
+  <!-- 收货地址（快递配送时展示） -->
+  <view class="adbar" bindtap="selectAddress" wx:if="{{deliveryType === 'express'}}">
+    <view class="adico">
+      <view class="adico-pin">
+        <view class="adico-dot"></view>
+      </view>
+    </view>
+    <view class="ainfo" wx:if="{{address}}">
+      <view class="atop">
+        <text class="anm">{{name}}</text>
+        <text class="aph">{{phone}}</text>
+      </view>
+      <text class="aad2">{{address}}</text>
+    </view>
+    <view class="ainfo" wx:else>
+      <text class="adempty-t">请选择收货地址</text>
+    </view>
+    <view class="arw">›</view>
+  </view>
+  <!-- 门店自取（自取时展示） -->
+  <view class="adpick" wx:else>
+    <view class="pki">
+      <view class="pki-box">
+        <view class="pki-band"></view>
+      </view>
+    </view>
+    <view class="ainfo">
+      <text class="adpk-t">门店自取 · 配镜加工完成后到店取镜</text>
+    </view>
+  </view>
+
+  <!-- 商品列表 -->
+  <view class="card2">
+    <view class="ct">商品清单</view>
+    <view class="gitem" wx:for="{{items}}" wx:key="id">
+      <view class="gimg2">
+        <image src="{{item.image}}" mode="aspectFit"></image>
+      </view>
+      <view class="ginfo">
+        <text class="gnm">{{item.name}}</text>
+        <view class="gmeta" wx:if="{{item.color}}">
+          <text class="gdot" style="background:{{item.color}}"></text>
+          <text class="gmt">颜色已选</text>
+        </view>
+        <view class="gbt">
+          <text class="gpr">¥{{item.price}}</text>
+          <text class="gqt">x{{item.quantity}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 配送方式 -->
+  <view class="card2">
+    <view class="ct">配送方式</view>
+    <view class="optrow {{deliveryType === 'express' ? 'active' : ''}}" data-delivery="express" bindtap="selectDelivery">
+      <text class="on2">快递配送</text>
+      <text class="od">配送到家</text>
+      <view class="rd {{deliveryType === 'express' ? 'checked' : ''}}">
+        <view class="rdck" wx:if="{{deliveryType === 'express'}}">
+          <view class="rdck-i"></view>
+        </view>
+      </view>
+    </view>
+    <view class="optrow {{deliveryType === 'pickup' ? 'active' : ''}} last" data-delivery="pickup" bindtap="selectDelivery">
+      <text class="on2">门店自取</text>
+      <text class="od">到店取镜</text>
+      <view class="rd {{deliveryType === 'pickup' ? 'checked' : ''}}">
+        <view class="rdck" wx:if="{{deliveryType === 'pickup'}}">
+          <view class="rdck-i"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 支付方式 -->
+  <view class="card2">
+    <view class="ct">支付方式</view>
+    <view class="optrow {{payMethod === 'wechat' ? 'active' : ''}}" data-method="wechat" bindtap="selectPayMethod">
+      <view class="pico">
+        <view class="pico-ck"></view>
+      </view>
+      <text class="on2">微信支付</text>
+      <view class="rd {{payMethod === 'wechat' ? 'checked' : ''}}">
+        <view class="rdck" wx:if="{{payMethod === 'wechat'}}">
+          <view class="rdck-i"></view>
+        </view>
+      </view>
+    </view>
+    <view class="optrow {{payMethod === 'balance' ? 'active' : ''}} last" data-method="balance" bindtap="selectPayMethod">
+      <view class="pico">
+        <view class="pico-card">
+          <view class="pico-cl"></view>
+        </view>
+      </view>
+      <text class="on2">余额支付</text>
+      <text class="od">余额 ¥0.00</text>
+      <view class="rd {{payMethod === 'balance' ? 'checked' : ''}}">
+        <view class="rdck" wx:if="{{payMethod === 'balance'}}">
+          <view class="rdck-i"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 订单备注 -->
+  <view class="card2">
+    <view class="rmk">
+      <text class="rmkl">订单备注</text>
+      <input class="rmki" placeholder="选填，可填写您的特殊需求" value="{{remark}}" bindinput="setRemark" maxlength="100" />
+    </view>
+  </view>
+
+  <!-- 费用明细 -->
+  <view class="card2">
+    <view class="fee">
+      <text class="feel">商品金额</text>
+      <text class="feev">¥{{total}}</text>
+    </view>
+    <view class="fee">
+      <text class="feel">运费</text>
+      <text class="feev freet">免运费</text>
+    </view>
+    <view class="fee disc">
+      <text class="feel">优惠<text wx:if="{{firstOrderTag}}" class="fo-tag">新用户首单</text></text>
+      <text class="feev">-¥{{firstOrderDiscount}}</text>
+    </view>
+    <!-- 优惠券（2026-11-17）：点击切换/取消
+         B1：券行始终显示当前券名；未选券时显示「未使用优惠券 · N张可用 ›」。
+             原来只显示「N张可用 ›」，用户点完「不使用优惠券」后看不出任何变化（坑 2026-11-17-13）。
+         B2：无可用券时整行不响应（onCouponTap 直接 return），且不再显示「›」，避免误导。 -->
+    <view class="fee cprow" bindtap="onCouponTap">
+      <text class="feel">优惠券</text>
+      <view class="cpval">
+        <block wx:if="{{couponName}}">
+          <text class="cpname">{{couponName}}</text>
+          <text class="cpoff" wx:if="{{couponDiscount !== '0.00'}}">-¥{{couponDiscount}}</text>
+          <text class="cparw">›</text>
+        </block>
+        <block wx:else>
+          <text class="cptip" wx:if="{{couponCount > 0}}">未使用优惠券 · {{couponCount}}张可用 ›</text>
+          <text class="cptip" wx:else>暂无可用</text>
+        </block>
+      </view>
+    </view>
+    <view class="fdiv"></view>
+    <view class="fee pay">
+      <text class="feel">实付金额</text>
+      <text class="feev payv">¥{{payTotal}}</text>
+    </view>
+  </view>
+
+  <!-- 底部提交栏 -->
+  <view class="sbar">
+    <view class="stot">
+      <text class="stl">合计：</text>
+      <text class="stp">¥{{payTotal}}</text>
+    </view>
+    <view class="sbtn" bindtap="submit">提交订单</view>
+  </view>
+  <view class="bottomspace"></view>
+</view>

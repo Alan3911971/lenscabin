@@ -1,0 +1,123 @@
+﻿<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的积分 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container" style="min-height:60vh;padding:40px 24px;display:flex;gap:24px">
+    <aside class="member-sidebar" style="width:180px;flex-shrink:0">
+        <a th:href="@{/member}" class="member-nav-item">会员中心首页</a>
+        <a th:href="@{/member-center/prescriptions}" class="member-nav-item">我的处方</a>
+        <a th:href="@{/member-center/points}" class="member-nav-item active">我的积分</a>
+        <a th:href="@{/member-center/coupons}" class="member-nav-item">我的卡券</a>
+        <a th:href="@{/member-center/aftersale}" class="member-nav-item">售后服务</a>
+        <a th:href="@{/member-center/wallet}" class="member-nav-item">我的钱包</a>
+        <a th:href="@{/favorites}" class="member-nav-item">我的收藏</a>
+        <a th:href="@{/order/list}" class="member-nav-item">我的订单</a>
+    </aside>
+    <div style="flex:1;min-width:0">
+        <h2><i class="fas fa-coins"></i> 我的积分</h2>
+        <p class="order-subtitle">积分余额、会员等级与流水记录</p>
+        <div th:if="${memberId == null}" class="empty-state">
+            <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+            <div>未找到门店会员档案，请到店建档后再查看积分</div>
+            <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+        </div>
+        <div th:unless="${memberId == null}">
+            <!-- 余额 + 等级卡片 -->
+            <div class="checkout-section" style="text-align:center;position:relative">
+                <div id="ptBadge" style="display:inline-block;padding:4px 16px;border-radius:50px;font-size:12px;font-weight:600;margin-bottom:8px;background:var(--bg-soft);color:var(--text-secondary)">--</div>
+                <div style="font-size:14px;color:var(--text-tertiary)">当前积分余额</div>
+                <div id="ptBalance" style="font-size:56px;font-weight:700;font-family:var(--font-display);margin:8px 0">--</div>
+                <div style="font-size:13px;color:var(--text-tertiary)">积分可用于后续兑换优惠券或服务</div>
+            </div>
+            <!-- 积分规则 -->
+            <div class="checkout-section" style="margin-top:16px">
+                <h3 style="margin-bottom:12px"><i class="fas fa-info-circle"></i> 积分规则</h3>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+                    <div style="padding:12px;background:var(--bg-soft);border-radius:10px">
+                        <div style="font-weight:600;color:var(--accent);margin-bottom:4px"><i class="fas fa-shopping-bag"></i> 购物获取</div>
+                        <div style="font-size:13px;color:var(--text-secondary)">订单完成自动入账，1元=1积分</div>
+                    </div>
+                    <div style="padding:12px;background:var(--bg-soft);border-radius:10px">
+                        <div style="font-weight:600;color:var(--accent);margin-bottom:4px"><i class="fas fa-gift"></i> 注册赠送</div>
+                        <div style="font-size:13px;color:var(--text-secondary)">新会员注册即送 100 积分</div>
+                    </div>
+                    <div style="padding:12px;background:var(--bg-soft);border-radius:10px">
+                        <div style="font-weight:600;color:var(--accent);margin-bottom:4px"><i class="fas fa-star"></i> 评价奖励</div>
+                        <div style="font-size:13px;color:var(--text-secondary)">提交评价额外获得 20 积分</div>
+                    </div>
+                    <div style="padding:12px;background:var(--bg-soft);border-radius:10px">
+                        <div style="font-weight:600;color:var(--accent);margin-bottom:4px"><i class="fas fa-clock"></i> 过期规则</div>
+                        <div style="font-size:13px;color:var(--text-secondary)">积分按年过期，年底清零</div>
+                    </div>
+                </div>
+            </div>
+            <!-- 流水记录 -->
+            <h3 style="margin-top:24px"><i class="fas fa-list"></i> 积分明细</h3>
+            <div id="ptLog" class="order-list"></div>
+            <div id="ptMore" style="text-align:center;margin-top:16px">
+                <button class="btn-outline" onclick="loadMore()">加载更多</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<style>
+.member-nav-item{display:block;padding:10px 14px;border-radius:8px;font-size:14px;color:var(--text-secondary);text-decoration:none;margin-bottom:4px;transition:all .15s}
+.member-nav-item:hover{background:var(--bg-hover);color:var(--text)}
+.member-nav-item.active{background:var(--accent);color:#fff;font-weight:600}
+</style>
+<script>
+var PT_MEMBER_ID = /*[[${memberId}]]*/ null;
+var PT_PAGE = 0;
+var PT_TOTAL = 0;
+var PT_LEVELS = {NORMAL:{label:"\u666e\u901a\u4f1a\u5458",color:"#999"},SILVER:{label:"\u94f6\u5361\u4f1a\u5458",color:"#909090"},GOLD:{label:"\u91d1\u5361\u4f1a\u5458",color:"#d4af37"},PLATINUM:{label:"\u94c2\u91d1\u4f1a\u5458",color:"#e5e4e2"}};
+function ptRenderLevel(memberLevel){
+    var lv = PT_LEVELS[memberLevel] || PT_LEVELS.NORMAL;
+    var badge = document.getElementById("ptBadge");
+    badge.textContent = lv.label;
+    badge.style.background = memberLevel === "GOLD" ? "linear-gradient(135deg,#d4af37,#f5d76e)" : (memberLevel === "PLATINUM" ? "linear-gradient(135deg,#c0c0c0,#e5e4e2)" : "var(--bg-soft)");
+    if(memberLevel === "GOLD" || memberLevel === "PLATINUM"){ badge.style.color = "#fff"; }
+}
+function ptFetch(page){
+    return fetch("/api/v1/points/log?memberId=" + PT_MEMBER_ID + "&page=" + page + "&size=20").then(function(r){ return r.json(); });
+}
+function ptRender(list){
+    var box = document.getElementById("ptLog");
+    if(!list || !list.length){ if(PT_PAGE===0){ box.innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-coins"></i></div><div>\u8fd8\u6ca1\u6709\u79ef\u5206\u6d41\u6c34</div></div>'; } return; }
+    box.insertAdjacentHTML("beforeend", list.map(function(l){
+        var sign = l.changeAmount >= 0 ? "+" : "";
+        var cls = l.changeAmount >= 0 ? "s-PAID" : "s-CANCELLED";
+        return '<div class="order-card" style="cursor:default">'
+            + '<div><div class="order-meta"><span class="order-status ' + cls + '">' + (l.changeType||"") + '</span><b>' + sign + (l.changeAmount||0) + '</b></div>'
+            + '<div style="font-size:14px">' + (l.remark||"") + '</div>'
+            + '<div class="small text-muted">' + (l.createdAt||"") + '</div></div>'
+            + '<div class="small text-muted">\u4f59\u989d: ' + (l.balanceAfter||"-") + '</div></div>';
+    }).join(""));
+}
+(function(){
+    if(PT_MEMBER_ID == null) return;
+    fetch("/api/v1/points?memberId=" + PT_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(d && d.success){
+                document.getElementById("ptBalance").textContent = d.balance || "0";
+                if(d.memberLevel){ ptRenderLevel(d.memberLevel); }
+                else { ptRenderLevel("NORMAL"); }
+            } else { ptRenderLevel("NORMAL"); }
+        }).catch(function(){ ptRenderLevel("NORMAL"); });
+    ptFetch(0).then(function(d){
+        if(!d || !d.success) return;
+        PT_TOTAL = d.totalPages || 0;
+        ptRender(d.list);
+        if(PT_PAGE+1 >= PT_TOTAL){ document.getElementById("ptMore").classList.add("d-none"); }
+    });
+})();
+function loadMore(){
+    PT_PAGE += 1;
+    if(PT_PAGE >= PT_TOTAL){ document.getElementById("ptMore").classList.add("d-none"); return; }
+    ptFetch(PT_PAGE).then(function(d){ if(d && d.success){ ptRender(d.list); } });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<title>297 裂变提现 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<style>
+/* 本页样式：沿用 app.css 的令牌，屏内布局单独定义 */
+.wd{padding:12px 12px 90px}
+.sum{background:linear-gradient(135deg,#059669,#047857);color:#fff;border-radius:12px;
+  padding:14px 15px;margin-bottom:13px}
+.sum .lb{font-size:12px;opacity:.85;margin-bottom:5px}
+.sum .v{font-size:27px;font-weight:700;letter-spacing:.5px}
+.sum .sub{font-size:11.5px;opacity:.85;margin-top:4px}
+.chips{display:flex;gap:7px;padding:0 12px 10px;overflow-x:auto}
+.chip{flex-shrink:0;padding:5px 13px;border-radius:14px;background:#fff;border:1px solid #e4e4e7;
+  font-size:12.5px;color:#52525b;cursor:pointer;white-space:nowrap}
+.chip.on{background:#059669;color:#fff;border-color:#059669}
+.chip .c{opacity:.75;margin-left:2px}
+
+.card{background:#fff;border-radius:11px;padding:12px;margin-bottom:10px;
+  border:1px solid #f0f0f2}
+.oh{display:flex;align-items:flex-start;gap:8px;margin-bottom:9px}
+.who{flex:1;min-width:0}
+.nm{font-size:15px;font-weight:600;color:#181818}
+.ph{font-size:11.5px;color:#8e8e93;margin-top:3px}
+.amt{font-size:19px;font-weight:700;color:#059669;text-align:right;white-space:nowrap}
+.amt small{font-size:11px;font-weight:400;color:#a1a1aa;display:block;text-align:right}
+.tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;margin-left:5px;
+  vertical-align:2px}
+.tag.p{background:#fef3c7;color:#92400e}
+.tag.g{background:#dcfce7;color:#166534}
+.tag.r{background:#fee2e2;color:#991b1b}
+.info .r{display:flex;gap:6px;font-size:12.5px;color:#52525b;padding:3px 0;line-height:1.6}
+.info .r span:first-child{flex-shrink:0}
+.blk{margin-top:9px;padding:8px 10px;border-radius:7px;font-size:11.5px;line-height:1.65}
+.blk.warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+.blk.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+.blk.err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.blk.info{background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a}
+.acts{display:flex;gap:8px;margin-top:11px}
+.b{flex:1;height:38px;border-radius:8px;border:1px solid #e4e4e7;background:#fff;
+  font-size:14px;color:#3f3f46;cursor:pointer;font-family:inherit}
+.b.pri{background:#059669;border:0;color:#fff;font-weight:600}
+.b.dan{background:#dc2626;border:0;color:#fff;font-weight:600}
+.b.off{background:#d4d4d8;border:0;color:#fff;cursor:not-allowed}
+.b:active{opacity:.85}
+
+.det{background:#fff}
+.det .dl{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f5f5f7;
+  font-size:13px;gap:12px}
+.det .dl:last-child{border-bottom:0}
+.det .dl .k{color:#71717a;flex-shrink:0}
+.det .dl .v{color:#181818;text-align:right;word-break:break-all}
+.miss{color:#dc2626}
+.empty{background:#fff;border:1px dashed #d4d4d8;border-radius:11px;padding:30px 18px;
+  text-align:center;color:#71717a;font-size:13px;line-height:1.8}
+.empty .ic{font-size:30px;margin-bottom:8px}
+.empty b{color:#52525b;display:block;margin-bottom:4px;font-size:14px}
+.empty span{font-size:12px;color:#a1a1aa}
+</style>
+<link rel="stylesheet" href="native.css">
+
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="tt" onclick="history.length>1?history.back():location.href='todo.html'">‹</div>
+    <h1>297 裂变提现</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="chips" id="chips">
+    <span class="chip on" data-f="PENDING">待打款 <span class="c" id="cP">—</span></span>
+    <span class="chip" data-f="PAID">已打款 <span class="c" id="cD">—</span></span>
+    <span class="chip" data-f="REJECTED">已驳回 <span class="c" id="cR">—</span></span>
+    <span class="chip" data-f="ALL">全部</span>
+  </div>
+
+  <div class="scroll">
+    <div id="box"><div class="load">加载中…</div></div>
+  </div>
+
+  <div class="mini-toast" id="mt"></div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get() && !/[?&]p=1/.test(location.search)) { location.href = 'login.html'; return; }
+
+  var box = document.getElementById('box');
+  var cur = 'PENDING';
+  var TOAST_T = 2600;
+
+  function toast(msg) {
+    var t = document.getElementById('mt');
+    if (!t) { t = document.createElement('div'); t.id = 'mt'; t.className = 'mini-toast';
+      document.querySelector('.screen').appendChild(t); }
+    // 长提示要能换行显示全，一行截断等于没提示
+    t.style.whiteSpace = 'pre-line';
+    t.style.maxWidth = '86%';
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._tm);
+    t._tm = setTimeout(function () { t.textContent = ''; t.style.display = 'none'; }, TOAST_T);
+  }
+
+  /* ============ 列表项：结构照设计稿卡片形态（.card/.oh/.info/.acts） ============ */
+  function item(w) {
+    var el = document.createElement('div');
+    el.className = 'card';
+    var canPay = w.status === 'PENDING';
+    var blk = '';
+    // 受阻原因要显出来：顾客没 openid 时店长点了也打不了，白点一次
+    if (w.status === 'PENDING' && w.transferStatus == null) {
+      blk = '<div class="blk info">ℹ️ 点「打款」会调微信商家转账，'
+          + (w.needRealName ? '<b>金额≥2000元需填收款人真实姓名</b>；' : '')
+          + '转账由对方在微信确认收款</div>';
+    }
+    if (w.status === 'PAID' && w.transferStatus) {
+      blk = '<div class="blk ok">✅ 已打款'
+          + (w.paidAt ? '（' + F.dash(w.paidAt).slice(0, 16) + '）' : '')
+          + (w.outBillNo ? '<br>商户单号 ' + F.esc(w.outBillNo) : '') + '</div>';
+    }
+    if (w.status === 'REJECTED') {
+      blk = '<div class="blk err">✕ 已驳回'
+          + (w.auditRemark ? '：' + F.esc(w.auditRemark) : '') + '</div>';
+    }
+    if (w.transferErr) {
+      blk += '<div class="blk err">转账失败：' + F.esc(w.transferErr) + '</div>';
+    }
+
+    el.innerHTML =
+      '<div class="oh"><div class="who">' +
+        '<div class="nm">' + F.esc(F.dash(w.realName ? w.realName : ('会员#' + w.userId)))
+        + '<span class="tag ' + (w.status === 'PENDING' ? 'p' : (w.status === 'PAID' ? 'g' : 'r')) + '">'
+        + F.esc(w.statusCn || '—') + '</span></div>' +
+        '<div class="ph">' + F.esc(F.dash(w.payMethod)) + ' · ' + F.esc(F.dash(w.createdText)) + '</div>' +
+      '</div>' +
+      '<div class="amt">¥' + F.esc(F.money0(w.amount)) +
+        '<small>' + (w.feeAmount && Number(w.feeAmount) > 0 ? ('手续费 ¥' + F.money0(w.feeAmount)) : '无手续费') + '</small>' +
+      '</div></div>' +
+      '<div class="info">' +
+        '<div class="r"><span>👤</span><span>会员 #' + F.esc(F.dash(w.userId))
+          + ' · 计划 #' + F.esc(F.dash(w.planId)) + '</span></div>' +
+        (w.payAccount ? '<div class="r"><span>💳</span><span>收款账号 ' + F.esc(w.payAccount) + '</span></div>' : '') +
+      '</div>' +
+      blk +
+      (canPay
+        ? '<div class="acts">' +
+            '<button class="b" onclick="doReject(' + w.id + ')">驳回</button>' +
+            '<button class="b pri" onclick="doPay(' + w.id + ')">打款</button>' +
+          '</div>'
+        : '<div class="acts"><button class="b" onclick="doDetail(' + w.id + ')">看详情</button></div>');
+    return el;
+  }
+
+  function load() {
+    box.innerHTML = '<div class="load">加载中…</div>';
+    AppApi.fissionWithdraws({ status: cur }).then(function (r) {
+      if (!r.success) { box.innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>'; return; }
+      var list = r.list || [];
+      // chips 数字
+      document.getElementById('cP').textContent = r.pendingCount === null || r.pendingCount === undefined ? '—' : r.pendingCount;
+      document.getElementById('cD').textContent = '—';
+      document.getElementById('cR').textContent = '—';
+
+      var sum = '<div class="sum"><div class="lb">待打款金额</div>' +
+        '<div class="v">¥' + F.esc(F.money0(r.pendingAmount)) + '</div>' +
+        '<div class="sub">' + (r.pendingCount || 0) + ' 笔待处理</div></div>';
+
+      if (!list.length) {
+        box.innerHTML = sum +
+          '<div class="empty"><div class="ic">📭</div><b>没有' +
+          (cur === 'PENDING' ? '待打款' : (cur === 'PAID' ? '已打款' : '已驳回')) + '的提现</b>' +
+          '<span>顾客在 297 活动页申请提现后会出现在这里</span></div>';
+        return;
+      }
+      box.innerHTML = sum;
+      list.forEach(function (w) { box.appendChild(item(w)); });
+    });
+  }
+
+  /* ============ 打款：真的调微信商家转账 ============ */
+  function doPay(id) {
+    AppApi.fissionWithdraw(id).then(function (d) {
+      if (!d.success) { toast(d.message || '读详情失败'); return; }
+      if (d.hasOpenid === false) {
+        toast('⛔ ' + (d.blockReason || '该用户没有小程序 openid，无法转账'));
+        return;
+      }
+      var extra = '';
+      var needName = !!d.needRealName;
+      if (needName) {
+        // 微信硬性要求：≥2000 元必须传真实姓名，不能省
+        var v = prompt('这笔金额 ≥ 2000 元，微信要求收款人真实姓名\n（当前：' + (d.realName || '未填') + '）',
+                       d.realName || '');
+        if (v === null) return;
+        v = v.trim();
+        if (!v) { toast('⛔ 金额 ≥ 2000 元必须填收款人真实姓名'); return; }
+        extra = v;
+      }
+      if (!confirm('确认给会员#' + d.userId + ' 打款 ¥' + F.money0(d.amount) + '？\n'
+                 + '这笔钱会从你的微信商户账户转出。')) return;
+
+      AppApi.fissionPay(id, needName ? { realName: extra } : {}).then(function (r) {
+        if (r.success) {
+          // ★ 如实说：受理 ≠ 到账。只有 state=SUCCESS 才是真到账
+          toast(r.message || '已提交');
+          load();
+        } else {
+          toast('⛔ ' + (r.message || '打款失败'));
+        }
+      });
+    });
+  }
+
+  /* ============ 驳回：必须填原因 ============ */
+  function doReject(id) {
+    var v = prompt('驳回原因（会同步给顾客）\n不填原因顾客会不知道为什么钱没到');
+    if (v === null) return;
+    v = v.trim();
+    if (!v) { toast('⛔ 请填驳回原因'); return; }
+    AppApi.fissionReject(id, v).then(function (r) {
+      if (r.success) { toast(r.message || '已驳回'); load(); }
+      else toast('⛔ ' + (r.message || '驳回失败'));
+    });
+  }
+
+  /* ============ 详情 ============ */
+  function doDetail(id) {
+    AppApi.fissionWithdraw(id).then(function (d) {
+      if (!d.success) { toast(d.message || '读详情失败'); return; }
+      var lines = [
+        ['提现单', '#' + d.id],
+        ['会员', '#' + d.userId],
+        ['套餐', F.dash(d.planTitle) + (d.planPrice ? ('（¥' + F.money0(d.planPrice) + '）') : '')],
+        ['提现金额', '¥' + F.money0(d.amount)],
+        ['手续费', d.feeAmount ? ('¥' + F.money0(d.feeAmount)) : '—'],
+        ['状态', d.statusCn || '—'],
+        ['收款方式', F.dash(d.payMethod)],
+        ['收款账号', d.payAccount || '—'],
+        ['真实姓名', d.realName || '—'],
+        ['会员余额', d.memberBalance === null || d.memberBalance === undefined ? '—' : ('¥' + F.money0(d.memberBalance))],
+        ['累计收益', d.memberTotalEarned === null || d.memberTotalEarned === undefined ? '—' : ('¥' + F.money0(d.memberTotalEarned))],
+        ['直推/团队', F.dash(d.directCount) + ' / ' + F.dash(d.teamCount)],
+        ['申请时间', F.dash(d.createdText)],
+        ['打款时间', d.paidAt || '—'],
+        ['商户单号', d.outBillNo || '—'],
+        ['微信单号', d.transferBillNo || '—'],
+        ['转账状态', d.transferStatus || '—'],
+        ['驳回原因', d.auditRemark || '—']
+      ];
+      var html = '<div class="card det">';
+      lines.forEach(function (l) {
+        html += '<div class="dl"><span class="k">' + l[0] + '</span><span class="v">' + F.esc(String(l[1])) + '</span></div>';
+      });
+      html += '</div>';
+      var e = document.createElement('div');
+      e.innerHTML = html;
+      box.insertBefore(e.firstChild, box.firstChild);
+      box.scrollTop = 0;
+    });
+  }
+
+  /* chips 切换 */
+  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+    el.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.classList.remove('on'); });
+      el.classList.add('on');
+      cur = el.getAttribute('data-f');
+      load();
+    });
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

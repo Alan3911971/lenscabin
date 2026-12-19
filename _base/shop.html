@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LensCabin 眼镜商城 — 精选设计师眼镜品牌</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-sec:#6b6b6b;--text-ter:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius:12px;--font:Inter,Noto Sans SC,sans-serif;--nav-h:72px}
+body{font:400 14px/1.6 var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+.nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);background:rgba(255,255,255,.85);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);z-index:100;display:flex;align-items:center;padding:0 32px}
+.nav-inner{max-width:1200px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+.nav-logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;text-decoration:none;color:var(--text)}
+.nav-links{display:flex;gap:24px;align-items:center}
+.nav-links a{text-decoration:none;color:var(--text-sec);font-size:13px;font-weight:500}
+.nav-links a:hover,.nav-links a.active{color:var(--text)}
+.nav-cta{background:var(--accent);color:#fff;border:none;padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+.shop-page{padding-top:var(--nav-h);max-width:1200px;margin:0 auto;padding:calc(var(--nav-h) + 24px) 24px 48px}
+
+/* Filters */
+.filter-bar{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px;padding:16px 20px;background:var(--surface);border-radius:var(--radius);border:1px solid var(--border)}
+.filter-group{display:flex;align-items:center;gap:8px}
+.filter-group label{font-size:12px;color:var(--text-sec);font-weight:500;white-space:nowrap}
+.filter-btn{padding:4px 14px;border-radius:20px;border:1px solid var(--border);background:var(--surface);font-size:12px;cursor:pointer;color:var(--text-sec);transition:all .15s}
+.filter-btn:hover{border-color:var(--accent);color:var(--text)}
+.filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.search-input{flex:1;min-width:200px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;font-size:13px;outline:none;background:var(--surface)}
+.search-input:focus{border-color:var(--accent)}
+
+/* Product grid */
+.prod-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.prod-header h1{font-size:24px;font-weight:700}
+.prod-count{font-size:13px;color:var(--text-ter)}
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
+.prod-card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden;transition:all .25s;cursor:pointer}
+.prod-card:hover{box-shadow:0 8px 30px rgba(0,0,0,.08);transform:translateY(-3px)}
+.prod-card .img-wrap{height:200px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:72px;position:relative;overflow:hidden}
+.prod-card .img-wrap .badge{position:absolute;top:12px;left:12px;background:var(--accent);color:#fff;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:600}
+.prod-card .info{padding:16px}
+.prod-card .info h3{font-size:15px;font-weight:600;margin-bottom:4px}
+.prod-card .info .meta{font-size:12px;color:var(--text-ter);display:flex;gap:8px;margin-bottom:8px}
+.prod-card .info .price-row{display:flex;align-items:center;justify-content:space-between}
+.prod-card .info .price{font-size:18px;font-weight:700}
+.prod-card .info .price .orig{font-size:13px;color:var(--text-ter);text-decoration:line-through;margin-left:8px;font-weight:400}
+.prod-card .tryon-badge{background:#ec4899;color:#fff;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:600}
+
+/* Product detail modal */
+.detail-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:none;justify-content:center;align-items:center;padding:24px}
+.detail-overlay.show{display:flex}
+.detail-card{background:var(--surface);border-radius:16px;max-width:900px;width:100%;max-height:90vh;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:0}
+.detail-card .gallery{background:var(--bg);padding:24px;display:flex;align-items:center;justify-content:center;font-size:120px;min-height:400px;overflow:hidden}
+.detail-card .gallery img{max-width:100%;max-height:420px;object-fit:contain;display:block}
+.detail-card .detail{padding:32px}
+.detail-card .detail h2{font-size:22px;font-weight:700;margin-bottom:8px}
+.detail-card .detail .desc{font-size:14px;color:var(--text-sec);line-height:1.7;margin-bottom:16px}
+.detail-card .detail .specs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:20px}
+.detail-card .detail .spec{background:var(--bg);padding:8px 12px;border-radius:8px;font-size:12px}
+.detail-card .detail .spec strong{display:block;color:var(--text);margin-bottom:2px}
+.detail-card .detail .spec span{color:var(--text-sec)}
+.detail-card .detail .actions{display:flex;gap:10px}
+.detail-card .close-btn{position:absolute;top:16px;right:16px;z-index:5;grid-area:1/1/2/2;justify-self:end;background:var(--surface);border:none;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+
+@media(max-width:768px){
+  .detail-card{grid-template-columns:1fr}
+  .prod-grid{grid-template-columns:repeat(2,1fr)}
+  .nav{padding:0 16px}
+  .nav-links a:not(.nav-cta){display:none}
+}
+</style>
+  <link rel="stylesheet" href="/css/mobile.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none" width="28" height="28"><circle cx="14" cy="14" r="12" stroke="#1a1a1a" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="#1a1a1a"/><circle cx="18" cy="13" r="3.5" fill="#1a1a1a"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="#1a1a1a" stroke-width="1.5"/></svg><span>LensCabin</span></a>
+    <div class="nav-links"><a href="/">首页</a><a href="#" class="active">全部商品</a><a href="tryon.html?v=20260907">AI 试戴</a><a href="/admin/">商家后台</a></div>
+  </div>
+</nav>
+
+<main class="shop-page">
+  <div class="filter-bar">
+    <div class="search-input-wrap" style="flex:1;min-width:200px"><input class="search-input" id="searchInput" placeholder="搜索眼镜名称、材质、形状..." oninput="ss()"></div>
+    <div class="filter-group"><label>形状</label><span class="filter-btn active" data-shape="" onclick="sf('shape',this)">全部</span><span class="filter-btn" data-shape="圆形" onclick="sf('shape',this)">圆形</span><span class="filter-btn" data-shape="方形" onclick="sf('shape',this)">方形</span><span class="filter-btn" data-shape="猫眼" onclick="sf('shape',this)">猫眼</span><span class="filter-btn" data-shape="飞行员" onclick="sf('shape',this)">飞行员</span></div>
+    <div class="filter-group"><label>材质</label><span class="filter-btn active" data-mat="" onclick="sf('mat',this)">全部</span><span class="filter-btn" data-mat="金属" onclick="sf('mat',this)">金属</span><span class="filter-btn" data-mat="钛金属" onclick="sf('mat',this)">钛金属</span><span class="filter-btn" data-mat="板材" onclick="sf('mat',this)">板材</span><span class="filter-btn" data-mat="树脂" onclick="sf('mat',this)">树脂</span></div>
+  </div>
+
+  <div class="prod-header"><h1>精选镜框</h1><span class="prod-count" id="prodCount">共 0 款</span></div>
+  <div class="prod-grid" id="prodGrid"></div>
+</main>
+
+<div class="detail-overlay" id="detailOverlay" onclick="if(event.target===this)closeDetail()">
+  <div class="detail-card" id="detailCard" style="position:relative">
+    <button class="close-btn" onclick="closeDetail()">✕</button>
+    <div class="gallery" id="detailGallery">👓</div>
+    <div class="detail" id="detailContent"></div>
+  </div>
+</div>
+
+<script>const API = "/api/v1/public";
+var PRODUCTS = [], ALL = [], filters = {shape:"",mat:"",search:""};
+
+function sf(type,el){
+  if(filters[type]===el.getAttribute("data-"+type)){filters[type]="";el.classList.remove("active");}
+  else{
+    document.querySelectorAll('.filter-btn[data-'+type+']').forEach(function(b){b.classList.remove("active");});
+    el.classList.add("active");filters[type]=el.getAttribute("data-"+type);
+  }
+  render();
+}
+function ss(){filters.search=document.getElementById("searchInput").value;render();}
+
+// 后端 /api/v1/public/products 不支持 shape/material/search 参数（传了也返回全量），
+// 故在此拉全量、由前端本地过滤。
+function loadProducts(){
+  fetch(API+"/products?page=1").then(function(r){return r.json()}).then(function(d){
+    ALL=(d&&d.data)||[];render();   // 接口返回 {code,msg,data:[...]}，原代码取 d.items 恒为空
+  });
+}
+
+function fp(c){return "¥"+(c/100).toFixed(c%100===0?0:1).replace(/\.0$/,"")}
+
+function render(){
+  var kw=(filters.search||"").toLowerCase();
+  var f = ALL.filter(function(p){
+    if(filters.shape && p.shape!==filters.shape) return false;
+    if(filters.mat && p.material!==filters.mat) return false;
+    if(kw){
+      var hay=[p.name,p.shape,p.material,p.style,p.brand,p.description].join(" ").toLowerCase();
+      if(hay.indexOf(kw)<0) return false;
+    }
+    return true;
+  });
+  PRODUCTS=f;
+  document.getElementById("prodCount").textContent="共 "+f.length+" 款";
+  if(!f.length){
+    document.getElementById("prodGrid").innerHTML=
+      '<div style="grid-column:1/-1;text-align:center;padding:60px 0;color:var(--text-ter)">'+
+      '<div style="font-size:40px;margin-bottom:10px">🔍</div>'+
+      '<div>没有符合条件的商品，换个筛选或关键词试试</div></div>';
+    return;
+  }
+  document.getElementById("prodGrid").innerHTML=f.map(function(p){
+    var hasOrig=p.orig_price?'<span class="orig">'+fp(p.orig_price)+'</span>':"";
+    var badge=p.orig_price?'<span class="badge">'+(Math.round((1-p.price/p.orig_price)*100))+'% OFF</span>':"";
+    var media=p.main_image||p.image
+      ? '<img src="'+esc(p.main_image||p.image)+'" alt="'+esc(p.name)+'" style="width:100%;height:100%;object-fit:contain">'
+      : '<span style="font-size:72px">👓</span>';
+    return '<div class="prod-card" onclick="showDetail('+p.id+')"><div class="img-wrap">'+media+badge+'</div><div class="info"><h3>'+esc(p.name)+'</h3><div class="meta"><span>'+esc(p.shape||"-")+'</span><span>·</span><span>'+esc(p.material||"-")+'</span><span>·</span><span>'+esc(p.style||"经典")+'</span></div><div class="price-row"><span class="price">'+fp(p.price)+hasOrig+'</span><span class="tryon-badge">可试戴</span></div></div></div>';
+  }).join("");
+}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+
+// 详情接口 /api/v1/public/products/{id} 后端未实现（当前返回 500），
+// 故失败时用列表已拿到的数据降级渲染，不再弹出空白框。
+function showDetail(id){
+  var local=(ALL||[]).filter(function(x){return x.id===id})[0]||null;
+  var done=false;
+  function paint(p,degraded){
+    if(done) return; done=true;
+    document.getElementById("detailOverlay").classList.add("show");
+    document.getElementById("detailGallery").innerHTML=(p.main_image||p.image)
+      ? '<img src="'+esc(p.main_image||p.image)+'" alt="'+esc(p.name)+'" style="max-width:100%;max-height:340px;object-fit:contain">'
+      : '<span style="font-size:120px">👓</span>';
+    document.getElementById("detailContent").innerHTML=
+      (degraded?'<div style="background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:14px">详情服务暂时不可用，以下为列表中的基础信息</div>':'')+
+      '<h2>'+esc(p.name)+'</h2>'+
+      '<div class="desc">'+esc(p.description||p.desc||"")+'</div>'+
+      '<div class="specs">'+
+        '<div class="spec"><strong>形状</strong><span>'+esc(p.shape||"-")+'</span></div>'+
+        '<div class="spec"><strong>材质</strong><span>'+esc(p.material||"-")+'</span></div>'+
+        '<div class="spec"><strong>重量</strong><span>'+esc(p.weight||"-")+'</span></div>'+
+        '<div class="spec"><strong>风格</strong><span>'+esc(p.style||"经典")+'</span></div>'+
+        '<div class="spec"><strong>价格</strong><span>'+fp(p.price)+'</span></div>'+
+        '<div class="spec"><strong>颜色</strong><span>'+esc((p.colors||["黑色","金色"]).join(" / "))+'</span></div>'+
+      '</div>'+
+      '<div style="margin-bottom:16px"><strong style="font-size:12px;color:var(--text-sec)">特点</strong><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'+(p.features||["防过敏","轻量化"]).map(function(f){return '<span style="background:var(--bg);padding:4px 10px;border-radius:4px;font-size:11px">'+esc(f)+'</span>'}).join("")+'</div></div>'+
+      '<div class="actions"><button class="nav-cta" style="flex:1;text-align:center;cursor:pointer" onclick="addToCart('+p.id+')">加入购物车</button><a href="tryon.html?glasses='+p.id+'" class="nav-cta" style="flex:1;text-align:center;text-decoration:none;background:var(--border);color:var(--text)">AI 试戴此款</a></div>';
+  }
+  function fallback(){
+    if(local){paint(local,true);return;}
+    done=true;
+    document.getElementById("detailOverlay").classList.add("show");
+    document.getElementById("detailGallery").innerHTML='<span style="font-size:120px">👓</span>';
+    document.getElementById("detailContent").innerHTML='<h2>暂无法加载详情</h2><div class="desc">请稍后重试，或直接联系客服了解该商品。</div>';
+  }
+  fetch(API+"/products/"+id).then(function(r){return r.json()}).then(function(res){
+    // 接口外包了一层 {code,msg,data,success}，商品对象在 data 里
+    var p=(res&&res.data)?res.data:null;
+    if(!p||p.id==null){fallback();return;}
+    paint(p,false);
+  })["catch"](fallback);
+  setTimeout(fallback,6000);   // 接口长时间无响应也不至于一直空白
+}
+function closeDetail(){document.getElementById("detailOverlay").classList.remove("show");}
+function addToCart(id){
+  var cart=JSON.parse(localStorage.getItem("lc_cart")||"[]");
+  var existing=cart.find(function(i){return i.id===id});
+  if(existing){existing.qty=(existing.qty||1)+1;}else{cart.push({id:id,qty:1});}
+  localStorage.setItem("lc_cart",JSON.stringify(cart));
+  alert("已加入购物车");
+}
+
+// Init
+var params=new URLSearchParams(window.location.search);
+var q=params.get("q");if(q){document.getElementById("searchInput").value=q;filters.search=q;}
+loadProducts();</script>
+<div style="text-align:center;padding:20px;color:#999;font-size:12px">苏ICP备19041536号-12</div><script src="/js/lenscabin-common.js"></script>
+</body>
+</html>

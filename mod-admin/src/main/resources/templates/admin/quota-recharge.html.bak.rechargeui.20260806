@@ -1,0 +1,38 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>手动充值 - LensCabin SaaS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('手动充值')}"></div><div class="admin-content">
+<div class="alert alert-info"><i class="fas fa-info-circle me-1"></i>手动充值即时到账：提交后额度直接入账商家批发额度，采购记录标记为「已到账」。</div>
+<div class="card border-0 shadow-sm" style="border-radius:12px;max-width:640px"><div class="card-body">
+<form method="post" th:action="@{/admin/quota/purchases/create}">
+    <div class="mb-3"><label class="form-label small">商家</label><select name="factoryId" class="form-select" required><option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}" th:selected="${selectedFactoryId != null and f.id == selectedFactoryId}">商家</option></select></div>
+    <div class="mb-3"><label class="form-label small">额度类型</label><select name="quotaType" id="quotaType" class="form-select" onchange="toggle()"><option value="TRYON">图生图（按次）</option><option value="MODEL">模型Token</option></select></div>
+    <div class="mb-3" id="tryonGroup"><label class="form-label small">充值次数</label><input type="number" name="tryonAmount" id="tryonAmount" class="form-control" min="1" value="100" oninput="calc()"></div>
+    <div class="mb-3" id="modelGroup" style="display:none"><label class="form-label small">充值Token数</label><input type="number" name="modelAmount" id="modelAmount" class="form-control" min="1" value="100000" oninput="calc()"></div>
+    <div class="mb-3"><label class="form-label small">单价(¥)</label><input type="number" name="unitPrice" id="unitPrice" class="form-control" step="0.0001" required th:value="${tryonPrice}" oninput="calc()"><small class="text-muted">已按系统配置自动填充，可修改</small></div>
+    <div class="mb-3"><label class="form-label small">备注</label><input type="text" name="remark" class="form-control" placeholder="选填，如：线下收款/赠送"></div>
+    <div class="d-flex justify-content-between align-items-center mb-3 p-3" style="background:#f8fafc;border-radius:8px"><span class="text-muted small">合计金额</span><span class="fs-4 fw-bold text-danger" id="totalView">¥0.00</span></div>
+    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-coins me-1"></i>确认充值（即时到账）</button>
+</form></div></div>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+var TRYON_PRICE = /*[[${tryonPrice}]]*/ '0.05';
+var MODEL_PRICE = /*[[${modelPrice}]]*/ '0.0001';
+function toggle(){
+    var t = document.getElementById('quotaType').value;
+    document.getElementById('tryonGroup').style.display = t==='TRYON' ? '' : 'none';
+    document.getElementById('modelGroup').style.display = t==='MODEL' ? '' : 'none';
+    document.getElementById('unitPrice').value = t==='TRYON' ? TRYON_PRICE : MODEL_PRICE;
+    calc();
+}
+function calc(){
+    var t = document.getElementById('quotaType').value;
+    var n = parseFloat(t==='TRYON' ? document.getElementById('tryonAmount').value : document.getElementById('modelAmount').value) || 0;
+    var p = parseFloat(document.getElementById('unitPrice').value) || 0;
+    document.getElementById('totalView').textContent = '¥' + (n*p).toFixed(2);
+}
+document.addEventListener('DOMContentLoaded', calc);
+</script>
+</body></html>

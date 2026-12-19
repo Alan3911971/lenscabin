@@ -1,0 +1,148 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本门店全量配镜套餐，不受筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>配镜套餐</h4><div class="page-desc">门店配镜套餐配置</div></div></div>
+<div class="pv2-panel" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建套餐</h6></div><div class="pv2-panel-bd is-flush">
+<form method="post" th:action="@{/merchant/optical-packages/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">套餐名称</label><input type="text" name="packageName" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">价格</label><input type="number" step="0.01" name="price" class="form-control form-control-sm" required></div>
+<div class="col-md-5"><label class="form-label small">说明</label><input type="text" name="description" class="form-control form-control-sm"></div>
+<div class="col-md-2"><button class="btn btn-primary btn-sm w-100"><i class="fas fa-save"></i> 保存</button></div>
+<!-- 隐藏字段：商品ID列表（JSON格式） -->
+<input type="hidden" name="productIds" id="productIds" value="[]">
+<!-- 商品选择区域 -->
+<div class="col-12">
+<div class="card border-0 bg-light">
+<div class="card-body py-2">
+<h6 class="small text-primary mb-2"><i class="fas fa-box me-1"></i>套餐商品（从商品库选择多款组合）</h6>
+<!-- 已选商品列表 -->
+<div class="table-responsive mb-2">
+<table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">
+<thead class="table-light"><tr><th style="width:50px">图片</th><th>商品名称</th><th style="width:100px">单价</th><th style="width:80px">数量</th><th style="width:80px">操作</th></tr></thead>
+<tbody id="selectedProductsBody">
+<tr><td colspan="5" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>
+</tbody>
+</table>
+</div>
+<!-- 商品搜索 -->
+<div class="input-group input-group-sm mb-2" style="max-width:500px">
+<span class="input-group-text"><i class="fas fa-search"></i></span>
+<input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="searchProducts(this.value)">
+</div>
+<div id="searchResults" style="max-height:200px;overflow-y:auto;">
+<div class="text-center text-muted small py-2">输入关键词搜索商品</div>
+</div>
+</div>
+</div>
+</div>
+</form></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>套餐名称</th><th>价格</th><th>说明</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+<tbody><tr th:each="p : ${packages}">
+<td th:text="${p.packageName}">-</td><td class="fw-bold" th:text="'¥' + ${p.price}">-</td><td th:text="${p.description ?: '-'}">-</td>
+<td><span class="badge" th:classappend="${p.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${p.status}">ACTIVE</span></td>
+<td><form method="post" th:action="@{/merchant/optical-packages/toggle/{id}(id=${p.id})}" class="d-inline"><span class="row-actions"><button class="row-act" title="切换启用状态"><i class="fas fa-toggle-on"></i><span>切换</span></button></span></form></td>
+</tr><tr th:if="${#lists.isEmpty(packages)}"><td colspan="5" class="text-center text-muted py-4">暂无配镜套餐</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+// ===== 商品选择 =====
+var selectedProducts = [];
+var searchTimer = null;
+
+function searchProducts(keyword) {
+  clearTimeout(searchTimer);
+  if (!keyword || keyword.trim().length < 1) {
+    document.getElementById('searchResults').innerHTML = '<div class="text-center text-muted small py-2">输入关键词搜索商品</div>';
+    return;
+  }
+  searchTimer = setTimeout(function() {
+    fetch('/merchant/products/search-json?keyword=' + encodeURIComponent(keyword))
+      .then(function(r) { return r.json(); })
+      .then(function(products) {
+        var el = document.getElementById('searchResults');
+        if (!products || products.length === 0) {
+          el.innerHTML = '<div class="text-center text-muted small py-2">未找到匹配商品</div>';
+          return;
+        }
+        var html = '';
+        products.forEach(function(p) {
+          var safeName = p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+          html += '<div class="d-flex align-items-center justify-content-between p-1 border-bottom">' +
+            '<div class="small"><img src="' + (p.mainImage||'') + '" style="width:28px;height:28px;border-radius:4px;object-fit:cover;"> ' +
+            '<span class="fw-bold">' + safeName + '</span> <span class="text-muted">¥' + p.price + '</span></div>' +
+            '<button type="button" class="btn btn-sm btn-outline-primary" data-pid="' + p.id + '" data-pname="' + safeName + '" data-price="' + p.price + '" data-image="' + (p.mainImage||'') + '" onclick="addProduct(this)"><i class="fas fa-plus"></i></button>' +
+            '</div>';
+        });
+        el.innerHTML = html;
+      })
+      .catch(function(e) { document.getElementById('searchResults').innerHTML = '<div class="text-danger small">搜索失败</div>'; });
+  }, 300);
+}
+
+function addProduct(btn) {
+  var pid = btn.dataset.pid;
+  var pname = btn.dataset.pname;
+  var price = parseFloat(btn.dataset.price);
+  var image = btn.dataset.image;
+  
+  // 检查是否已添加
+  var existing = selectedProducts.find(function(p) { return p.id == pid; });
+  if (existing) {
+    existing.quantity += 1;
+  } else {
+    selectedProducts.push({ id: pid, name: pname, price: price, image: image, quantity: 1 });
+  }
+  renderSelectedProducts();
+}
+
+function removeProduct(pid) {
+  selectedProducts = selectedProducts.filter(function(p) { return p.id != pid; });
+  renderSelectedProducts();
+}
+
+function updateQuantity(pid, quantity) {
+  var p = selectedProducts.find(function(p) { return p.id == pid; });
+  if (p) {
+    p.quantity = parseInt(quantity) || 1;
+    if (p.quantity < 1) p.quantity = 1;
+  }
+  renderSelectedProducts();
+}
+
+function renderSelectedProducts() {
+  var tbody = document.getElementById('selectedProductsBody');
+  if (selectedProducts.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>';
+    document.getElementById('productIds').value = '[]';
+    return;
+  }
+  var html = '';
+  selectedProducts.forEach(function(p) {
+    html += '<tr>' +
+      '<td><img src="' + p.image + '" style="width:36px;height:36px;object-fit:cover;border-radius:4px;"></td>' +
+      '<td class="small">' + p.name + '</td>' +
+      '<td class="small">¥' + p.price.toFixed(2) + '</td>' +
+      '<td><input type="number" class="form-control form-control-sm" value="' + p.quantity + '" min="1" style="width:60px" onchange="updateQuantity(' + p.id + ', this.value)"></td>' +
+      '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeProduct(' + p.id + ')"><i class="fas fa-trash"></i></button></td>' +
+      '</tr>';
+  });
+  tbody.innerHTML = html;
+  // 更新隐藏字段
+  document.getElementById('productIds').value = JSON.stringify(selectedProducts.map(function(p) { return p.id; }));
+}
+</script>
+</body></html>

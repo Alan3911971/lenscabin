@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <title>加工厂作业台 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        :root{--tc:#0f766e;--tc2:#0d9488;--bg:#f1f5f4;--line:#e3e9e7;--ink:#111827;--mut:#6b7280}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+        .hd{background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:7px}
+        .hd .nm{font-size:17px;font-weight:700;flex:1;min-width:0;overflow:hidden}
+        .hd .nm small{display:block;font-size:11px;opacity:.8;font-weight:400}
+        .hd a{color:#fff;font-size:12px;text-decoration:none;opacity:.92;border:1px solid rgba(255,255,255,.5);padding:4px 8px;border-radius:14px;white-space:nowrap;flex:0 0 auto}
+        .wrap{max-width:920px;margin:0 auto;padding:12px}
+        .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+        .tabs a{flex:none;background:#fff;border:1px solid var(--line);color:#374151;text-decoration:none;padding:7px 14px;border-radius:18px;font-size:13px;white-space:nowrap}
+        .tabs a.on{background:var(--tc);border-color:var(--tc);color:#fff;font-weight:600}
+        .tabs a b{font-weight:700}
+        .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+        .r1{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+        .r1 .st{font-size:12px;background:#e6f4f1;color:#0f766e;padding:2px 8px;border-radius:10px;font-weight:600}
+        .r1 .no{font-size:12px;color:var(--mut);margin-left:auto}
+        .cus{font-size:16px;font-weight:700}
+        .prod{color:#374151;margin-top:2px}
+        .meta{color:var(--mut);font-size:12px;margin-top:4px}
+        .pcode{display:inline-block;margin-top:8px;background:#062f2b;color:#5eead4;font-family:ui-monospace,Menlo,monospace;
+               font-size:16px;letter-spacing:3px;padding:6px 12px;border-radius:8px;font-weight:700}
+        .acts{display:flex;gap:8px;margin-top:12px}
+        .acts button{flex:1;border:none;border-radius:9px;padding:11px;font-size:14px;font-weight:600;cursor:pointer}
+        .p{background:var(--tc);color:#fff}
+        .g{background:#eef2f1;color:#374151}
+        .empty{text-align:center;color:var(--mut);padding:60px 20px}
+        .empty i{font-size:40px;opacity:.25;display:block;margin-bottom:12px}
+        .stores{margin-top:14px;font-size:12px;color:var(--mut);line-height:1.8}
+        .stores b{color:#374151;font-weight:600}
+        /* 手机窄屏：头部厂名 + 4 个入口在 360px 上会挤成一团，收一下间距字号 */
+        @media (max-width:420px){
+            .hd{padding:12px;gap:6px}
+            .hd .nm{font-size:15px}
+            .hd .nm small{display:none}   /* 副标题换行会多占一行，窄屏直接收起 */
+            .hd a{font-size:11px;padding:3px 7px}
+            .wrap{padding:10px}
+            /* 4 个 tab 原来要横向滚动才能看全，收窄后一屏放得下 */
+            .tabs{gap:6px}
+            .tabs a{padding:6px 10px;font-size:12px}
+        }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+
+<div class="hd">
+    <div class="nm">
+        <span th:text="${factoryName}">加工厂</span>
+        <small>加工厂作业台 · 门店送来的单在这里接</small>
+    </div>
+    <a th:href="@{/merchant/factory/jobs}">加工单</a>
+    <a th:href="@{/merchant/factory/shops}">门店</a>
+    <a th:href="@{/merchant/factory/bill}">对账</a>
+    <a th:href="@{/merchant/factory/logout}">退出</a>
+</div>
+
+<div class="wrap">
+
+    <div class="tabs">
+        <a th:href="@{/merchant/factory/bench(tab='INCOMING')}" th:classappend="${tab=='INCOMING'}?'on':''">
+            待接单 <b th:text="${cntIncoming}">0</b></a>
+        <a th:href="@{/merchant/factory/bench(tab='DOING')}" th:classappend="${tab=='DOING'}?'on':''">
+            加工中 <b th:text="${cntDoing}">0</b></a>
+        <a th:href="@{/merchant/factory/bench(tab='READY')}" th:classappend="${tab=='READY'}?'on':''">
+            待门店取件 <b th:text="${cntReady}">0</b></a>
+        <a th:href="@{/merchant/factory/bench(tab='DONE')}" th:classappend="${tab=='DONE'}?'on':''">
+            已交件 <b th:text="${cntDone}">0</b></a>
+    </div>
+
+    <div th:if="${#lists.isEmpty(rows)}" class="empty">
+        <i class="fas fa-inbox"></i>
+        <div>这一段没有单</div>
+        <div style="font-size:12px;margin-top:6px">门店派单送厂后，单子会自动出现在「待接单」</div>
+    </div>
+
+    <div th:each="r : ${rows}" class="card">
+        <div class="r1">
+            <span class="st" th:text="${r['status']}">已送厂</span>
+            <span th:text="${r['storeName']}" style="font-size:12px;color:#6b7280">门店</span>
+            <span class="no" th:text="${r['orderNo']}">单号</span>
+        </div>
+        <div class="cus" th:text="${r['customer']}">顾客</div>
+        <div class="prod" th:text="${r['product']}">镜架 + 镜片</div>
+        <div class="meta">
+            送厂日期 <span th:text="${r['createdAt']}">2026-12-01</span>
+        </div>
+        <div th:if="${r['pickupCode'] != null and !#strings.isEmpty(r['pickupCode'])}">
+            <span class="pcode" th:text="${r['pickupCode']}">000000</span>
+            <span style="font-size:12px;color:#6b7280;margin-left:6px">门店取镜时报这个码</span>
+        </div>
+        <div th:if="${r['pickupCode'] == null or #strings.isEmpty(r['pickupCode'])}"
+             style="margin-top:8px;font-size:12px;color:#b45309">这单没有取件码</div>
+
+        <div class="acts" th:if="${r['statusRaw'] == 'SENT'}">
+            <button class="p" th:data-id="${r['id']}" data-act="/merchant/factory/api/accept" onclick="act(this)">接单</button>
+        </div>
+        <div class="acts" th:if="${r['statusRaw'] == 'ACCEPTED'}">
+            <button class="p" th:data-id="${r['id']}" data-act="/merchant/factory/api/start" onclick="act(this)">开始加工</button>
+        </div>
+        <div class="acts" th:if="${r['statusRaw'] == 'PROCESSING'}">
+            <button class="p" th:data-id="${r['id']}" data-act="/merchant/factory/api/finish" onclick="act(this)">加工完成</button>
+        </div>
+        <div class="acts" th:if="${r['statusRaw'] == 'READY'}">
+            <button class="p" th:data-id="${r['id']}" onclick="handover(this)">输入取件码 · 交件</button>
+        </div>
+        <div class="acts" th:if="${r['statusRaw'] == 'SHIPPED'}">
+            <button class="g" disabled>门店已取走</button>
+        </div>
+    </div>
+
+    <div class="stores" th:if="${not #lists.isEmpty(boundStores)}">
+        已绑定门店：
+        <span th:each="b,it : ${boundStores}">
+            <b th:text="${b.storeName}">门店</b><span th:if="${!it.last}"> · </span>
+        </span>
+        <br>绑定关系在后台维护，一家厂可以接多家店的活。
+    </div>
+
+</div>
+
+<script>
+async function post(url, body) {
+    const r = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: body
+    });
+    return await r.json();
+}
+
+async function act(btn) {
+    const id = btn.dataset.id;
+    const url = btn.dataset.act;
+    btn.disabled = true;
+    try {
+        const j = await post(url, 'orderId=' + id);
+        if (!j.success) { alert(j.message || '操作失败'); btn.disabled = false; return; }
+        location.reload();
+    } catch (e) {
+        alert('网络异常：' + e.message);
+        btn.disabled = false;
+    }
+}
+
+async function handover(btn) {
+    const id = btn.dataset.id;
+    const code = prompt('门店来取镜了？输入取件码（该单没有码可留空）');
+    if (code === null) return;
+    try {
+        const j = await post('/merchant/factory/api/handover',
+            'orderId=' + id + '&pickupCode=' + encodeURIComponent(code.trim()));
+        if (!j.success) { alert(j.message || '操作失败'); return; }
+        if (j.noCode) alert('已交件（这单系统里没有取件码，按现场核对放行）');
+        location.reload();
+    } catch (e) {
+        alert('网络异常：' + e.message);
+    }
+}
+</script>
+</body>
+</html>

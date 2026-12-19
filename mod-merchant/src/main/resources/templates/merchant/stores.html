@@ -1,0 +1,354 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店与员工管理</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全量门店与员工（服务端统计），替代原 st-kpi 概览卡片，避免同屏两套口径 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+<!--
+  页面合并说明（2026-10-18，用户要求「门店管理和员工管理合并一个」）：
+  原先是两个独立入口 —— /merchant/staff（员工）与 /merchant/stores（门店）。
+  现在合成一页，三块内容：① 门店列表  ② 员工列表  ③ 消费流水。
+  数据都由 MerchantStoreController.stores() 一次查出，避免三个页面来回跳。
+  侧边栏保留「门店与员工管理」一个入口；/merchant/staff 旧地址仍然可用（老书签不断）。
+-->
+
+<!-- ============ ① 门店列表（2026-12-16 改为层级分组卡片） ============ -->
+<!--
+  改动说明：
+  原先是一张平铺表格，一级店与二级店混在一起，只能靠「类型」标签辨认，
+  看不出谁发展了谁 —— 而「门店后台管理自己的二级店」正是这套层级要表达的核心信息。
+  现在按层级分组：一级店做组头，其下挂它辖下的二级店。
+
+  数据口径（不猜的地方）：
+  · 分组由后端 MerchantScope.groupStores() 算好（从属关系不靠新列，
+    lc_store 无 parent_store_id，按「同商家母店 + 门店类型」推导）；
+  · 类型为空的历史门店（如「试镜仓体验店」store_type=NULL）单列「其他门店」组，
+    不塞进二级店 —— 否则页面会伪装出并不存在的从属关系；
+  · 订单数 / 成交额只是量级参考，不是财务口径（财务口径见「二级店分成」页）。
+
+  「新增门店」仍只给工厂管理员：店长没有 factoryId，新建出来的店他管不了，
+  给按钮等于让人做出一个自己都打不开的店。
+-->
+<div class="pv2-panel"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+<h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6>
+<div class="d-flex gap-2 align-items-center">
+<span class="text-muted small">按层级查看：先看一级店，再看它下辖的二级店</span>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button>
+</div>
+</div>
+
+<!-- 概览指标已上移到页头后的标准指标卡（pv2-stats），此处不再重复摆一套 .st-kpi -->
+<div class="pv2-panel-bd">
+<!-- 分组卡片：一级店为组头，二级店缩进挂在其下 -->
+<div th:each="g : ${storeGroups}" class="st-group">
+  <div class="st-group-head">
+    <h3 class="st-group-title" th:text="${g.title}">门店</h3>
+    <span class="st-tag" th:text="${g.kind}">一级店</span>
+    <!-- 母店标记：本商家最早创建的 SELF 门店，是二级店真正的管理主体 -->
+    <span class="st-tag st-tag--master" th:if="${g.master}">母店</span>
+    <span class="st-group-meta" th:text="|下辖二级店 ${#lists.size(g.children)} 家|">下辖二级店 0 家</span>
+    <div class="st-group-tail">
+      <span class="st-group-meta" th:if="${g.primary != null}" th:text="|编号 ${g.primary.storeCode != null and g.primary.storeCode != '' ? g.primary.storeCode : '—'} · ${g.primary.status == 'ACTIVE' ? '营业中' : '停用'}|">编号 — · 营业中</span>
+    </div>
+  </div>
+
+  <div class="st-group-body">
+    <!-- 一级店自身：名称 + 账号 + 指标 + 操作 -->
+    <div class="st-row" th:if="${g.primary != null}">
+      <span class="st-row-name" th:text="${g.primary.storeName}">门店</span>
+      <span class="st-tag st-tag--muted" th:text="${typeLabels != null and typeLabels[g.primary.id] != null ? typeLabels[g.primary.id] : g.primary.storeType}">自营</span>
+      <span class="st-row-meta">店主 <span th:if="${ownerAccounts != null and ownerAccounts[g.primary.id] != null}" th:text="${ownerAccounts[g.primary.id]}">账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[g.primary.id] != null}">未设</span></span>
+      <span class="st-row-meta" th:if="${g.primary.phone != null and g.primary.phone != ''}" th:text="${g.primary.phone}">电话</span>
+      <div class="st-row-metrics">
+        <div class="st-metric"><span class="st-metric-value" th:text="${storeOrderCounts != null and storeOrderCounts[g.primary.id] != null ? storeOrderCounts[g.primary.id] : 0}">0</span><span class="st-metric-label">订单</span></div>
+        <div class="st-metric"><span class="st-metric-value" th:text="|¥${storeAmounts != null and storeAmounts[g.primary.id] != null ? #numbers.formatDecimal(storeAmounts[g.primary.id], 1, 2) : '0.00'}|">¥0.00</span><span class="st-metric-label">成交额</span></div>
+      </div>
+      <div class="st-row-actions">
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success js-store-domain" th:attr="data-id=${g.primary.id},data-domain=${g.primary.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary js-store-account" th:attr="data-id=${g.primary.id},data-account=${ownerAccounts[g.primary.id] ?: (managerAccounts[g.primary.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning js-store-password" th:attr="data-id=${g.primary.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+        <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}(id=${g.primary.id})}"><i class="fas fa-eye"></i> 管理</a>
+      </div>
+    </div>
+
+    <!-- 二级店：缩进挂在组头下 -->
+    <div th:each="s : ${g.children}" class="st-row">
+      <span class="st-row-name" th:text="${s.storeName}">二级店</span>
+      <span class="st-tag" th:text="${typeLabels != null and typeLabels[s.id] != null ? typeLabels[s.id] : s.storeType}">二级店</span>
+      <span class="st-row-meta">店主 <span th:if="${ownerAccounts != null and ownerAccounts[s.id] != null}" th:text="${ownerAccounts[s.id]}">账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[s.id] != null}">未设</span></span>
+      <span class="st-row-code st-row-meta" th:if="${s.storeCode != null and s.storeCode != ''}" th:text="|编号 ${s.storeCode}|">编号 866</span>
+      <span class="st-row-meta" th:if="${s.phone != null and s.phone != ''}" th:text="${s.phone}">电话</span>
+      <span class="st-tag st-tag--muted" th:if="${s.status != 'ACTIVE'}">已停用</span>
+      <div class="st-row-metrics">
+        <div class="st-metric"><span class="st-metric-value" th:text="${storeOrderCounts != null and storeOrderCounts[s.id] != null ? storeOrderCounts[s.id] : 0}">0</span><span class="st-metric-label">订单</span></div>
+        <div class="st-metric"><span class="st-metric-value" th:text="|¥${storeAmounts != null and storeAmounts[s.id] != null ? #numbers.formatDecimal(storeAmounts[s.id], 1, 2) : '0.00'}|">¥0.00</span><span class="st-metric-label">成交额</span></div>
+      </div>
+      <div class="st-row-actions">
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary js-store-account" th:attr="data-id=${s.id},data-account=${ownerAccounts[s.id] ?: (managerAccounts[s.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning js-store-password" th:attr="data-id=${s.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+        <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
+      </div>
+    </div>
+
+    <!-- 还没有二级店：这是正常状态（母店刚开张），不是数据缺失 -->
+    <div class="st-group-empty" th:if="${#lists.isEmpty(g.children)}">
+      <i class="fas fa-circle-info me-1"></i>这家一级店还没有二级店。顾客在小程序开通知遇会员后可申请开店，申请会自动落到本商家下。
+    </div>
+  </div>
+</div>
+
+<!-- 一家门店都没有：空态 -->
+<div class="st-group" th:if="${#lists.isEmpty(storeGroups) and #lists.isEmpty(stores)}">
+  <div class="st-group-empty text-center py-4">
+    <i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店
+  </div>
+</div>
+
+<p class="st-note">
+  <i class="fas fa-circle-info me-1"></i>
+  读数提示：① 订单数与成交额是<b>量级参考</b>，不是财务口径 —— 财务口径见「二级店分成」页；
+  ② 二级店是顾客在小程序申请开店的，由总部自动开通并挂到本商家下；
+  ③ 类型未设置的门店单列在「其他门店」组，不计入一级店或二级店。
+</p>
+</div></div>
+
+<!-- ============ ② 员工列表（合并进来的，原 /merchant/staff） ============ -->
+<!--
+  账号可直接在这里改。编辑走的是 /merchant/staff/edit/{id}（弹窗打开），
+  而不是内联改 —— 内联要处理并发覆盖，且失败没法留痕；
+  复用已验证过的编辑页，判重、审计、密码逻辑全都一致。
+-->
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <h6 class="mb-0"><i class="fas fa-user-tie me-2"></i>员工列表
+      <span class="badge bg-secondary ms-1" th:text="${#lists.size(staffList)}">0</span></h6>
+    <!-- 新增员工复用既有的独立表单页（/merchant/staff/create）：
+         那里已经处理了初始密码生成、账号判重、门店锁定。
+         不在这里再造一个弹窗表单 —— 两套表单迟早会改成不一样。 -->
+    <a class="btn btn-primary btn-sm" th:href="@{/merchant/staff/create}"><i class="fas fa-plus me-1"></i>新增员工</a>
+  </div>
+  <div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>登录账号</th><th>姓名</th><th>电话</th><th>角色</th><th>状态</th><th>所属门店</th><th class="text-end">操作</th></tr></thead>
+<tbody>
+<tr th:each="s : ${staffList}">
+  <td th:text="${s.id}">1</td>
+  <td class="font-monospace small" th:text="${s.username}">账号</td>
+  <td th:text="${s.realName != null and s.realName != ''} ? ${s.realName} : '—'">姓名</td>
+  <!-- 手机号是敏感信息：店员之间不必互见，店长/工厂管理员才看得到 -->
+  <td class="small" th:text="${s.phone != null and s.phone != ''} ? ${s.phone} : '—'">电话</td>
+  <td><span class="badge bg-info" th:if="${staffRoleNames[s.role] != null}"
+            th:text="${staffRoleNames[s.role]}">角色</span>
+      <span class="badge bg-secondary" th:unless="${staffRoleNames[s.role] != null}"
+            th:text="${s.role}">角色</span></td>
+  <td><span class="badge bg-success" th:if="${s.status == 'ACTIVE'}">在职</span>
+      <span class="badge bg-secondary" th:unless="${s.status == 'ACTIVE'}">已停用</span></td>
+  <td class="small" th:text="${s.storeId != null} ? ${s.storeId} : '—'">门店</td>
+  <td class="text-end">
+    <span class="row-actions">
+      <span class="row-readonly" title="员工无独立详情页，编辑请用右侧「编辑」"><i class="fas fa-lock"></i><span>只读</span></span>
+    </span>
+    <a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/staff/edit/{id}(id=${s.id})}" title="编辑员工（含登录账号）"><i class="fas fa-edit"></i> 编辑</a>
+    <form method="post" th:action="@{/merchant/staff/reset-password/{id}(id=${s.id})}" style="display:inline"
+          onsubmit="return confirm('确定重置【' + '${s.username}' + '】的密码？新密码会显示在页面上，请转交给本人。');">
+      <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-key me-1"></i>重置密码</button>
+    </form>
+    <form method="post" th:action="@{/merchant/staff/delete/{id}(id=${s.id})}" style="display:inline"
+          onsubmit="return confirm('确定删除员工【' + '${s.username}' + '】？该员工的历史订单会保留。');">
+      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+    </form>
+  </td>
+</tr>
+<tr th:if="${#lists.isEmpty(staffList)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-user-slash fa-2x d-block mb-2"></i>暂无员工，点击右上角「新增员工」</td></tr>
+</tbody></table></div></div>
+
+<!-- ============ ③ 消费流水（每页 10 条 + 上下页切换） ============ -->
+<!--
+  口径（页面下方有说明，不藏着）：
+  · 一笔订单可能有多条支付记录（顾客重复点付款码会再生成一条），
+    所以**流水条数 ≠ 订单数**。
+  · 「待支付(CREATED)」是已发起未到账，**不算收入**，统计里单独列。
+  · 关联不到订单的孤儿流水显示「—」，不用空白冒充。
+  分页参数走 URL query（page/flowStatus/flowStoreId），刷新和分享链接都能停在同一页。
+-->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h6 class="mb-0"><i class="fas fa-receipt me-2"></i>消费流水
+      <span class="badge bg-secondary ms-1" th:text="${flowTotal}">0</span> 笔</h6>
+    <form method="get" th:action="@{/merchant/stores}" class="d-flex gap-2 align-items-center">
+      <select name="flowStatus" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+        <option value="">全部状态</option>
+        <option th:each="e : ${flowStatusNames}"
+                th:value="${e.key}" th:text="${e.value}"
+                th:selected="${flowStatus == e.key}">状态</option>
+      </select>
+      <button class="btn btn-outline-secondary btn-sm" type="submit"><i class="fas fa-filter me-1"></i>筛选</button>
+    </form>
+  </div>
+  <div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>流水号</th><th>下单时间</th><th>订单号</th><th>顾客</th><th>金额</th><th>支付方式</th><th>状态</th><th>到账时间</th><th style="width:96px">操作</th></tr></thead>
+<tbody>
+<tr th:each="f : ${flows}">
+  <td class="font-monospace small" th:text="${f.outTradeNo}">-</td>
+  <td class="small text-muted" th:text="${f.createdAt != null} ? ${#temporals.format(f.createdAt, 'MM-dd HH:mm')} : '—'">-</td>
+  <td class="small">
+    <a th:if="${flowOrderMap[f.orderId] != null}" th:href="@{/merchant/orders/{id}(id=${f.orderId})}" class="text-decoration-none"
+       th:text="${flowOrderMap[f.orderId].orderNo}">订单号</a>
+    <span th:unless="${flowOrderMap[f.orderId] != null}" class="text-muted" title="订单已被删除或查不到">—</span>
+  </td>
+  <td class="small" th:text="${flowOrderMap[f.orderId] != null and flowOrderMap[f.orderId].consumerName != null and flowOrderMap[f.orderId].consumerName != ''} ? ${flowOrderMap[f.orderId].consumerName} : '—'">顾客</td>
+  <td class="fw-bold" th:text="'¥' + ${f.amount}">¥0</td>
+  <td class="small" th:text="${f.platform}">-</td>
+  <td>
+    <span class="badge bg-success" th:if="${f.status == 'PAID'}">已收款</span>
+    <span class="badge bg-warning" th:if="${f.status == 'CREATED'}">待支付</span>
+    <span class="badge bg-secondary" th:if="${f.status == 'REFUNDED'}">已退款</span>
+    <span class="badge bg-secondary" th:if="${f.status == 'CLOSED'}">已关闭</span>
+    <span class="badge bg-secondary" th:unless="${f.status == 'PAID' or f.status == 'CREATED' or f.status == 'REFUNDED' or f.status == 'CLOSED'}"
+          th:text="${f.status}">-</span>
+  </td>
+  <td class="small text-muted" th:text="${f.paidAt != null} ? ${#temporals.format(f.paidAt, 'MM-dd HH:mm')} : '—'">-</td>
+  <td>
+    <span class="row-actions">
+      <a th:if="${flowOrderMap[f.orderId] != null}" th:href="@{/merchant/orders/{id}(id=${f.orderId})}" class="row-act is-primary" title="查看关联订单详情">
+        <i class="fas fa-eye"></i><span>详情</span>
+      </a>
+      <span th:unless="${flowOrderMap[f.orderId] != null}" class="row-readonly" title="关联订单已删除或查不到，无详情可看">
+        <i class="fas fa-lock"></i><span>只读</span>
+      </span>
+    </span>
+  </td>
+</tr>
+<tr th:if="${#lists.isEmpty(flows)}">
+  <td colspan="9" class="text-center text-muted py-4"><i class="fas fa-receipt fa-2x d-block mb-2"></i>暂无消费流水</td></tr>
+</tbody></table></div>
+
+<!-- 分页条：上下页切换 -->
+<div th:if="${flowTotal > 0}" class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+  <span class="small text-muted">
+    第 <b th:text="${flowPage}">1</b> / <b th:text="${flowTotalPages}">1</b> 页 ·
+    共 <b th:text="${flowTotal}">0</b> 笔 · 每页 10 条
+  </span>
+  <nav aria-label="消费流水分页">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item" th:classappend="${flowPage <= 1} ? 'disabled'">
+        <a class="page-link"
+           th:href="@{/merchant/stores(page=${flowPage - 1}, flowStatus=${flowStatus}, flowStoreId=${flowStoreId})}">上一页</a></li>
+      <li class="page-item disabled"><span class="page-link" th:text="${flowPage}">1</span></li>
+      <li class="page-item" th:classappend="${flowPage >= flowTotalPages} ? 'disabled'">
+        <a class="page-link"
+           th:href="@{/merchant/stores(page=${flowPage + 1}, flowStatus=${flowStatus}, flowStoreId=${flowStoreId})}">下一页</a></li>
+    </ul>
+  </nav>
+</div>
+</div>
+
+<div class="alert alert-light border py-2 mt-3 mb-0 small text-muted">
+  <i class="fas fa-circle-info me-1"></i>
+  读数提示：① 一笔订单顾客可能重复点付款码，会产生多条流水，所以<b>流水笔数不等于订单数</b>；
+  ②「待支付」是已发起但未到账，<b>不计入收入</b>；
+  ③ 「—」表示关联的订单已删除或查不到，不是数据丢了。
+</div></div>
+<!-- 2026-12-17 自检补齐：原文件此处少了 merchant-main 的收尾 </div>（div 开合 66:65），否则弹窗与脚本体都落在 .merchant-main 内 -->
+</div>
+<div class="modal-overlay" id="createModal"><div class="modal-content">
+<form method="post" th:action="@{/merchant/stores/create}">
+<div class="modal-header"><h5>新增门店</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body">
+<div class="alert alert-info small"><i class="fas fa-info-circle me-1"></i>开店后系统自动创建店长登录账号（初始密码随机生成，仅本次显示），顾客扫码/访问消费者域名只进入本店商城。</div>
+<div class="mb-2"><label class="form-label small">门店名称</label><input type="text" name="storeName" class="form-control" required placeholder="如：LensCabin·万达广场店"></div>
+<div class="mb-2"><label class="form-label small">店长账号</label><input type="text" name="managerUsername" class="form-control" required maxlength="50" placeholder="用于门店后台登录"></div>
+<div class="mb-2"><label class="form-label small">绑定域名（门店后台入口，选填）</label><input type="text" name="bindDomain" class="form-control" placeholder="如 store01.lingdie.com"></div>
+<div class="mb-2"><label class="form-label small">门店地址</label><input type="text" name="address" class="form-control" placeholder="选填"></div>
+<div class="mb-2"><label class="form-label small">联系电话</label><input type="text" name="phone" class="form-control" placeholder="选填"></div>
+</div>
+<div class="modal-footer"><button type="submit" class="btn btn-primary">确认开店</button></div>
+</form></div></div>
+
+<!-- 门店统一操作弹窗：account / password / domain -->
+<div class="modal-overlay" id="storeModal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(17,24,39,.55);align-items:center;justify-content:center;padding:24px;overflow-y:auto">
+<div class="modal-content" role="dialog" aria-modal="true" style="max-width:560px;width:100%;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column;overflow:hidden">
+<div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid #e5e7eb;background:#f9fafb">
+<h5 id="storeModalTitle" style="margin:0;font-size:15px;font-weight:700;color:#111827"><i class="fas fa-store" id="storeModalIcon" style="color:#4f46e5;margin-right:8px"></i><span id="storeModalTitleText">门店配置</span></h5>
+<button type="button" class="modal-close" data-bs-dismiss="modal" aria-label="关闭" style="width:32px;height:32px;border:0;background:transparent;color:#6b7280;border-radius:6px;font-size:20px;cursor:pointer">&times;</button>
+</div>
+<form id="storeForm" method="post">
+<div class="modal-body" style="padding:20px 22px;overflow-y:auto;flex:1">
+<div id="storeModalMode" data-mode="account"></div>
+
+<div data-pane="account" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-id-badge"></i> 修改店长登录账号</div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新登录账号 <span style="color:#dc2626;margin-left:3px;font-weight:700">*</span></label><input type="text" name="loginAccount" class="form-control" required pattern="[A-Za-z0-9_\-]{3,64}"></div>
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">3-64 位，支持字母数字下划线中划线，门店内全局唯一</div>
+</div>
+
+<div data-pane="password" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-key"></i> 修改店长登录密码</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新密码</label>
+<input type="text" name="newPassword" id="storePwdInput" class="form-control" placeholder="留空自动生成 10 位随机密码" style="height:38px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;flex:1;min-width:0;width:100%">
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">提交后店长需用新密码登录</div>
+</div>
+
+<div data-pane="domain" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-globe"></i> 门店域名绑定配置</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">绑定独立域名</label>
+<input type="text" name="bindDomain" class="form-control" placeholder="如 store01.lingdie.com">
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">仅支持合法二级或三级域名，留空并提交可解绑。绑定后该域名可作为本门店后台登录入口。</div>
+</div>
+
+</div>
+<div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 22px;border-top:1px solid #e5e7eb;background:#f9fafb">
+<button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">取消</button>
+<button type="submit" id="storeModalSubmit" class="btn btn-primary"><i class="fas fa-check me-1"></i>保存</button>
+</div>
+</form>
+</div></div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+window.openStoreModal = function(mode, ctx){
+    var m = document.getElementById('storeModal');
+    var f = document.getElementById('storeForm');
+    if(!m || !f){ return; }
+    var id = ctx && ctx.id ? ctx.id : '';
+    if(mode==='account'){ f.action='/merchant/stores/'+id+'/manager/update-account'; f.querySelector('[data-pane="account"] input[name=loginAccount]').value=(ctx&&ctx.account)||''; }
+    else if(mode==='password'){ f.action='/merchant/stores/'+id+'/manager/update-password'; var pi=f.querySelector('[data-pane="password"] input[name=newPassword]'); if(pi) pi.value=''; }
+    else if(mode==='domain'){ f.action='/merchant/stores/'+id+'/domain'; f.querySelector('[data-pane="domain"] input[name=bindDomain]').value=(ctx&&ctx.domain)||''; }
+    document.getElementById('storeModalMode').dataset.mode = mode;
+    var titles = { account:'修改店长账号', password:'修改店长密码', domain:'门店域名配置' };
+    var icons = { account:'fa-id-badge', password:'fa-key', domain:'fa-globe' };
+    document.getElementById('storeModalTitleText').textContent = titles[mode] || '';
+    var ic = document.getElementById('storeModalIcon'); if(ic){ ic.className='fas '+(icons[mode]||'fa-store'); }
+    m.querySelectorAll('[data-pane]').forEach(function(p){ p.style.display='none'; p.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = true; }); });
+    var pane = m.querySelector('[data-pane="'+mode+'"]'); if(pane){ pane.style.display='block'; pane.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = false; }); }
+    m.style.display='flex'; m.classList.add('show');
+    document.body.style.overflow='hidden';
+};
+function closeStoreModal(){
+    var m = document.getElementById('storeModal'); if(!m) return;
+    m.style.display='none'; m.classList.remove('show'); document.body.style.overflow='';
+}
+document.querySelectorAll('.js-store-account').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('account', {id:b.dataset.id, account:b.dataset.account||''}); });
+});
+document.querySelectorAll('.js-store-password').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('password', {id:b.dataset.id}); });
+});
+document.querySelectorAll('.js-store-domain').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('domain', {id:b.dataset.id, domain:b.dataset.domain||''}); });
+});
+document.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function(b){
+    if(b.closest('#storeModal')){ b.addEventListener('click', closeStoreModal); }
+});
+</script>
+</body></html>

@@ -1,0 +1,211 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造（2026-12-17）：本页跳过 —— 「调拨单详情」是详情页（状态横幅 + 单据信息 + 明细表 + 流程时间线），
+     Controller（MerchantTransferController.detail）只注入单条 order，没有列表数据集；
+     指标卡需「全量口径」、筛选区、操作列均不适用，故不套用列表页标准块。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家|">调拨单详情</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2">
+        <div class="pv2-head">
+          <div class="pv2-head-titles">
+            <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+          </div>
+        </div>
+
+
+        <!-- 状态横幅 -->
+        <div class="alert mb-3"
+             th:classappend="${order.status == 'PENDING'} ? 'alert-warning' : (${order.status == 'CONFIRMED'} ? 'alert-success' : 'alert-secondary')">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong th:switch="${order.status}">
+                        <span th:case="'PENDING'">待确认入库</span>
+                        <span th:case="'CONFIRMED'">已确认入库</span>
+                        <span th:case="'CANCELLED'">已取消</span>
+                    </strong>
+                    <span class="ms-3 small text-muted">调拨单号: <strong th:text="${order.transferNo}">单号</strong></span>
+                </div>
+                <div>
+                    <!-- 调入门店且待确认：门店后台确认入库 -->
+                    <form th:if="${!factoryAdmin and order.toStoreId == currentStoreId and order.status == 'PENDING'}"
+                          th:action="@{'/merchant/inventory/transfers/confirm/' + ${order.id}}" method="post"
+                          style="display:inline;" onsubmit="return confirm('确认入库？将增加本店库存。')">
+                        <button class="btn btn-success"><i class="fas fa-check me-1"></i>确认入库</button>
+                    </form>
+                    <!-- 商家后台或调出门店且待确认：取消 -->
+                    <form th:if="${(factoryAdmin or order.fromStoreId == currentStoreId) and order.status == 'PENDING'}"
+                          th:action="@{'/merchant/inventory/transfers/cancel/' + ${order.id}}" method="post"
+                          style="display:inline;" onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
+                        <button class="btn btn-outline-danger"><i class="fas fa-times me-1"></i>取消</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 基本信息 -->
+        <div class="pv2-panel">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-info-circle me-2 text-primary"></i>调拨信息</h6>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width:120px;">调出门店</td>
+                                <td><strong th:text="${order.fromStoreName}">门店A</strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">调入门店</td>
+                                <td><strong th:text="${order.toStoreName}">门店B</strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">创建人</td>
+                                <td th:text="${order.createdBy}">操作人</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">创建时间</td>
+                                <td th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm:ss')}">时间</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table table-sm table-borderless mb-0">
+                            <tr>
+                                <td class="text-muted" style="width:120px;">调拨数量</td>
+                                <td><strong class="text-primary" th:text="${order.totalQty} + ' 件'">0件</strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">成本金额</td>
+                                <td><strong th:text="'¥' + ${order.totalAmount}">¥0.00</strong></td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">出库时间</td>
+                                <td th:text="${order.outboundAt != null} ? ${#temporals.format(order.outboundAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">时间</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">入库时间</td>
+                                <td th:text="${order.inboundAt != null} ? ${#temporals.format(order.inboundAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">时间</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                <div th:if="${order.remark}" class="mt-2">
+                    <span class="text-muted">备注：</span>
+                    <span th:text="${order.remark}">备注</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 调拨商品明细 -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-box me-2 text-primary"></i>调拨商品明细</h6>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>商品ID</th>
+                            <th>商品名称</th>
+                            <th>数量</th>
+                            <th>成本价</th>
+                            <th>小计</th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemsBody">
+                        <!-- JS动态渲染 -->
+                    </tbody>
+                    <tfoot>
+                        <tr class="table-light">
+                            <td colspan="2" class="text-end"><strong>合计</strong></td>
+                            <td><strong id="footQty">0</strong></td>
+                            <td></td>
+                            <td><strong id="footAmount">¥0.00</strong></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <!-- 流程时间线 -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2 text-primary"></i>调拨流程</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div class="text-center">
+                        <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center mx-auto" style="width:40px;height:40px;">
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <div class="mt-2 small">创建调拨</div>
+                        <div class="text-muted small" th:text="${#temporals.format(order.createdAt, 'MM-dd HH:mm')}">时间</div>
+                    </div>
+                    <div class="flex-grow-1 align-self-center mx-3" style="height:2px;background:#dee2e6;"></div>
+                    <div class="text-center">
+                        <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center mx-auto" style="width:40px;height:40px;">
+                            <i class="fas fa-arrow-up"></i>
+                        </div>
+                        <div class="mt-2 small">出库完成</div>
+                        <div class="text-muted small" th:text="${order.outboundAt != null} ? ${#temporals.format(order.outboundAt, 'MM-dd HH:mm')} : '-'">时间</div>
+                    </div>
+                    <div class="flex-grow-1 align-self-center mx-3" th:style="${order.status == 'CONFIRMED'} ? 'height:2px;background:#28a745;' : 'height:2px;background:#dee2e6;'"></div>
+                    <div class="text-center">
+                        <div class="rounded-circle text-white d-flex align-items-center justify-content-center mx-auto"
+                             th:style="${order.status == 'CONFIRMED'} ? 'background:#28a745;width:40px;height:40px;' : 'background:#ffc107;width:40px;height:40px;'">
+                            <i class="fas" th:classappend="${order.status == 'CONFIRMED'} ? 'fa-check' : 'fa-clock'"></i>
+                        </div>
+                        <div class="mt-2 small">确认入库</div>
+                        <div class="text-muted small" th:text="${order.inboundAt != null} ? ${#temporals.format(order.inboundAt, 'MM-dd HH:mm')} : (${order.status == 'PENDING'} ? '待确认' : '-')">时间</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <a th:href="@{/merchant/inventory/transfers}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1"></i>返回列表
+            </a>
+        </div>
+
+    </div>
+</div>
+
+<script th:inline="javascript">
+var itemsJson = /*[[${order.itemsJson}]]*/ '[]';
+try {
+    var items = JSON.parse(itemsJson);
+    var tbody = document.getElementById('itemsBody');
+    var totalQty = 0, totalAmount = 0;
+    items.forEach(function(item) {
+        var qty = item.quantity || 1;
+        var price = item.costPrice || item.price || 0;
+        var subtotal = qty * price;
+        totalQty += qty;
+        totalAmount += subtotal;
+        var tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${item.productId || item.id || '-'}</td>
+            <td>${item.productName || item.name || '-'}</td>
+            <td><strong>${qty}</strong></td>
+            <td>¥${parseFloat(price).toFixed(2)}</td>
+            <td>¥${subtotal.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+    document.getElementById('footQty').textContent = totalQty;
+    document.getElementById('footAmount').textContent = '¥' + totalAmount.toFixed(2);
+} catch(e) {
+    console.error('解析商品列表失败', e);
+}
+</script>
+</body>
+</html>

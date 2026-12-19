@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>加工厂管理 - LensCabin SaaS</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        .pf-page{display:flex;flex-direction:column;gap:20px}
+        .pf-page .pf-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+        .pf-page h1{font-size:20px;font-weight:700;margin:0;color:var(--text)}
+        .pf-page .sub{color:var(--text-secondary);font-size:13px;margin-top:2px}
+        .pf-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+        .pf-card .hd{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+        .pf-card .hd h2{font-size:15px;font-weight:700;margin:0;display:flex;align-items:center;gap:8px}
+        .pf-card .bd{padding:16px 20px}
+        .pf-stat{display:flex;align-items:center;gap:16px;padding:18px 20px}
+        .pf-stat .ic{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;flex:none}
+        .pf-stat .lb{font-size:12px;color:var(--text-secondary)}
+        .pf-stat .vl{font-size:23px;font-weight:700;letter-spacing:-.3px}
+        .pf-page table thead th{background:#f9fafb;color:#6b7280;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+        .pf-page table tbody td{vertical-align:middle}
+        .pf-empty{padding:44px 16px;text-align:center;color:var(--text-secondary)}
+        .pf-code{font-family:ui-monospace,Menlo,monospace;background:#f3f4f6;padding:2px 6px;border-radius:5px;font-size:12px}
+    </style></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('加工厂管理')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">加工厂管理</h1>
+              </div>
+            </div>
+            <!-- 指标卡：口径为全量加工厂，替换原 pf-stat 非标准 KPI 卡 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+            <div class="pf-page">
+
+                <div class="pf-toolbar">
+                    <div>
+                        <h1>加工厂管理</h1>
+                        <div class="sub">平台级外发加工厂：一家厂可同时接多个商家的多家门店的活，加工厂用独立账号登录作业台</div>
+                    </div>
+                </div>
+
+                <div th:if="${success != null}"
+                     style="padding:10px 14px;border-radius:10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:13px">
+                    <i class="fas fa-check-circle me-1"></i><span th:text="${success}">ok</span>
+                </div>
+                <div th:if="${error != null}"
+                     style="padding:10px 14px;border-radius:10px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;font-size:13px">
+                    <i class="fas fa-exclamation-circle me-1"></i><span th:text="${error}">err</span>
+                </div>
+
+                <!-- 指标卡已统一为顶部标准块（pv2-stats），原 pf-stat 三卡已移除 -->
+                <!-- 列表 -->
+                <div class="pf-card">
+                    <div class="hd">
+                        <h2><i class="fas fa-industry" style="color:#4f46e5"></i>加工厂列表</h2>
+                        <span class="text-muted small" th:text="${'共 ' + total + ' 家'}">共 0 家</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table admin-table mb-0 core-v2">
+                            <thead>
+                            <tr>
+                                <th style="width:90px">编号</th>
+                                <th>加工厂</th>
+                                <th style="width:150px">联系人</th>
+                                <th style="width:140px">登录账号</th>
+                                <th>接活门店</th>
+                                <th style="width:80px">状态</th>
+                                <th style="width:200px" class="text-end">操作</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="r : ${rows}">
+                                <td><span class="pf-code" th:text="${r['f'].factoryNo}">JG001</span></td>
+                                <td>
+                                    <div class="fw-bold" th:text="${r['f'].factoryName}">明视加工厂</div>
+                                    <div class="small text-muted" th:if="${r['f'].address != null}" th:text="${r['f'].address}">地址</div>
+                                </td>
+                                <td>
+                                    <div th:text="${r['f'].contactPerson != null ? r['f'].contactPerson : '—'}">—</div>
+                                    <div class="small text-muted" th:text="${r['f'].phone != null ? r['f'].phone : ''}"></div>
+                                </td>
+                                <td><span class="pf-code" th:text="${r['f'].loginAccount}">szmsgc</span></td>
+                                <td>
+                                    <span th:if="${r['bindCount'] > 0}"
+                                          th:text="${r['bindCount'] + ' 家：' + r['bindNames']}">2 家</span>
+                                    <span th:if="${r['bindCount'] == 0}" style="color:#b91c1c">未绑定门店</span>
+                                </td>
+                                <td>
+                                    <span class="badge"
+                                          th:classappend="${r['f'].status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}"
+                                          th:text="${r['f'].status == 'ACTIVE' ? '启用' : '停用'}">启用</span>
+                                </td>
+                                <td class="text-end">
+                                    <div class="so-actions">
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           th:href="@{/admin/proc-factories(edit=${r['f'].id})}">编辑</a>
+                                        <a class="btn btn-sm btn-outline-success"
+                                           th:href="@{/admin/proc-factories(bind=${r['f'].id})}">绑门店</a>
+                                        <form method="post" class="d-inline"
+                                              th:action="@{/admin/proc-factories/{id}/toggle(id=${r['f'].id})}">
+                                            <button class="btn btn-sm btn-outline-secondary"
+                                                    th:text="${r['f'].status == 'ACTIVE' ? '停用' : '启用'}">停用</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(rows)}">
+                                <td colspan="7" class="pf-empty">
+                                    还没有加工厂，展开下面的表单建第一家
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 绑定 -->
+                <div class="pf-card" th:if="${bindFactory != null}">
+                    <div class="hd">
+                        <h2><i class="fas fa-link" style="color:#10b981"></i>
+                            给「<span th:text="${bindFactory.factoryName}">厂</span>」分配门店</h2>
+                        <a class="btn btn-sm btn-light" th:href="@{/admin/proc-factories}">收起</a>
+                    </div>
+                    <div class="bd">
+                        <form method="post" th:action="@{/admin/proc-factories/{id}/bind(id=${bindFactory.id})}">
+                            <div class="small text-muted mb-3">
+                                左列勾「接活」＝这家厂能接该门店的单；右列勾「默认」＝该门店派单送厂时自动落到这家厂
+                                （一个门店只能有一个默认厂，勾了会自动清掉该店在其他厂上的默认）。
+                            </div>
+                            <div th:each="g : ${groups}" class="mb-3">
+                                <div style="font-weight:700;font-size:13px;margin-bottom:6px;color:#374151">
+                                    <i class="fas fa-building me-1"></i><span th:text="${g['tenantName']}">商家</span>
+                                </div>
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                    <tr>
+                                        <th style="width:70px">接活</th>
+                                        <th>门店</th>
+                                        <th style="width:110px">结算单价</th>
+                                        <th style="width:90px">默认</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr th:each="s : ${g['stores']}">
+                                        <td>
+                                            <input class="form-check-input" type="checkbox" name="storeIds"
+                                                   th:value="${s['id']}" th:checked="${s['checked']}">
+                                        </td>
+                                        <td>
+                                            <span th:text="${s['name']}">门店</span>
+                                            <span class="pf-code ms-1" th:text="${'#' + s['id']}">#1</span>
+                                            <span th:if="${s['status'] != 'ACTIVE'}"
+                                                  class="badge bg-warning text-dark ms-1">已停用</span>
+                                        </td>
+                                        <td>
+                                            <span th:if="${s['unitPrice'] != null}"
+                                                  th:text="${'¥' + s['unitPrice'] + ' /副'}">¥15.00 /副</span>
+                                            <span th:if="${s['unitPrice'] == null}" class="text-muted">未谈</span>
+                                            <div th:if="${s['priceNote'] != null}" class="text-muted"
+                                                 style="font-size:11px" th:text="${s['priceNote']}"></div>
+                                        </td>
+                                        <td>
+                                            <input class="form-check-input" type="checkbox" name="defaultStoreIds"
+                                                   th:value="${s['id']}" th:checked="${s['isDefault']}">
+                                        </td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div th:if="${#lists.isEmpty(groups)}" class="pf-empty">平台下还没有门店</div>
+                            <div class="mt-3">
+                                <button class="btn btn-primary">保存分配</button>
+                                <a class="btn btn-light" th:href="@{/admin/proc-factories}">取消</a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 建档 / 编辑 -->
+                <div class="pf-card">
+                    <div class="hd">
+                        <h2><i class="fas fa-plus-circle" style="color:#4f46e5"></i>
+                            <span th:if="${editFactory == null}">新建加工厂</span>
+                            <span th:if="${editFactory != null}">编辑「<span th:text="${editFactory.factoryName}">厂</span>」</span>
+                        </h2>
+                    </div>
+                    <div class="bd">
+                        <form method="post" th:action="@{/admin/proc-factories/save}" class="row g-3">
+                            <input type="hidden" name="id" th:value="${editFactory != null ? editFactory.id : ''}">
+
+                            <div class="col-md-4">
+                                <label class="form-label">加工厂名称 <span class="text-danger">*</span></label>
+                                <input name="factoryName" class="form-control" required
+                                       th:value="${editFactory != null ? editFactory.factoryName : ''}">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">编号</label>
+                                <input name="factoryNo" class="form-control" placeholder="留空自动生成"
+                                       th:value="${editFactory != null ? editFactory.factoryNo : ''}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">联系人</label>
+                                <input name="contactPerson" class="form-control"
+                                       th:value="${editFactory != null ? editFactory.contactPerson : ''}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">电话</label>
+                                <input name="phone" class="form-control"
+                                       th:value="${editFactory != null ? editFactory.phone : ''}">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label">地址</label>
+                                <input name="address" class="form-control"
+                                       th:value="${editFactory != null ? editFactory.address : ''}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">登录账号 <span class="text-danger">*</span></label>
+                                <input name="loginAccount" class="form-control" required autocomplete="off"
+                                       th:value="${editFactory != null ? editFactory.loginAccount : ''}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">登录密码</label>
+                                <input name="loginPwd" type="text" class="form-control" autocomplete="new-password"
+                                       th:placeholder="${editFactory != null ? '留空=不改' : '新建必填'}">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">状态</label>
+                                <select name="status" class="form-select">
+                                    <option value="ACTIVE"
+                                            th:selected="${editFactory == null or editFactory.status == 'ACTIVE'}">启用</option>
+                                    <option value="DISABLED"
+                                            th:selected="${editFactory != null and editFactory.status == 'DISABLED'}">停用</option>
+                                </select>
+                            </div>
+                            <div class="col-md-9">
+                                <label class="form-label">备注</label>
+                                <input name="remark" class="form-control"
+                                       th:value="${editFactory != null ? editFactory.remark : ''}">
+                            </div>
+
+                            <div class="col-12">
+                                <button class="btn btn-primary"
+                                        th:text="${editFactory == null ? '建档' : '保存'}">建档</button>
+                                <a class="btn btn-light" th:if="${editFactory != null}"
+                                   th:href="@{/admin/proc-factories}">取消</a>
+                                <span class="text-muted small ms-2">
+                                    厂端登录入口：<span class="pf-code">/merchant/factory/login</span>
+                                </span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

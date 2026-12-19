@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <title>外协加工单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        :root{--tc:#0f766e;--tc2:#0d9488;--bg:#f1f5f4;--line:#e3e9e7;--ink:#111827;--mut:#6b7280}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+        .hd{background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:8px}
+        .hd .nm{font-size:17px;font-weight:700;flex:1;min-width:0;overflow:hidden}
+        .hd .nm small{display:block;font-size:11px;opacity:.85;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .hd a{color:#fff;font-size:12px;text-decoration:none;opacity:.92;border:1px solid rgba(255,255,255,.5);padding:4px 8px;border-radius:14px;white-space:nowrap;flex:0 0 auto}
+        .wrap{max-width:920px;margin:0 auto;padding:12px}
+        .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+        .tabs a{flex:none;background:#fff;border:1px solid var(--line);color:#374151;text-decoration:none;padding:7px 14px;border-radius:18px;font-size:13px;white-space:nowrap}
+        .tabs a.on{background:var(--tc);border-color:var(--tc);color:#fff;font-weight:600}
+        .new{display:block;text-align:center;background:var(--tc);color:#fff;text-decoration:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;margin-bottom:12px}
+        .new:active{opacity:.88}
+        .new.gray{background:#fff;color:var(--tc);border:1px dashed var(--tc)}
+        .flash{border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+        .flash.ok{background:#e6f4f1;color:#0f766e;border:1px solid #b9e3da}
+        .flash.err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+        .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+        .r1{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+        .r1 .no{font-size:13px;font-weight:700;color:var(--tc);font-family:ui-monospace,Menlo,monospace}
+        .r1 .tag{font-size:11px;background:#e6f4f1;color:#0f766e;padding:2px 8px;border-radius:10px;font-weight:600}
+        .r1 .tag.doing{background:#fff7ed;color:#c2410c}
+        .r1 .tag.done{background:#eff6ff;color:#1d4ed8}
+        .r1 .tag.deliv{background:#f3f4f6;color:#4b5563}
+        .line{font-size:13px;color:#374151;margin:2px 0}
+        .line .k{color:var(--mut)}
+        .rx{font-size:13px;background:#f8fafc;border:1px solid #eef2f3;border-radius:8px;padding:8px 10px;margin:8px 0;font-family:ui-monospace,Menlo,monospace;color:#0f2b27}
+        .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+        .acts button{border:none;border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
+        .acts .go{background:var(--tc);color:#fff}
+        .acts .ok{background:#0ea5a4;color:#fff}
+        .acts .dim{background:#eef2f1;color:#4b5563}
+        .acts .del{background:#fff;color:#b91c1c;border:1px solid #fecaca}
+        .acts a.dim{text-decoration:none;background:#eef2f1;color:#4b5563;padding:9px 16px;border-radius:9px;font-size:13px;font-weight:600}
+        .acts input{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:14px;width:110px}
+        .find{display:flex;gap:8px;margin-bottom:10px}
+        .find input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;outline:none;background:#fff}
+        .find input:focus{border-color:var(--tc2);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+        .find button{border:none;border-radius:10px;padding:10px 16px;background:#fff;color:var(--tc);border:1px solid var(--line);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+        .find .clr{color:#6b7280;text-decoration:none;align-self:center;font-size:13px;white-space:nowrap}
+        .empty{text-align:center;color:var(--mut);padding:56px 20px}        .empty i{font-size:40px;opacity:.25;display:block;margin-bottom:12px}
+        /* 手机窄屏：头部厂名 + 4 个入口在 360px 上会挤，收一下间距字号 */
+        @media (max-width:420px){
+            .hd{padding:12px;gap:6px}
+            .hd .nm{font-size:15px}
+            .hd .nm small{display:none}
+            .hd a{font-size:11px;padding:3px 7px}
+            .wrap{padding:10px}
+            .tabs{gap:6px}
+            .tabs a{padding:6px 10px;font-size:12px}
+            .acts button,.acts a.dim{padding:9px 12px}
+            .acts input{width:92px}
+        }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+
+<div class="hd">
+    <div class="nm">
+        <span th:text="${factoryName}">加工厂</span>
+        <small>外协加工单 · 平台外的店送来的活</small>
+    </div>
+    <a th:href="@{/merchant/factory/bench(tab='INCOMING')}">作业台</a>
+    <a th:href="@{/merchant/factory/shops}">门店</a>
+    <a th:href="@{/merchant/factory/bill}">对账</a>
+    <a th:href="@{/merchant/factory/logout}">退出</a>
+</div>
+
+<div class="wrap">
+
+    <div class="flash ok" th:if="${ok}" th:text="${ok}"></div>
+    <div class="flash err" th:if="${err}" th:text="${err}"></div>
+
+    <div class="tabs">
+        <a th:href="@{/merchant/factory/jobs(tab='PENDING',q=${q})}"
+           th:classappend="${tab == 'PENDING'} ? 'on'"
+           th:text="${'待加工 ' + (cnt['PENDING'] ?: 0)}">待加工</a>
+        <a th:href="@{/merchant/factory/jobs(tab='DOING',q=${q})}"
+           th:classappend="${tab == 'DOING'} ? 'on'"
+           th:text="${'加工中 ' + (cnt['DOING'] ?: 0)}">加工中</a>
+        <a th:href="@{/merchant/factory/jobs(tab='DONE',q=${q})}"
+           th:classappend="${tab == 'DONE'} ? 'on'"
+           th:text="${'已完工 ' + (cnt['DONE'] ?: 0)}">已完工</a>
+        <a th:href="@{/merchant/factory/jobs(tab='DELIVERED',q=${q})}"
+           th:classappend="${tab == 'DELIVERED'} ? 'on'"
+           th:text="${'已交件 ' + (cnt['DELIVERED'] ?: 0)}">已交件</a>
+    </div>
+
+    <form class="find" method="get" th:action="@{/merchant/factory/jobs}">
+        <input type="hidden" name="tab" th:value="${tab}">
+        <input type="text" name="q" th:value="${q}" placeholder="搜单号 / 顾客 / 手机 / 店名 / 镜架">
+        <button type="submit">搜索</button>
+        <a class="clr" th:if="${q != null and !q.isEmpty()}"
+           th:href="@{/merchant/factory/jobs(tab=${tab})}">清空</a>
+    </form>
+
+    <a th:if="${hasStore}" th:href="@{/merchant/factory/jobs/new}" class="new">
+        <i class="fas fa-camera"></i> 新建加工单（可拍照识别）
+    </a>
+    <a th:unless="${hasStore}" th:href="@{/merchant/factory/shops}" class="new gray">
+        要开新单，先到「门店」里加一家外协店
+    </a>
+
+    <div class="empty" th:if="${#lists.isEmpty(rows)}">
+        <i class="fas fa-inbox"></i>
+        <span th:if="${q != null and !q.isEmpty()}" th:text="${'没搜到「' + q + '」，换个单号或顾客名试试'}">没搜到</span>
+        <span th:if="${q == null or q.isEmpty()}">这一段没有单</span>
+    </div>
+
+    <div class="card" th:each="j : ${rows}">
+        <div class="r1">
+            <span class="no" th:text="${j.jobNo}">JF20261201-001</span>
+            <span class="tag" th:classappend="${j.status == 'DOING'} ? 'doing' : (${j.status == 'DONE'} ? 'done' : (${j.status == 'DELIVERED'} ? 'deliv' : ''))"
+                  th:text="${j.status == 'PENDING' ? '待加工' : (j.status == 'DOING' ? '加工中' : (j.status == 'DONE' ? '已完工' : '已交件'))}">待加工</span>
+        </div>
+
+        <div class="line">
+            <span class="k">门店</span> <b th:text="${j.storeName}">店名</b>
+            <span th:if="${j.customerName != null}" th:text="${' · ' + j.customerName}"></span>
+            <span th:if="${j.customerPhone != null}" th:text="${' · ' + j.customerPhone}" style="color:#6b7280"></span>
+            <span th:text="${' · ' + j.qty + ' 副'}"> · 1 副</span>
+        </div>
+
+        <div class="line" th:if="${j.frameDesc != null or j.lensDesc != null}">
+            <span class="k">镜架镜片</span>
+            <span th:text="${(j.frameDesc != null ? j.frameDesc : '') + (j.lensDesc != null ? ' + ' + j.lensDesc : '')}">1807 C7-1 + 1.60</span>
+        </div>
+
+        <div class="rx" th:if="${j.rSph != null or j.lSph != null or j.rCyl != null or j.lCyl != null or j.rPd != null or j.lPd != null}">
+            <div th:text="${'R  ' + (j.rSph != null ? j.rSph : '—') + (j.rCyl != null ? ' / ' + j.rCyl : '')
+                    + (j.rAxis != null ? ' × ' + j.rAxis : '') + (j.rPd != null ? '   PD ' + j.rPd : '')}">R</div>
+            <div th:text="${'L  ' + (j.lSph != null ? j.lSph : '—') + (j.lCyl != null ? ' / ' + j.lCyl : '')
+                    + (j.lAxis != null ? ' × ' + j.lAxis : '') + (j.lPd != null ? '   PD ' + j.lPd : '')}">L</div>
+        </div>
+
+        <div class="line" th:if="${j.remark != null}" th:text="${'备注：' + j.remark}"></div>
+
+        <div class="acts" th:if="${j.status == 'PENDING'}">
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/start'}">
+                <button type="submit" class="go">开工</button>
+            </form>
+            <a class="dim" th:href="@{/merchant/factory/jobs/new(id=${j.id})}">改度数</a>
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/cancel'}"
+                  onsubmit="return confirm('作废这张单？作废后不计入月结');">
+                <button type="submit" class="del">作废</button>
+            </form>
+        </div>
+
+        <div class="acts" th:if="${j.status == 'DOING'}">
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/done'}">
+                <button type="submit" class="ok">加工完成</button>
+            </form>
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/cancel'}"
+                  onsubmit="return confirm('作废这张单？作废后不计入月结');">
+                <button type="submit" class="del">作废</button>
+            </form>
+        </div>
+
+        <div class="acts" th:if="${j.status == 'DONE'}">
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/deliver'}" style="display:flex;gap:8px">
+                <input type="text" name="pickupCode" maxlength="8" placeholder="取件码" inputmode="numeric">
+                <button type="submit" class="go">交件</button>
+            </form>
+            <span class="line" th:if="${j.pickupCode != null}"
+                  th:text="${'取件码 ' + j.pickupCode}" style="color:#6b7280;align-self:center"></span>
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/reopen'}"
+                  onsubmit="return confirm('撤销完工？这单会回到加工中，取件码作废，当月副数跟着减。');">
+                <button type="submit" class="dim">撤销完工</button>
+            </form>
+        </div>
+
+        <div class="acts" th:if="${j.status == 'DELIVERED'}">
+            <form method="post" th:action="@{'/merchant/factory/jobs/' + ${j.id} + '/undeliver'}"
+                  onsubmit="return confirm('撤销交件？这单会回到已完工。');">
+                <button type="submit" class="dim">撤销交件</button>
+            </form>
+        </div>
+
+        <div class="line" th:if="${j.status == 'DELIVERED'}" style="color:#6b7280;margin-top:8px">
+            <span th:if="${j.endAt != null}" th:text="${'完工 ' + #temporals.format(j.endAt,'yyyy-MM-dd HH:mm')}"></span>
+        </div>
+    </div>
+
+</div>
+
+</body>
+</html>

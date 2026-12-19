@@ -1,0 +1,132 @@
+<!--pages/store-admin/ship/index.wxml  发货（照 storeapp/ship.html）-->
+<view class="sa-page shp">
+
+  <!-- 列表视图 -->
+  <block wx:if="{{view === 'list'}}">
+    <scroll-view scroll-x class="chips" enable-flex>
+      <view class="chip {{filter === item.k ? 'on' : ''}}" wx:for="{{chips}}" wx:key="k"
+            data-k="{{item.k}}" bindtap="onChip">{{item.t}}</view>
+    </scroll-view>
+
+    <view class="tipbar">
+      📦 这里显示所有<text class="b">待发货</text>的订单，加工完成后会自动出现在这里。
+    </view>
+
+    <view wx:if="{{loading}}" class="empty"><text class="t">加载中…</text></view>
+    <view wx:elif="{{err}}" class="empty">
+      <text class="ic">⚠️</text>
+      <text class="t">{{err}}</text>
+      <text class="s">下拉可以重新取</text>
+    </view>
+    <view wx:elif="{{!rows.length}}" class="empty">
+      <text class="ic">📭</text>
+      <text class="t">{{filter === 'SHIPPED' ? '还没有已发货的订单' : '没有待发货的订单'}}</text>
+      <text class="s">{{filter === 'SHIPPED' ? '发货完成后会挪到这里' : '加工完成的订单会自动出现在这里'}}</text>
+    </view>
+
+    <block wx:else>
+      <view class="ocard" wx:for="{{rows}}" wx:key="id">
+        <view class="oh">
+          <view class="who">
+            <view class="nm">{{item.customer}}</view>
+            <view class="ph">{{item.orderNo}} · {{item.amount}}</view>
+          </view>
+          <text class="tag {{filter === 'SHIPPED' ? 'tag-ok' : 'tag-warn'}}">{{filter === 'SHIPPED' ? '已发货' : '待发货'}}</text>
+        </view>
+
+        <view class="meta">
+          <view class="rr">👓<text class="rl">{{item.goods}}</text></view>
+          <view class="rr">📍<text class="rl {{item.hasRcv ? '' : 'miss'}}">{{item.hasRcv ? item.rcvText : '这单没有收件信息，发货前要现场补录'}}</text></view>
+          <view class="rr" wx:if="{{item.express}}">🚚<text class="rl">{{item.express}}</text></view>
+        </view>
+
+        <view class="acts" wx:if="{{filter === 'PENDING_DELIVERY'}}">
+          <view class="b pri" data-id="{{item.id}}" bindtap="openForm">去发货</view>
+        </view>
+      </view>
+
+      <view wx:if="{{more}}" class="more">{{more}}</view>
+    </block>
+  </block>
+
+  <!-- 发货表单 -->
+  <block wx:else>
+    <view class="fhead">
+      <view class="fh-l">
+        <text class="fh-t">发货 · {{f.customer}}</text>
+        <text class="fh-s">{{f.orderNo}} · {{f.amount}}</text>
+      </view>
+      <text class="fh-x" bindtap="backList">返回</text>
+    </view>
+
+    <view class="warnbar">
+      <view>⚠️ <text class="b">没验光单不能发货</text></view>
+      <view>缺度数发出去，顾客收到就是错的一副眼镜，退回来也是损失。</view>
+    </view>
+
+    <view class="ocard">
+      <view class="sh2">📦 本单要发</view>
+      <view class="rr">👓<text class="rl">{{f.goods}}</text></view>
+    </view>
+
+    <view class="sgrp">
+      <view class="gh"><view class="dot"></view><text class="nm">快递信息</text></view>
+
+      <view class="fld">
+        <label class="lb">快递公司 <text class="rq">*</text></label>
+        <view class="ex-grid">
+          <view class="e {{f.companyName === item.name ? 'on' : ''}}"
+                wx:for="{{companies}}" wx:key="code"
+                data-code="{{item.code}}" data-name="{{item.name}}" bindtap="pickCompany">{{item.name}}</view>
+        </view>
+      </view>
+
+      <view class="fld">
+        <label class="lb">快递单号 <text class="rq">*</text></label>
+        <view class="scan-row">
+          <input class="inp" value="{{f.no}}" data-k="no" bindinput="onInput"
+                 placeholder="请输入或扫面单" />
+          <view class="scan-btn" bindtap="scanNo">扫单号</view>
+        </view>
+        <view class="eg">💡 扫面单比手打快，也不会错一位</view>
+      </view>
+
+      <view class="fld">
+        <label class="lb">发货备注（可选）</label>
+        <input class="inp full" value="{{f.remark}}" data-k="remark" bindinput="onInput"
+               placeholder="如：已通知顾客注意查收" />
+      </view>
+    </view>
+
+    <view class="ocard rcv {{f.needRcv ? 'need' : ''}}">
+      <view class="sh2">📍 收件信息{{f.needRcv ? '（这单没有，请现场补录）' : '（已有可修改）'}}</view>
+      <view class="fld">
+        <label class="lb">收件人</label>
+        <input class="inp full" value="{{f.rcvName}}" data-k="rcvName" bindinput="onInput" placeholder="如：苏女士" />
+      </view>
+      <view class="fld">
+        <label class="lb">收件电话</label>
+        <input class="inp full" value="{{f.rcvPhone}}" type="number" maxlength="11"
+               data-k="rcvPhone" bindinput="onInput" placeholder="11 位手机号" />
+      </view>
+      <view class="fld">
+        <label class="lb">收件地址</label>
+        <input class="inp full" value="{{f.rcvAddr}}" data-k="rcvAddr" bindinput="onInput"
+               placeholder="省市区 + 详细门牌" />
+      </view>
+    </view>
+
+    <view class="ocard ntf">
+      <view class="ntf-l">
+        <text class="ntf-t">📱 通知顾客</text>
+        <text class="ntf-s">发货后自动发短信 + 微信</text>
+      </view>
+      <switch checked="{{f.notify}}" color="#0E7A6B" bindchange="onNotify" />
+    </view>
+
+    <view class="fbtn">
+      <view class="b" bindtap="backList">‹ 上一步</view>
+      <view class="b pri {{f.submitting ? 'dis' : ''}}" bindtap="doShip">{{f.submitting ? '发货中…' : '确认发货'}}</view>
+    </view>
+  </block>
+</view>

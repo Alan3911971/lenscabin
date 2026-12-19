@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>退款 / 售后中心 - LensCabin</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>*,*:before,*::after{box-sizing:border-box;margin:0;padding:0}:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-secondary:#6b6b6b;--border:#e5e5e5;font-family:sans-serif}body{background:#f8f7f5;color:#1a1a1a;line-height:1.6}a{color:inherit;text-decoration:none}button{cursor:pointer;border:none;background:none;font-family:inherit}.container{max-width:750px;margin:0 auto;padding:0 16px}.nav{position:sticky;top:0;background:rgba(248,247,245,.92);backdrop-filter:blur(16px);border-bottom:1px solid #e5e5e5;padding:0 16px;height:56px;display:flex;align-items:center}.nav-logo{font-size:18px;font-weight:700}.page-head{padding:16px 0 10px}.page-head h1{font-size:18px;font-weight:600}.back{font-size:12px;color:#6b6b6b;margin-bottom:6px;display:inline-block}.tabs{display:flex;gap:3px;margin:0 0 14px;background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:3px}.tab-btn{flex:1;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:650;text-align:center;color:#6b6b6b}.tab-btn.active{background:#1a1a1a;color:#fff}.card{background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:14px;margin-bottom:8px}.chdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;color:#999}.bdg{font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px}.ttl{font-size:14px;font-weight:600;margin-bottom:4px}.sub{color:#6b6b6b;font-size:12px}.ftr{display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #e5e5e5;font-size:11px;color:#999;margin-top:8px}.empty{padding:60px 0;text-align:center;color:#999;font-size:13px}.bdg-pending{background:#fff3e0;color:#e65100}.bdg-approved{background:#e3f2fd;color:#1565c0}.bdg-shipped_back{background:#e8eaf6;color:#283593}.bdg-completed{background:#e8f5e9;color:#2e7d32}.bdg-rejected{background:#fbe9e7;color:#bf360c}</style>  <link rel="stylesheet" href="/css/mobile.css">
+<link rel="stylesheet" href="/css/design-system.css?v=20261022">
+</head>
+<body>
+<nav class="nav"><div class="container"><a href="/" class="nav-logo">LensCabin</a></div></nav>
+<div class="container">
+  <div class="page-head"><a href="/orders.html" class="back">&lt; 返回订单列表</a><h1>退款 / 售后</h1></div>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="st(this,'')">全部</button>
+    <button class="tab-btn" onclick="st(this,'pending')">待审核</button>
+    <button class="tab-btn" onclick="st(this,'approved')">处理中</button>
+    <button class="tab-btn" onclick="st(this,'completed')">已完成</button>
+    <button class="tab-btn" onclick="st(this,'rejected')">已拒绝</button>
+  </div>
+  <div id="listContainer" style="text-align:center;padding:60px;color:#999">加载中...</div>
+</div>
+<script>
+var API="/api/v1/refund";var items=[];var cur="";
+var STATUS_TEXT={pending:"待审核",approved:"处理中",shipped_back:"已退货",received:"已收货",refunding:"退款中",completed:"已完成",rejected:"已拒绝"};
+var STATUS_CLS={pending:"bdg-pending",approved:"bdg-approved",shipped_back:"bdg-shipped_back",received:"bdg-approved",refunding:"bdg-pending",completed:"bdg-completed",rejected:"bdg-rejected"};
+var TYPE_TEXT={refund:"退款",return:"退货"};
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function money(v){return "¥ "+((Number(v)||0)/100).toFixed(2);}
+function box(){return document.getElementById("listContainer");}
+function st(el,f){cur=f;var bs=document.querySelectorAll(".tab-btn");for(var i=0;i<bs.length;i++)bs[i].classList.remove("active");el.classList.add("active");render();}
+function guide(){
+  box().innerHTML='<div class="empty"><div style="font-size:36px;margin-bottom:10px">🎧</div>'+
+    '<p>暂未获取到线上售后记录</p>'+
+    '<p style="margin-top:8px;color:#6b6b6b;font-size:12px">如需办理退款或退货，请联系购买门店客服，或在「订单详情」中发起申请。</p>'+
+    '<p style="margin-top:14px"><a href="/orders.html" style="font-size:13px;font-weight:600;color:#1a1a1a;text-decoration:underline">查看我的订单</a></p></div>';
+}
+function render(){
+  var d=cur?items.filter(function(x){return x.status===cur}):items;
+  if(!d.length){box().innerHTML='<div class="empty"><p>暂无记录</p></div>';return;}
+  box().innerHTML=d.map(function(a){
+    var s=STATUS_TEXT[a.status]||a.status||"处理中";
+    var c=STATUS_CLS[a.status]||"";
+    var tp=TYPE_TEXT[a.as_type]||(a.as_type==="refund"?"退款":a.as_type==="return"?"退货":"售后");
+    var am=(a.amount!=null&&a.amount!=="")?money(a.amount):"";
+    var ex=a.express_company?esc(a.express_company+" "+a.express_no):"";
+    return '<div class="card">'+
+      '<div class="chdr"><span>'+esc(a.order_no)+'</span><span class="bdg '+c+'">'+esc(s)+'</span></div>'+
+      '<div class="ttl">'+esc(tp)+'</div>'+
+      '<div class="sub">'+esc(a.reason)+'</div>'+
+      '<div class="ftr"><span>'+esc(am)+(am&&ex?" · ":"")+ex+'</span></div>'+
+    '</div>';
+  }).join("");
+}
+function load(){
+  var p=localStorage.getItem("lenscabin_phone");
+  if(!p){
+    box().innerHTML='<div class="empty"><p>请先登录后再查看售后记录</p>'+
+      '<p style="margin-top:14px"><a href="/login.html?redirect=%2Fafter-sale.html" style="font-size:13px;font-weight:600;color:#1a1a1a;text-decoration:underline">去登录</a></p></div>';
+    return;
+  }
+  fetch(API+"/list?phone="+encodeURIComponent(p))
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+    .then(function(d){items=(d&&d.data&&d.data.items)||(d&&d.items)||[];render();})
+    .catch(function(){guide();});
+}
+load();
+</script>
+</body>
+</html>

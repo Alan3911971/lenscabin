@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>导购详情 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('导购详情')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购详情</div>
+                    <div class="sp-sub">业绩概览与该导购经手订单</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/guide/}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="card-body" style="text-align:center;padding:26px 18px">
+                            <div style="width:56px;height:56px;border-radius:50%;background:var(--sp-brand-soft);color:var(--sp-brand-deep);display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:22px">
+                                <i class="fas fa-user-tie"></i>
+                            </div>
+                            <div style="font-size:17px;font-weight:700;color:var(--sp-ink)"
+                                 th:text="${staff != null ? staff.realName : '导购'}">姓名</div>
+                            <div style="margin-top:6px">
+                                <span class="badge-tag is-brand" th:if="${guide != null and guide.guideType == 'MANAGER'}">店长导购</span>
+                                <span class="badge-tag is-blue" th:if="${guide != null and guide.guideType == 'SENIOR'}">资深导购</span>
+                                <span class="badge-tag" th:if="${guide != null and guide.guideType == 'GUIDE'}">普通导购</span>
+                            </div>
+                            <div style="margin-top:14px;font-size:13px;color:var(--sp-ink-2)">
+                                <div th:text="|电话 ${staff != null ? staff.phone : '-'}|">电话</div>
+                                <div style="margin-top:4px" th:if="${guide != null}" th:text="|绑定设备 ${guide.tryonDeviceId != null ? '已绑定' : '未绑定'}|">设备</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <div class="sp-kpi-grid" style="grid-template-columns:repeat(3,1fr)">
+                        <div class="sp-kpi is-mint">
+                            <div class="k-label">累计销售</div>
+                            <div class="k-value" th:text="|¥${guide != null ? guide.totalSales : 0}|">¥0</div>
+                        </div>
+                        <div class="sp-kpi is-amber">
+                            <div class="k-label">累计订单</div>
+                            <div class="k-value" th:text="${orderCount != null ? orderCount : 0}">0</div>
+                        </div>
+                        <div class="sp-kpi is-blue">
+                            <div class="k-label">试戴转化率</div>
+                            <div class="k-value" th:text="|${guide != null ? guide.tryonConversionRate : 0}%|">0%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">订单记录</span>
+                    <span class="sp-count" th:text="|共 ${orderCount != null ? orderCount : 0} 单|">共 0 单</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>订单号</th><th>消费者</th><th>镜架</th><th class="num">金额</th><th>状态</th><th>时间</th></tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td style="font-family:ui-monospace,monospace;font-size:12px" th:text="${o.orderNo}">-</td>
+                            <td th:text="${o.consumerName}">-</td>
+                            <td th:text="${o.frameName}">-</td>
+                            <td class="num sp-money" th:text="|¥${o.totalAmount}|">¥0</td>
+                            <td><span class="badge-tag is-blue" th:text="${o.status}">-</span></td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'MM-dd HH:mm') : '-'}">-</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(orders)}">
+                    <div class="e-title">暂无订单</div>
+                    <div class="e-desc">该导购还没有经手的订单</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

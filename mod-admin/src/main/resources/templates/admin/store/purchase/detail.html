@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">采购单详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .pd-items th:nth-child(1){width:88px}
+        .pd-items th:nth-child(2){width:88px}
+        .pd-items th:nth-child(4){width:110px}
+        .pd-items th:nth-child(5){width:72px}
+        .pd-items th:nth-child(6){width:120px}
+        .pd-total-row td { background: var(--sp-brand-softer); font-weight: 700; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">采购单详情</div>
+                    <div class="sp-sub" th:text="|单号 ${order.orderNo}　·　供应商 ${order.supplierName}|">单号 -</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/purchase}"><i class="fas fa-arrow-left"></i> 返回列表</a>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="card border-0">
+                        <div class="card-body" style="padding:18px 20px">
+                            <div class="sp-sec">采购明细</div>
+                            <div class="table-wrap">
+                                <table class="sp-table pd-items">
+                                    <thead><tr><th>类型</th><th>SKU ID</th><th>商品</th><th class="text-end">单价</th><th class="text-end">数量</th><th class="text-end">小计</th></tr></thead>
+                                    <tbody>
+                                    <tr th:each="item : ${items}">
+                                        <td><span class="badge-tag" th:text="${item.skuType == 'LENS' ? '镜片' : '镜架'}">镜架</span></td>
+                                        <td class="num" style="color:var(--sp-ink-3)" th:text="${item.skuId}">1</td>
+                                        <td th:text="${item.skuName}">-</td>
+                                        <td class="num text-end" th:text="|¥ ${item.price}|">¥0.00</td>
+                                        <td class="num text-end" th:text="${item.qty}">1</td>
+                                        <td class="sp-money text-end" th:text="|¥ ${#numbers.formatDecimal(item.price * item.qty, 1, 2)}|">¥0.00</td>
+                                    </tr>
+                                    </tbody>
+                                    <tfoot>
+                                        <tr class="pd-total-row"><td colspan="5" class="text-end">采购合计</td><td class="text-end" style="font-size:17px;color:var(--sp-brand-deep)" th:text="|¥ ${#numbers.formatDecimal(order.totalAmount, 1, 2)}|">¥0.00</td></tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card border-0">
+                        <div class="card-body" style="padding:18px 20px">
+                            <div class="sp-sec">单据信息</div>
+                            <div class="sp-kv one">
+                                <div class="sp-kv-row"><span class="k">单号</span><span class="v mono" th:text="${order.orderNo}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">供应商</span><span class="v" th:text="${order.supplierName}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">状态</span><span class="v">
+                                    <span class="badge-tag" th:classappend="${order.status == 'PENDING' ? 'is-amber' : (order.status == 'IN_PRODUCTION' ? 'is-blue' : (order.status == 'SHIPPED' ? 'is-blue' : (order.status == 'RECEIVED' ? 'is-brand' : '')))}"
+                                          th:text="${order.status == 'PENDING' ? '待确认' : (order.status == 'IN_PRODUCTION' ? '生产中' : (order.status == 'SHIPPED' ? '已发货' : (order.status == 'RECEIVED' ? '已收货' : '已完成')))}">待确认</span>
+                                </span></div>
+                                <div class="sp-kv-row"><span class="k">付款</span><span class="v" th:text="${order.paymentStatus == 'UNPAID' ? '未付款' : (order.paymentStatus == 'FULL' ? '已付清' : (order.paymentStatus == 'INSTALLMENT' ? '分期付款' : order.paymentStatus))}">未付款</span></div>
+                                <div class="sp-kv-row" th:if="${order.settlementType != null}"><span class="k">结算方式</span><span class="v" th:text="${order.settlementType}">-</span></div>
+                                <div class="sp-kv-row" th:if="${order.paymentAmount != null and order.paymentAmount > 0}"><span class="k">已付金额</span><span class="v mono" style="color:var(--sp-brand-deep);font-weight:700" th:text="|¥ ${#numbers.formatDecimal(order.paymentAmount, 1, 2)}|">—</span></div>
+                                <div class="sp-kv-row"><span class="k">创建时间</span><span class="v mono" th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                                <div class="sp-kv-row" th:if="${order.shippedAt != null}"><span class="k">发货时间</span><span class="v mono" th:text="${#temporals.format(order.shippedAt, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                                <div class="sp-kv-row" th:if="${order.receivedAt != null}"><span class="k">收货时间</span><span class="v mono" th:text="${#temporals.format(order.receivedAt, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                            </div>
+
+                            <div class="sp-sec" style="margin-top:18px">流转进度</div>
+                            <div class="sp-steps">
+                                <div class="sp-step" th:classappend="${order.status == 'PENDING' or order.status == 'IN_PRODUCTION' or order.status == 'SHIPPED' or order.status == 'RECEIVED' or order.status == 'COMPLETED' ? 'is-done' : ''}">
+                                    <div class="dot"><i class="fas fa-check"></i></div><div class="lb">待确认</div><div class="ln"></div>
+                                </div>
+                                <div class="sp-step" th:classappend="${order.status == 'IN_PRODUCTION' ? 'is-now' : (order.status == 'SHIPPED' or order.status == 'RECEIVED' or order.status == 'COMPLETED' ? 'is-done' : '')}">
+                                    <div class="dot"><i class="fas fa-industry"></i></div><div class="lb">生产中</div><div class="ln"></div>
+                                </div>
+                                <div class="sp-step" th:classappend="${order.status == 'SHIPPED' ? 'is-now' : (order.status == 'RECEIVED' or order.status == 'COMPLETED' ? 'is-done' : '')}">
+                                    <div class="dot"><i class="fas fa-truck"></i></div><div class="lb">已发货</div><div class="ln"></div>
+                                </div>
+                                <div class="sp-step" th:classappend="${order.status == 'RECEIVED' ? 'is-now' : (order.status == 'COMPLETED' ? 'is-done' : '')}">
+                                    <div class="dot"><i class="fas fa-box-open"></i></div><div class="lb">已收货</div>
+                                </div>
+                            </div>
+
+                            <div th:if="${order.status == 'SHIPPED'}" class="mt-2">
+                                <button class="btn btn-primary w-100" onclick="confirmReceive()">
+                                    <i class="fas fa-box-open"></i> 确认收货（自动入库）
+                                </button>
+                                <div id="receiveResult" class="mt-2" style="display:none"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+var ORDER_ID = /*[[${order.id}]]*/ 0;
+function confirmReceive(){
+    if(!confirm("确认已收到货物？确认后将自动入库并更新库存。")) return;
+    var resultDiv=document.getElementById("receiveResult");
+    resultDiv.style.display="block";
+    resultDiv.innerHTML='<div class="sp-skel" style="display:inline-block;width:120px;height:14px"></div> 入库中…';
+    fetch("/admin/store/purchase/"+ORDER_ID+"/receive",{method:"POST"})
+        .then(function(r){return r.json()})
+        .then(function(res){
+            if(res.success){
+                resultDiv.innerHTML='<div class="sp-receipt"><i class="fas fa-check-circle"></i><span>收货成功，'+res.inboundCount+' 个 SKU 已入库</span></div>';
+                setTimeout(function(){location.reload()},1500);
+            }else{
+                resultDiv.innerHTML='<div class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span>'+res.error+'</span></div>';
+            }
+        }).catch(function(){
+            resultDiv.innerHTML='<div class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span>网络错误，请重试</span></div>';
+        });
+}
+</script>
+</body>
+</html>
+

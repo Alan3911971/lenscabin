@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LensCabin Merchant（实测预览）</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<style>
+.item-actions { opacity:0; font-size:16px; color:#a1a1aa; cursor:pointer; padding:2px 6px; border-radius:4px; transition:opacity 0.15s; line-height:1; float:right; }
+div[style*="border-left:3px"]:hover .item-actions { opacity:1 !important; }
+.item-actions:hover { background:#e4e4e7 !important; color:#3f3f46 !important; }
+.dropdown-menu { position:absolute; background:#fff; border:1px solid #e4e4e7; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.1); z-index:1000; min-width:130px; padding:6px 0; display:none; }
+.dropdown-menu div { padding:8px 14px; font-size:13px; cursor:pointer; color:#374151; }
+.dropdown-menu div:hover { background:#f4f4f5; }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">内容生产流水线</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">从关键词分组到AI生成内容，一键完成全链路内容创作</p>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+        <div style="padding:16px;background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:10px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;font-size:18px;">📝</div>
+            <div><div style="font-size:20px;font-weight:600;color:#09090b;">5</div><div style="font-size:12px;color:#71717a;">今日待生成</div></div>
+        </div>
+        <div style="padding:16px;background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;align-items:center;gap:12px;">
+            <div style="width:40px;height:40px;border-radius:10px;background:#f4f4f5;display:flex;align-items:center;justify-content:center;font-size:18px;">🔍</div>
+            <div><div style="font-size:20px;font-weight:600;color:#09090b;">3</div><div style="font-size:12px;color:#71717a;">今日待审核</div></div>
+        </div>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 180px 200px 240px 240px 1fr;gap:12px;min-height:calc(100vh - 210px);">
+        <!-- 左侧侧边导航：图标+下方文字标签 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:18px;">
+            <div onclick="location.href='/merchant/ai/workbench'" title="返回数字员工中心" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-bottom:1px solid #e4e4e7;padding-bottom:12px;margin-bottom:-4px;width:100%;">
+                <div style="width:40px;height:40px;border-radius:10px;background:#f1f5f9;color:#475569;display:flex;align-items:center;justify-content:center;font-size:18px;">🏠</div>
+                <span style="font-size:11px;font-weight:600;color:#475569;">数字员工中心</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/pipeline'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:40px;height:40px;border-radius:10px;background:#fce7f3;color:#db2777;display:flex;align-items:center;justify-content:center;font-size:18px;">🧠</div>
+                <span style="font-size:12px;font-weight:600;color:#09090b;">创作</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/monitor'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:16px;">📊</div>
+                <span style="font-size:11px;color:#71717a;">监测</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/automation'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</div>
+                <span style="font-size:11px;color:#71717a;">自动化</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/config'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#4f46e5;display:flex;align-items:center;justify-content:center;font-size:16px;">🔧</div>
+                <span style="font-size:11px;color:#71717a;">配置</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/member'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:16px;">🏠</div>
+                <span style="font-size:11px;color:#71717a;">成员</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/distribute'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#ea580c;display:flex;align-items:center;justify-content:center;font-size:16px;"><i class="fa-solid fa-paper-plane"></i></div>
+                <span style="font-size:11px;color:#71717a;">分发</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/launch'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
+                <span style="font-size:11px;color:#71717a;">投放</span>
+            </div>
+        </div>
+        <!-- 第一列：关键词分组 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:14px;font-weight:600;color:#09090b;">关键词分组</span>
+                <div style="display:flex;gap:4px;">
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openFullscreen(this)">⛶</span>
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openGroupAddMenu(event)">➕</span>
+                </div>
+            </div>
+            <div id="grpCol" style="flex:1;overflow-y:auto;padding:8px;">
+                <!-- 默认分组 -->
+                <div onclick="selectGroup(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #f97316;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">近视镜</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">18 个关键词</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'group')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectGroup(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">太阳镜</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">18 个关键词</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'group')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectGroup(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">儿童镜</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">18 个关键词</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'group')">⋯</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- 第二列：关键词 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:14px;font-weight:600;color:#09090b;">关键词</span>
+                <div style="display:flex;gap:4px;">
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openFullscreen(this)">⛶</span>
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openKeywordAddMenu(event)">➕</span>
+                </div>
+            </div>
+            <div id="kwdCol" style="flex:1;overflow-y:auto;padding:8px;">
+                <div onclick="selectKeyword(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #3b82f6;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">近视镜怎么选</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">3 篇内容</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'keyword')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectKeyword(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">近视镜片材质</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">2 篇内容</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'keyword')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectKeyword(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">高度近视镜片</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">1 篇内容</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'keyword')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectKeyword(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">防蓝光镜片有用吗</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">0 篇内容</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'keyword')">⋯</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- 第三列：选题与大纲 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:14px;font-weight:600;color:#09090b;">选题与大纲</span>
+                <div style="display:flex;gap:4px;">
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openFullscreen(this)">⛶</span>
+                    <span style="cursor:pointer;font-size:16px;color:#7c3aed;font-weight:600;" onclick="openTopicGenModal()">✨</span>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:8px;">
+                <div onclick="selectTopic(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #8b5cf6;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">近视镜选购全攻略</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">3 个大纲 | 待生成</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'topic')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectTopic(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">镜片材质大比拼</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:2px;">2 个大纲 | 待生成</div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'topic')">⋯</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- 第四列：内容列表 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:14px;font-weight:600;color:#09090b;">内容列表</span>
+                <div style="display:flex;gap:4px;">
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openFullscreen(this)">⛶</span>
+                    <span style="cursor:pointer;font-size:16px;color:#7c3aed;font-weight:600;" onclick="openContentGenModal()">✨</span>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:8px;">
+                <div onclick="selectContent(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #22c55e;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">近视镜选购指南：如何选择合适的镜片</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:4px;">
+                                <span style="padding:2px 6px;background:#dcfce7;color:#16a34a;border-radius:4px;">已发布</span>
+                                <span style="margin-left:8px;">字数 1,286</span>
+                            </div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'content')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectContent(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #22c55e;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">高度近视人群如何选镜片</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:4px;">
+                                <span style="padding:2px 6px;background:#fef3c7;color:#d97706;border-radius:4px;">待审核</span>
+                                <span style="margin-left:8px;">字数 892</span>
+                            </div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'content')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectContent(this)" style="padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #ef4444;cursor:pointer;position:relative;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <div>
+                            <div style="font-size:13px;font-weight:500;color:#09090b;">防蓝光镜片真的有用吗</div>
+                            <div style="font-size:11px;color:#71717a;margin-top:4px;">
+                                <span style="padding:2px 6px;background:#fef2f2;color:#ef4444;border-radius:4px;">生成失败</span>
+                                <span style="margin-left:8px;cursor:pointer;color:#7c3aed;" onclick="event.stopPropagation();showToast(\"查看失败原因\")">查看原因</span>
+                            </div>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event, 'content')">⋯</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- 第五列：内容详情 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:14px;font-weight:600;color:#09090b;">内容详情</span>
+                <div style="display:flex;gap:4px;">
+                    <span style="cursor:pointer;font-size:14px;color:#71717a;" onclick="openFullscreen(this)">⛶</span>
+                    <span style="cursor:pointer;font-size:16px;color:#7c3aed;font-weight:600;" onclick="openContentEditModal()">✨</span>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:16px;">
+                <div style="margin-bottom:16px;">
+                    <h2 style="font-size:18px;font-weight:600;color:#09090b;margin:0 0 12px 0;">近视镜选购指南：如何选择合适的镜片</h2>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button onclick="genMedia('image')" style="padding:6px 12px;background:#faf5ff;color:#7c3aed;border:1px solid #e9d5ff;border-radius:6px;font-size:12px;cursor:pointer;">✨ AI生成配图</button>
+                        <button onclick="genMedia('video')" style="padding:6px 12px;background:#fce7f3;color:#db2777;border:1px solid #fbcfe8;border-radius:6px;font-size:12px;cursor:pointer;">🎬 脚本生成视频</button>
+                    </div>
+                    <button onclick="optimizeContent()" style="margin-top:8px;padding:8px 16px;background:#f4f4f5;color:#374151;border:none;border-radius:6px;font-size:13px;cursor:pointer;width:100%;">✨ AI优化内容</button>
+                </div>
+                <div id="mediaResult" style="display:none;margin-bottom:16px;padding:16px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:12px;text-align:center;">
+                    <div id="mediaResultContent"></div>
+                </div>
+                <div style="line-height:1.8;color:#374151;font-size:14px;">
+                    <p>近视镜是矫正近视眼的常用工具，选择合适的镜片对于保护视力和提高生活质量至关重要。本文将从镜片材质、功能特点、适用人群等方面，为您详细介绍如何选择适合自己的近视镜片。</p>
+                    <p><strong>一、了解自己的度数</strong></p>
+                    <p>在选择镜片之前，首先要准确了解自己的近视度数。建议到专业的眼科机构进行验光，获取准确的近视度数、散光度数等参数...</p>
+                </div>
+                <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4e4e7;display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                    <button onclick="auditContent('approve')" style="padding:12px;background:#16a34a;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">✅ 审核通过发布</button>
+                    <button onclick="auditContent('reject')" style="padding:12px;background:#ef4444;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">❌ 驳回</button>
+                </div>
+            </div>
+        </div>
+        <!-- 第六列已移除：工作台概览删除，今日工作统计已上移 -->
+    </div>
+</div>
+
+<!-- 新增分组弹窗 -->
+<div id="groupAddModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:400px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">新增关键词分组</div>
+            <button onclick="closeModal('groupAddModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">分组名称</label>
+                <input type="text" placeholder="例如：近视镜" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('groupAddModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('关键词分组已创建（演示数据）');closeModal('groupAddModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">创建</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新增关键词弹窗 -->
+<div id="keywordAddModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:400px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">新增关键词</div>
+            <button onclick="closeModal('keywordAddModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">关键词</label>
+                <input type="text" placeholder="例如：近视镜怎么选" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">目标平台</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <div onclick="this.style.border='2px solid #7c3aed';this.style.background='#faf5ff'" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">📝 文章</div>
+                    <div onclick="this.style.border='2px solid #7c3aed';this.style.background='#faf5ff'" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">🎬 视频</div>
+                    <div onclick="this.style.border='2px solid #7c3aed';this.style.background='#faf5ff'" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">📕 图文</div>
+                </div>
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('keywordAddModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('关键词已创建（演示数据）');closeModal('keywordAddModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">创建</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI 智能生成分组弹窗 -->
+<div id="groupAiModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:460px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">🤖 AI 智能生成分组</div>
+            <button onclick="closeModal('groupAiModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">行业 / 品类描述</label>
+                <input type="text" value="眼镜行业：镜架、镜片、配件" placeholder="例如：眼镜行业：镜架、镜片、配件" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">生成数量</label>
+                <div style="display:flex;gap:8px;">
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">3 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">5 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">10 个</div>
+                </div>
+            </div>
+            <button id="groupAiGenBtn" onclick="groupAiGen()" style="width:100%;padding:10px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;">🤖 AI 生成</button>
+            <div id="groupAiResult" style="display:none;margin-top:12px;padding:12px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:8px;"></div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('groupAiModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="groupAiAdd()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认添加</button>
+        </div>
+    </div>
+</div>
+
+<!-- 组合拓词弹窗 -->
+<div id="kwdCombineModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:540px;max-height:82%;overflow-y:auto;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">🔗 组合拓词</div>
+            <button onclick="closeModal('kwdCombineModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px;color:#374151;margin-bottom:12px;">选择词库进行多词组合，自动生成多样化关键词；同一词库可多选，支持添加多条组合规则。</div>
+            <div id="kwdRuleBox"></div>
+            <button onclick="addKwdRule()" style="width:100%;padding:8px;background:#f4f4f5;color:#374151;border:1px dashed #d4d4d8;border-radius:8px;font-size:13px;cursor:pointer;">➕ 添加规则</button>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('kwdCombineModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="genKwdCombine()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">生成组合词</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI 智能生成关键词弹窗 -->
+<div id="kwdAiModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:460px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">🤖 AI 智能生成关键词</div>
+            <button onclick="closeModal('kwdAiModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">主题词</label>
+                <input type="text" value="近视镜选购" placeholder="例如：近视镜选购" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">生成数量</label>
+                <div style="display:flex;gap:8px;">
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">5 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">10 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">20 个</div>
+                </div>
+            </div>
+            <button id="kwdAiGenBtn" onclick="kwdAiGen()" style="width:100%;padding:10px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;">🤖 AI 生成</button>
+            <div id="kwdAiResult" style="display:none;margin-top:12px;padding:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;"></div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('kwdAiModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="kwdAiAdd()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认添加</button>
+        </div>
+    </div>
+</div>
+
+<style>
+div[onclick] { outline: none !important; }
+</style>
+<script>
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function openGroupAddModal() { document.getElementById('groupAddModal').style.display = 'flex'; }
+function openKeywordAddModal() { document.getElementById('keywordAddModal').style.display = 'flex'; }
+function openGroupAiModal() { document.getElementById('groupAiModal').style.display = 'flex'; }
+function openKwdCombineModal() { document.getElementById('kwdCombineModal').style.display = 'flex'; }
+function openKwdAiModal() { document.getElementById('kwdAiModal').style.display = 'flex'; }
+
+function showPlusMenu(e, items, handlers) {
+    e.stopPropagation();
+    let menu = document.createElement('div');
+    menu.className = 'dropdown-menu';
+    menu.style.position = 'fixed';
+    items.forEach((item, i) => {
+        let d = document.createElement('div');
+        d.innerText = item;
+        d.onclick = () => { menu.remove(); handlers[i](); };
+        menu.appendChild(d);
+    });
+    document.body.appendChild(menu);
+    menu.style.left = Math.min(e.clientX - 40, window.innerWidth - 150) + 'px';
+    menu.style.top = (e.clientY + 14) + 'px';
+    menu.style.display = 'block';
+    setTimeout(() => document.addEventListener('click', () => menu.remove(), { once:true }), 200);
+}
+function openGroupAddMenu(e) {
+    showPlusMenu(e, ['✍️ 手动添加', '🤖 AI生成'], [openGroupAddModal, openGroupAiModal]);
+}
+function openKeywordAddMenu(e) {
+    showPlusMenu(e, ['✍️ 手动添加', '🔗 组合拓词', '🤖 AI生成'], [openKeywordAddModal, openKwdCombineModal, openKwdAiModal]);
+}
+
+/* ===== 组合拓词规则 ===== */
+function addKwdRule() {
+    let box = document.getElementById('kwdRuleBox');
+    let rule = document.createElement('div');
+    rule.className = 'kwd-rule';
+    rule.style.cssText = 'border:1px solid #e4e4e7;border-radius:8px;padding:12px;margin-bottom:10px;position:relative;background:#fafafa;';
+    rule.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:12px;font-weight:600;color:#09090b;">组合规则 ${box.children.length + 1}</span>
+            <button onclick="this.parentElement.parentElement.remove()" style="background:none;border:none;color:#ef4444;font-size:12px;cursor:pointer;">删除规则</button>
+        </div>
+        <div style="font-size:11px;color:#71717a;margin-bottom:4px;">A 词库（品类）</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="kwd-chip" data-v="近视镜">近视镜</span>
+            <span class="kwd-chip" data-v="太阳镜">太阳镜</span>
+            <span class="kwd-chip" data-v="儿童镜">儿童镜</span>
+            <span class="kwd-chip" data-v="老花镜">老花镜</span>
+            <span class="kwd-chip" data-v="隐形眼镜">隐形眼镜</span>
+        </div>
+        <div style="font-size:11px;color:#71717a;margin-bottom:4px;">B 词库（意图）</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="kwd-chip" data-v="怎么选">怎么选</span>
+            <span class="kwd-chip" data-v="什么牌子好">什么牌子好</span>
+            <span class="kwd-chip" data-v="推荐">推荐</span>
+            <span class="kwd-chip" data-v="测评">测评</span>
+            <span class="kwd-chip" data-v="多少钱">多少钱</span>
+        </div>
+        <div style="font-size:11px;color:#71717a;margin-bottom:4px;">C 词库（修饰）</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span class="kwd-chip" data-v="2026">2026</span>
+            <span class="kwd-chip" data-v="新款">新款</span>
+            <span class="kwd-chip" data-v="性价比">性价比</span>
+            <span class="kwd-chip" data-v="防蓝光">防蓝光</span>
+            <span class="kwd-chip" data-v="高清">高清</span>
+        </div>`;
+    box.appendChild(rule);
+    rule.querySelectorAll('.kwd-chip').forEach(ch => {
+        ch.style.cssText = 'padding:4px 10px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;color:#374151;';
+        ch.onclick = function() {
+            let sel = this.style.borderColor === 'rgb(124, 58, 237)' || this.style.border === '1px solid #7c3aed';
+            if(sel) { this.style.border = '1px solid #e4e4e7'; this.style.background = '#fff'; this.style.color = '#374151'; }
+            else { this.style.border = '1px solid #7c3aed'; this.style.background = '#faf5ff'; this.style.color = '#7c3aed'; }
+        };
+    });
+}
+function genKwdCombine() {
+    let selected = [];
+    document.querySelectorAll('.kwd-rule').forEach(rule => {
+        let groups = [];
+        ['A 词库', 'B 词库', 'C 词库'].forEach(label => {
+            let chips = [];
+            let header = Array.from(rule.children).find(d => d.innerText.includes(label));
+            let list = header.nextElementSibling;
+            list.querySelectorAll('.kwd-chip').forEach(ch => {
+                if(ch.style.borderColor === 'rgb(124, 58, 237)' || ch.style.border === '1px solid #7c3aed') chips.push(ch.innerText);
+            });
+            groups.push(chips);
+        });
+        let a = groups[0], b = groups[1], c = groups[2];
+        if(!a.length) a = ['近视镜']; if(!b.length) b = ['怎么选']; if(!c.length) c = [''];
+        a.forEach(x => b.forEach(y => c.forEach(z => {
+            selected.push((x + y + z).trim());
+        })));
+    });
+    if(!selected.length) { showToast('请至少选择一组词库组合（演示数据已用默认词）'); selected = ['近视镜怎么选2026', '太阳镜推荐新款']; }
+    let uniq = Array.from(new Set(selected)).slice(0, 8);
+    let col = document.getElementById('kwdCol');
+    let added = 0;
+    uniq.forEach(kw => { if(!document.body.innerText.includes(kw)) { appendKwdCard(kw, 0); added++; } });
+    showToast('组合拓词完成：已生成 ' + added + ' 个关键词（演示数据）');
+    closeModal('kwdCombineModal');
+}
+function appendKwdCard(name, count) {
+    let col = document.getElementById('kwdCol');
+    let d = document.createElement('div');
+    d.onclick = function() { selectKeyword(d); };
+    d.style.cssText = 'padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;';
+    d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-size:13px;font-weight:500;color:#09090b;">' + name + '</div><div style="font-size:11px;color:#71717a;margin-top:2px;">' + count + ' 篇内容</div></div><span class="item-actions" onclick="openItemMenu(event,\'keyword\')">⋯</span></div>';
+    col.appendChild(d);
+}
+function appendGroupCard(name, count) {
+    let col = document.getElementById('grpCol');
+    let d = document.createElement('div');
+    d.onclick = function() { selectGroup(d); };
+    d.style.cssText = 'padding:12px;margin-bottom:8px;background:#fff;border-radius:8px;border-left:3px solid #d4d4d8;cursor:pointer;position:relative;';
+    d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;"><div><div style="font-size:13px;font-weight:500;color:#09090b;">' + name + '</div><div style="font-size:11px;color:#71717a;margin-top:2px;">' + count + ' 个关键词</div></div><span class="item-actions" onclick="openItemMenu(event,\'group\')">⋯</span></div>';
+    col.appendChild(d);
+}
+/* ===== AI 智能生成 ===== */
+function groupAiGen() {
+    let btn = document.getElementById('groupAiGenBtn');
+    btn.innerText = 'AI 生成中…'; btn.disabled = true;
+    setTimeout(() => {
+        let box = document.getElementById('groupAiResult');
+        box.style.display = 'block';
+        box.innerHTML = '<div style="font-size:12px;font-weight:600;color:#09090b;margin-bottom:8px;">🤖 AI 已生成 4 个分组建议：</div>'
+            + ['近视镜', '太阳镜', '儿童镜', '老花镜'].map((g, i) =>
+                '<div style="padding:8px 12px;margin-bottom:6px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:8px;font-size:13px;color:#374151;">' + (i+1) + '. ' + g + ' <span style="font-size:11px;color:#71717a;">（预计 15-20 个关键词）</span></div>').join('');
+        btn.innerText = '🤖 AI 生成'; btn.disabled = false;
+    }, 900);
+}
+function groupAiAdd() {
+    appendGroupCard('老花镜', 0);
+    showToast('AI 分组已添加到列表（演示数据）');
+    closeModal('groupAiModal');
+}
+function kwdAiGen() {
+    let btn = document.getElementById('kwdAiGenBtn');
+    btn.innerText = 'AI 生成中…'; btn.disabled = true;
+    setTimeout(() => {
+        let box = document.getElementById('kwdAiResult');
+        box.style.display = 'block';
+        box.innerHTML = '<div style="font-size:12px;font-weight:600;color:#09090b;margin-bottom:8px;">🤖 AI 已生成 5 个关键词：</div>'
+            + ['近视镜品牌排行榜', '近视镜镜片厚度对比', '高度近视配镜注意事项', '防蓝光镜片真的有用吗', '儿童近视防控镜片推荐'].map((k, i) =>
+                '<div style="padding:8px 12px;margin-bottom:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:13px;color:#374151;">' + (i+1) + '. ' + k + '</div>').join('');
+        btn.innerText = '🤖 AI 生成'; btn.disabled = false;
+    }, 900);
+}
+function kwdAiAdd() {
+    appendKwdCard('近视镜品牌排行榜', 0);
+    appendKwdCard('高度近视配镜注意事项', 0);
+    showToast('AI 关键词已添加到列表（演示数据）');
+    closeModal('kwdAiModal');
+}
+function selectContentType(el, type) {
+    el.parentElement.querySelectorAll('div').forEach(i => {
+        i.style.border = '1px solid #e4e4e7';
+        i.style.background = '#fff';
+    });
+    el.style.border = '1px solid #7c3aed';
+    el.style.background = '#faf5ff';
+}
+function openItemMenu(e, type) {
+    e.stopPropagation();
+    let menu = document.createElement('div');
+    menu.className = 'dropdown-menu';
+    let items = [];
+    if(type === 'group') {
+        items = ['新增子分组', '编辑分组', '删除分组'];
+    } else if(type === 'keyword') {
+        items = ['编辑关键词', '删除关键词'];
+    } else if(type === 'topic') {
+        items = ['编辑大纲', '删除选题'];
+    } else if(type === 'content') {
+        items = ['编辑内容', '删除内容'];
+    }
+    items.forEach(item => {
+        let d = document.createElement('div');
+        d.innerText = item;
+        d.onclick = () => {
+            menu.remove();
+            if(item === '新增子分组' || item === '编辑分组') { openGroupAddModal(); }
+            else if(item === '删除分组') { openDeleteConfirm('关键词分组', '删除后该分组下关键词将移至默认分组，确定删除吗？'); }
+            else if(item === '编辑关键词') { openKeywordAddModal(); }
+            else if(item === '删除关键词') { openDeleteConfirm('关键词', '删除后该关键词关联的选题与内容将保留，确定删除吗？'); }
+            else if(item === '编辑大纲' || item === '编辑内容') { openContentEditModal(); }
+            else if(item === '删除选题') { openDeleteConfirm('选题', '删除选题后其下大纲将一并删除，确定删除吗？'); }
+            else if(item === '删除内容') { openDeleteConfirm('内容', '删除后该内容将从内容列表移除，确定删除吗？'); }
+            else { showToast(item + '（演示数据）'); }
+        };
+        menu.appendChild(d);
+    });
+    document.body.appendChild(menu);
+    menu.style.left = (e.clientX - 100) + 'px';
+    menu.style.top = (e.clientY + 10) + 'px';
+    menu.style.display = 'block';
+    setTimeout(() => document.addEventListener('click', () => menu.remove(), { once:true }), 200);
+}
+function selectGroup(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick*="selectGroup"]').forEach(i => {
+        if(i.style) i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #f97316';
+}
+function selectKeyword(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick*="selectKeyword"]').forEach(i => {
+        if(i.style) i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #3b82f6';
+}
+function selectTopic(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick*="selectTopic"]').forEach(i => {
+        if(i.style) i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #8b5cf6';
+}
+function selectContent(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick*="selectContent"]').forEach(i => {
+        if(i.style) i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #22c55e';
+}
+/* ===== 新增交互函数 ===== */
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+function openFullscreen(el) {
+    let col = el.parentElement.parentElement.parentElement;
+    let title = col.querySelector('span').innerText || '列';
+    let html = col.innerHTML;
+    let modal = document.getElementById('fullscreenModal');
+    document.getElementById('fullscreenTitle').innerText = title + ' - 全屏查看';
+    document.getElementById('fullscreenBody').innerHTML = html;
+    modal.style.display = 'flex';
+}
+function openDeleteConfirm(name, msg) {
+    document.getElementById('deleteConfirmTitle').innerText = '删除' + name;
+    document.getElementById('deleteConfirmMsg').innerText = msg;
+    document.getElementById('deleteConfirmModal').style.display = 'flex';
+}
+function confirmDeleteAction() {
+    showToast('删除成功（演示数据）');
+    closeModal('deleteConfirmModal');
+}
+function openTopicGenModal() { document.getElementById('topicGenModal').style.display = 'flex'; }
+function openContentGenModal() { document.getElementById('contentGenModal').style.display = 'flex'; }
+function openContentEditModal() { document.getElementById('contentEditModal').style.display = 'flex'; }
+function topicGenSubmit() {
+    closeModal('topicGenModal');
+    showToast('选题生成中，预计 30 秒（演示数据，已生成「近视镜选购全攻略」类选题）');
+}
+function contentGenSubmit() {
+    closeModal('contentGenModal');
+    showToast('内容生成中，预计 60 秒（演示数据，已生成 1 篇文章）');
+}
+function contentEditSave() {
+    closeModal('contentEditModal');
+    showToast('内容已保存（演示数据）');
+}
+function genMedia(type) {
+    let box = document.getElementById('mediaResult');
+    let content = document.getElementById('mediaResultContent');
+    if(type === 'image') {
+        content.innerHTML = '<div style="font-size:13px;color:#09090b;font-weight:600;margin-bottom:8px;">已生成配图（演示数据）</div><div style="width:200px;height:140px;margin:0 auto;background:linear-gradient(135deg,#ede9fe,#ddd6fe);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#7c3aed;font-size:40px;">🖼️</div><div style="font-size:11px;color:#71717a;margin-top:8px;">近视镜产品场景图 · 1024×720</div>';
+    } else {
+        content.innerHTML = '<div style="font-size:13px;color:#09090b;font-weight:600;margin-bottom:8px;">已生成视频（演示数据）</div><div style="width:240px;height:135px;margin:0 auto;background:linear-gradient(135deg,#fce7f3,#fbcfe8);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#db2777;font-size:40px;">🎬</div><div style="font-size:11px;color:#71717a;margin-top:8px;">近视镜选购指南 · 口播视频 45s</div>';
+    }
+    box.style.display = 'block';
+    showToast(type === 'image' ? 'AI 配图生成完成（演示数据）' : '脚本视频生成完成（演示数据）');
+}
+function optimizeContent() {
+    showToast('AI 优化完成：文案已润色，新增 2 个卖点段落（演示数据）');
+}
+function auditContent(action) {
+    if(action === 'approve') {
+        showToast('审核通过，已加入发布队列（演示数据）');
+    } else {
+        showToast('已驳回，内容退回编辑状态（演示数据）');
+    }
+}
+addKwdRule();
+</script>
+
+<!-- 生成选题弹窗 -->
+<div id="topicGenModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:480px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">✨ 生成选题</div>
+            <button onclick="closeModal('topicGenModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">选择关键词组</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option>近视镜（18 个关键词）</option>
+                    <option>太阳镜（18 个关键词）</option>
+                    <option>儿童镜（18 个关键词）</option>
+                </select>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">提示词模板</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option>通用选题生成（内置）</option>
+                    <option>近视镜品类选题（内置）</option>
+                    <option>太阳镜品类选题（内置）</option>
+                    <option>儿童镜品类选题（内置）</option>
+                </select>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">生成数量</label>
+                <div style="display:flex;gap:8px;">
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">5 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">10 个</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='1px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 14px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">20 个</div>
+                </div>
+            </div>
+            <div style="padding:12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#71717a;">AI 将基于关键词组与提示词模板自动生成选题标题与大纲</div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('topicGenModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="topicGenSubmit()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">开始生成</button>
+        </div>
+    </div>
+</div>
+
+<!-- 生成内容弹窗 -->
+<div id="contentGenModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:480px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">✨ 生成内容</div>
+            <button onclick="closeModal('contentGenModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">选择选题</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option>近视镜选购全攻略（3 个大纲）</option>
+                    <option>镜片材质大比拼（2 个大纲）</option>
+                </select>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">内容类型</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='2px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">📝 文章</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='2px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">📕 图文</div>
+                    <div onclick="this.parentElement.querySelectorAll('div').forEach(i=>{i.style.border='1px solid #e4e4e7';i.style.background='#fff';});this.style.border='2px solid #7c3aed';this.style.background='#faf5ff';" style="padding:6px 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">🎬 视频</div>
+                </div>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">提示词模板</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option>通用文章模板（内置）</option>
+                    <option>近视镜种草文案（内置）</option>
+                    <option>视频逐字稿模板（内置）</option>
+                </select>
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('contentGenModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="contentGenSubmit()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">开始生成</button>
+        </div>
+    </div>
+</div>
+
+<!-- 内容编辑弹窗 -->
+<div id="contentEditModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:560px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">编辑内容</div>
+            <button onclick="closeModal('contentEditModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">标题</label>
+                <input type="text" value="近视镜选购指南：如何选择合适的镜片" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">正文内容</label>
+                <textarea rows="8" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;line-height:1.7;">近视镜是矫正近视眼的常用工具，选择合适的镜片对于保护视力和提高生活质量至关重要。本文将从镜片材质、功能特点、适用人群等方面，为您详细介绍如何选择适合自己的近视镜片。
+
+一、了解自己的度数
+在选择镜片之前，首先要准确了解自己的近视度数。建议到专业的眼科机构进行验光，获取准确的近视度数、散光度数等参数。</textarea>
+            </div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('contentEditModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="contentEditSave()" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div id="deleteConfirmModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:400px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div id="deleteConfirmTitle" style="font-size:18px;font-weight:600;color:#09090b;">删除</div>
+            <button onclick="closeModal('deleteConfirmModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div id="deleteConfirmMsg" style="padding:12px;background:#fef2f2;border-radius:8px;font-size:13px;color:#374151;"></div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('deleteConfirmModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="confirmDeleteAction()" style="padding:10px 20px;border:none;background:#ef4444;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认删除</button>
+        </div>
+    </div>
+</div>
+
+<!-- 全屏查看弹窗 -->
+<div id="fullscreenModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:70%;max-width:900px;height:80%;display:flex;flex-direction:column;overflow:hidden;">
+        <div style="height:52px;padding:0 20px;background:#7c3aed;color:#fff;display:flex;justify-content:space-between;align-items:center;">
+            <div id="fullscreenTitle" style="font-size:16px;font-weight:600;">全屏查看</div>
+            <button onclick="closeModal('fullscreenModal')" style="background:none;border:none;font-size:26px;cursor:pointer;color:#fff;line-height:1;">×</button>
+        </div>
+        <div id="fullscreenBody" style="flex:1;overflow-y:auto;padding:16px;"></div>
+    </div>
+</div>
+</body>
+</html>

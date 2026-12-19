@@ -1,0 +1,93 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title>销售订单</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content pv2">
+<div class="pv2-head">
+  <div class="pv2-head-titles">
+    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+  </div>
+</div>
+
+<!-- 指标卡：口径为全厂销售订单全量，不受下方状态筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
+<div><form class="row g-2" method="get"><div class="col-auto">
+<select name="status" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="QUOTING" th:selected="${status == 'QUOTING'}">报价中</option>
+<option value="APPROVED" th:selected="${status == 'APPROVED'}">已通过</option>
+<option value="IN_PRODUCTION" th:selected="${status == 'IN_PRODUCTION'}">生产中</option>
+<option value="SHIPPED" th:selected="${status == 'SHIPPED'}">已发货</option>
+<option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+</select></div>
+<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+</form></div>
+<button class="btn btn-sm btn-outline-danger" onclick="document.getElementById('repairForm').style.display='block'">🔧 返修单</button>
+</div></div>
+<div id="repairForm" class="card border-0 shadow-sm mb-3 bg-light" style="display:none">
+<div class="card-body">
+<form class="row g-2" method="post" th:action="@{/merchant/erp/repair/create}">
+<div class="col-3"><input name="customerName" class="form-control form-control-sm" placeholder="客户名称" required></div>
+<div class="col-3"><input name="productName" class="form-control form-control-sm" placeholder="产品名称" required></div>
+<div class="col-1"><input name="qty" class="form-control form-control-sm" value="1" type="number" min="1"></div>
+<div class="col-3"><input name="defectDesc" class="form-control form-control-sm" placeholder="缺陷描述"></div>
+<div class="col-2"><button class="btn btn-sm btn-danger w-100">创建返修单</button></div>
+</form></div></div>
+<div class="pv2-panel">
+<div class="card-header bg-white py-3 d-flex justify-content-between">
+<h6 class="mb-0 fw-bold"><i class="fas fa-file-invoice me-2"></i>销售订单</h6>
+<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建订单</button>
+</div>
+<div id="createForm" class="p-3 border-bottom bg-light" style="display:none;">
+<form method="post" th:action="@{/merchant/erp/orders/create}" class="row g-2">
+<div class="col-3"><input name="customerName" class="form-control form-control-sm" placeholder="客户名称" required></div>
+<div class="col-2"><input name="productName" class="form-control form-control-sm" placeholder="产品名称" required></div>
+<div class="col-1"><input name="quantity" type="number" class="form-control form-control-sm" value="1" min="1"></div>
+<div class="col-2"><input name="quotedPrice" type="number" step="0.01" class="form-control form-control-sm" placeholder="报价"></div>
+<div class="col-2"><select name="settlementPeriod" class="form-select form-select-sm"><option value="月结30天">月结30天</option><option value="现结">现结</option><option value="货到付款">货到付款</option></select></div>
+<div class="col-2"><button class="btn btn-sm btn-success w-100">创建订单</button></div>
+</form></div>
+<div class="pv2-panel-bd is-flush">
+<table class="table table-hover mb-0">
+<thead class="table-light"><tr><th>订单号</th><th>客户</th><th>产品</th><th>数量</th><th>已发</th><th>报价</th><th>状态</th><th>工单号</th><th>操作</th></tr></thead>
+<tbody>
+<tr th:each="o : ${orders}">
+<td class="small font-monospace" th:text="${o.orderNo}">SO...</td>
+<td th:text="${o.customerName}">客户</td>
+<td th:text="${o.productName}">产品</td>
+<td th:text="${o.quantity}">1</td>
+<td th:text="${o.shippedQty}">0</td>
+<td th:text="${o.quotedPrice}">0</td>
+<td><span th:if="${o.status == 'QUOTING'}" class="badge bg-warning">报价中</span>
+<span th:if="${o.status == 'APPROVED'}" class="badge bg-info">已通过</span>
+<span th:if="${o.status == 'IN_PRODUCTION'}" class="badge bg-primary">生产中</span>
+<span th:if="${o.status == 'SHIPPED'}" class="badge bg-secondary">已发货</span>
+<span th:if="${o.status == 'COMPLETED'}" class="badge bg-success">已完成</span>
+<span th:if="${o.status == 'CANCELLED'}" class="badge bg-danger">已取消</span></td>
+<td class="small" th:text="${o.workOrderNo ?: '-'}">-</td>
+<td>
+<a th:href="@{/merchant/erp/print/{id}(id=${o.id})}" target="_blank" class="row-act" title="打印"><i class="fas fa-print"></i></a>
+<form method="post" th:action="@{/merchant/erp/orders/review}" class="d-inline" th:if="${o.status == 'QUOTING'}">
+<input type="hidden" name="orderId" th:value="${o.id}">
+<input type="hidden" name="approved" value="true">
+<input type="hidden" name="reviewComment" value="审核通过">
+<button class="row-act">审核通过</button>
+</form>
+<form method="post" th:action="@{/merchant/erp/orders/ship}" class="d-inline" th:if="${o.status == 'IN_PRODUCTION' or o.status == 'APPROVED'}">
+<input type="hidden" name="orderId" th:value="${o.id}">
+<input type="number" name="qty" class="d-inline" style="width:50px;height:24px;font-size:12px;" value="1" min="1">
+<button class="row-act">发货</button>
+</form>
+</td>
+</tr>
+</tbody></table></div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

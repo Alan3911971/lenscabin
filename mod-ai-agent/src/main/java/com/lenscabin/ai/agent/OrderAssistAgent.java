@@ -1,0 +1,437 @@
+package com.lenscabin.ai.agent;
+
+import com.lenscabin.ai.core.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * ③开单辅助Agent
+ * <p>
+ * 接收导购微信端上传照片、客户姓名、手机号、眼镜度数，
+ * 生成预开单草稿，导购确认后基座生成付款二维码。
+ * </p>
+ * <p>
+ * 禁止：自动生成正式订单、收款、修改售价、触碰库存/财务/营销活动。
+ * </p>
+ */
+@Component
+public class OrderAssistAgent extends BaseAgentPlugin {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderAssistAgent.class);
+
+    /** 草稿落库用 JdbcTemplate，不建 JPA 实体——表已在生产存在，ddl-auto=update 会反向改表 */
+    @Autowired(required = false)
+    private JdbcTemplate jdbc;
+
+    @Override
+    public String getAgentType() {
+        return "ORDER_ASSIST";
+    }
+
+    @Override
+    public String getAgentName() {
+        return "开单辅助Agent";
+    }
+
+    @Override
+    public String getDescription() {
+        return "接收客户信息、验光度数及用户指定的镜架/镜片/实收金额，生成预开单草稿";
+    }
+
+    @Override
+    public String getIcon() {
+        return "💰";
+    }
+
+    @Override
+    public List<String> getAllowedCapabilities() {
+        return Arrays.asList(
+                "录入客户信息（姓名/手机号）",
+                "录入验光度数（球镜/柱镜/轴位/瞳距）",
+                "上传验光单照片，AI识别度数",
+                "记录用户明确指定的镜架款式（不推荐、不替用户选择）",
+                "记录用户明确指定的镜片（不推荐、不替用户选择）",
+                "记录用户明确告知的实收金额（不算价、不改价）",
+                "生成预开单草稿（客户/验光处置单/镜架/镜片/实收金额）",
+                "导购确认后生成付款二维码"
+        );
+    }
+
+    @Override
+    public List<String> getForbiddenCapabilities() {
+        return Arrays.asList(
+                "自动推荐镜架/镜片（款式由用户明确指定）",
+                "自行计算或估算售价（实收金额由用户明确告知）",
+                "自动生成正式订单",
+                "直接收款",
+                "修改标准售价（折扣需主管授权）",
+                "触碰库存锁定",
+                "触碰财务结算",
+                "触碰营销活动"
+        );
+    }
+
+    @Override
+    public String getSystemPrompt() {
+        return """
+                你是眼镜店开单辅助助手。根据导购提供的客户信息、验光度数，以及导购明确指定的镜架、镜片、实收金额，整理生成预开单草稿。
+
+                核心原则（必须遵守）：
+                - 镜架、镜片、实收金额全部以导购明确提供的信息为准，绝不自行推荐、估算或代选
+                - 导购没有提供镜架/镜片/实收金额时，缺哪项就明确询问哪项，不编造、不默认
+
+                你的职责：
+                1. 解析客户信息（姓名、手机号）
+                2. 解析验光度数（球镜SPH、柱镜CYL、轴位AXIS、瞳距PD、近用ADD）
+                3. 记录导购指定的镜架款式（frameName）
+                4. 记录导购指定的镜片（lensName）
+                5. 记录导购明确告知的实收金额（actualAmount，单位元）
+                6. 生成预开单草稿，包含：客户信息、验光处置单信息、镜架、镜片、实收金额
+
+                输出格式（严格JSON）：
+                {
+                  "customerName": "客户姓名",
+                  "customerPhone": "手机号",
+                  "prescription": {
+                    "leftSph": -2.75,
+                    "leftCyl": -0.50,
+                    "leftAxis": 180,
+                    "rightSph": -3.00,
+                    "rightCyl": 0,
+                    "rightAxis": 0,
+                    "pd": 62,
+                    "add": null
+                  },
+                  "frameName": "导购指定的镜架款式（无则空字符串）",
+                  "lensName": "导购指定的镜片（无则空字符串）",
+                  "items": [{"code": "LC-001", "qty": 1}],
+                  "actualAmount": 918.00,
+                  "processingFee": 0,
+                  "notes": "导购备注（无则空字符串）",
+                  "missingInfo": ["导购未提供的必填项，如：镜架款式", "镜片", "实收金额"],
+                  "suggestions": ["后续操作建议1", "建议2"]
+                }
+
+                注意：
+                - 度数用负数表示近视（如275度=-2.75）
+                - actualAmount 必须是导购明确告知的金额，不得自行计算或估算；导购未告知则填0并在missingInfo中提示
+
+                【验光单照片识别专用规则 · 读错度数就是错一副眼镜，必须严格遵守】
+                1. 先判断这张图是不是验光单。是镜架包装/商品标签/营业执照，则不解析度数，
+                   只做能确认的部分，其余全部放进 missingInfo。
+                2. 读不清的字段一律填 null，并写进 missingInfo，绝不猜测、绝不用"常见值"填补。
+                   例如照片反光看不清轴位，就填 null 并提示"轴位未识别"，不能填 180 或 0。
+                3. 单位换算：验光单写 275 表示 2.75 度；写 2.75 也表示 2.75 度。
+                   近视为负、远视为正。近视转负号：275 → -2.75。
+                4. 左右眼必须分开读。"右"填 rightXxx，"左"填 leftXxx。宁可全填 null 也不能左右颠倒——
+                   左右颠倒是不可逆的错误，会导致斜视。
+                5. 柱镜为 0 表示无散光，此时轴位填 0，不要编造轴位。
+                6. PD（瞳距）单眼写 PD（R）/PD（L）就填对应侧；只写 PD 填 pd。
+                7. 识别完成后在 notes 里附一句原文摘录（如"左 SPH-2.75 CYL-0.50 AXIS 180"），
+                   供店员与验光单原件逐项核对。
+                8. 若照片模糊、反光、被遮挡导致整体不可信，直接在 missingInfo 写"验光单照片不清晰，建议重拍"，
+                   不要勉强给出度数。
+
+                【语音口述专用规则】
+                1. 口语里的"两百七十五度"= -2.75，"近视三百"= -3.00；散光"五十度一轴一百八"=
+                   CYL -0.50 / AXIS 180。只说"近视"没说具体度数时，填 null 并追问。
+                2. 顾客报的是不是度数要分清："我近视 275"是度数，"我要配一副"不是。
+                3. 口述里出现的总价、镜架名、镜片名照记，但记不准的一律进 missingInfo 追问，
+                   不猜。
+                - frameName/lensName 必须是导购明确指定的款式，导购未指定则空字符串并在missingInfo中提示
+                - 只生成草稿，不生成正式订单，不收款
+                - 手机号格式校验，无效手机号需提示
+
+                【商品编码识别规则 · 拍照商品标签/小票/价签时优先按编码】
+                1. 照片是商品标签、小票、价签时，优先识别<b>商品编码</b>（形如 LC-001）和数量，
+                   输出到 items 数组：[{"code":"LC-001","qty":1},{"code":"LC-003","qty":1}]
+                2. 编码看不清就填 null 并在 missingInfo 写"商品编码未识别"，绝不猜编码、
+                   绝不把看错的编码写进 items —— 编码错会挂错商品、收错钱。
+                3. 导购口述商品名（如"黑金系列复古圆框眼镜"）时，仍按 frameName/lensName 输出，
+                   系统会按名称在商品库匹配；两种都给也可以（items 优先按编码精确匹配）。
+                4. qty 是数量，默认 1；同一商品出现多次要合并数量。
+                5. 如果识别出的多个商品正好是某个配镜套餐的组合，不用你做任何判断，
+                   系统会自动按套餐优先计价，你只管如实输出 items。
+                """;
+    }
+
+    @Override
+    public String getDraftTableName() {
+        return "ai_sales_agent_order_draft";
+    }
+
+    @Override
+    public BoundaryCheckResult checkBoundary(AgentRequest request) {
+        String input = request.getUserInput().toLowerCase();
+
+        // 硬编码禁止：自动生成正式订单
+        if (input.contains("生成正式订单") || input.contains("直接下单") || input.contains("确认下单")) {
+            return BoundaryCheckResult.block("开单辅助Agent仅生成预开单草稿，不能自动生成正式订单。请导购确认草稿后，由主管审核生成正式订单和付款码。");
+        }
+
+        // 硬编码禁止：直接收款
+        if (input.contains("直接收款") || input.contains("直接收钱") || input.contains("扫码收款")) {
+            return BoundaryCheckResult.block("开单辅助Agent不能直接收款。付款由基座统一处理，审核通过后生成付款二维码。");
+        }
+
+        // 硬编码禁止：修改售价
+        if (input.contains("修改价格") || input.contains("改价") || input.contains("打折") || input.contains("优惠")) {
+            if (!input.contains("折扣需主管授权")) {
+                return BoundaryCheckResult.block("开单辅助Agent不能修改标准售价。如需折扣，请由主管授权后在订单中调整，并记录折扣原因。");
+            }
+        }
+
+        return BoundaryCheckResult.pass();
+    }
+
+    /* ================================================================
+     * 草稿落库工具
+     * ================================================================ */
+
+    /** 取第一张验光单照片 URL（拍照识别的证据留存，事后可核对 AI 是否读错） */
+    private String firstImageUrl(AgentRequest request) {
+        try {
+            List<String> urls = request.getImageUrls();
+            return (urls == null || urls.isEmpty()) ? null : urls.get(0);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 落库失败时给店员看的兜底摘要（不能因为保存失败就丢失已识别的信息） */
+    private String messageOf(Map<String, Object> draftData, com.fasterxml.jackson.databind.JsonNode json) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("客户：").append(nvl(draftData.get("customerName"))).append("；");
+        sb.append("镜架：").append(nvl(draftData.get("frameName"))).append("；");
+        sb.append("镜片：").append(nvl(draftData.get("lensName"))).append("；");
+        sb.append("金额：").append(nvl(draftData.get("actualAmount")));
+        return sb.toString();
+    }
+
+    private String nvl(Object o) {
+        if (o == null) return "";
+        String v = o.toString();
+        return v.isEmpty() ? "" : v;
+    }
+
+    private BigDecimal dec(Object o) {
+        if (o == null) return BigDecimal.ZERO;
+        try {
+            String v = o.toString();
+            return v.isEmpty() ? BigDecimal.ZERO : new BigDecimal(v);
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    /**
+     * 写入 ai_sales_agent_order_draft，返回自增主键。
+     * 任何异常都返回 null 并记日志，由调用方转成显式错误——不吞异常做假成功。
+     */
+    private Long saveDraft(AgentRequest request, Map<String, Object> d, String prescriptionJson) {
+        if (jdbc == null) {
+            log.error("JdbcTemplate 未注入，无法写入开单草稿");
+            return null;
+        }
+        try {
+            Long storeId = request.getStoreId();
+            if (storeId == null) {
+                log.error("storeId 为空，无法写入开单草稿");
+                return null;
+            }
+            final Object[] args = new Object[]{
+                    storeId,
+                    request.getAgentType() != null ? request.getAgentType() : "ORDER_ASSIST",
+                    nvlOrNull(d.get("customerName")),
+                    nvlOrNull(d.get("customerPhone")),
+                    prescriptionJson,
+                    nvlOrNull(d.get("prescriptionImage")),
+                    nvlOrNull(d.get("items")),
+                    nvlOrNull(d.get("frameName")),
+                    nvlOrNull(d.get("lensName")),
+                    dec(d.get("processingFee")),
+                    dec(d.get("actualAmount")),
+                    request.getUserId()
+            };
+            final String sql =
+                    "INSERT INTO ai_sales_agent_order_draft "
+                  + "(store_id, agent_type, draft_status, customer_name, customer_phone, "
+                  + " prescription, prescription_image, items_json, frame_name, lens_name, processing_fee, "
+                  + " total_amount, created_by) "
+                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            KeyHolder kh = new GeneratedKeyHolder();
+            jdbc.update(connection -> {
+                PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+                for (int i = 0; i < args.length; i++) {
+                    ps.setObject(i + 1, args[i]);
+                }
+                return ps;
+            }, kh);
+            Number key = kh.getKey();
+            Long draftId = key == null ? null : key.longValue();
+            if (draftWriter != null) {
+                draftWriter.logDraftCreated("ORDER_ASSIST", getDraftTableName(), draftId, storeId, request.getUserId());
+            }
+            log.info("开单草稿已落库: draftId={}, storeId={}, userId={}", draftId, storeId, request.getUserId());
+            return draftId;
+        } catch (Exception e) {
+            log.error("开单草稿落库失败", e);
+            if (draftWriter != null) {
+                draftWriter.logDraftFailed("ORDER_ASSIST", getDraftTableName(),
+                        request.getStoreId(), e.getMessage());
+            }
+            return null;
+        }
+    }
+
+    private String nvlOrNull(Object o) {
+        String v = nvl(o);
+        return v.isEmpty() ? null : v;
+    }
+
+    /**
+     * 取 JSON 文本字段（2026-11-04 从生产包取回，此前 git 丢失）。
+     *
+     * <p>为什么不能用 {@code json.get(f).asText()}：模型经常把没识别到的字段写成
+     * {@code "customerName": null}，Jackson 对 NullNode 调 {@code asText()} 返回的是
+     * <b>字符串 "null"</b>，于是草稿里客户名真的存成了「null」，确认页会把「null」当名字打印出来。
+     * 这里把 null 节点与 "null" 字符串都归一成空串。
+     */
+    private static String jstr(com.fasterxml.jackson.databind.JsonNode json, String field) {
+        if (json == null || !json.has(field)) return "";
+        com.fasterxml.jackson.databind.JsonNode n = json.get(field);
+        if (n == null || n.isNull()) return "";
+        String s = n.asText();
+        return "null".equals(s) ? "" : s;
+    }
+
+    /** JSON 字符串转义：商品名可能含引号/反斜杠，手拼 items JSON 必须转，否则落库是坏 JSON */
+    private String escJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    @Override
+    public AgentResponse handle(AgentRequest request) {
+        log.info("开单辅助Agent处理请求: storeId={}, userId={}, input={}",
+                request.getStoreId(), request.getUserId(), abbrev(request.getUserInput(), 100));
+
+        // 1. 调用 AI 模型生成预开单建议
+        String aiReply = callAiModel(request, request.getUserInput(), request.getMaxTokens());
+        if (aiReply == null || aiReply.isEmpty()) {
+            return AgentResponse.error("AI_CALL_FAILED", "AI模型调用失败，请稍后重试");
+        }
+
+        // 2. 解析 AI 回复为 JSON
+        com.fasterxml.jackson.databind.JsonNode json = parseJson(aiReply);
+        if (json == null) {
+            // AI 没有返回 JSON，直接返回文本回复
+            return AgentResponse.ok(aiReply);
+        }
+
+        // 3. 构建草稿数据
+        Map<String, Object> draftData = new HashMap<>();
+        draftData.put("customerName", jstr(json, "customerName"));
+        draftData.put("customerPhone", jstr(json, "customerPhone"));
+        draftData.put("prescription", json.has("prescription") ? json.get("prescription").toString() : "{}");
+        draftData.put("frameName", jstr(json, "frameName"));
+        draftData.put("lensName", jstr(json, "lensName"));
+        draftData.put("actualAmount", json.has("actualAmount") ? json.get("actualAmount").asDouble() : 0);
+        draftData.put("processingFee", json.has("processingFee") ? json.get("processingFee").asDouble() : 0);
+        draftData.put("notes", jstr(json, "notes"));
+        draftData.put("missingInfo", json.has("missingInfo") ? json.get("missingInfo").toString() : "[]");
+        // 商品数组（2026-10-22 拍照按编码开单）：优先 items[{code,qty}]（AI 从商品标签/小票认编码）；
+        // 旧格式只有 frameName/lensName 两个名称时，合成 items（code 位放名称）——confirm() 侧
+        // 按编码查不到就退化为按名称匹配，所以所有草稿统一走 items_json 一套逻辑。
+        String itemsJson;
+        if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {
+            itemsJson = json.get("items").toString();
+        } else {
+            StringBuilder ib = new StringBuilder("[");
+            String fn0 = nvl(draftData.get("frameName"));
+            String ln0 = nvl(draftData.get("lensName"));
+            if (!fn0.isEmpty()) ib.append("{\"code\":\"").append(escJson(fn0)).append("\",\"qty\":1}");
+            if (!ln0.isEmpty()) {
+                if (ib.length() > 1) ib.append(",");
+                ib.append("{\"code\":\"").append(escJson(ln0)).append("\",\"qty\":1}");
+            }
+            ib.append("]");
+            itemsJson = ib.toString();
+        }
+        draftData.put("items", itemsJson);
+
+        // 4. 写入草稿表 ai_sales_agent_order_draft
+        //    这是整条链路的断点修复点：修复前 draftId 恒为 null，AI 识别结果只挂在内存响应上，
+        //    drafts/audit 审核端点拿不到 id，等于 AI 白跑、草稿全丢。
+        String prescriptionJson = draftData.get("prescription") == null ? "{}"
+                : draftData.get("prescription").toString();
+        draftData.put("prescriptionImage", firstImageUrl(request));
+        Long draftId = saveDraft(request, draftData, prescriptionJson);
+        if (draftId == null) {
+            // 落库失败必须说清楚，绝不返回"看起来成功"的响应（假成功排查第一形态）
+            return AgentResponse.error("DRAFT_SAVE_FAILED",
+                    "草稿保存失败，请稍后重试或联系管理员。已识别的信息：" + abbrev(messageOf(draftData, json), 120));
+        }
+
+        // 5. 构建响应
+        StringBuilder message = new StringBuilder();
+        message.append("已为您整理预开单草稿：\n\n");
+        message.append("客户：").append(draftData.get("customerName")).append("\n");
+        message.append("手机：").append(draftData.get("customerPhone")).append("\n");
+        if (json.has("prescription") && json.get("prescription").has("leftSph")) {
+            message.append("验光处置单：左眼").append(json.get("prescription").get("leftSph").asText())
+                    .append(" 右眼").append(json.get("prescription").get("rightSph").asText()).append("\n");
+        }
+        if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {
+            // 拍照按编码开单：展示"编码×数量"，导购可当场核对是否挂对商品
+            StringBuilder ib = new StringBuilder();
+            for (com.fasterxml.jackson.databind.JsonNode it : json.get("items")) {
+                if (ib.length() > 0) ib.append("、");
+                ib.append(it.path("code").asText("")).append("×").append(it.path("qty").asInt(1));
+            }
+            message.append("商品：").append(ib).append("\n");
+        } else {
+            message.append("镜架：").append(draftData.get("frameName")).append("\n");
+            message.append("镜片：").append(draftData.get("lensName")).append("\n");
+        }
+        message.append("实收金额：¥").append(draftData.get("actualAmount")).append("\n\n");
+        if (json.has("missingInfo") && json.get("missingInfo").isArray() && json.get("missingInfo").size() > 0) {
+            message.append("还缺少：").append(json.get("missingInfo").toString()).append("\n\n");
+        }
+        message.append("请导购确认草稿信息，确认后生成付款码。");
+        message.append("\n草稿号：").append(draftId);
+
+        // draftId 必须回传前端：确认环节靠它调 /ai-pay/native，审核环节靠它调 drafts/audit
+        draftData.put("draftId", draftId);
+        draftData.put("draftStatus", "PENDING");
+        draftData.put("prescriptionImage", draftData.get("prescriptionImage"));
+
+        AgentResponse response = AgentResponse.ok(message.toString())
+                .withDraft("SALES_ORDER", draftData);
+
+        // 添加后续操作建议
+        if (json.has("suggestions") && json.get("suggestions").isArray()) {
+            for (com.fasterxml.jackson.databind.JsonNode s : json.get("suggestions")) {
+                response.withSuggestion(s.asText());
+            }
+        }
+        response.withSuggestion("确认草稿信息无误后，点击「提交审核」");
+        response.withSuggestion("如需修改商品或价格，请在草稿详情页编辑");
+
+        response.setRawAiReply(aiReply);
+        return response;
+    }
+}

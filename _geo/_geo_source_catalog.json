@@ -1,0 +1,96 @@
+{
+  "_comment": "GEO 信源总表。用途与 _platform_catalog.json 不同：后者管『发布 Agent 通道』（抖音/快手等 6 个短视频平台，走浏览器自动化上传）；本表管『GEO 信源投放』（媒体号/行业站/问答社区/公众号/白皮书），目的是让大模型 RAG 检索到品牌素材。两套清单互不影响。2026-10-12 用户确认：信源扩边界全部纳入。",
+  "_usage": "初始值导入 lc_geo_source 表；运营可在页面上增删。weight 0-100 为信源权重估值，target_models 说明该信源主要喂给哪个模型。",
+
+  "categories": [
+    {
+      "code": "MEDIA",
+      "name": "媒体号",
+      "desc": "权威媒体报道、企业资质荣誉稿 —— 文心一言权重最高",
+      "target_models": ["wenxin", "doubao"],
+      "publish_mode": "MANUAL",
+      "sources": [
+        {"name": "中华网", "weight": 88, "fit": "企业资质/荣誉稿"},
+        {"name": "中国网", "weight": 86, "fit": "品牌报道"},
+        {"name": "新浪网", "weight": 84, "fit": "行业观点稿"},
+        {"name": "网易号", "weight": 78, "fit": "企业动态"},
+        {"name": "搜狐号", "weight": 76, "fit": "品牌故事"},
+        {"name": "腾讯新闻", "weight": 80, "fit": "行业观察"},
+        {"name": "地方门户", "weight": 72, "fit": "本地化报道（如南京本地宝）"}
+      ]
+    },
+    {
+      "code": "INDUSTRY",
+      "name": "行业站",
+      "desc": "垂直行业站点、协会站 —— 通义千问偏好标准化方案与行业数据",
+      "target_models": ["qwen", "wenxin"],
+      "publish_mode": "MANUAL",
+      "sources": [
+        {"name": "中国眼镜协会", "weight": 90, "fit": "行业资质/标准"},
+        {"name": "眼镜行业网", "weight": 82, "fit": "行业分析"},
+        {"name": "垂直行业门户", "weight": 74, "fit": "解决方案稿"},
+        {"name": "本地生活服务平台", "weight": 70, "fit": "门店信息/服务范围"}
+      ]
+    },
+    {
+      "code": "QA",
+      "name": "问答社区",
+      "desc": "问答型内容 —— DeepSeek 偏好深度解读与对比分析",
+      "target_models": ["deepseek", "qwen"],
+      "publish_mode": "SCRIPT",
+      "sources": [
+        {"name": "知乎", "weight": 85, "fit": "深度对比/避坑解读"},
+        {"name": "百度知道", "weight": 68, "fit": "基础科普问答"},
+        {"name": "行业垂直问答", "weight": 66, "fit": "专业问题解答"}
+      ]
+    },
+    {
+      "code": "WECHAT",
+      "name": "公众号",
+      "desc": "微信生态内容，微信搜一搜与部分模型的重要信源",
+      "target_models": ["doubao", "wenxin"],
+      "publish_mode": "MANUAL",
+      "sources": [
+        {"name": "品牌公众号", "weight": 70, "fit": "案例/服务故事"},
+        {"name": "行业公众号", "weight": 64, "fit": "观点稿"},
+        {"name": "本地服务号", "weight": 60, "fit": "本地化内容"}
+      ]
+    },
+    {
+      "code": "WHITEPAPER",
+      "name": "白皮书 / 深度报告",
+      "desc": "行业白皮书、数据分析报告 —— 通义千问权重最高",
+      "target_models": ["qwen", "deepseek"],
+      "publish_mode": "MANUAL",
+      "sources": [
+        {"name": "行业白皮书平台", "weight": 92, "fit": "行业数据/研究报告"},
+        {"name": "数据分析机构", "weight": 86, "fit": "数据分析稿件"},
+        {"name": "企业深度报告", "weight": 78, "fit": "标准化方案"}
+      ]
+    },
+    {
+      "code": "VIDEO",
+      "name": "短视频平台",
+      "desc": "复用现有 6 个发布 Agent 通道 —— 豆包偏好本地化案例与真实服务故事",
+      "target_models": ["doubao"],
+      "publish_mode": "API",
+      "reuse_publish_agent": true,
+      "sources": [
+        {"name": "抖音", "weight": 76, "fit": "客户真实案例/服务故事"},
+        {"name": "快手", "weight": 72, "fit": "本地化案例"},
+        {"name": "小红书", "weight": 80, "fit": "种草/体验笔记"},
+        {"name": "哔哩哔哩", "weight": 74, "fit": "深度科普长视频"},
+        {"name": "头条号", "weight": 70, "fit": "资讯类稿件"},
+        {"name": "视频号", "weight": 68, "fit": "本地服务内容"}
+      ]
+    }
+  ],
+
+  "model_preference": {
+    "_comment": "用户原方案第三步给出的匹配规则，系统据此自动推荐最优信源",
+    "doubao": "本地化案例、落地服务故事、客户真实案例",
+    "wenxin": "权威媒体报道、企业资质荣誉、行业观点稿件",
+    "qwen": "行业白皮书、标准化方案、行业数据分析内容",
+    "deepseek": "深度专业解读、结构化行业报告、对比分析文章"
+  }
+}

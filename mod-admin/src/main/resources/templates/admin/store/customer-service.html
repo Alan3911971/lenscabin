@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">客服工作台</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">客服工作台</div>
+                    <div class="sp-sub">AI 接待中的会话与人工接管</div>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">会话列表</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(sessions)} 个|">共 0 个</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th style="width:80px">会话</th><th>用户</th><th>联系方式</th><th>状态</th><th>最近动态</th><th>最后更新</th><th style="width:96px">操作</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${sessions}">
+                            <td style="font-family:ui-monospace,monospace;font-size:12px;color:var(--sp-ink-3)" th:text="|#${s.id}|">#1</td>
+                            <td style="font-weight:600" th:text="${s.userName != null ? s.userName : '访客'}">访客</td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${s.phone != null ? s.phone : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${s.status == 'WAITING' ? 'is-amber' : (s.status == 'HUMAN' ? 'is-blue' : '')}" th:text="${s.status == 'WAITING' ? '待接入' : (s.status == 'HUMAN' ? '人工中' : (s.status == 'CLOSED' ? '已结束' : '—'))}">—</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)">
+                                <i class="fas fa-comment-dots" style="color:var(--sp-ink-3)"></i>
+                                <span th:text="${s.status == 'HUMAN' ? '等待人工回复' : 'AI 已回复'}">-</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${s.updatedAt != null ? #temporals.format(s.updatedAt, 'MM-dd HH:mm') : '—'}">—</td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/customer-service/{id}(id=${s.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/customer-service/{id}(id=${s.id})}">进入</a>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(sessions)}">
+                    <div class="e-title">暂无客服会话</div>
+                    <div class="e-desc">顾客在小程序发起咨询后会出现在这里</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

@@ -1,0 +1,79 @@
+<!--pages/review/review.wxml-->
+<view class="page">
+  <view class="loading" tt:if="{{loading}}">
+    <view class="spinner"></view>
+    <text class="loading-text">加载中...</text>
+  </view>
+
+  <block tt:else>
+    <!-- 订单摘要 -->
+    <view class="card" tt:if="{{orderInfo}}">
+      <view class="srow">
+        <text class="slabel">商品</text>
+        <text class="sval">{{orderInfo.goods || '配镜服务'}}</text>
+      </view>
+      <view class="srow">
+        <text class="slabel">顾客</text>
+        <text class="sval">{{orderInfo.consumer || '顾客'}}</text>
+      </view>
+      <view class="srow">
+        <text class="slabel">订单号</text>
+        <text class="sval snum">{{orderNo}}</text>
+      </view>
+    </view>
+
+    <!-- 已评价提示 -->
+    <view class="card rated" tt:if="{{rated}}">
+      <text class="rated-icon">✓</text>
+      <text class="rated-text">该订单已评价，感谢您的反馈</text>
+    </view>
+
+    <!-- 星级 -->
+    <view class="card">
+      <view class="ct">总体评分</view>
+      <view class="starrow">
+        <text class="star {{rating >= item ? 'on' : ''}}"
+              tt:for="{{stars}}"
+              tt:key="*this"
+              data-value="{{item}}"
+              bindtap="setRating">★</text>
+      </view>
+      <text class="startx">{{ratingText}}</text>
+    </view>
+
+    <!-- 文字 + 图片 -->
+    <view class="card">
+      <view class="ct">评价内容</view>
+      <textarea class="ta"
+                value="{{content}}"
+                maxlength="{{maxContent}}"
+                placeholder="说说这次配镜体验（镜片清晰度、加工精度、发货速度…）"
+                placeholder-class="ta-ph"
+                disabled="{{rated}}"
+                bindinput="onContentInput"></textarea>
+      <view class="counter">{{contentLen}}/{{maxContent}}</view>
+
+      <view class="imgs">
+        <view class="imgitem" tt:for="{{images}}" tt:key="*this">
+          <image class="imgpic" src="{{item}}" mode="aspectFill"
+                 data-url="{{item}}" bindtap="previewImage"></image>
+          <view class="imgdel" data-index="{{index}}" catch:tap="removeImage" tt:if="{{!rated}}">×</view>
+        </view>
+        <view class="imgadd" tt:if="{{images.length < maxImages && !rated}}" bindtap="chooseImage">
+          <text class="imgadd-p">+</text>
+          <text class="imgadd-t">{{uploading ? '上传中' : '添加图片'}}</text>
+        </view>
+      </view>
+      <text class="imghint">最多 {{maxImages}} 张，单张不超过 5MB</text>
+    </view>
+
+    <view class="bottomspace"></view>
+
+    <!-- 提交 -->
+    <view class="bbar">
+      <view class="sbtn {{(rated || submitting) ? 'sbtn-dis' : ''}}" bindtap="submit">
+        {{rated ? '已评价' : (submitting ? '提交中...' : '提交评价')}}
+      </view>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,34 @@
+﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+
+    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <div class="pv2-head">
+      <div class="pv2-head-titles">
+        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+      </div>
+    </div>
+
+    <!-- 指标卡：口径为本门店全量折扣配置，不受筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>多副折扣</h4><div class="page-desc">多副购买折扣配置</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建折扣</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/multi-discounts/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">购买数量</label><input type="number" name="count" value="2" class="form-control form-control-sm" required></div>
+<div class="col-md-3"><label class="form-label small">折扣(0.9=9折)</label><input type="number" step="0.01" name="discountPercent" value="0.90" class="form-control form-control-sm"></div>
+<div class="col-md-3"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="pv2-panel">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
+<thead><tr><th>购买数量</th><th>折扣</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+<tbody><tr th:each="d : ${discounts}">
+<td th:text="${d.count + ' ' + d.unit}">2 副</td><td class="fw-bold" th:text="${d.discountPercent + ' 折'}">0.9</td>
+<td><span class="badge" th:classappend="${d.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${d.status}">ACTIVE</span></td>
+<td><form method="post" th:action="@{/merchant/multi-discounts/toggle/{id}(id=${d.id})}" class="d-inline"><span class="row-actions"><button class="row-act" title="切换启用状态"><i class="fas fa-toggle-on"></i><span>切换</span></button></span></form></td>
+</tr><tr th:if="${#lists.isEmpty(discounts)}"><td colspan="4" class="text-center text-muted py-4">暂无折扣配置</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

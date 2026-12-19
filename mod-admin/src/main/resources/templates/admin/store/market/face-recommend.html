@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - LensCabin|">脸型推荐</title>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('脸型推荐')}"></div>
+        <div class="admin-content pv2 pv2-form">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">脸型推荐</div>
+                    <div class="sp-sub">按脸型给出镜架推荐，消费者端选脸型后展示</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/market/price-zone}"><i class="fas fa-tags"></i> 价格专区</a>
+                    <a class="btn" th:href="@{/admin/store/market/package}"><i class="fas fa-box-open"></i> 套餐管理</a>
+                </div>
+            </div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card">
+                <div class="sx"><span class="sx-n">1</span><span class="sx-t">新增推荐</span><span class="sx-line"></span></div>
+                <div class="card-body">
+                    <form method="post" th:action="@{/admin/store/market/face-recommend/save}">
+                        <input type="hidden" name="id" value="">
+                        <div class="row">
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">脸型</label>
+                                <input type="text" name="faceType" class="form-control" placeholder="圆脸 / 方脸 / 长脸…" required>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">镜架类型</label>
+                                <input type="text" name="frameType" class="form-control" placeholder="全框 / 半框 / 无框">
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">标题</label>
+                                <input type="text" name="title" class="form-control" placeholder="展示标题" required>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">推荐说明</label>
+                                <input type="text" name="description" class="form-control" placeholder="一句话说明">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">推荐列表</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(faces)} 条|">共 0 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:60px">ID</th><th>脸型</th><th>镜架类型</th><th>标题</th><th>推荐说明</th><th>状态</th><th>创建时间</th><th style="width:90px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="it : ${faces}">
+                            <td style="color:var(--sp-ink-3)" th:text="${it.id}">-</td>
+                            <td style="font-weight:600" th:text="${it.faceType != null ? it.faceType : '-'}">-</td>
+                            <td th:text="${it.frameType != null ? it.frameType : '—'}">—</td>
+                            <td th:text="${it.title != null ? it.title : '-'}">-</td>
+                            <td style="color:var(--sp-ink-2)" th:text="${it.description != null ? it.description : '—'}">—</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${it.status == 'ACTIVE'}">启用</span>
+                                <span class="badge-tag" th:if="${it.status != 'ACTIVE'}">停用</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${it.createdAt != null ? #temporals.format(it.createdAt,'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    <form method="post" th:action="@{/admin/store/market/face-recommend/toggle/{id}(id=${it.id})}" style="margin:0">
+                                        <button type="submit" class="btn btn-sm" th:text="${it.status == 'ACTIVE' ? '停用' : '启用'}">启停</button>
+                                    </form>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(faces)}">
+                    <div class="e-title">还没有脸型推荐</div>
+                    <div class="e-desc">新增后消费者可按脸型挑选镜架</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

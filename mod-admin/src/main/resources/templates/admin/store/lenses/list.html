@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>镜片管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <style>
+        .batch-bar { background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 8px 16px; margin-bottom: 16px; display: none; }
+        .batch-bar.show { display: flex; align-items: center; gap: 12px; }
+        .feature-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.7rem; margin-right: 2px; background: #e7f1ff; color: #0d6efd; }
+        .index-badge { font-size: 0.75rem; font-weight: 600; }
+        .lens-row:hover { background: #f8f9fa; }
+    </style>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('镜片管理')}"></div>
+        <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="'镜片管理'">页面</h1>
+              </div>
+            </div>
+
+
+            <!-- 列表页标准块（2026-12-17）：未在 mod-admin 找到渲染本模板的 Controller，
+                 仅完成 HTML 侧改造；指标卡片段待 Controller 注入 stats 后生效 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
+            <!-- 批量操作栏 -->
+            <div class="batch-bar" id="batchBar">
+                <span class="small"><i class="fas fa-check-square me-1"></i>已选 <span id="selectedCount">0</span> 个镜片</span>
+                <form method="post" th:action="@{/admin/store/lenses/batch-status}" class="d-inline" id="batchForm">
+                    <input type="hidden" name="ids" id="batchIds">
+                    <input type="hidden" name="status" id="batchStatus">
+                    <button type="button" class="btn btn-sm btn-success" onclick="submitBatch('ACTIVE')"><i class="fas fa-arrow-up me-1"></i>批量上架</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="submitBatch('INACTIVE')"><i class="fas fa-arrow-down me-1"></i>批量下架</button>
+                </form>
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" onclick="clearSelection()"><i class="fas fa-times me-1"></i>取消选择</button>
+            </div>
+
+            <!-- 筛选栏 -->
+            <div class="pv2-panel pv2-filters">
+              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+                <div class="pv2-panel-bd">
+                    <form class="row g-2 align-items-end" method="get" th:action="@{/admin/store/lenses}">
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">品牌</label>
+                            <input class="form-control form-control-sm" name="brand" th:value="${brand}" placeholder="品牌名">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">折射率</label>
+                            <select class="form-select form-select-sm" name="refractiveIndex">
+                                <option value="">全部</option>
+                                <option value="1.56" th:selected="${refractiveIndex == '1.56'}">1.56</option>
+                                <option value="1.60" th:selected="${refractiveIndex == '1.60'}">1.60</option>
+                                <option value="1.67" th:selected="${refractiveIndex == '1.67'}">1.67</option>
+                                <option value="1.74" th:selected="${refractiveIndex == '1.74'}">1.74</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">功能</label>
+                            <select class="form-select form-select-sm" name="features">
+                                <option value="">全部</option>
+                                <option value="防蓝光" th:selected="${features == '防蓝光'}">防蓝光</option>
+                                <option value="变色" th:selected="${features == '变色'}">变色</option>
+                                <option value="渐进" th:selected="${features == '渐进'}">渐进</option>
+                                <option value="偏光" th:selected="${features == '偏光'}">偏光</option>
+                                <option value="抗疲劳" th:selected="${features == '抗疲劳'}">抗疲劳</option>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small mb-1">状态</label>
+                            <select class="form-select form-select-sm" name="status">
+                                <option value="">全部</option>
+                                <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">上架</option>
+                                <option value="INACTIVE" th:selected="${status == 'INACTIVE'}">下架</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">价格区间</label>
+                            <div class="input-group input-group-sm">
+                                <input class="form-control" name="minPrice" th:value="${minPrice}" placeholder="最低" type="number" step="0.01">
+                                <span class="input-group-text">-</span>
+                                <input class="form-control" name="maxPrice" th:value="${maxPrice}" placeholder="最高" type="number" step="0.01">
+                            </div>
+                        </div>
+                        <div class="col-md-3 d-flex gap-2">
+                            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                            <a th:href="@{/admin/store/lenses}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-redo me-1"></i>重置</a>
+                            <a th:href="@{/admin/store/lenses/create}" class="btn btn-sm btn-success ms-auto"><i class="fas fa-plus me-1"></i>新建镜片</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 镜片列表 -->
+            <div class="pv2-panel">
+              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
+                <div class="pv2-panel-bd is-flush">
+                    <table class="sp-table">
+                        <thead>
+                            <tr>
+                                <th style="width:40px">
+                                    <input type="checkbox" class="form-check-input" id="selectAll" onchange="toggleAll(this)">
+                                </th>
+                                <th>ID</th>
+                                <th>镜片名称</th>
+                                <th>品牌</th>
+                                <th>折射率</th>
+                                <th>功能</th>
+                                <th>供货价</th>
+                                <th>零售价</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="l : ${lenses}" class="lens-row">
+                                <td>
+                                    <input type="checkbox" class="form-check-input lens-checkbox" th:value="${l.id}" onchange="updateSelection()">
+                                </td>
+                                <td th:text="${l.id}">1</td>
+                                <td>
+                                    <div class="fw-semibold" th:text="${l.name}">镜片名称</div>
+                                    <small class="text-muted" th:if="${l.description != null}" th:text="${#strings.abbreviate(l.description, 30)}">描述</small>
+                                </td>
+                                <td th:text="${l.brand ?: '-'}">品牌</td>
+                                <td>
+                                    <span class="badge-tag index-badge is-blue" th:if="${l.refractiveIndex != null}" th:text="${l.refractiveIndex}">1.60</span>
+                                    <span th:if="${l.refractiveIndex == null}">-</span>
+                                </td>
+                                <td>
+                                    <span th:if="${l.features != null}" th:each="f : ${#strings.arraySplit(l.features, ',')}" class="feature-tag" th:text="${f}">功能</span>
+                                    <span th:if="${l.features == null}">-</span>
+                                </td>
+                                <td class="text-muted" th:text="${l.supplyPrice != null ? '¥' + #numbers.formatDecimal(l.supplyPrice, 1, 2) : '-'}">¥100</td>
+                                <td class="fw-bold text-primary" th:text="${l.retailPrice != null ? '¥' + #numbers.formatDecimal(l.retailPrice, 1, 2) : '-'}">¥200</td>
+                                <td>
+                                    <span class="badge-tag" th:classappend="${l.status == 'ACTIVE' ? 'is-brand' : ''}"
+                                          th:text="${l.status == 'ACTIVE' ? '上架' : '下架'}">上架</span>
+                                </td>
+                                <td>
+                                    <div class="so-actions">
+                                        <a class="so-act is-primary" title="查看详情" th:href="@{/admin/store/lenses/edit/{id}(id=${l.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <a class="btn btn-sm btn-outline-primary" title="编辑" th:href="@{/admin/store/lenses/edit/{id}(id=${l.id})}"><i class="fas fa-edit"></i></a>
+                                        <form method="post" th:action="@{/admin/store/lenses/delete/{id}(id=${l.id})}" class="d-inline" onsubmit="return confirm('确认删除该镜片?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(lenses)}">
+                                <td colspan="10" class="text-center text-muted py-4">
+                                    <i class="fas fa-circle-notch fa-2x d-block mb-2"></i>
+                                    暂无镜片<br><small>点击右上角「新建镜片」添加商品</small>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    function toggleAll(source) {
+        document.querySelectorAll('.lens-checkbox').forEach(c => c.checked = source.checked);
+        updateSelection();
+    }
+    function updateSelection() {
+        const checked = document.querySelectorAll('.lens-checkbox:checked');
+        const bar = document.getElementById('batchBar');
+        document.getElementById('selectedCount').textContent = checked.length;
+        if (checked.length > 0) {
+            bar.classList.add('show');
+        } else {
+            bar.classList.remove('show');
+        }
+    }
+    function submitBatch(status) {
+        const checked = document.querySelectorAll('.lens-checkbox:checked');
+        const ids = Array.from(checked).map(c => c.value);
+        if (ids.length === 0) { alert('请先选择镜片'); return; }
+        document.getElementById('batchIds').value = ids.join(',');
+        document.getElementById('batchStatus').value = status;
+        document.getElementById('batchForm').submit();
+    }
+    function clearSelection() {
+        document.querySelectorAll('.lens-checkbox').forEach(c => c.checked = false);
+        document.getElementById('selectAll').checked = false;
+        updateSelection();
+    }
+</script>
+</body>
+</html>
+

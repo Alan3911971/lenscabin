@@ -1,0 +1,132 @@
+﻿<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的卡券 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container" style="min-height:60vh;padding:40px 24px;display:flex;gap:24px">
+    <!-- 会员中心侧边栏 -->
+    <aside class="member-sidebar" style="width:180px;flex-shrink:0">
+        <a th:href="@{/member}" class="member-nav-item">会员中心首页</a>
+        <a th:href="@{/member-center/prescriptions}" class="member-nav-item">我的处方</a>
+        <a th:href="@{/member-center/points}" class="member-nav-item">我的积分</a>
+        <a th:href="@{/member-center/coupons}" class="member-nav-item active">我的卡券</a>
+        <a th:href="@{/member-center/aftersale}" class="member-nav-item">售后服务</a>
+        <a th:href="@{/member-center/wallet}" class="member-nav-item">我的钱包</a>
+        <a th:href="@{/favorites}" class="member-nav-item">我的收藏</a>
+        <a th:href="@{/order/list}" class="member-nav-item">我的订单</a>
+    </aside>
+    <div style="flex:1;min-width:0">
+        <h2><i class="fas fa-ticket-alt"></i> 我的卡券</h2>
+        <p class="order-subtitle">查看卡券、领取优惠券、到店核销</p>
+        <div th:if="${memberId == null}" class="empty-state">
+            <div class="empty-icon"><i class="fas fa-id-card"></i></div>
+            <div>未找到门店会员档案，请到店建档后再查看卡券</div>
+            <a class="empty-cta" th:href="@{/profile}">返回个人资料</a>
+        </div>
+        <div th:unless="${memberId == null}">
+            <!-- Tab 切换 -->
+            <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid var(--border)">
+                <button class="cp-tab active" onclick="cpSwitchTab('mine')" id="tabMine">我的卡券</button>
+                <button class="cp-tab" onclick="cpSwitchTab('claim')" id="tabClaim">领券中心</button>
+            </div>
+            <!-- 我的卡券 -->
+            <div id="cpMine">
+                <div id="cpList" class="order-list"></div>
+                <div id="cpEmpty" class="empty-state d-none">
+                    <div class="empty-icon"><i class="fas fa-ticket-alt"></i></div>
+                    <div>还没有卡券，去领券中心看看吧</div>
+                </div>
+            </div>
+            <!-- 领券中心 -->
+            <div id="cpClaim" style="display:none">
+                <div id="cpClaimList" class="order-list"></div>
+                <div id="cpClaimEmpty" class="empty-state d-none">
+                    <div class="empty-icon"><i class="fas fa-gift"></i></div>
+                    <div>暂无可领取的卡券</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<style>
+.member-nav-item{display:block;padding:10px 14px;border-radius:8px;font-size:14px;color:var(--text-secondary);text-decoration:none;margin-bottom:4px;transition:all .15s}
+.member-nav-item:hover{background:var(--bg-hover);color:var(--text)}
+.member-nav-item.active{background:var(--accent);color:#fff;font-weight:600}
+.cp-tab{padding:10px 20px;border:none;background:none;font-size:15px;color:var(--text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;font-weight:500}
+.cp-tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.cp-qr-box{text-align:center;padding:12px;background:var(--bg-soft);border-radius:10px;margin-top:8px}
+.cp-qr-code{font-size:24px;font-weight:700;letter-spacing:4px;color:var(--accent);font-family:monospace}
+.cp-claim-btn{padding:6px 16px;border-radius:50px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-size:13px;cursor:pointer;font-weight:500}
+.cp-claim-btn:hover{opacity:.85}
+.cp-claim-btn:disabled{opacity:.4;cursor:not-allowed}
+</style>
+<script>
+var CP_MEMBER_ID = /*[[${memberId}]]*/ null;
+function cpStatus(cls, label){ return '<span class="order-status ' + cls + '">' + label + '</span>'; }
+function cpSwitchTab(tab){
+    document.querySelectorAll('.cp-tab').forEach(function(t){ t.classList.remove('active'); });
+    document.getElementById(tab === 'mine' ? 'tabMine' : 'tabClaim').classList.add('active');
+    document.getElementById('cpMine').style.display = tab === 'mine' ? '' : 'none';
+    document.getElementById('cpClaim').style.display = tab === 'claim' ? '' : 'none';
+    if(tab === 'claim'){ cpLoadClaimable(); }
+}
+function cpLoadMine(){
+    if(CP_MEMBER_ID == null) return;
+    fetch("/api/v1/coupons?memberId=" + CP_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success || !d.list || !d.list.length){
+                document.getElementById("cpEmpty").classList.remove("d-none");
+                return;
+            }
+            var box = document.getElementById("cpList");
+            box.innerHTML = d.list.map(function(c){
+                var st = c.status === "AVAILABLE" ? ["s-PAID","可用"] : (c.status === "USED" ? ["s-SHIPPED","已使用"] : ["s-CANCELLED","已过期"]);
+                var rule = c.couponType === "CASH" ? "\u00a5" + c.discountAmount + " (满" + (c.thresholdAmount||0) + "减)" : (c.discountRate != null ? c.discountRate + "\u6298" : "-");
+                var qr = c.status === "AVAILABLE" && c.verifyCode ? '<div class="cp-qr-box"><div class="small text-muted">到店核销码</div><div class="cp-qr-code">' + c.verifyCode + '</div></div>' : '';
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + (c.title||"") + '</b>' + cpStatus(st[0],st[1]) + '</div>'
+                    + '<div style="font-size:15px;font-weight:600;color:var(--accent)">' + rule + '</div>'
+                    + '<div class="small text-muted">' + (c.startTime||"") + ' ~ ' + (c.endTime||"") + '</div></div>'
+                    + qr
+                    + '</div>';
+            }).join("");
+        }).catch(function(){ document.getElementById("cpEmpty").classList.remove("d-none"); });
+}
+function cpLoadClaimable(){
+    fetch("/api/v1/coupons/claimable?memberId=" + CP_MEMBER_ID)
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(!d || !d.success || !d.list || !d.list.length){
+                document.getElementById("cpClaimEmpty").classList.remove("d-none");
+                return;
+            }
+            var box = document.getElementById("cpClaimList");
+            box.innerHTML = d.list.map(function(c){
+                var rule = c.couponType === "CASH" ? "\u00a5" + c.discountAmount + " (满" + (c.thresholdAmount||0) + "减)" : (c.discountRate != null ? c.discountRate + "\u6298" : "-");
+                var remaining = (c.totalQuantity - c.issuedQuantity) + "/" + c.totalQuantity;
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + (c.title||"") + '</b><span class="small text-muted">\u5269\u4f59 ' + remaining + '</span></div>'
+                    + '<div style="font-size:15px;font-weight:600;color:var(--accent)">' + rule + '</div>'
+                    + '<div class="small text-muted">' + (c.startTime||"") + ' ~ ' + (c.endTime||"") + '</div></div>'
+                    + '<div><button class="cp-claim-btn" onclick="cpClaim(' + c.id + ',this)">\u7acb\u5373\u9886\u53d6</button></div>'
+                    + '</div>';
+            }).join("");
+        }).catch(function(){ document.getElementById("cpClaimEmpty").classList.remove("d-none"); });
+}
+function cpClaim(couponId, btn){
+    btn.disabled = true; btn.textContent = "\u9886\u53d6\u4e2d...";
+    fetch("/api/v1/coupons/claim", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({memberId:CP_MEMBER_ID, couponId:couponId}) })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if(d && d.success){
+                btn.textContent = "\u2713 \u9886\u53d6\u6210\u529f";
+                setTimeout(function(){ cpLoadClaimable(); cpLoadMine(); cpSwitchTab('mine'); }, 1200);
+            } else { btn.disabled = false; btn.textContent = "\u7acb\u5373\u9886\u53d6"; alert((d&&d.error)||"\u9886\u53d6\u5931\u8d25"); }
+        }).catch(function(){ btn.disabled = false; btn.textContent = "\u7acb\u5373\u9886\u53d6"; });
+}
+cpLoadMine();
+</script>
+</body>
+</html>

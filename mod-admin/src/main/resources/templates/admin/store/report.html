@@ -1,0 +1,437 @@
+<!-- 列表页标准块（2026-12-17）跳过说明：
+     本页是 Chart.js 图表报表页（营业额 / 配镜量 / 销售排行 / 客流 / 店员业绩 五个 Tab），不是数据列表页；
+     页面内 KPI 数值全部由前端 JS 调 /admin/store/report/api/* 后按 DOM id（revGross、volTotal…）回填，
+     StoreReportController.reportPage() / StoreReportPageController 仅返回视图、无后端统计数据，
+     改动 KPI 结构会破坏 JS 绑定，故不做指标卡与操作列改造。 -->
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>数据报表 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <style>
+        .rt-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px; }
+        .rt-filter .f-label { font-size: 12px; color: var(--sp-ink-3); }
+        .rt-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px; background: #fff;
+                   border: 1px solid var(--sp-line); border-radius: 12px; margin-bottom: 16px;
+                   box-shadow: var(--sp-sh); }
+        .rt-tab { border: 0; background: none; padding: 9px 16px; border-radius: 9px; font-size: 13px;
+                  font-weight: 600; color: var(--sp-ink-2); cursor: pointer; display: inline-flex;
+                  align-items: center; gap: 7px; transition: .15s; }
+        .rt-tab i { font-size: 12px; opacity: .8; }
+        .rt-tab:hover { background: var(--sp-brand-softer); color: var(--sp-brand-hi); }
+        .rt-tab.active { background: var(--sp-brand); color: #fff; box-shadow: var(--sp-sh-lg); }
+        .rt-pane { display: none; }
+        .rt-pane.active { display: block; }
+        .chart-box { position: relative; height: 260px; }
+        .chart-box canvas { max-width: 100%; }
+        .chart-empty { display: none; align-items: center; justify-content: center; height: 260px;
+                       color: var(--sp-ink-3); font-size: 13px; gap: 8px; }
+        .chart-card { background: #fff; border: 1px solid var(--sp-line); border-radius: 12px;
+                      box-shadow: var(--sp-sh); padding: 16px 18px; height: 100%; }
+        .chart-card .c-title { font-size: 14px; font-weight: 700; color: var(--sp-ink); margin-bottom: 12px;
+                               display: flex; align-items: center; gap: 8px; }
+        .chart-card .c-title i { color: var(--sp-brand); font-size: 13px; }
+        .refund-warn .rate-cell { color: var(--sp-danger); font-weight: 700; }
+        .rt-note { font-size: 12px; color: var(--sp-ink-3); display: inline-flex; align-items: center; gap: 6px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('数据报表')}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">数据报表</div>
+                    <div class="sp-sub">营业额、配镜量、销售排行、客流与店员业绩，数据来自门店真实订单流水</div>
+                </div>
+                <div class="sp-actions">
+                    <span class="rt-note"><i class="fas fa-shield-alt"></i>业绩数据敏感，仅店长可见</span>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="rt-filter">
+                    <span class="f-label">开始</span>
+                    <input type="date" id="startDate" class="form-control form-control-sm" style="width:150px">
+                    <span class="f-label">结束</span>
+                    <input type="date" id="endDate" class="form-control form-control-sm" style="width:150px">
+                    <button class="btn btn-primary btn-sm" id="applyBtn"><i class="fas fa-sync me-1"></i>查询</button>
+                    <button class="btn btn-sm" id="quick30Btn">近 30 天</button>
+                    <button class="btn btn-sm" id="quick90Btn">近 90 天</button>
+                </div>
+            </div>
+
+            <div class="rt-tabs">
+                <button class="rt-tab active" data-pane="tabRevenue"><i class="fas fa-yen-sign"></i>营业额</button>
+                <button class="rt-tab" data-pane="tabVolume"><i class="fas fa-glasses"></i>配镜量</button>
+                <button class="rt-tab" data-pane="tabRank"><i class="fas fa-trophy"></i>销售排行</button>
+                <button class="rt-tab" data-pane="tabTraffic"><i class="fas fa-users"></i>客流</button>
+                <button class="rt-tab" data-pane="tabStaff"><i class="fas fa-user-tie"></i>店员业绩</button>
+            </div>
+
+            <!-- ========== 营业额 ========== -->
+            <div class="rt-pane active" id="tabRevenue">
+                <div class="sp-toolbar mb-3" style="display:flex;align-items:center;gap:10px">
+                    <div class="sp-pill-group" id="granularityGroup">
+                        <button class="sp-pill active" data-g="day">按日</button>
+                        <button class="sp-pill" data-g="week">按周</button>
+                        <button class="sp-pill" data-g="month">按月</button>
+                    </div>
+                </div>
+                <div class="sp-kpi-grid mb-3">
+                    <div class="sp-kpi is-mint">
+                        <div class="k-label"><i class="fas fa-yen-sign me-1"></i>实收</div>
+                        <div class="k-value" id="revGross">¥0</div>
+                    </div>
+                    <div class="sp-kpi is-danger">
+                        <div class="k-label"><i class="fas fa-undo me-1"></i>退款</div>
+                        <div class="k-value" id="revRefund">¥0</div>
+                    </div>
+                    <div class="sp-kpi is-blue">
+                        <div class="k-label"><i class="fas fa-chart-line me-1"></i>净收</div>
+                        <div class="k-value" id="revNet">¥0</div>
+                    </div>
+                    <div class="sp-kpi is-amber">
+                        <div class="k-label"><i class="fas fa-shopping-cart me-1"></i>订单数 / 客单价</div>
+                        <div class="k-value" id="revOrders">0 单</div>
+                        <div class="k-foot" id="revAvg">客单价 ¥0</div>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="c-title"><i class="fas fa-chart-area"></i>实收与净收趋势</div>
+                    <div class="chart-box"><canvas id="revChart"></canvas></div>
+                    <div class="chart-empty" id="revEmpty"><i class="fas fa-inbox"></i>所选区间暂无流水</div>
+                </div>
+            </div>
+
+            <!-- ========== 配镜量 ========== -->
+            <div class="rt-pane" id="tabVolume">
+                <div class="sp-kpi-grid mb-3">
+                    <div class="sp-kpi is-blue">
+                        <div class="k-label">配镜单数</div>
+                        <div class="k-value" id="volTotal">0</div>
+                    </div>
+                    <div class="sp-kpi is-mint">
+                        <div class="k-label">含镜架</div>
+                        <div class="k-value" id="volFrames">0</div>
+                    </div>
+                    <div class="sp-kpi is-amber">
+                        <div class="k-label">含镜片</div>
+                        <div class="k-value" id="volLenses">0</div>
+                    </div>
+                    <div class="sp-kpi">
+                        <div class="k-label">自制 / 厂制占比</div>
+                        <div class="k-value" id="volMode">—</div>
+                    </div>
+                </div>
+                <div class="sp-grid-2">
+                    <div class="chart-card">
+                        <div class="c-title"><i class="fas fa-chart-bar"></i>加工方式分布</div>
+                        <div class="chart-box" style="height:240px"><canvas id="volChart"></canvas></div>
+                        <div class="chart-empty" style="height:240px" id="volEmpty"><i class="fas fa-inbox"></i>暂无配镜数据</div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="c-title"><i class="fas fa-chart-pie"></i>加工方式占比</div>
+                        <div class="chart-box" style="height:240px"><canvas id="volDoughnut"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== 销售排行 ========== -->
+            <div class="rt-pane" id="tabRank">
+                <div class="sp-toolbar mb-3">
+                    <div class="sp-pill-group" id="rankTypeGroup">
+                        <button class="sp-pill active" data-t="frame">镜架 TOP10</button>
+                        <button class="sp-pill" data-t="lens">镜片 TOP10</button>
+                    </div>
+                </div>
+                <div class="sp-grid-2">
+                    <div class="chart-card">
+                        <div class="c-title"><i class="fas fa-chart-simple"></i>销售额排行</div>
+                        <div class="chart-box" style="height:320px"><canvas id="rankChart"></canvas></div>
+                        <div class="chart-empty" style="height:320px" id="rankEmpty"><i class="fas fa-inbox"></i>暂无销售数据</div>
+                    </div>
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="sp-table">
+                                <thead><tr><th style="width:52px">#</th><th>名称</th><th class="num">销量</th><th class="num">销售额</th></tr></thead>
+                                <tbody id="rankTable"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== 客流 ========== -->
+            <div class="rt-pane" id="tabTraffic">
+                <div class="sp-kpi-grid mb-3">
+                    <div class="sp-kpi is-blue">
+                        <div class="k-label">新会员</div>
+                        <div class="k-value" id="trNew">0</div>
+                    </div>
+                    <div class="sp-kpi is-mint">
+                        <div class="k-label">到店会员</div>
+                        <div class="k-value" id="trVisits">0</div>
+                    </div>
+                    <div class="sp-kpi is-amber">
+                        <div class="k-label">试戴次数</div>
+                        <div class="k-value" id="trTryons">0</div>
+                    </div>
+                    <div class="sp-kpi">
+                        <div class="k-label">试戴转化率</div>
+                        <div class="k-value" id="trRate">0%</div>
+                        <div class="k-foot" id="trConvert">0 单转化</div>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="c-title"><i class="fas fa-chart-area"></i>客流构成</div>
+                    <div class="chart-box"><canvas id="trafficChart"></canvas></div>
+                    <div class="chart-empty" id="trafficEmpty"><i class="fas fa-inbox"></i>所选区间暂无客流数据</div>
+                </div>
+            </div>
+
+            <!-- ========== 店员业绩 ========== -->
+            <div class="rt-pane" id="tabStaff">
+                <div class="card">
+                    <div class="table-wrap">
+                        <table class="sp-table" id="staffTable">
+                            <thead><tr><th>店员</th><th class="num">开单数</th><th class="num">销售额</th><th class="num">退款单数</th><th class="num">退款率</th></tr></thead>
+                            <tbody><tr><td colspan="5" class="sp-empty-cell">加载中…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="sp-note"><i class="fas fa-circle-info"></i>退款率高于 10% 的行会标红，用于当班复盘。</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script src="/static/admin/js/chart.umd.min.js"></script>
+<script>
+(function(){
+    var charts = {};
+    var MODE_NAME = { 'STORE_MADE':'自制', 'FACTORY_MADE':'厂制', 'NONE':'未选' };
+    var curGranularity = 'day', curRankType = 'frame';
+    var C = { brand:'#0E7A6B', blue:'#2F7DE1', amber:'#A56200', violet:'#6D5BD0', gray:'#B9C0C9',
+              line:'#EBEDF0', ink3:'#707784' };
+
+    function today(){ return new Date().toISOString().slice(0,10); }
+    function daysAgo(n){ var d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0,10); }
+    function rangeParams(){
+        var s = document.getElementById('startDate').value || daysAgo(30);
+        var e = document.getElementById('endDate').value || today();
+        return 'start=' + s + '&end=' + e;
+    }
+    function setQuick(days){
+        document.getElementById('startDate').value = daysAgo(days);
+        document.getElementById('endDate').value = today();
+        loadAll();
+    }
+    function destroyChart(key){
+        if (charts[key]) { charts[key].destroy(); charts[key] = null; }
+    }
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function money(v){ return '¥' + Number(v || 0).toLocaleString('zh-CN', {maximumFractionDigits:2}); }
+    function toggleEmpty(boxId, emptyId, isEmpty){
+        var box = document.getElementById(boxId), emp = document.getElementById(emptyId);
+        if (box) box.parentNode.style.display = isEmpty ? 'none' : '';
+        if (emp) emp.style.display = isEmpty ? 'flex' : 'none';
+    }
+    var baseOpts = {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ position:'top', labels:{ boxWidth:10, boxHeight:10, usePointStyle:true, font:{ size:11 }, color:C.ink3 } } },
+        scales:{ x:{ grid:{ display:false }, ticks:{ font:{ size:11 }, color:C.ink3 } },
+                 y:{ grid:{ color:C.line, drawBorder:false }, ticks:{ font:{ size:11 }, color:C.ink3 } } }
+    };
+
+    // ── 1 营业额 ──
+    function loadRevenue(){
+        fetch('/admin/store/report/api/revenue?' + rangeParams() + '&granularity=' + curGranularity, { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var data = res.data || [];
+                var total = data.filter(function(x){ return x.date === 'TOTAL'; })[0] || {};
+                document.getElementById('revGross').textContent = money(total.gross);
+                document.getElementById('revRefund').textContent = money(total.refund);
+                document.getElementById('revNet').textContent = money(total.net);
+                document.getElementById('revOrders').textContent = (total.orderCount || 0) + ' 单';
+                document.getElementById('revAvg').textContent = '客单价 ' + money(total.avgOrder);
+                var rows = data.filter(function(x){ return x.date !== 'TOTAL'; });
+                destroyChart('rev');
+                toggleEmpty('revChart', 'revEmpty', rows.length === 0);
+                if (!rows.length) return;
+                charts.rev = new Chart(document.getElementById('revChart'), {
+                    type: 'line',
+                    data: {
+                        labels: rows.map(function(x){ return x.date; }),
+                        datasets: [
+                            { label:'实收', data: rows.map(function(x){ return Number(x.gross); }), borderColor:C.brand, backgroundColor:'rgba(14,122,107,.08)', fill:true, tension:.3, pointRadius:0, borderWidth:2 },
+                            { label:'净收', data: rows.map(function(x){ return Number(x.net); }), borderColor:C.blue, backgroundColor:'rgba(47,125,225,.05)', fill:true, tension:.3, pointRadius:0, borderWidth:2 }
+                        ]
+                    },
+                    options: baseOpts
+                });
+            });
+    }
+
+    // ── 2 配镜量 ──
+    function loadVolume(){
+        fetch('/admin/store/report/api/volume?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var d = res.data || {};
+                document.getElementById('volTotal').textContent = d.total || 0;
+                document.getElementById('volFrames').textContent = d.frameCount || 0;
+                document.getElementById('volLenses').textContent = d.lensCount || 0;
+                var modes = d.processModes || [];
+                document.getElementById('volMode').textContent = modes.length ? (MODE_NAME[modes[0].processMode] || modes[0].processMode) : '—';
+                destroyChart('vol'); destroyChart('volD');
+                toggleEmpty('volChart', 'volEmpty', modes.length === 0);
+                if (!modes.length) return;
+                charts.vol = new Chart(document.getElementById('volChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: modes.map(function(m){ return MODE_NAME[m.processMode] || m.processMode; }),
+                        datasets: [{ label:'配镜数', data: modes.map(function(m){ return m.count; }), backgroundColor:[C.brand, C.violet, C.gray], borderRadius:6, barThickness:32 }]
+                    },
+                    options: Object.assign({}, baseOpts, { plugins:{ legend:{ display:false } } })
+                });
+                charts.volD = new Chart(document.getElementById('volDoughnut'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: modes.map(function(m){ return MODE_NAME[m.processMode] || m.processMode; }),
+                        datasets: [{ data: modes.map(function(m){ return m.count; }), backgroundColor:[C.brand, C.violet, C.gray], borderWidth:0 }]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false, cutout:'62%',
+                               plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10, boxHeight:10, usePointStyle:true, font:{ size:11 }, color:C.ink3 } } } }
+                });
+            });
+    }
+
+    // ── 3 销售排行 ──
+    function loadRank(){
+        fetch('/admin/store/report/api/ranking?' + rangeParams() + '&type=' + curRankType, { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var rows = res.data || [];
+                var tbody = document.getElementById('rankTable');
+                tbody.innerHTML = rows.map(function(x, i){
+                    return '<tr><td class="num">' + (i+1) + '</td><td>' + esc(x.name) + '</td><td class="num">' + x.qty + '</td><td class="num sp-money">' + money(x.amt) + '</td></tr>';
+                }).join('') || '<tr><td colspan="4" class="sp-empty-cell">暂无销售数据</td></tr>';
+                destroyChart('rank');
+                toggleEmpty('rankChart', 'rankEmpty', rows.length === 0);
+                if (!rows.length) return;
+                charts.rank = new Chart(document.getElementById('rankChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: rows.slice().reverse().map(function(x){ return x.name; }),
+                        datasets: [{ label:'销售额', data: rows.slice().reverse().map(function(x){ return Number(x.amt); }), backgroundColor:C.amber, borderRadius:5, barThickness:18 }]
+                    },
+                    options: Object.assign({}, baseOpts, { indexAxis:'y', plugins:{ legend:{ display:false } } })
+                });
+            });
+    }
+
+    // ── 4 客流 ──
+    function loadTraffic(){
+        fetch('/admin/store/report/api/traffic?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var d = res.data || {};
+                document.getElementById('trNew').textContent = d.newMembers || 0;
+                document.getElementById('trVisits').textContent = d.storeVisits || 0;
+                document.getElementById('trTryons').textContent = d.tryonCount || 0;
+                document.getElementById('trRate').textContent = (d.tryonConvertRate || 0) + '%';
+                document.getElementById('trConvert').textContent = (d.tryonConvertOrders || 0) + ' 单转化';
+                destroyChart('traffic');
+                var vals = [d.newMembers || 0, d.storeVisits || 0, d.tryonCount || 0, d.tryonConvertOrders || 0];
+                var isEmpty = vals.every(function(v){ return v === 0; });
+                toggleEmpty('trafficChart', 'trafficEmpty', isEmpty);
+                if (isEmpty) return;
+                charts.traffic = new Chart(document.getElementById('trafficChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: ['新会员', '到店会员', '试戴次数', '试戴转化订单'],
+                        datasets: [{ label:'人次', data: vals, backgroundColor:[C.blue, C.brand, C.amber, C.violet], borderRadius:6, barThickness:44 }]
+                    },
+                    options: Object.assign({}, baseOpts, { plugins:{ legend:{ display:false } } })
+                });
+            });
+    }
+
+    // ── 5 店员业绩 ──
+    function loadStaff(){
+        fetch('/admin/store/report/api/staff?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var rows = res.data || [];
+                var tbody = document.querySelector('#staffTable tbody');
+                tbody.innerHTML = rows.map(function(x){
+                    var warn = Number(x.refundRate) > 10;
+                    return '<tr class="' + (warn ? 'refund-warn' : '') + '">' +
+                        '<td>' + esc(x.staffName) + '</td>' +
+                        '<td class="num">' + x.orders + '</td>' +
+                        '<td class="num sp-money">' + money(x.sales) + '</td>' +
+                        '<td class="num">' + x.refunds + '</td>' +
+                        '<td class="num rate-cell">' + (x.refundRate || 0) + '%</td></tr>';
+                }).join('') || '<tr><td colspan="5" class="sp-empty-cell">暂无业绩数据</td></tr>';
+            });
+    }
+
+    function loadAll(){ loadRevenue(); loadVolume(); loadRank(); loadTraffic(); loadStaff(); }
+
+    document.getElementById('applyBtn').addEventListener('click', loadAll);
+    document.getElementById('quick30Btn').addEventListener('click', function(){ setQuick(30); });
+    document.getElementById('quick90Btn').addEventListener('click', function(){ setQuick(90); });
+
+    document.querySelectorAll('#granularityGroup .sp-pill').forEach(function(b){
+        b.addEventListener('click', function(){
+            document.querySelectorAll('#granularityGroup .sp-pill').forEach(function(x){ x.classList.remove('active'); });
+            b.classList.add('active'); curGranularity = b.getAttribute('data-g'); loadRevenue();
+        });
+    });
+    document.querySelectorAll('#rankTypeGroup .sp-pill').forEach(function(b){
+        b.addEventListener('click', function(){
+            document.querySelectorAll('#rankTypeGroup .sp-pill').forEach(function(x){ x.classList.remove('active'); });
+            b.classList.add('active'); curRankType = b.getAttribute('data-t'); loadRank();
+        });
+    });
+
+    document.querySelectorAll('.rt-tab').forEach(function(t){
+        t.addEventListener('click', function(){
+            document.querySelectorAll('.rt-tab').forEach(function(x){ x.classList.remove('active'); });
+            document.querySelectorAll('.rt-pane').forEach(function(x){ x.classList.remove('active'); });
+            t.classList.add('active');
+            var pane = document.getElementById(t.getAttribute('data-pane'));
+            if (pane) pane.classList.add('active');
+            Object.keys(charts).forEach(function(k){ if (charts[k]) charts[k].resize(); });
+        });
+    });
+
+    document.getElementById('startDate').value = daysAgo(30);
+    document.getElementById('endDate').value = today();
+    loadAll();
+})();
+</script>
+</body>
+</html>
+
