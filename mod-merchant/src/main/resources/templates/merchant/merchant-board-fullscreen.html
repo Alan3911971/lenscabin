@@ -553,6 +553,38 @@
       </div>
     </div>
   </div>
+
+  <!-- 门店业绩排行：2026-12-20 由独立页 /merchant/store-ranking 并入本 tab，
+       与独立页共用 MerchantStoreRankingService，两处口径永远一致 -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">门店业绩排行</div>
+      <div class="seg" id="storeRankSeg">
+        <div class="seg-item" data-range="today">今日</div>
+        <div class="seg-item" data-range="7">近7天</div>
+        <div class="seg-item active" data-range="30">近30天</div>
+        <div class="seg-item" data-range="month">本月</div>
+        <div class="seg-item" data-range="all">全部</div>
+      </div>
+    </div>
+    <div class="panel-body" style="padding:0">
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr>
+            <th>排名</th><th>门店编号</th><th>门店</th><th>类型</th>
+            <th class="num">成交单</th><th class="num">成交额</th><th class="num">客单价</th>
+            <th class="num">退款</th><th class="num">取消</th><th>占商家</th>
+          </tr></thead>
+          <tbody id="storeRankingTable"><tr><td colspan="10" style="text-align:center;padding:14px 0;color:var(--text-dim);">正在加载真实数据…</td></tr></tbody>
+          <tfoot id="storeRankingFoot"></tfoot>
+        </table>
+      </div>
+      <div style="padding:10px 14px;font-size:11px;color:var(--text-dim);border-top:1px solid var(--line-soft)">
+        口径：成交 = 已支付/待加工/加工中/已发货/已完成，按下单时间归入所选时段；已取消、已退款不计入成交额，退款与取消单列。
+        <span id="storeRankingScope"></span>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ========== 商品供应链 ========== -->
@@ -1707,6 +1739,61 @@ document.getElementById('logTable').innerHTML=logTableHtml;
     guideRank: '暂无导购业绩记录',
     contentRank: '暂无分发记录'
   };
+  /* ===== 门店业绩排行表（2026-12-20 由独立页 /merchant/store-ranking 并入） ===== */
+  function renderStoreRanking(D) {
+    var tb = document.getElementById('storeRankingTable');
+    var tf = document.getElementById('storeRankingFoot');
+    var scope = document.getElementById('storeRankingScope');
+    if (!tb) return;
+    var rows = D.rows || [];
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:14px 0;color:var(--text-dim);">'
+        + '所选时段暂无门店成交记录</td></tr>';
+      if (tf) tf.innerHTML = '';
+      if (scope) scope.textContent = '';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var rankBadge = r.rank === 1
+        ? '<span class="tag tag-gold">' + r.rank + '</span>'
+        : '<span style="color:var(--text-dim)">' + r.rank + '</span>';
+      var codeBadge = '<span class="tag ' + (r.code === '—' ? 'tag-gray' : 'tag-cyan') + '">' + r.code + '</span>';
+      var typeTag = '<span class="tag ' + (r.master ? 'tag-gold' : 'tag-gray') + '">' + r.typeLabel + '</span>';
+      var shareBar = '<div style="display:flex;align-items:center;gap:6px">'
+        + '<div class="progress" style="flex:1;margin:0"><div class="progress-fill" style="width:' + r.share + '%;background:var(--green)"></div></div>'
+        + '<span style="font-size:11px;color:var(--text-dim)">' + r.share + '%</span></div>';
+      html += '<tr>'
+        + '<td>' + rankBadge + '</td>'
+        + '<td>' + codeBadge + '</td>'
+        + '<td>' + r.name + (r.master ? ' <span class="tag tag-gold">母店</span>' : '') + '</td>'
+        + '<td>' + typeTag + '</td>'
+        + '<td class="num">' + r.dealCnt + '</td>'
+        + '<td class="num" style="font-weight:600">' + r.amtText + '</td>'
+        + '<td class="num">' + r.avgText + '</td>'
+        + '<td class="num">' + (r.refundCnt ? (r.refundCnt + ' 单 / ' + r.refundText) : '0') + '</td>'
+        + '<td class="num">' + r.cancelCnt + '</td>'
+        + '<td>' + shareBar + '</td>'
+        + '</tr>';
+    }
+    tb.innerHTML = html;
+    if (tf) {
+      tf.innerHTML = '<tr style="font-weight:600;background:var(--surface-2)">'
+        + '<td colspan="4">合计</td>'
+        + '<td class="num">' + D.totalDeal + '</td>'
+        + '<td class="num">' + D.totalAmt + '</td>'
+        + '<td class="num">' + D.avg + '</td>'
+        + '<td class="num">' + D.refundCnt + ' 单 / ' + D.refundAmt + '</td>'
+        + '<td class="num">' + D.cancelCnt + '</td>'
+        + '<td>100%</td>'
+        + '</tr>';
+    }
+    if (scope) {
+      scope.textContent = '　当前口径：' + (D.rangeLabel || '') + '，有业绩门店 ' + D.activeStores + ' / ' + D.storeCount + '。';
+    }
+  }
+
   function renderRankEl(el, d, id) {
     if (!d || !d.length) {
       /* 数据源已接入，只是本次查询为 0 条 → 按模块给出准确空态文案，不再暗示「没接数据」 */
@@ -1879,6 +1966,8 @@ document.getElementById('logTable').innerHTML=logTableHtml;
         if (el) renderRankEl(el, D.ranks[id], id);
       });
     }
+    /* 门店业绩排行表（2026-12-20 并入，与独立页共用同一 Service） */
+    if (D.ranks && D.ranks.storeRanking) renderStoreRanking(D.ranks.storeRanking);
     /* 面板右上角的状态标签也要跟着真实值走（否则出现「12款低库存」配「无低库存商品」的矛盾） */
     Array.prototype.forEach.call(document.querySelectorAll('.panel-head'), function (h) {
       var title = h.querySelector('.panel-title');
@@ -2017,6 +2106,40 @@ document.getElementById('logTable').innerHTML=logTableHtml;
   if (mode === 'real') {
     lockTrendSeg();
     var tries = 0, D = null;
+
+    /* 门店业绩排行的时间维度（今日/7天/30天/本月/全部），与独立页共用口径 */
+    var storeRankRange = '30';
+    function buildApiUrl() {
+      var u = API + (STORE_ID ? ('?storeId=' + STORE_ID) : '');
+      return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'range=' + encodeURIComponent(storeRankRange);
+    }
+    /* seg 切换：只重取门店排行，不整页刷新（避免图表重绘闪烁） */
+    function bindStoreRankSeg() {
+      var seg = document.getElementById('storeRankSeg');
+      if (!seg) return;
+      Array.prototype.forEach.call(seg.querySelectorAll('.seg-item'), function (it) {
+        it.addEventListener('click', function () {
+          var r = it.getAttribute('data-range');
+          if (!r || r === storeRankRange) return;
+          Array.prototype.forEach.call(seg.querySelectorAll('.seg-item'), function (x) { x.classList.remove('active'); });
+          it.classList.add('active');
+          storeRankRange = r;
+          var tb = document.getElementById('storeRankingTable');
+          if (tb) tb.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:14px 0;color:var(--text-dim);">正在加载真实数据…</td></tr>';
+          fetch(buildApiUrl(), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function (r2) { return r2.json(); })
+            .then(function (j) {
+              if (!j || j.success === false || !j.ranks || !j.ranks.storeRanking) return;
+              renderStoreRanking(j.ranks.storeRanking);
+            })
+            .catch(function () {
+              if (tb) tb.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:14px 0;color:var(--text-dim);">数据加载失败，请稍后重试</td></tr>';
+            });
+        });
+      });
+    }
+    bindStoreRankSeg();
+
     function tick() {
       tries++;
       if (D) {
@@ -2031,7 +2154,7 @@ document.getElementById('logTable').innerHTML=logTableHtml;
       }
       if (tries < 8) setTimeout(tick, 400);
     }
-    fetch(apiUrl, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+    fetch(buildApiUrl(), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || j.success === false) {

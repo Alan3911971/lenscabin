@@ -5,7 +5,7 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantScope;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.lenscabin.merchant.service.MerchantStoreRankingService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,9 +13,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.text.DecimalFormat;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -32,6 +29,10 @@ import java.util.*;
  *   <li>时间按 created_at（下单时间）归属。</li>
  * </ul>
  *
+ * <p><b>2026-12-20</b>：取数逻辑抽到 {@link MerchantStoreRankingService}，
+ * 与全渠道运营控制大屏的「门店组织」面板共用同一份实现，两处口径永久一致。
+ * 本 Controller 只保留权限判定与视图装配。
+ *
  * <p>可见范围：厂商管理员与母店（同商家最早建的 SELF 店）看全商家；二级分店看这页没有意义，
  * 直接 302 回自己门店详情，别让它们看到别家店的数据。
  */
@@ -39,17 +40,12 @@ import java.util.*;
 @RequestMapping("/merchant/store-ranking")
 public class MerchantStoreRankingController {
 
-    private static final String DEAL_IN = "'PAID','PENDING_PROCESS','PROCESSING','SHIPPED','COMPLETED'";
-    private static final DecimalFormat MONEY = new DecimalFormat("#,##0.00");
-    private static final DecimalFormat INT = new DecimalFormat("#,##0");
-    private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    private final JdbcTemplate jdbc;
     private final StoreRepository storeRepo;
+    private final MerchantStoreRankingService ranking;
 
-    public MerchantStoreRankingController(JdbcTemplate jdbc, StoreRepository storeRepo) {
-        this.jdbc = jdbc;
+    public MerchantStoreRankingController(StoreRepository storeRepo, MerchantStoreRankingService ranking) {
         this.storeRepo = storeRepo;
+        this.ranking = ranking;
     }
 
     @GetMapping("")
@@ -73,149 +69,53 @@ public class MerchantStoreRankingController {
             }
         }
 
-        int days;
-        String rangeStr;
-        String timeW;
-        switch (range) {
-            case "today":
-                days = 0;
-                rangeStr = "今日";
-                timeW = " AND created_at >= CURDATE()";
-                break;
-            case "7":
-                days = 7;
-                rangeStr = "近 7 天";
-                timeW = " AND created_at >= '" + LocalDateTime.now().minusDays(7).format(TS) + "'";
-                break;
-            case "month":
-                days = 0;
-                rangeStr = "本月";
-                timeW = " AND created_at >= DATE_FORMAT(NOW(),'%Y-%m-01')";
-                break;
-            case "all":
-                days = 0;
-                rangeStr = "全部时间";
-                timeW = "";
-                break;
-            default:
-                days = 30;
-                rangeStr = "近 30 天";
-                timeW = " AND created_at >= '" + LocalDateTime.now().minusDays(30).format(TS) + "'";
-                break;
-        }
-
-        List<Store> stores = storeRepo.findByFactoryId(factoryId);
-        List<Long> ids = new ArrayList<>();
-        for (Store s : stores) ids.add(s.getId());
-
-        Map<Long, Map<String, Object>> stats = new HashMap<>();
-        if (!ids.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (Long id : ids) {
-                if (sb.length() > 0) sb.append(',');
-                sb.append(id);
-            }
-            for (Map<String, Object> r : jdbc.queryForList(
-                    "SELECT store_id sid, COUNT(*) all_cnt,"
-                            + " SUM(CASE WHEN status IN (" + DEAL_IN + ") THEN 1 ELSE 0 END) deal_cnt,"
-                            + " IFNULL(SUM(CASE WHEN status IN (" + DEAL_IN + ") THEN total_amount ELSE 0 END),0) deal_amt,"
-                            + " SUM(CASE WHEN status IN ('REFUNDED','REFUNDING') THEN 1 ELSE 0 END) refund_cnt,"
-                            + " IFNULL(SUM(CASE WHEN status IN ('REFUNDED','REFUNDING') THEN total_amount ELSE 0 END),0) refund_amt,"
-                            + " SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END) cancel_cnt"
-                            + " FROM lc_spectacle_order WHERE store_id IN (" + sb + ")" + timeW
-                            + " GROUP BY store_id")) {
-                stats.put(((Number) r.get("sid")).longValue(), r);
-            }
-        }
+        MerchantStoreRankingService.Range rg = MerchantStoreRankingService.Range.of(range);
+        MerchantStoreRankingService.Result res = ranking.rank(factoryId, rg, false, null);
 
         List<Map<String, Object>> rows = new ArrayList<>();
-        double totalAmt = 0;
-        long totalDeal = 0, totalRefund = 0, totalCancel = 0;
-        double totalRefundAmt = 0;
-        int activeStores = 0;
-
-        for (Store s : stores) {
-            Map<String, Object> r = stats.get(s.getId());
-            long dealCnt = r == null ? 0 : num(r.get("deal_cnt")).longValue();
-            double dealAmt = r == null ? 0 : num(r.get("deal_amt")).doubleValue();
-            long refundCnt = r == null ? 0 : num(r.get("refund_cnt")).longValue();
-            double refundAmt = r == null ? 0 : num(r.get("refund_amt")).doubleValue();
-            long cancelCnt = r == null ? 0 : num(r.get("cancel_cnt")).longValue();
-            long allCnt = r == null ? 0 : num(r.get("all_cnt")).longValue();
-
+        for (MerchantStoreRankingService.Row row : res.rows) {
             Map<String, Object> it = new LinkedHashMap<>();
-            it.put("storeId", s.getId());
-            it.put("code", safeCode(s.getStoreCode()));
-            it.put("name", s.getStoreName());
-            it.put("typeLabel", com.lenscabin.merchant.config.MerchantScope.storeTypeLabel(s));
-            it.put("isMaster", MerchantScope.isMasterStore(storeRepo, s));
-            it.put("dealCnt", dealCnt);
-            it.put("dealAmt", dealAmt);
-            it.put("amtText", "¥" + MONEY.format(dealAmt));
-            it.put("avgText", dealCnt > 0 ? "¥" + MONEY.format(dealAmt / dealCnt) : "—");
-            it.put("refundCnt", refundCnt);
-            it.put("refundText", "¥" + MONEY.format(refundAmt));
-            it.put("cancelCnt", cancelCnt);
-            it.put("allCnt", allCnt);
+            it.put("storeId", row.storeId);
+            it.put("code", row.code);
+            it.put("name", row.name);
+            it.put("typeLabel", row.typeLabel);
+            it.put("isMaster", row.master);
+            it.put("dealCnt", row.dealCnt);
+            it.put("dealAmt", row.dealAmt);
+            it.put("amtText", row.amtText);
+            it.put("avgText", row.avgText);
+            it.put("refundCnt", row.refundCnt);
+            it.put("refundText", row.refundText);
+            it.put("cancelCnt", row.cancelCnt);
+            it.put("rank", row.rank);
+            it.put("share", row.share);
             rows.add(it);
-
-            totalAmt += dealAmt;
-            totalDeal += dealCnt;
-            totalRefund += refundCnt;
-            totalRefundAmt += refundAmt;
-            totalCancel += cancelCnt;
-            if (allCnt > 0) activeStores++;
-        }
-
-        // 排行：成交额降序，同额比成交单，再比门店编号；无单门店排最后但仍列出（能看到「这家还没开单」）
-        rows.sort((a, b) -> {
-            int c = Double.compare((Double) b.get("dealAmt"), (Double) a.get("dealAmt"));
-            if (c != 0) return c;
-            c = Long.compare((Long) b.get("dealCnt"), (Long) a.get("dealCnt"));
-            if (c != 0) return c;
-            return Long.compare((Long) a.get("storeId"), (Long) b.get("storeId"));
-        });
-        int rank = 0;
-        for (Map<String, Object> it : rows) {
-            rank++;
-            it.put("rank", rank);
-            double amt = (Double) it.get("dealAmt");
-            it.put("share", totalAmt > 0 ? Math.round(amt * 1000.0 / totalAmt) / 10.0 : 0);
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalAmt", "¥" + MONEY.format(totalAmt));
-        summary.put("totalDeal", INT.format(totalDeal));
-        summary.put("avg", totalDeal > 0 ? "¥" + MONEY.format(totalAmt / totalDeal) : "—");
-        summary.put("refundCnt", INT.format(totalRefund));
-        summary.put("refundAmt", "¥" + MONEY.format(totalRefundAmt));
-        summary.put("cancelCnt", INT.format(totalCancel));
-        summary.put("storeCount", stores.size());
-        summary.put("activeStores", activeStores);
+        summary.put("totalAmt", res.totalAmtText());
+        summary.put("totalDeal", res.totalDealText());
+        summary.put("avg", res.avgText());
+        summary.put("refundCnt", res.totalRefundText());
+        summary.put("refundAmt", res.totalRefundAmtText());
+        summary.put("cancelCnt", res.totalCancelText());
+        summary.put("storeCount", res.storeCount);
+        summary.put("activeStores", res.activeStores);
 
         model.addAttribute("pageTitle", "门店业绩排行");
-        model.addAttribute("range", range);
-        model.addAttribute("rangeStr", rangeStr);
+        model.addAttribute("range", rg.key());
+        model.addAttribute("rangeStr", res.rangeLabel);
         model.addAttribute("summary", summary);
         model.addAttribute("rows", rows);
         model.addAttribute("empty", rows.isEmpty());
         // 指标卡（2026-12-17 列表页标准块）：口径为所选时段商家全量门店聚合（同 summary，不受排行排序影响）
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("成交额（" + rangeStr + "）", summary.get("totalAmt"), "accent"),
+                ListStats.stat("成交额（" + res.rangeLabel + "）", summary.get("totalAmt"), "accent"),
                 ListStats.stat("成交单", summary.get("totalDeal")),
-                ListStats.stat("有业绩门店", activeStores + " / " + stores.size(), "ok"),
-                ListStats.stat("退款单", summary.get("refundCnt") + " 单", totalRefund > 0 ? "warn" : ""),
+                ListStats.stat("有业绩门店", res.activeStores + " / " + res.storeCount, "ok"),
+                ListStats.stat("退款单", summary.get("refundCnt") + " 单", res.totalRefund > 0 ? "warn" : ""),
                 ListStats.stat("已取消", summary.get("cancelCnt") + " 单")
         ));
         return "store-ranking";
-    }
-
-
-    private static String safeCode(String code) {
-        return code == null || code.trim().isEmpty() ? "—" : code.trim();
-    }
-
-    private static Number num(Object o) {
-        return o == null ? 0 : (Number) o;
     }
 }

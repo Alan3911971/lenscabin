@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.MerchantStoreRankingService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,9 +32,11 @@ import java.util.*;
 public class MerchantBoardStatsController {
 
     private final JdbcTemplate jdbc;
+    private final MerchantStoreRankingService storeRanking;
 
-    public MerchantBoardStatsController(JdbcTemplate jdbc) {
+    public MerchantBoardStatsController(JdbcTemplate jdbc, MerchantStoreRankingService storeRanking) {
         this.jdbc = jdbc;
+        this.storeRanking = storeRanking;
     }
 
     private static final DecimalFormat AMT = new DecimalFormat("#,##0.00");
@@ -43,11 +46,13 @@ public class MerchantBoardStatsController {
     private static final SimpleDateFormat FULL = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
     @GetMapping("/stats")
-    public Map<String, Object> stats(@RequestParam(value = "storeId", required = false) Long storeIdParam) {
+    public Map<String, Object> stats(@RequestParam(value = "storeId", required = false) Long storeIdParam,
+                                     @RequestParam(value = "range", required = false, defaultValue = "30") String range) {
         return statsFor(MerchantSessionUtils.currentFactoryId(),
                 MerchantSessionUtils.currentRole(),
                 MerchantSessionUtils.currentStoreId(),
-                storeIdParam);
+                storeIdParam,
+                range);
     }
 
     /** 本店是否该商家的母店（同 factory 下最早创建的 SELF 门店），判据与 MerchantScope.isMasterStore 一致 */
@@ -90,6 +95,15 @@ public class MerchantBoardStatsController {
      */
     public Map<String, Object> statsFor(Long factoryId, String role, Long sessionStoreId,
                                         Long storeIdParam) {
+        return statsFor(factoryId, role, sessionStoreId, storeIdParam, "30");
+    }
+
+    /**
+     * 2026-12-20 新增 range 参数：门店业绩排行的时间维度（今日/7天/30天/本月/全部）。
+     * 旧签名保留为重载，App 端调用不受影响。
+     */
+    public Map<String, Object> statsFor(Long factoryId, String role, Long sessionStoreId,
+                                        Long storeIdParam, String range) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
             if (factoryId == null) {
@@ -1046,6 +1060,51 @@ public class MerchantBoardStatsController {
             // 库存预警：空列表是有意义的真实结果（真的没有低库存商品），不要退化成 null
             ranks.put("stockAlert", stockAlert);
             ranks.put("stockAlertDetail", stockAlert);
+
+            // ---------- 门店业绩排行（完整表，2026-12-20 并入大屏） ----------
+            // 与独立页 /merchant/store-ranking 共用 MerchantStoreRankingService，两处口径永远一致。
+            // 独立页那套 SQL 原本内联在 Controller 里，这里若另写一份必然漂，故统一走共享服务。
+            Map<String, Object> storeRankingFull = new LinkedHashMap<>();
+            try {
+                MerchantStoreRankingService.Range rg = MerchantStoreRankingService.Range.of(range);
+                MerchantStoreRankingService.Result sr = storeRanking.rank(factoryId, rg, single, targetStore);
+                List<Object> srRows = new ArrayList<>();
+                for (MerchantStoreRankingService.Row row : sr.rows) {
+                    Map<String, Object> one = new LinkedHashMap<>();
+                    one.put("rank", row.rank);
+                    one.put("storeId", row.storeId);
+                    one.put("code", row.code);
+                    one.put("name", row.name);
+                    one.put("typeLabel", row.typeLabel);
+                    one.put("master", row.master);
+                    one.put("dealCnt", row.dealCnt);
+                    one.put("amtText", row.amtText);
+                    one.put("avgText", row.avgText);
+                    one.put("refundCnt", row.refundCnt);
+                    one.put("refundText", row.refundText);
+                    one.put("cancelCnt", row.cancelCnt);
+                    one.put("share", row.share);
+                    srRows.add(one);
+                }
+                storeRankingFull.put("range", rg.key());
+                storeRankingFull.put("rangeLabel", sr.rangeLabel);
+                storeRankingFull.put("rows", srRows);
+                storeRankingFull.put("totalAmt", sr.totalAmtText());
+                storeRankingFull.put("totalDeal", sr.totalDealText());
+                storeRankingFull.put("avg", sr.avgText());
+                storeRankingFull.put("refundCnt", sr.totalRefundText());
+                storeRankingFull.put("refundAmt", sr.totalRefundAmtText());
+                storeRankingFull.put("cancelCnt", sr.totalCancelText());
+                storeRankingFull.put("storeCount", sr.storeCount);
+                storeRankingFull.put("activeStores", sr.activeStores);
+            } catch (Exception e) {
+                // 取数失败照实空态，不回落演示数字
+                storeRankingFull.put("range", range);
+                storeRankingFull.put("rangeLabel", "");
+                storeRankingFull.put("rows", new ArrayList<>());
+                storeRankingFull.put("error", String.valueOf(e.getMessage()));
+            }
+            ranks.put("storeRanking", storeRankingFull);
 
             // Agent 任务台账（lc_agent_task，后台「数字员工」功能写入）
             List<Map<String, Object>> ats = jdbc.queryForList(
