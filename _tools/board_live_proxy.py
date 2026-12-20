@@ -70,7 +70,7 @@ def ensure_login():
         return login()
 
 
-def _inject_autoclick(data, target):
+def _inject_autoclick(data, target, scroll_to=""):
     """在 HTML 末尾注入确定性自动点击脚本 + 顶部状态条。"""
     try:
         html = data.decode("utf-8")
@@ -103,6 +103,15 @@ window.addEventListener('load',function(){ setTimeout(go,600); });
 })();
 </script>"""
     script = tpl % {"TARGET": target}
+    if scroll_to:
+        script += """<script>
+window.addEventListener('load',function(){
+  setTimeout(function(){
+    var el=document.getElementById('%s');
+    if(el){ var p=el.closest('.panel'); if(p) p.scrollIntoView({block:'center'}); else el.scrollIntoView({block:'center'}); }
+  },1500);
+});
+</script>""" % scroll_to
     idx = html.lower().rfind("</body>")
     if idx >= 0:
         html = html[:idx] + script + html[idx:]
@@ -178,10 +187,13 @@ class Handler(BaseHTTPRequestHandler):
 
         # ?lc_autoclick=<data-tab> 注入确定性自动点击 + 状态读回,
         # 避免坐标点击误差, 让浏览器自己点中精确 DOM 元素
-        if method == "GET" and "lc_autoclick=" in (qs or "") and "html" in (ctype or "").lower():
-            m = re.search(r"lc_autoclick=([a-zA-Z0-9_-]+)", qs)
-            target = m.group(1) if m else ""
-            data = _inject_autoclick(data, target)
+        # ?lc_scroll=<element-id> 额外滚动定位到指定元素(截图取证用)
+        if method == "GET" and "html" in (ctype or "").lower():
+            m = re.search(r"lc_autoclick=([a-zA-Z0-9_-]+)", qs or "")
+            ms = re.search(r"lc_scroll=([a-zA-Z0-9_-]+)", qs or "")
+            if m or ms:
+                data = _inject_autoclick(data, m.group(1) if m else "",
+                                         ms.group(1) if ms else "")
 
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
