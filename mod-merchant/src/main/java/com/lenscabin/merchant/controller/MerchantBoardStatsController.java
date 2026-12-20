@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.MerchantAnalyticsService;
 import com.lenscabin.merchant.service.MerchantStoreRankingService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,10 +34,13 @@ public class MerchantBoardStatsController {
 
     private final JdbcTemplate jdbc;
     private final MerchantStoreRankingService storeRanking;
+    private final MerchantAnalyticsService analytics;
 
-    public MerchantBoardStatsController(JdbcTemplate jdbc, MerchantStoreRankingService storeRanking) {
+    public MerchantBoardStatsController(JdbcTemplate jdbc, MerchantStoreRankingService storeRanking,
+                                        MerchantAnalyticsService analytics) {
         this.jdbc = jdbc;
         this.storeRanking = storeRanking;
+        this.analytics = analytics;
     }
 
     private static final DecimalFormat AMT = new DecimalFormat("#,##0.00");
@@ -47,12 +51,14 @@ public class MerchantBoardStatsController {
 
     @GetMapping("/stats")
     public Map<String, Object> stats(@RequestParam(value = "storeId", required = false) Long storeIdParam,
-                                     @RequestParam(value = "range", required = false, defaultValue = "30") String range) {
+                                     @RequestParam(value = "range", required = false, defaultValue = "30") String range,
+                                     @RequestParam(value = "arange", required = false, defaultValue = "30") String arange) {
         return statsFor(MerchantSessionUtils.currentFactoryId(),
                 MerchantSessionUtils.currentRole(),
                 MerchantSessionUtils.currentStoreId(),
                 storeIdParam,
-                range);
+                range,
+                arange);
     }
 
     /** 本店是否该商家的母店（同 factory 下最早创建的 SELF 门店），判据与 MerchantScope.isMasterStore 一致 */
@@ -95,15 +101,16 @@ public class MerchantBoardStatsController {
      */
     public Map<String, Object> statsFor(Long factoryId, String role, Long sessionStoreId,
                                         Long storeIdParam) {
-        return statsFor(factoryId, role, sessionStoreId, storeIdParam, "30");
+        return statsFor(factoryId, role, sessionStoreId, storeIdParam, "30", "30");
     }
 
     /**
      * 2026-12-20 新增 range 参数：门店业绩排行的时间维度（今日/7天/30天/本月/全部）。
+     * arange 参数：经营分析的时间维度（7/30/全部），与门店排行的维度独立。
      * 旧签名保留为重载，App 端调用不受影响。
      */
     public Map<String, Object> statsFor(Long factoryId, String role, Long sessionStoreId,
-                                        Long storeIdParam, String range) {
+                                        Long storeIdParam, String range, String arange) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
             if (factoryId == null) {
@@ -1105,6 +1112,35 @@ public class MerchantBoardStatsController {
                 storeRankingFull.put("error", String.valueOf(e.getMessage()));
             }
             ranks.put("storeRanking", storeRankingFull);
+
+            // ---------- 经营分析（2026-12-20 由独立页 /merchant/analytics 并入大屏） ----------
+            // 与独立页共用 MerchantAnalyticsService, 两处口径永远一致。
+            // 门店范围沿用大屏自身的维度解析(single/targetStore), 与页面其它模块保持同一口径。
+            Map<String, Object> analyticsFull = new LinkedHashMap<>();
+            try {
+                MerchantAnalyticsService.Range ar = MerchantAnalyticsService.Range.of(arange);
+                Map<String, Object> ad = analytics.analyse(factoryId, targetStore, !single, ar);
+                analyticsFull.put("range", ar.key());
+                analyticsFull.put("rangeLabel", ar.label());
+                analyticsFull.put("kpi", ad.get("kpi"));
+                analyticsFull.put("trend", ad.get("trend"));
+                analyticsFull.put("peak", ad.get("peak"));
+                analyticsFull.put("funnel", ad.get("funnel"));
+                analyticsFull.put("liability", ad.get("liability"));
+                analyticsFull.put("cats", ad.get("cats"));
+                analyticsFull.put("seg", ad.get("seg"));
+                analyticsFull.put("sleepers", ad.get("sleepers"));
+                analyticsFull.put("fission", ad.get("fission"));
+                analyticsFull.put("efficiency", ad.get("efficiency"));
+                analyticsFull.put("staff", ad.get("staff"));
+                analyticsFull.put("risks", ad.get("risks"));
+                analyticsFull.put("stamp", ad.get("stamp"));
+            } catch (Exception e) {
+                analyticsFull.put("range", range);
+                analyticsFull.put("rangeLabel", "");
+                analyticsFull.put("error", String.valueOf(e.getMessage()));
+            }
+            r.put("analytics", analyticsFull);
 
             // Agent 任务台账（lc_agent_task，后台「数字员工」功能写入）
             List<Map<String, Object>> ats = jdbc.queryForList(

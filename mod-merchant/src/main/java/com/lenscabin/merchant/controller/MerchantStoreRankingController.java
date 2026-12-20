@@ -5,6 +5,7 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantScope;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.MerchantAnalyticsService;
 import com.lenscabin.merchant.service.MerchantStoreRankingService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -22,7 +23,7 @@ import java.util.*;
  * 没有一张能把母店、二级分店放在一起按业绩排的表。865 母店要看 866 这类二级店
  * 贡献多少单、多少钱，只能靠肉眼看订单列表数，数不出来。
  *
- * <p>口径与 {@link MerchantAnalyticsController} 保持一致，避免同一个「成交额」两处数不一样：
+ * <p>口径与 {@link MerchantAnalyticsService} 保持一致，避免同一个「成交额」两处数不一样：
  * <ul>
  *   <li>成交 = PAID / PENDING_PROCESS / PROCESSING / SHIPPED / COMPLETED，不含 PENDING、CANCELLED、REFUNDED、REFUNDING；</li>
  *   <li>退款单 = REFUNDED / REFUNDING（退款额单列，不冲减成交额）；</li>

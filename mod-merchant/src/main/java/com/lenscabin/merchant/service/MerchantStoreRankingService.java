@@ -19,7 +19,7 @@ import java.util.*;
  * 同一个「成交额」在两处数不一样，正是这个模块最初被单独抽页要解决的问题。
  * 所以把取数与排序统一收进本 Service，独立页与大屏都调它，两处口径永远一致。
  *
- * <p><b>成交口径</b>（与 {@code MerchantAnalyticsController} 保持一致）：
+ * <p><b>成交口径</b>（与 {@link MerchantAnalyticsService} 保持一致）：
  * <ul>
  *   <li>成交 = PAID / PENDING_PROCESS / PROCESSING / SHIPPED / COMPLETED，
  *       不含 PENDING、CANCELLED、REFUNDED、REFUNDING；</li>

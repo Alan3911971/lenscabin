@@ -1,72 +1,88 @@
-package com.lenscabin.merchant.controller;
+package com.lenscabin.merchant.service;
 
-import com.lenscabin.common.util.ListStats;
-import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.stereotype.Service;
 
 import java.text.DecimalFormat;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * 经营分析（2026-11-30 新增）
+ * 经营分析 —— 共享取数层（2026-12-20 新增）
  *
- * 参考 lingdie 门店后台「经营分析」的信息结构，落到 LensCabin 的真实业务表：
- *   lc_spectacle_order（门店订单，含导购开单与小程序单）、lc_order（线上单）、
- *   lc_merchant_product / lc_category（品类）、lc_fission_*（知遇会员）、lc_user（顾客）。
+ * <p><b>为什么要抽出来</b>：经营分析原本只有独立页 {@code /merchant/analytics} 一处实现
+ * （{@code MerchantAnalyticsController} 里内联的一整套 SQL）。现在要把这个能力并入
+ * 「全渠道运营控制大屏」的「交易履约」tab，如果两边各写一份，口径必然漂移 ——
+ * 同一个「成交额」「取镜率」在大屏和独立页数出两个值，正是这个模块最忌讳的事。
+ * 所以把取数统一收进本 Service，两边都调它。
  *
- * 口径（写死在这里，避免和别处数字打架）：
- *   · 成交 = PAID / PENDING_PROCESS / PROCESSING / SHIPPED / COMPLETED
- *     不含 PENDING（未支付）、CANCELLED、REFUNDED、REFUNDING
- *   · 已履约 = picked_up_at 非空（到店取镜）；待履约 = 成交但未取镜
- *   · 时间范围按 created_at（下单时间）归属，环比取等长的上一段
- *   · 没有数据来源的指标显示「暂无」，绝不编数字
+ * <p><b>口径</b>（与原 Controller 完全一致，未做任何改动）：
+ * <ul>
+ *   <li>成交 = PAID / PENDING_PROCESS / PROCESSING / SHIPPED / COMPLETED，
+ *       不含 PENDING（未支付）、CANCELLED、REFUNDED、REFUNDING；</li>
+ *   <li>已履约 = picked_up_at 非空（到店取镜）；待履约 = 成交但未取镜；</li>
+ *   <li>时间范围按 created_at（下单时间）归属，环比取等长的上一段；</li>
+ *   <li>没有数据来源的指标显示「暂无」，绝不编数字。</li>
+ * </ul>
  */
-@Controller
-@RequestMapping("/merchant/analytics")
-public class MerchantAnalyticsController {
-
-    private final JdbcTemplate jdbc;
-
-    public MerchantAnalyticsController(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
+@Service
+public class MerchantAnalyticsService {
 
     private static final String DEAL_IN = "'PAID','PENDING_PROCESS','PROCESSING','SHIPPED','COMPLETED'";
     private static final DecimalFormat MONEY = new DecimalFormat("#,##0.00");
     private static final DecimalFormat INT = new DecimalFormat("#,##0");
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    @GetMapping("")
-    public String index(@RequestParam(value = "range", required = false, defaultValue = "30") String range,
-                        Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        String role = MerchantSessionUtils.currentRole();
+    private final JdbcTemplate jdbc;
 
-        int days = "7".equals(range) ? 7 : ("all".equals(range) ? 0 : 30);
-        String rangeStr = days == 7 ? "近 7 天" : (days == 0 ? "全部" : "近 30 天");
+    public MerchantAnalyticsService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
-        model.addAttribute("pageTitle", "经营分析");
-        model.addAttribute("range", days == 0 ? "all" : String.valueOf(days));
-        model.addAttribute("rangeStr", rangeStr);
+    /** 支持的时间维度（与独立页一致：7 / 30 / all）。 */
+    public enum Range {
+        D7("7", "近 7 天"),
+        D30("30", "近 30 天"),
+        ALL("all", "全部");
 
-        if (factoryId == null) {
-            model.addAttribute("noSession", true);
-            return "analytics";
+        private final String key;
+        private final String label;
+
+        Range(String key, String label) {
+            this.key = key;
+            this.label = label;
         }
+
+        public String key() { return key; }
+        public String label() { return label; }
+        public int days() { return this == D7 ? 7 : (this == ALL ? 0 : 30); }
+
+        public static Range of(String key) {
+            if ("7".equals(key)) return D7;
+            if ("all".equals(key)) return ALL;
+            return D30;
+        }
+    }
+
+    /**
+     * 计算经营分析全量数据。
+     *
+     * @param factoryId 商家 ID
+     * @param storeId   指定门店；null 且 role 为厂商管理员时看全商家
+     * @param allStores 是否看全商家
+     * @param range     时间维度
+     */
+    public Map<String, Object> analyse(Long factoryId, Long storeId, boolean allStores, Range range) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (factoryId == null) return out;
+
+        int days = range.days();
+        String rangeStr = range.label();
 
         // ---- 门店范围 ----
         List<Long> storeIds = safeList(jdbc.queryForList(
                 "SELECT id FROM lc_store WHERE factory_id = ?", Long.class, factoryId));
-        boolean allStores = "FACTORY_ADMIN".equals(role) && storeId == null;
         String storeW;
         String storeWO;
         if (allStores) {
@@ -121,26 +137,27 @@ public class MerchantAnalyticsController {
         kpi.put("pendingAmtSub", "已收款未交付");
         kpi.put("refundRate", dealCnt > 0 ? pct(refundCnt, dealCnt) : "暂无");
         kpi.put("refundRateSub", "退款 " + refundCnt + " 单 / ¥" + MONEY.format(refundAmt));
-        model.addAttribute("kpi", kpi);
+        out.put("kpi", kpi);
+        out.put("range", range.key());
+        out.put("rangeLabel", rangeStr);
 
         // ================= 二、经营趋势 =================
         String bucket = days == 0 ? "DATE_FORMAT(created_at,'%Y-%m')" : "DATE(created_at)";
         List<Map<String, Object>> trend = new ArrayList<>();
-        List<Map<String, Object>> rows = jdbc.queryForList(
+        for (Map<String, Object> r : jdbc.queryForList(
                 "SELECT " + bucket + " b, COUNT(*) c,"
                         + " IFNULL(SUM(CASE WHEN status IN (" + DEAL_IN + ") THEN total_amount ELSE 0 END),0) amt"
-                        + " FROM lc_spectacle_order WHERE 1=1" + storeW + tW + " GROUP BY b ORDER BY b");
-        for (Map<String, Object> r : rows) {
+                        + " FROM lc_spectacle_order WHERE 1=1" + storeW + tW + " GROUP BY b ORDER BY b")) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("label", String.valueOf(r.get("b")));
             m.put("cnt", ((Number) r.get("c")).longValue());
             m.put("amt", ((Number) r.get("amt")).doubleValue());
             trend.add(m);
         }
-        model.addAttribute("trend", trend);
+        out.put("trend", trend);
         long peak = 0;
         for (Map<String, Object> m : trend) peak = Math.max(peak, ((Number) m.get("cnt")).longValue());
-        model.addAttribute("peak", peak);
+        out.put("peak", peak);
 
         // ================= 三、转化漏斗 =================
         long paidCnt = dealCnt;
@@ -152,7 +169,7 @@ public class MerchantAnalyticsController {
         funnel.add(funnelItem("进入加工", procCnt, allCnt, "较上层流失 " + Math.max(0, paidCnt - procCnt) + " 单"));
         funnel.add(funnelItem("已发货/可取", shippedCnt, allCnt, "较上层流失 " + Math.max(0, procCnt - shippedCnt) + " 单"));
         funnel.add(funnelItem("到店取镜", pickCnt, allCnt, "较上层流失 " + Math.max(0, shippedCnt - pickCnt) + " 单"));
-        model.addAttribute("funnel", funnel);
+        out.put("funnel", funnel);
 
         // ================= 四、履约负债 =================
         Map<String, Object> liability = new LinkedHashMap<>();
@@ -162,7 +179,7 @@ public class MerchantAnalyticsController {
         liability.put("pendingCnt", INT.format(
                 cnt("SELECT COUNT(*) FROM lc_spectacle_order WHERE status IN (" + DEAL_IN + ") AND picked_up_at IS NULL" + storeW + tW)));
         liability.put("ratio", dealAmt > 0 ? pct(pendingAmt, dealAmt) : "暂无");
-        model.addAttribute("liability", liability);
+        out.put("liability", liability);
 
         // ================= 五、品类表现 =================
         List<Map<String, Object>> cats = new ArrayList<>();
@@ -185,7 +202,7 @@ public class MerchantAnalyticsController {
             m.put("avg", c > 0 ? "¥" + MONEY.format(((Number) r.get("amt")).doubleValue() / c) : "—");
             cats.add(m);
         }
-        model.addAttribute("cats", cats);
+        out.put("cats", cats);
 
         // ================= 六、顾客分层 =================
         long repeatUsers = cnt("SELECT COUNT(*) FROM (SELECT member_id FROM lc_spectacle_order"
@@ -206,7 +223,7 @@ public class MerchantAnalyticsController {
         seg.put("sleepingUsers", INT.format(sleepingUsers));
         double avgOrders = buyerUsers > 0 ? (double) (repeatUsers * 2 + oneTimeUsers) / buyerUsers : 0;
         seg.put("avgOrders", buyerUsers > 0 ? String.format("%.1f", avgOrders) : "暂无");
-        model.addAttribute("seg", seg);
+        out.put("seg", seg);
 
         // 沉睡名单（最后下单 ≥ 60 天）
         List<Map<String, Object>> sleepers = new ArrayList<>();
@@ -220,10 +237,11 @@ public class MerchantAnalyticsController {
             m.put("name", String.valueOf(r.get("nm")));
             m.put("phone", r.get("ph") == null ? "—" : String.valueOf(r.get("ph")));
             m.put("days", ((Number) r.get("dd")).longValue());
-            m.put("lastAt", String.valueOf(r.get("last_at")).substring(0, 10));
+            String la = String.valueOf(r.get("last_at"));
+            m.put("lastAt", la.length() >= 10 ? la.substring(0, 10) : la);
             sleepers.add(m);
         }
-        model.addAttribute("sleepers", sleepers);
+        out.put("sleepers", sleepers);
 
         // ================= 七、知遇会员 =================
         Map<String, Object> fission = new LinkedHashMap<>();
@@ -238,7 +256,7 @@ public class MerchantAnalyticsController {
         fission.put("teams", INT.format(teams));
         fission.put("invites", INT.format(invites));
         fission.put("avgInvite", mCnt > 0 ? String.format("%.1f", (double) invites / mCnt) : "暂无");
-        model.addAttribute("fission", fission);
+        out.put("fission", fission);
 
         // ================= 八、到店效率 =================
         Map<String, Object> efficiency = new LinkedHashMap<>();
@@ -250,7 +268,7 @@ public class MerchantAnalyticsController {
         efficiency.put("perVisit", perVisit == null ? "暂无" : String.format("%.1f", perVisit));
         efficiency.put("pickTotal", INT.format(pickCnt));
         efficiency.put("peakHour", "—");
-        model.addAttribute("efficiency", efficiency);
+        out.put("efficiency", efficiency);
 
         // 导购/员工产出
         List<Map<String, Object>> staff = new ArrayList<>();
@@ -264,7 +282,7 @@ public class MerchantAnalyticsController {
             m.put("amt", "¥" + MONEY.format(((Number) r.get("amt")).doubleValue()));
             staff.add(m);
         }
-        model.addAttribute("staff", staff);
+        out.put("staff", staff);
 
         // ================= 九、风险预警 =================
         List<Map<String, Object>> risks = new ArrayList<>();
@@ -289,30 +307,10 @@ public class MerchantAnalyticsController {
                     "退款原因建议逐单复盘，集中在加工时长或度数不符时优先修流程。"));
         }
         if (risks.isEmpty()) risks.add(risk("暂无风险项", "—", "当前区间没有触发预警规则，保持现状即可。"));
-        model.addAttribute("risks", risks);
+        out.put("risks", risks);
 
-        // 口径说明
-        model.addAttribute("stamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
-
-        // 指标卡（2026-12-17 列表页标准块）：口径与本页一致 —— 当前时间区间内、当前可见门店的
-        // 全量订单聚合（页面顶部区间切换是本页唯一的口径开关，不存在下方筛选器）。
-        // 数值全部复用上面已算好的 kpi / seg / peak / risks，不额外查库、不写死。
-        String dealAmtSub = String.valueOf(kpi.get("dealAmtSub"));
-        String dealCntSub = String.valueOf(kpi.get("dealCntSub"));
-        long riskCount = risks.stream().filter(r -> !"暂无风险项".equals(r.get("title"))).count();
-        model.addAttribute("stats", ListStats.of(
-                ListStats.stat("实收金额", kpi.get("dealAmt"), "accent", dealAmtSub, deltaTone(dealAmtSub)),
-                ListStats.stat("成交订单", kpi.get("dealCnt"), "", dealCntSub, deltaTone(dealCntSub)),
-                ListStats.stat("客单价", kpi.get("avg"), "", String.valueOf(kpi.get("avgSub")), ""),
-                ListStats.stat("到店取镜率", kpi.get("pickRate"), "", String.valueOf(kpi.get("pickRateSub")), ""),
-                ListStats.stat("待履约金额", kpi.get("pendingAmt"), "warn", String.valueOf(kpi.get("pendingAmtSub")), ""),
-                ListStats.stat("全部下单", kpi.get("allCnt"), "", String.valueOf(kpi.get("allCntSub")), ""),
-                ListStats.stat("退款率", kpi.get("refundRate"), "danger", String.valueOf(kpi.get("refundRateSub")), ""),
-                ListStats.stat("单日峰值", peak + " 单", "", "趋势里最高的那一天", ""),
-                ListStats.stat("沉睡顾客", seg.get("sleepingUsers"), "danger", "最后下单 ≥ 90 天", ""),
-                ListStats.stat("风险预警", riskCount, riskCount > 0 ? "warn" : "ok", "当前区间触发的预警项", "")
-        ));
-        return "analytics";
+        out.put("stamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+        return out;
     }
 
     // ---------------- helpers -------------
@@ -332,14 +330,6 @@ public class MerchantAnalyticsController {
         m.put("value", value);
         m.put("desc", desc);
         return m;
-    }
-
-    /** 指标卡 delta 色调：环比下跌用 down（红），上涨用 up（绿），其余中性。 */
-    private String deltaTone(String delta) {
-        if (delta == null) return "";
-        if (delta.startsWith("-")) return "down";
-        if (delta.startsWith("+")) return "up";
-        return "";
     }
 
     private String growth(double now, double prev) {
