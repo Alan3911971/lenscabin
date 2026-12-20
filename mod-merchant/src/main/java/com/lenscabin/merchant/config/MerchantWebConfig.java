@@ -115,6 +115,15 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
         // 静态资源/favicon 直接放行（防御性，与 addResourceHandlers 双重保险）
         if (uri.startsWith("/static/") || uri.startsWith("/favicon.ico")
                 || uri.startsWith("/merchant/ai-files/")) return true;
+        // 已迁移路由 → 导到新位置（2026-12-20 经营分析并入大屏「交易履约」tab）
+        // 老链接不该让人撞一堵墙, 直接送到功能的新家。
+        // 注意必须放在登录校验之后：未登录用户若先跳大屏, 会被大屏的登录拦截再弹回,
+        // 形成「跳来跳去」的循环。
+        if (uri.equals("/merchant/analytics")
+                && request.getSession().getAttribute("merchantUser") != null) {
+            response.sendRedirect("/merchant/board/fullscreen");
+            return false;
+        }
         Object user = request.getSession().getAttribute("merchantUser");
         if (user == null) {
             // 接口请求不能 302 到登录页：前端 fetch 会拿到登录页 HTML，
