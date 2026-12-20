@@ -113,6 +113,9 @@ public class FissionMemberService {
         BigDecimal l2 = plan != null && plan.getLevel2Rate() != null ? plan.getLevel2Rate() : DEFAULT_L2;
 
         FissionMemberDetail d = new FissionMemberDetail();
+        d.fissionMemberId = m.getId();
+        d.userId = m.getUserId();
+        d.storeId = storeId;
         d.planName = plan != null ? plan.getTitle() : "知遇会员";
         d.joinedAt = m.getJoinedAt();
         d.balance = m.getBalance() == null ? BigDecimal.ZERO : m.getBalance();
@@ -127,6 +130,7 @@ public class FissionMemberService {
 
         StoreMember sm = storeMemberRepo.findByStoreIdAndUserId(storeId, m.getUserId()).orElse(null);
         if (sm != null) {
+            d.memberId = sm.getId();           // 会员档案 id → 跳档案页
             d.name = sm.getName();
             d.phone = sm.getPhone();
         } else {
@@ -147,6 +151,9 @@ public class FissionMemberService {
             row.pct = (seq % 2 == 1) ? l1 : l2;
             BigDecimal amt = r.getRewardAmount() == null ? BigDecimal.ZERO : r.getRewardAmount();
             row.amount = amt;
+            row.orderId = r.getOrderId();
+            row.createdAt = r.getCreatedAt();
+            row.status = r.getStatus();
             ledger.add(row);
             directEarned = directEarned.add(amt);
         }
@@ -157,10 +164,19 @@ public class FissionMemberService {
         // 到店消费：该会员已支付/已发货/已完成订单总额（业务口径，可调）
         List<Order> orders = orderRepo.findByUserIdAndStatusIn(m.getUserId(), PAID_STATUSES);
         BigDecimal consumed = BigDecimal.ZERO;
+        List<FissionMemberDetail.OrderRow> orderRows = new ArrayList<>();
         for (Order o : orders) {
             consumed = consumed.add(o.getTotalAmount() == null ? BigDecimal.ZERO : o.getTotalAmount());
+            FissionMemberDetail.OrderRow or = new FissionMemberDetail.OrderRow();
+            or.id = o.getId();
+            or.orderNo = o.getOrderNo();
+            or.totalAmount = o.getTotalAmount();
+            or.status = o.getStatus();
+            or.payTime = o.getPayTime();
+            orderRows.add(or);
         }
         d.consumed = consumed;
+        d.orders = orderRows;
 
         // 提现记录（仅本店）
         List<FissionWithdraw> wds = withdrawRepo.findByUserIdOrderByCreatedAtDesc(m.getUserId());
@@ -168,6 +184,7 @@ public class FissionMemberService {
         for (FissionWithdraw w : wds) {
             if (w.getStoreId() != null && !w.getStoreId().equals(storeId)) continue;
             FissionMemberDetail.WithdrawRow wr = new FissionMemberDetail.WithdrawRow();
+            wr.id = w.getId();                 // 就地审核用
             wr.amount = w.getAmount();
             wr.feeAmount = w.getFeeAmount();
             wr.status = w.getStatus();

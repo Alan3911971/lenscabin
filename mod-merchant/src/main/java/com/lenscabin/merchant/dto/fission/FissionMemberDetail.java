@@ -13,6 +13,12 @@ import java.util.List;
  * 提现：会员在「我的钱包」发起，门店审核通过后由微信商家账号转账给用户。
  */
 public class FissionMemberDetail {
+    // —— 可继续操作所需的关联 id ——
+    public Long memberId;                      // 会员档案 id（lc_store_member.id）→ 跳会员档案
+    public Long fissionMemberId;               // 入会会员 id（lc_fission_member.id）
+    public Long userId;                        // 站点用户 id
+    public Long storeId;                       // 门店 id
+
     public String name;
     public String phone;
     public String planName;
@@ -31,19 +37,32 @@ public class FissionMemberDetail {
     public boolean returnedCost;               // 是否已回本（直推≥2 且 直推已得≥入会价）
     public List<RewardRow> rewardLedger;
     public List<WithdrawRow> withdraws;
+    public List<OrderRow> orders;              // 逐笔到店订单（下钻用）
 
     public static class RewardRow {
         public int seq;                        // 第 N 人
         public BigDecimal pct;                 // 该笔比例（odd→level1Rate / even→level2Rate）
         public BigDecimal amount;              // 该笔金额
+        public Long orderId;                   // 关联订单 id（下钻用）
+        public LocalDateTime createdAt;        // 结算时间
+        public String status;                  // 奖励状态
     }
 
     public static class WithdrawRow {
+        public Long id;                        // 提现 id（就地审核用）
         public BigDecimal amount;
         public BigDecimal feeAmount;
         public String status;
         public String realName;
         public LocalDateTime paidAt;
         public LocalDateTime createdAt;
+    }
+
+    public static class OrderRow {
+        public Long id;                        // 订单 id
+        public String orderNo;                 // 订单号
+        public BigDecimal totalAmount;         // 订单金额
+        public String status;                  // 订单状态
+        public LocalDateTime payTime;          // 支付时间
     }
 }
