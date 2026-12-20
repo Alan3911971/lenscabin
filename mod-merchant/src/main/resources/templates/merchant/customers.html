@@ -13,13 +13,63 @@
   </div>
 </div>
 
+<!-- ===== 2026-12-20 像素君：会员数据页内 Tab（会员列表 / 新增会员）· 青绿 v3 主题 ===== -->
+<style>
+  .mem-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border,#E4E7EC);margin:2px 0 18px}
+  .mem-tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 20px;font-size:14px;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+  .mem-tab:hover{color:var(--accent-text);background:var(--accent-hover,rgba(14,122,107,.10))}
+  .mem-tab.active{color:var(--accent-text);font-weight:600;border-bottom-color:var(--accent)}
+  .mem-tab i{font-size:13px}
+
+  .mem-add-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+  @media(max-width:991.98px){.mem-add-layout{grid-template-columns:1fr}}
+  .mem-card{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:10px;overflow:hidden}
+  .mem-card-hd{padding:18px 22px;border-bottom:1px solid var(--border,#E4E7EC);background:var(--brand-softer,#F3FAF8)}
+  .mem-card-hd h3{margin:0;font-size:16px;font-weight:700;color:var(--text)}
+  .mem-card-hd p{margin:6px 0 0;font-size:13px;color:var(--text-3)}
+  .mem-card-hd h3 i{color:var(--accent);margin-right:8px}
+  .mem-card-bd{padding:22px}
+  .mem-section-lbl{font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--accent-text);margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--brand-soft,#E9F5F2)}
+  .mem-field{margin-bottom:18px}
+  .mem-field:last-child{margin-bottom:0}
+  .mem-field label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:7px}
+  .mem-field .req{color:#D92D20;margin-left:2px}
+  .mem-field .opt{font-size:11px;font-weight:400;color:var(--text-3);background:var(--surface-2,#F7FAF9);border:1px solid var(--border,#E4E7EC);border-radius:4px;padding:1px 6px;margin-left:6px}
+  .mem-input{display:block;width:100%;max-width:460px;height:40px;padding:0 12px;font-size:14px;color:var(--text);background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:7px;outline:none;transition:border-color .15s,box-shadow .15s}
+  .mem-input::placeholder{color:var(--text-3)}
+  .mem-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim,rgba(14,122,107,.08))}
+  .mem-input.is-invalid{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.10)}
+  .mem-field-hint{font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5}
+  .mem-field-hint.err{color:#D92D20}
+  .mem-card-ft{padding:16px 22px;background:var(--surface-2,#F7FAF9);border-top:1px solid var(--border,#E4E7EC);display:flex;justify-content:flex-end;gap:10px}
+  .mem-btn{height:38px;padding:0 20px;font-size:14px;font-weight:600;border-radius:7px;cursor:pointer;transition:background .15s,border-color .15s}
+  .mem-btn-ghost{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);color:var(--text-2)}
+  .mem-btn-ghost:hover{border-color:var(--accent-border,rgba(14,122,107,.30));color:var(--accent-text)}
+  .mem-btn-primary{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent,#fff)}
+  .mem-btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+  .mem-aside .mem-card-hd{background:transparent}
+  .mem-guide{list-style:none;margin:0;padding:18px 22px}
+  .mem-guide li{position:relative;padding-left:26px;margin-bottom:16px;font-size:13px;color:var(--text-2);line-height:1.6}
+  .mem-guide li:last-child{margin-bottom:0}
+  .mem-guide li i{position:absolute;left:0;top:2px;color:var(--accent);font-size:13px}
+  .mem-guide li b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+  .mem-aside-foot{margin:0 22px 20px;padding:11px 13px;background:var(--brand-soft,#E9F5F2);border-radius:7px;font-size:12px;color:var(--accent-text);line-height:1.6}
+  .mem-aside-foot i{margin-right:5px}
+</style>
+<div class="mem-tabs" role="tablist" aria-label="会员数据视图">
+  <button type="button" class="mem-tab active" id="memTabList" role="tab" aria-selected="true" onclick="switchMemTab('list')"><i class="fas fa-list me-2"></i>会员列表</button>
+  <button type="button" class="mem-tab" id="memTabAdd" role="tab" aria-selected="false" th:if="${memberScopeNote == null}" onclick="switchMemTab('add')"><i class="fas fa-user-plus me-2"></i>新增会员</button>
+</div>
+<div th:if="${success}" class="alert alert-success py-2 small" th:text="${success}"></div>
+
+<div id="memPanelList" role="tabpanel">
 <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores}"><i class="fas fa-arrow-left me-1"></i>返回门店列表</a>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="text-muted small" th:if="${isFactoryAdmin}">总部视角 — 当前查看门店：<span class="fw-bold" th:text="${store.storeName}"></span></div>
         <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}/customers/export(id=${store.id}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}"><i class="fas fa-download me-1"></i>导出Excel</a>
-        <!-- 2026-12-02：会员归属总店，二级店不新建会员档案，只在总店视角给这个按钮 -->
-        <button class="btn btn-sm btn-primary" type="button" th:if="${memberScopeNote == null}" data-bs-toggle="modal" data-bs-target="#addMemberModal"><i class="fas fa-user-plus me-1"></i>添加会员</button>
+        <!-- 2026-12-20：原「添加会员」弹窗入口改为切换到页内「新增会员」Tab -->
+        <button class="btn btn-sm btn-primary" type="button" th:if="${memberScopeNote == null}" onclick="switchMemTab('add')"><i class="fas fa-user-plus me-1"></i>添加会员</button>
     </div>
 </div>
 
@@ -162,9 +212,50 @@
         </div>
     </div>
 </div>
+</div><!-- /#memPanelList -->
+
+<!-- ===== 新增会员 面板（页内表单，替代原弹窗） ===== -->
+<div id="memPanelAdd" role="tabpanel" style="display:none;" th:if="${memberScopeNote == null}">
+  <div class="mem-add-layout">
+    <form class="mem-card" id="addMemberForm" th:action="@{/merchant/stores/{id}/members/add(id=${store.id})}" method="post" onsubmit="return submitAddMember()">
+      <div class="mem-card-hd">
+        <h3><i class="fas fa-user-plus"></i>新增会员</h3>
+        <p>手动录入会员信息，保存后会员归属本门店，渠道标记为「手动添加」。</p>
+      </div>
+      <div class="mem-card-bd">
+        <p class="mem-section-lbl">基本信息</p>
+        <div class="mem-field">
+          <label for="memNameInput">会员姓名<span class="req">*</span></label>
+          <input type="text" class="mem-input" id="memNameInput" name="name" maxlength="40" placeholder="请输入会员姓名" autocomplete="off" required>
+          <div class="mem-field-hint" id="memNameHint">填写会员真实姓名或常用称呼，便于后续档案检索。</div>
+        </div>
+        <div class="mem-field">
+          <label for="memPhoneInput">手机号<span class="opt">选填</span></label>
+          <input type="tel" class="mem-input" id="memPhoneInput" name="phone" maxlength="20" placeholder="请输入 11 位手机号" autocomplete="off">
+          <div class="mem-field-hint" id="memPhoneHint">用于会员识别与到店联系，可留空。</div>
+        </div>
+      </div>
+      <div class="mem-card-ft">
+        <button type="button" class="mem-btn mem-btn-ghost" onclick="switchMemTab('list')"><i class="fas fa-arrow-left me-1"></i>返回列表</button>
+        <button type="submit" class="mem-btn mem-btn-primary"><i class="fas fa-check me-1"></i>保存会员</button>
+      </div>
+    </form>
+
+    <aside class="mem-card mem-aside">
+      <div class="mem-card-hd"><h3><i class="fas fa-circle-info"></i>填写说明</h3></div>
+      <ul class="mem-guide">
+        <li><i class="fas fa-check-circle"></i><b>姓名必填</b>姓名是会员档案的标识，手机号可稍后补充。</li>
+        <li><i class="fas fa-tag"></i><b>渠道自动标记</b>手动新增的会员统一归入「手动添加」渠道。</li>
+        <li><i class="fas fa-users"></i><b>归属本门店</b>会员保存后归属当前门店，可在列表中筛选查看。</li>
+      </ul>
+      <div class="mem-aside-foot"><i class="fas fa-lightbulb"></i>线上、试戴舱、线下等渠道会员由系统自动同步，无需在此手动录入。</div>
+    </aside>
+  </div>
+</div>
+
 </div></div>
 
-<!-- 添加会员弹窗 -->
+<!-- 添加会员弹窗（2026-12-20 已由页内「新增会员」Tab 取代，保留仅作兼容占位，不再有入口触发） -->
 <div class="modal-overlay" id="addMemberModal" style="display:none;">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -437,6 +528,63 @@
 
 <div th:replace="~{layout :: scripts}"></div>
 <script th:inline="none">
+// ===== 2026-12-20 会员数据页内 Tab：会员列表 / 新增会员 =====
+function switchMemTab(which) {
+  var isAdd = (which === 'add');
+  var tabList = document.getElementById('memTabList');
+  var tabAdd = document.getElementById('memTabAdd');
+  var panelList = document.getElementById('memPanelList');
+  var panelAdd = document.getElementById('memPanelAdd');
+  if (tabList) { tabList.classList.toggle('active', !isAdd); tabList.setAttribute('aria-selected', String(!isAdd)); }
+  if (tabAdd)  { tabAdd.classList.toggle('active', isAdd);  tabAdd.setAttribute('aria-selected', String(isAdd)); }
+  if (panelList) panelList.style.display = isAdd ? 'none' : '';
+  if (panelAdd)  panelAdd.style.display  = isAdd ? '' : 'none';
+  // 支持 URL ?tab=add 直达新增面板，便于从其它页面引导
+  try {
+    var u = new URL(window.location.href);
+    if (isAdd) u.searchParams.set('tab', 'add'); else u.searchParams.delete('tab');
+    history.replaceState(null, '', u.toString());
+  } catch (e) {}
+  if (isAdd) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+// 手机号校验：中国大陆 11 位；留空视为合法（选填）
+function validateMemPhoneInput() {
+  var input = document.getElementById('memPhoneInput');
+  var hint = document.getElementById('memPhoneHint');
+  if (!input || !hint) return true;
+  var v = (input.value || '').trim();
+  if (!v) { input.classList.remove('is-invalid'); hint.classList.remove('err'); hint.textContent = '用于会员识别与到店联系，可留空。'; return true; }
+  var ok = /^1[3-9]\d{9}$/.test(v);
+  input.classList.toggle('is-invalid', !ok);
+  hint.classList.toggle('err', !ok);
+  hint.textContent = ok ? '手机号格式正确。' : '请输入正确的 11 位手机号（选填，可留空）。';
+  return ok;
+}
+function submitAddMember() {
+  var nameInput = document.getElementById('memNameInput');
+  var nameHint = document.getElementById('memNameHint');
+  var name = (nameInput.value || '').trim();
+  if (!name) {
+    nameInput.classList.add('is-invalid');
+    nameHint.classList.add('err');
+    nameHint.textContent = '请填写会员姓名。';
+    nameInput.focus();
+    return false;
+  }
+  nameInput.classList.remove('is-invalid');
+  nameHint.classList.remove('err');
+  nameHint.textContent = '填写会员真实姓名或常用称呼，便于后续档案检索。';
+  if (!validateMemPhoneInput()) return false;
+  return true;
+}
+// 页面加载：若 URL 带 tab=add 则直达新增面板
+(function () {
+  try {
+    if (new URL(window.location.href).searchParams.get('tab') === 'add') switchMemTab('add');
+  } catch (e) {}
+  var ph = document.getElementById('memPhoneInput');
+  if (ph) ph.addEventListener('blur', validateMemPhoneInput);
+})();
 // ===== 会员详情 =====
 function showCustomerDetail(customerId, name) {
   if (!customerId) { alert("会员ID为空"); return; }
