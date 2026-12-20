@@ -15,159 +15,500 @@
       </div>
     </div>
 
-    <!-- 指标卡：口径为本店全量秒杀活动，不受下方筛选影响 -->
-    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+    <!-- ===== 2026-12-20 像素君：新增秒杀页内 Tab（列表 / 新增）· 青绿 v3 主题 ===== -->
+    <style>
+      .sk-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border,#E4E7EC);margin:2px 0 18px}
+      .sk-tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 20px;font-size:14px;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+      .sk-tab:hover{color:var(--accent-text);background:var(--accent-hover,rgba(14,122,107,.10))}
+      .sk-tab.active{color:var(--accent-text);font-weight:600;border-bottom-color:var(--accent)}
+      .sk-tab i{font-size:13px}
 
-    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
-    <div class="pv2-panel pv2-filters">
-      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
-      <div class="pv2-panel-bd">
-        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/flash-sales}">
-          <div class="col-md-2">
-            <label class="form-label small">秒杀品类</label>
-            <select name="seckillType" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="GOODS" th:selected="${seckillType == 'GOODS'}">成品</option>
-              <option value="SERVICE" th:selected="${seckillType == 'SERVICE'}">服务</option>
-              <option value="LENS" th:selected="${seckillType == 'LENS'}">镜片</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">渠道</label>
-            <select name="channel" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
-              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
-              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">状态</label>
-            <select name="status" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
-              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
-              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small">搜索</label>
-            <div class="input-group input-group-sm">
-              <input type="text" name="keyword" class="form-control" placeholder="商品名/活动号" th:value="${keyword}">
-              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+      .sk-add-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+      @media(max-width:991.98px){.sk-add-layout{grid-template-columns:1fr}}
+      .sk-card{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:10px;overflow:hidden}
+      .sk-card-hd{padding:18px 22px;border-bottom:1px solid var(--border,#E4E7EC);background:var(--brand-softer,#F3FAF8)}
+      .sk-card-hd h3{margin:0;font-size:16px;font-weight:700;color:var(--text)}
+      .sk-card-hd h3 i{color:var(--accent);margin-right:8px}
+      .sk-card-hd p{margin:6px 0 0;font-size:13px;color:var(--text-3)}
+      .sk-card-bd{padding:22px}
+      .sk-section-lbl{font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--accent-text);margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--brand-soft,#E9F5F2)}
+      .sk-section-lbl:not(:first-child){margin-top:28px}
+      .sk-section-lbl em{font-style:normal;display:inline-block;min-width:20px;color:var(--accent);opacity:.65}
+
+      .sk-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+      @media(max-width:575.98px){.sk-grid2{grid-template-columns:1fr}}
+      .sk-field{margin-bottom:18px}
+      .sk-field:last-child{margin-bottom:0}
+      .sk-field label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:7px}
+      .sk-field .req{color:#D92D20;margin-left:2px}
+      .sk-field .opt{font-size:11px;font-weight:400;color:var(--text-3);background:var(--surface-2,#F7FAF9);border:1px solid var(--border,#E4E7EC);border-radius:4px;padding:1px 6px;margin-left:6px}
+      .sk-input{display:block;width:100%;height:40px;padding:0 12px;font-size:14px;color:var(--text);background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:7px;outline:none;transition:border-color .15s,box-shadow .15s}
+      .sk-input::placeholder{color:var(--text-3)}
+      .sk-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim,rgba(14,122,107,.08))}
+      .sk-input.is-invalid{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.10)}
+      textarea.sk-input{height:auto;padding:10px 12px;resize:vertical;line-height:1.5}
+      .sk-field-hint{font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5}
+      .sk-field-hint.err{color:#D92D20}
+      .sk-cond{display:none}
+      .sk-cond.show{display:block}
+
+      .sk-type-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:20px}
+      .sk-type-card{position:relative;appearance:none;text-align:center;background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:9px;padding:14px 6px 12px;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+      .sk-type-card:hover{border-color:var(--accent-border,rgba(14,122,107,.35));background:var(--brand-softer,#F3FAF8)}
+      .sk-type-card.active{border-color:var(--accent);background:var(--brand-soft,#E9F5F2);box-shadow:0 0 0 2px var(--accent-dim,rgba(14,122,107,.08))}
+      .sk-type-card i{display:block;font-size:20px;color:var(--text-3);margin-bottom:8px;transition:color .15s}
+      .sk-type-card.active i{color:var(--accent)}
+      .sk-type-card b{display:block;font-size:12px;font-weight:600;color:var(--text-2)}
+      .sk-type-card.active b{color:var(--accent-text)}
+      .sk-type-card .sk-tick{display:none;position:absolute;top:6px;right:7px;font-size:11px;color:var(--accent)}
+      .sk-type-card.active .sk-tick{display:block}
+
+      .sk-seg{display:inline-flex;border:1px solid var(--border,#E4E7EC);border-radius:8px;overflow:hidden}
+      .sk-seg label{margin:0;padding:9px 20px;font-size:13px;font-weight:600;color:var(--text-2);cursor:pointer;border-right:1px solid var(--border,#E4E7EC);transition:background .15s,color .15s}
+      .sk-seg label:last-child{border-right:0}
+      .sk-seg label.active{background:var(--accent);color:var(--on-accent,#fff)}
+      .sk-seg input{position:absolute;opacity:0;pointer-events:none}
+
+      .sk-card-ft{padding:16px 22px;background:var(--surface-2,#F7FAF9);border-top:1px solid var(--border,#E4E7EC);display:flex;justify-content:flex-end;gap:10px}
+      .sk-btn{height:38px;padding:0 20px;font-size:14px;font-weight:600;border-radius:7px;cursor:pointer;transition:background .15s,border-color .15s}
+      .sk-btn-ghost{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);color:var(--text-2)}
+      .sk-btn-ghost:hover{border-color:var(--accent-border,rgba(14,122,107,.30));color:var(--accent-text)}
+      .sk-btn-primary{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent,#fff)}
+      .sk-btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+
+      .sk-aside .sk-card-hd{background:transparent}
+      .sk-guide{list-style:none;margin:0;padding:18px 22px}
+      .sk-guide li{position:relative;padding-left:26px;margin-bottom:15px;font-size:13px;color:var(--text-2);line-height:1.6}
+      .sk-guide li:last-child{margin-bottom:0}
+      .sk-guide li i{position:absolute;left:0;top:2px;color:var(--accent);font-size:13px}
+      .sk-guide li b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+      .sk-aside-foot{margin:0 22px 20px;padding:11px 13px;background:var(--brand-soft,#E9F5F2);border-radius:7px;font-size:12px;color:var(--accent-text);line-height:1.6}
+      .sk-aside-foot i{margin-right:5px}
+
+      .sk-preview-wrap{padding:16px 18px 20px;border-top:1px solid var(--border,#E4E7EC)}
+      .sk-preview-wrap .sk-preview-lbl{font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:12px}
+      .sk-ticket{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:12px;overflow:hidden;box-shadow:0 5px 16px rgba(16,24,40,.07)}
+      .sk-ticket-hd{background:linear-gradient(135deg,var(--accent),var(--accent-hi));color:var(--on-accent,#fff);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+      .sk-ticket-hd .sk-th-bolt{font-size:20px;opacity:.9}
+      .sk-ticket-hd .sk-th-type{font-size:11px;opacity:.9;border:1px solid rgba(255,255,255,.5);border-radius:20px;padding:2px 10px}
+      .sk-ticket-bd{padding:16px}
+      .sk-ticket-title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
+      .sk-ticket-price{display:flex;align-items:baseline;gap:8px;margin:10px 0}
+      .sk-ticket-price .sk-now{font-size:26px;font-weight:800;color:var(--accent-text)}
+      .sk-ticket-price .sk-old{font-size:13px;color:var(--text-3);text-decoration:line-through}
+      .sk-ticket-price .sk-off{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
+      .sk-ticket-meta{font-size:11px;color:var(--text-3);line-height:1.7;border-top:1px dashed var(--border,#E4E7EC);padding-top:10px}
+      .sk-ticket-status{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
+    </style>
+
+    <div class="sk-tabs" role="tablist" aria-label="秒杀活动视图">
+      <button type="button" class="sk-tab active" id="skTabList" role="tab" aria-selected="true" onclick="switchSkTab('list')"><i class="fas fa-list me-2"></i>秒杀活动列表</button>
+      <button type="button" class="sk-tab" id="skTabAdd" role="tab" aria-selected="false" onclick="openCreate()"><i class="fas fa-bolt me-2"></i>新增秒杀</button>
+    </div>
+
+    <div id="skPanelList" role="tabpanel">
+      <!-- 指标卡：口径为本店全量秒杀活动，不受下方筛选影响 -->
+      <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+      <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+      <div class="pv2-panel pv2-filters">
+        <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+        <div class="pv2-panel-bd">
+          <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/flash-sales}">
+            <div class="col-md-2">
+              <label class="form-label small">秒杀品类</label>
+              <select name="seckillType" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="GOODS" th:selected="${seckillType == 'GOODS'}">成品</option>
+                <option value="SERVICE" th:selected="${seckillType == 'SERVICE'}">服务</option>
+                <option value="LENS" th:selected="${seckillType == 'LENS'}">镜片</option>
+              </select>
             </div>
+            <div class="col-md-2">
+              <label class="form-label small">渠道</label>
+              <select name="channel" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+                <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+                <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small">状态</label>
+              <select name="status" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+                <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+                <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">搜索</label>
+              <div class="input-group input-group-sm">
+                <input type="text" name="keyword" class="form-control" placeholder="商品名/活动号" th:value="${keyword}">
+                <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+              </div>
+            </div>
+            <div class="col-md-3 text-end">
+              <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+              <a th:href="@{/merchant/marketing/flash-sales/export(seckillType=${seckillType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
+              <a th:href="@{/merchant/marketing/flash-sales}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+              <button type="button" class="btn btn-danger btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增秒杀</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="pv2-panel">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>秒杀活动列表</h6></div>
+        <div class="pv2-panel-bd is-flush">
+          <div class="table-responsive">
+            <table class="table table-hover admin-table mb-0">
+              <thead><tr><th>活动号</th><th>商品名称</th><th>品类</th><th>原价</th><th>秒杀价</th><th>总库存</th><th>已售</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+              <tbody>
+                <tr th:each="s : ${sales}"
+                    th:attr="data-id=${s.id},data-name=${s.productName},data-org=${s.originalPrice},data-price=${s.seckillPrice},data-stype=${s.seckillType},data-channel=${s.channel},data-stock=${s.totalStock},data-per=${s.limitPerPerson},data-redeem=${s.storeRedeemOnly},data-deadline=${s.customDegreeDeadlineHours},data-start=${s.startTime},data-end=${s.endTime},data-degree=${s.supportCustomDegree},data-remark=${s.remark},data-status=${s.status}">
+                  <td class="small font-monospace" th:text="${s.activityNo} ?: '-'">-</td>
+                  <td class="fw-semibold" th:text="${s.productName}">-</td>
+                  <td th:switch="${s.seckillType}">
+                    <span th:case="'GOODS'" class="badge bg-primary">成品</span>
+                    <span th:case="'SERVICE'" class="badge bg-info">服务</span>
+                    <span th:case="'LENS'" class="badge bg-success">镜片</span>
+                    <span th:case="*" class="badge bg-secondary">-</span>
+                  </td>
+                  <td class="text-decoration-line-through text-muted" th:text="'¥' + ${s.originalPrice}">0</td>
+                  <td class="text-danger fw-bold" th:text="'¥' + ${s.seckillPrice}">0</td>
+                  <td th:text="${s.totalStock}">0</td>
+                  <td class="text-success" th:text="${s.soldStock}">0</td>
+                  <td th:text="${s.channel}">-</td>
+                  <td th:text="${s.supportCustomDegree == 'Y'} ? '支持' : '不支持'">-</td>
+                  <td th:switch="${s.status}">
+                    <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                    <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                    <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
+                    <span th:case="*" class="badge bg-secondary">-</span>
+                  </td>
+                  <td class="text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
+                    <form method="post" th:action="@{/merchant/marketing/flash-sales/toggle/{id}(id=${s.id})}" style="display:inline" th:if="${s.status == 'ACTIVE' or s.status == 'DRAFT'}">
+                      <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
+                    </form>
+                    <form method="post" th:action="@{/merchant/marketing/flash-sales/delete/{id}(id=${s.id})}" style="display:inline" onsubmit="return confirm('确定删除秒杀活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                    </form>
+                  </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(sales)}"><td colspan="11" class="text-center text-muted py-4">暂无秒杀活动</td></tr>
+              </tbody>
+            </table>
           </div>
-          <div class="col-md-3 text-end">
-            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
-            <a th:href="@{/merchant/marketing/flash-sales/export(seckillType=${seckillType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
-            <a th:href="@{/merchant/marketing/flash-sales}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
-            <button type="button" class="btn btn-danger btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增秒杀</button>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
 
-    <div class="pv2-panel">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>秒杀活动列表</h6></div>
-      <div class="pv2-panel-bd is-flush">
-        <div class="table-responsive">
-          <table class="table table-hover admin-table mb-0">
-            <thead><tr><th>活动号</th><th>商品名称</th><th>品类</th><th>原价</th><th>秒杀价</th><th>总库存</th><th>已售</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
-            <tbody>
-              <tr th:each="s : ${sales}"
-                  th:attr="data-id=${s.id},data-name=${s.productName},data-org=${s.originalPrice},data-price=${s.seckillPrice},data-stype=${s.seckillType},data-channel=${s.channel},data-stock=${s.totalStock},data-per=${s.limitPerPerson},data-redeem=${s.storeRedeemOnly},data-deadline=${s.customDegreeDeadlineHours},data-start=${s.startTime},data-end=${s.endTime},data-degree=${s.supportCustomDegree},data-remark=${s.remark},data-status=${s.status}">
-                <td class="small font-monospace" th:text="${s.activityNo} ?: '-'">-</td>
-                <td class="fw-semibold" th:text="${s.productName}">-</td>
-                <td th:switch="${s.seckillType}">
-                  <span th:case="'GOODS'" class="badge bg-primary">成品</span>
-                  <span th:case="'SERVICE'" class="badge bg-info">服务</span>
-                  <span th:case="'LENS'" class="badge bg-success">镜片</span>
-                  <span th:case="*" class="badge bg-secondary">-</span>
-                </td>
-                <td class="text-decoration-line-through text-muted" th:text="'¥' + ${s.originalPrice}">0</td>
-                <td class="text-danger fw-bold" th:text="'¥' + ${s.seckillPrice}">0</td>
-                <td th:text="${s.totalStock}">0</td>
-                <td class="text-success" th:text="${s.soldStock}">0</td>
-                <td th:text="${s.channel}">-</td>
-                <td th:text="${s.supportCustomDegree == 'Y'} ? '支持' : '不支持'">-</td>
-                <td th:switch="${s.status}">
-                  <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
-                  <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
-                  <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
-                  <span th:case="*" class="badge bg-secondary">-</span>
-                </td>
-                <td class="text-nowrap">
-                  <span class="row-actions">
-                    <span class="row-readonly" title="秒杀活动编辑使用右侧抽屉，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-                  </span>
-                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
-                  <form method="post" th:action="@{/merchant/marketing/flash-sales/toggle/{id}(id=${s.id})}" style="display:inline" th:if="${s.status == 'ACTIVE' or s.status == 'DRAFT'}">
-                    <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
-                  </form>
-                  <form method="post" th:action="@{/merchant/marketing/flash-sales/delete/{id}(id=${s.id})}" style="display:inline" onsubmit="return confirm('确定删除秒杀活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
-                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                  </form>
-                </td>
-              </tr>
-              <tr th:if="${#lists.isEmpty(sales)}"><td colspan="11" class="text-center text-muted py-4">暂无秒杀活动</td></tr>
-            </tbody>
-          </table>
-        </div>
+    <div id="skPanelAdd" role="tabpanel" style="display:none;">
+      <div class="sk-add-layout">
+        <form class="sk-card" id="skForm" method="post" th:action="@{/merchant/marketing/flash-sales/save}" onsubmit="return submitSkForm()">
+          <input type="hidden" name="id" id="skId">
+          <input type="hidden" name="seckillType" id="skType">
+          <input type="hidden" name="supportCustomDegree" id="skDegree">
+          <input type="hidden" name="storeRedeemOnly" id="skRedeem">
+          <div class="sk-card-hd">
+            <h3><i class="fas fa-bolt"></i><span id="skFormTitle">新增秒杀</span></h3>
+            <p id="skFormDesc">配置商品、秒杀价与库存规则，保存后可选择立即生效或存为草稿。</p>
+          </div>
+          <div class="sk-card-bd">
+            <p class="sk-section-lbl"><em>01</em>商品信息</p>
+            <div class="sk-field">
+              <label for="skName">商品名称<span class="req">*</span></label>
+              <input type="text" class="sk-input" id="skName" name="productName" maxlength="60" placeholder="例如：超薄防蓝光镜片" autocomplete="off">
+              <div class="sk-field-hint" id="skNameHint">商品名称将展示在活动页与订单中，请简洁清晰。</div>
+            </div>
+            <div class="sk-grid2">
+              <div class="sk-field">
+                <label for="skOrg">原价（¥）<span class="opt">选填</span></label>
+                <input type="number" step="0.01" min="0" class="sk-input" id="skOrg" name="originalPrice" placeholder="例如：299">
+                <div class="sk-field-hint">用于展示划线价与折扣对比。</div>
+              </div>
+              <div class="sk-field">
+                <label for="skPrice">秒杀价（¥）<span class="req">*</span></label>
+                <input type="number" step="0.01" min="0" class="sk-input" id="skPrice" name="seckillPrice" placeholder="例如：199">
+                <div class="sk-field-hint" id="skPriceHint">秒杀价必填，建议低于原价。</div>
+              </div>
+            </div>
+
+            <p class="sk-section-lbl"><em>02</em>活动设置</p>
+            <div class="sk-type-grid" id="skTypeGrid">
+              <button type="button" class="sk-type-card active" data-type="GOODS" onclick="selectSkType('GOODS')"><i class="fas fa-glasses"></i><b>成品</b><i class="fas fa-check sk-tick"></i></button>
+              <button type="button" class="sk-type-card" data-type="SERVICE" onclick="selectSkType('SERVICE')"><i class="fas fa-concierge-bell"></i><b>服务</b><i class="fas fa-check sk-tick"></i></button>
+              <button type="button" class="sk-type-card" data-type="LENS" onclick="selectSkType('LENS')"><i class="fas fa-circle"></i><b>镜片</b><i class="fas fa-check sk-tick"></i></button>
+            </div>
+            <div class="sk-grid2">
+              <div class="sk-field">
+                <label for="skChannel">发放渠道</label>
+                <select class="sk-input" id="skChannel" name="channel">
+                  <option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option>
+                </select>
+              </div>
+              <div class="sk-field">
+                <label for="skStock">总库存（件）</label>
+                <input type="number" min="0" class="sk-input" id="skStock" name="totalStock" value="100">
+              </div>
+              <div class="sk-field">
+                <label for="skPer">每人限购（件）</label>
+                <input type="number" min="1" class="sk-input" id="skPer" name="limitPerPerson" value="1">
+              </div>
+              <div class="sk-field">
+                <label>仅门店自提</label>
+                <div class="sk-seg" id="skRedeemSeg">
+                  <label data-v="N" class="active"><input type="radio" name="skRedeemRadio" value="N" checked>否</label>
+                  <label data-v="Y"><input type="radio" name="skRedeemRadio" value="Y">是</label>
+                </div>
+              </div>
+            </div>
+
+            <p class="sk-section-lbl"><em>03</em>定制设置</p>
+            <div class="sk-grid2">
+              <div class="sk-field">
+                <label>支持度数定制</label>
+                <div class="sk-seg" id="skDegreeSeg">
+                  <label data-v="N" class="active"><input type="radio" name="skDegreeRadio" value="N" checked>否</label>
+                  <label data-v="Y"><input type="radio" name="skDegreeRadio" value="Y">是</label>
+                </div>
+              </div>
+              <div class="sk-field sk-cond" id="skDeadlineRow">
+                <label for="skDeadline">定制度数时限（小时）</label>
+                <input type="number" min="1" class="sk-input" id="skDeadline" name="customDegreeDeadlineHours" value="24">
+                <div class="sk-field-hint">度数定制的确认时限。</div>
+              </div>
+            </div>
+
+            <p class="sk-section-lbl"><em>04</em>其它设置</p>
+            <div class="sk-field">
+              <label>活动时间<span class="opt">选填，留空不限时</span></label>
+              <div class="sk-grid2">
+                <input type="datetime-local" class="sk-input" id="skStart" name="startTime" aria-label="开始时间">
+                <input type="datetime-local" class="sk-input" id="skEnd" name="endTime" aria-label="结束时间">
+              </div>
+              <div class="sk-field-hint" id="skTimeHint">开始时间需早于结束时间。</div>
+            </div>
+            <div class="sk-field">
+              <label>保存状态</label>
+              <div class="sk-seg" id="skStatusSeg">
+                <label data-status="DRAFT" class="active"><input type="radio" name="status" value="DRAFT" checked>存为草稿</label>
+                <label data-status="ACTIVE"><input type="radio" name="status" value="ACTIVE">立即生效</label>
+              </div>
+              <div class="sk-field-hint">草稿不对外展示，可随时在列表中启用。</div>
+            </div>
+            <div class="sk-field">
+              <label for="skRemark">备注<span class="opt">选填</span></label>
+              <textarea class="sk-input" id="skRemark" name="remark" rows="2" maxlength="200" placeholder="内部备注，不展示给用户"></textarea>
+            </div>
+          </div>
+          <div class="sk-card-ft">
+            <button type="button" class="sk-btn sk-btn-ghost" onclick="switchSkTab('list')"><i class="fas fa-arrow-left me-1"></i>返回列表</button>
+            <button type="submit" class="sk-btn sk-btn-primary"><i class="fas fa-check me-1"></i>保存秒杀</button>
+          </div>
+        </form>
+
+        <aside class="sk-card sk-aside">
+          <div class="sk-card-hd"><h3><i class="fas fa-circle-info"></i>填写说明</h3></div>
+          <ul class="sk-guide">
+            <li><i class="fas fa-check-circle"></i><b>商品名与秒杀价必填</b>原价选填，用于展示划线价与折扣。</li>
+            <li><i class="fas fa-check-circle"></i><b>品类与渠道</b>决定活动归属与对外展示范围。</li>
+            <li><i class="fas fa-check-circle"></i><b>库存与限购</b>总库存为可售上限，每人限购控制单用户购买数。</li>
+            <li><i class="fas fa-check-circle"></i><b>定制设置</b>开启度数定制后需设置确认时限。</li>
+            <li><i class="fas fa-check-circle"></i><b>生效方式</b>可存草稿稍后启用，或选择立即生效对外展示。</li>
+          </ul>
+          <div class="sk-aside-foot"><i class="fas fa-lightbulb"></i>右侧活动预览随填写内容实时更新，保存前可先核对秒杀价与折扣。</div>
+          <div class="sk-preview-wrap">
+            <div class="sk-preview-lbl">活动预览</div>
+            <div class="sk-ticket">
+              <div class="sk-ticket-hd"><i class="fas fa-bolt sk-th-bolt"></i><span class="sk-th-type" id="pvType">成品</span></div>
+              <div class="sk-ticket-bd">
+                <div class="sk-ticket-title" id="pvName">商品名称</div>
+                <div class="sk-ticket-price">
+                  <span class="sk-now" id="pvPrice">¥—</span>
+                  <span class="sk-old" id="pvOld">¥—</span>
+                  <span class="sk-off" id="pvOff">—</span>
+                </div>
+                <div class="sk-ticket-meta" id="pvMeta">全渠道 · 总库存 100 件 · 每人限购 1 件</div>
+                <div class="sk-ticket-status" id="pvStatus">草稿</div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
-<div id="flashDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
-  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>新增/编辑秒杀活动</h5><button class="btn-close" onclick="closeFlash()"></button></div>
-  <form method="post" th:action="@{/merchant/marketing/flash-sales/save}">
-    <input type="hidden" name="id" id="flashId">
-    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" id="fName" class="form-control" required></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" id="fOrg" class="form-control"></div><div class="col-6"><label class="form-label">秒杀价(¥)</label><input type="number" step="0.01" name="seckillPrice" id="fPrice" class="form-control" required></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">品类</label><select name="seckillType" id="fType" class="form-select"><option value="GOODS">成品</option><option value="SERVICE">服务</option><option value="LENS">镜片</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" id="fChannel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">总库存</label><input type="number" name="totalStock" id="fStock" class="form-control" value="100"></div><div class="col-6"><label class="form-label">每人限购</label><input type="number" name="limitPerPerson" id="fPer" class="form-control" value="1"></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">仅门店自提</label><select name="storeRedeemOnly" id="fRedeem" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div><div class="col-6"><label class="form-label">定制度数时限(小时)</label><input type="number" name="customDegreeDeadlineHours" id="fDeadline" class="form-control" value="24"></div></div>
-    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="fStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="fEnd" class="form-control"></div></div></div>
-    <div class="mb-3"><label class="form-label">支持度数定制</label><select name="supportCustomDegree" id="fDegree" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div>
-    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="fRemark" class="form-control" rows="2"></textarea></div>
-    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="fStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
-    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeFlash()">取消</button></div>
-  </form>
-</div>
-<script>
-function openCreate(){document.getElementById('flashDrawer').style.display='flex';resetFlashForm();}
-function closeFlash(){document.getElementById('flashDrawer').style.display='none';}
-function resetFlashForm(){
-  ['fName','fOrg','fPrice','fStart','fEnd','fRemark'].forEach(function(id){document.getElementById(id).value='';});
-  document.getElementById('flashId').value='';
-  document.getElementById('fType').value='GOODS';
-  document.getElementById('fChannel').value='ALL';
-  document.getElementById('fStock').value=100;
-  document.getElementById('fPer').value=1;
-  document.getElementById('fRedeem').value='N';
-  document.getElementById('fDeadline').value=24;
-  document.getElementById('fDegree').value='N';
-  document.getElementById('fStatus').value='DRAFT';
+<script th:inline="none">
+// ===== 2026-12-20 新增秒杀页内 Tab：列表 / 新增（编辑复用同一表单） =====
+var SK_TYPE_NAME = {GOODS:'成品',SERVICE:'服务',LENS:'镜片'};
+var SK_CHANNEL_NAME = {ALL:'全渠道',STORE:'门店',ONLINE:'线上'};
+
+function switchSkTab(which){
+  var isAdd = (which === 'add');
+  var tabList = document.getElementById('skTabList');
+  var tabAdd = document.getElementById('skTabAdd');
+  var panelList = document.getElementById('skPanelList');
+  var panelAdd = document.getElementById('skPanelAdd');
+  if(tabList){tabList.classList.toggle('active',!isAdd);tabList.setAttribute('aria-selected',String(!isAdd));}
+  if(tabAdd){tabAdd.classList.toggle('active',isAdd);tabAdd.setAttribute('aria-selected',String(isAdd));}
+  if(panelList)panelList.style.display = isAdd ? 'none' : '';
+  if(panelAdd)panelAdd.style.display  = isAdd ? '' : 'none';
+  try{
+    var u = new URL(window.location.href);
+    if(isAdd)u.searchParams.set('tab','add'); else u.searchParams.delete('tab');
+    history.replaceState(null,'',u.toString());
+  }catch(e){}
+  if(isAdd)window.scrollTo({top:0,behavior:'smooth'});
 }
+
+function setVal(id,v){var el=document.getElementById(id);if(el)el.value=(v==null?'':v);}
+
+function setSeg(segId,hiddenId,val){
+  var seg=document.getElementById(segId);
+  if(!seg)return;
+  var radios=seg.querySelectorAll('input[type="radio"]');
+  for(var i=0;i<radios.length;i++){radios[i].checked=(radios[i].value===val);}
+  var labels=seg.querySelectorAll('label');
+  for(var j=0;j<labels.length;j++){labels[j].classList.toggle('active',labels[j].getAttribute('data-v')===val||labels[j].getAttribute('data-status')===val);}
+  setVal(hiddenId,val);
+}
+
+function resetSkForm(){
+  setVal('skId','');
+  setVal('skName','');
+  setVal('skOrg','');
+  setVal('skPrice','');
+  setVal('skChannel','ALL');
+  setVal('skStock',100);
+  setVal('skPer',1);
+  setVal('skDeadline',24);
+  setVal('skStart','');
+  setVal('skEnd','');
+  setVal('skRemark','');
+  setSeg('skRedeemSeg','skRedeem','N');
+  setSeg('skDegreeSeg','skDegree','N');
+  setSeg('skStatusSeg','','DRAFT');
+  var n=document.getElementById('skName'), nh=document.getElementById('skNameHint');
+  if(n)n.classList.remove('is-invalid');
+  if(nh){nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';}
+  var p=document.getElementById('skPrice'), ph=document.getElementById('skPriceHint');
+  if(p)p.classList.remove('is-invalid');
+  if(ph){ph.classList.remove('err');ph.textContent='秒杀价必填，建议低于原价。';}
+  var th=document.getElementById('skTimeHint');
+  if(th){th.classList.remove('err');th.textContent='开始时间需早于结束时间。';}
+  var ft=document.getElementById('skFormTitle'), fd=document.getElementById('skFormDesc');
+  if(ft)ft.textContent='新增秒杀';
+  if(fd)fd.textContent='配置商品、秒杀价与库存规则，保存后可选择立即生效或存为草稿。';
+  selectSkType('GOODS');
+}
+
+function openCreate(){resetSkForm();switchSkTab('add');}
+
 function openEdit(btn){
+  if(!btn)return;
   var d=btn.closest('tr').dataset;
-  document.getElementById('flashId').value=d.id||'';
-  document.getElementById('fName').value=d.name||'';
-  document.getElementById('fOrg').value=d.org||'';
-  document.getElementById('fPrice').value=d.price||'';
-  document.getElementById('fType').value=d.stype||'GOODS';
-  document.getElementById('fChannel').value=d.channel||'ALL';
-  document.getElementById('fStock').value=d.stock||100;
-  document.getElementById('fPer').value=d.per||1;
-  document.getElementById('fRedeem').value=d.redeem==='Y'?'Y':'N';
-  document.getElementById('fDeadline').value=d.deadline||24;
-  document.getElementById('fStart').value=(d.start||'').substring(0,16);
-  document.getElementById('fEnd').value=(d.end||'').substring(0,16);
-  document.getElementById('fDegree').value=d.degree==='Y'?'Y':'N';
-  document.getElementById('fRemark').value=d.remark||'';
-  document.getElementById('fStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';
-  document.getElementById('flashDrawer').style.display='flex';
+  setVal('skId',d.id||'');
+  setVal('skName',d.name||'');
+  setVal('skOrg',d.org||'');
+  setVal('skPrice',d.price||'');
+  setVal('skChannel',d.channel||'ALL');
+  setVal('skStock',d.stock||0);
+  setVal('skPer',d.per||1);
+  setVal('skDeadline',d.deadline||24);
+  setVal('skStart',(d.start||'').substring(0,16));
+  setVal('skEnd',(d.end||'').substring(0,16));
+  setVal('skRemark',d.remark||'');
+  setSeg('skRedeemSeg','skRedeem',d.redeem==='Y'?'Y':'N');
+  setSeg('skDegreeSeg','skDegree',d.degree==='Y'?'Y':'N');
+  setSeg('skStatusSeg','',d.status==='ACTIVE'?'ACTIVE':'DRAFT');
+  var ft=document.getElementById('skFormTitle'), fd=document.getElementById('skFormDesc');
+  if(ft)ft.textContent='编辑秒杀';
+  if(fd)fd.textContent='修改活动配置后保存，活动号与已售记录保持不变。';
+  selectSkType(d.stype||'GOODS');
+  switchSkTab('add');
 }
+
+function selectSkType(type){
+  setVal('skType',type);
+  var cards=document.querySelectorAll('#skTypeGrid .sk-type-card');
+  for(var i=0;i<cards.length;i++){cards[i].classList.toggle('active',cards[i].getAttribute('data-type')===type);}
+  updatePreview();
+}
+
+function numVal(id){var el=document.getElementById(id);if(!el)return null;var v=(el.value||'').trim();return v===''?null:v;}
+
+function updatePreview(){
+  var type=document.getElementById('skType').value;
+  var name=(document.getElementById('skName').value||'').trim()||'商品名称';
+  var price=numVal('skPrice'), org=numVal('skOrg');
+  var channel=document.getElementById('skChannel').value||'ALL';
+  var stock=document.getElementById('skStock').value||'0';
+  var per=document.getElementById('skPer').value||'1';
+  var statusEl=document.querySelector('#skStatusSeg input[name="status"]:checked');
+  var status=statusEl?statusEl.value:'DRAFT';
+  setText('pvType',SK_TYPE_NAME[type]||'成品');
+  setText('pvName',name);
+  setText('pvPrice',price!=null?('¥'+price):'¥—');
+  setText('pvOld',org!=null?('¥'+org):'');
+  var off='—';
+  if(price!=null&&org!=null&&parseFloat(org)>0){off=(Math.round(parseFloat(price)/parseFloat(org)*100)/10)+'折';}
+  setText('pvOff',off);
+  setText('pvMeta',(SK_CHANNEL_NAME[channel]||channel)+' · 总库存 '+stock+' 件 · 每人限购 '+per+' 件');
+  setText('pvStatus',status==='ACTIVE'?'生效中':'草稿');
+  var degree=document.getElementById('skDegree').value;
+  var row=document.getElementById('skDeadlineRow');
+  if(row)row.classList.toggle('show',degree==='Y');
+}
+function setText(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}
+
+function submitSkForm(){
+  var n=document.getElementById('skName'), nh=document.getElementById('skNameHint');
+  var name=(n.value||'').trim();
+  if(!name){n.classList.add('is-invalid');nh.classList.add('err');nh.textContent='请填写商品名称。';n.focus();return false;}
+  n.classList.remove('is-invalid');nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';
+  var p=document.getElementById('skPrice'), ph=document.getElementById('skPriceHint');
+  if(!(p.value||'').trim()){p.classList.add('is-invalid');ph.classList.add('err');ph.textContent='请填写秒杀价。';p.focus();return false;}
+  p.classList.remove('is-invalid');ph.classList.remove('err');ph.textContent='秒杀价必填，建议低于原价。';
+  var s=document.getElementById('skStart').value, e=document.getElementById('skEnd').value;
+  var th=document.getElementById('skTimeHint');
+  if(s&&e&&s>=e){th.classList.add('err');th.textContent='结束时间必须晚于开始时间。';return false;}
+  th.classList.remove('err');th.textContent='开始时间需早于结束时间。';
+  return true;
+}
+
+(function(){
+  selectSkType('GOODS');
+  var bindIds=['skName','skOrg','skPrice','skChannel','skStock','skPer','skDeadline','skStart','skEnd','skRemark'];
+  bindIds.forEach(function(id){
+    var el=document.getElementById(id);
+    if(el){el.addEventListener('input',updatePreview);el.addEventListener('change',updatePreview);}
+  });
+  ['skRedeemSeg','skDegreeSeg','skStatusSeg'].forEach(function(id){
+    var seg=document.getElementById(id);
+    if(!seg)return;
+    var hidden=(id==='skRedeemSeg')?'skRedeem':(id==='skDegreeSeg')?'skDegree':'';
+    seg.addEventListener('change',function(){
+      var labels=seg.querySelectorAll('label');
+      var chosen='';
+      for(var i=0;i<labels.length;i++){
+        var input=labels[i].querySelector('input');
+        var on=!!(input&&input.checked);
+        labels[i].classList.toggle('active',on);
+        if(on)chosen=input.value;
+      }
+      if(hidden)setVal(hidden,chosen);
+      updatePreview();
+    });
+  });
+  try{
+    if(new URL(window.location.href).searchParams.get('tab')==='add')openCreate();
+  }catch(e){}
+})();
 </script>
 </body>
 </html>

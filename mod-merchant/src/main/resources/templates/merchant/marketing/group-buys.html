@@ -15,175 +15,453 @@
       </div>
     </div>
 
-    <!-- 指标卡：口径为本店全量拼团活动，不受下方筛选影响 -->
-    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+    <!-- ===== 2026-12-20 像素君：新增拼团页内 Tab（列表 / 新增）· 青绿 v3 主题 ===== -->
+    <style>
+      .gb-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border,#E4E7EC);margin:2px 0 18px}
+      .gb-tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 20px;font-size:14px;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+      .gb-tab:hover{color:var(--accent-text);background:var(--accent-hover,rgba(14,122,107,.10))}
+      .gb-tab.active{color:var(--accent-text);font-weight:600;border-bottom-color:var(--accent)}
+      .gb-tab i{font-size:13px}
 
-    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
-    <div class="pv2-panel pv2-filters">
-      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
-      <div class="pv2-panel-bd">
-        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/group-buys}">
-          <div class="col-md-2">
-            <label class="form-label small">拼团类型</label>
-            <select name="groupType" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="NORMAL" th:selected="${groupType == 'NORMAL'}">普通拼团</option>
-              <option value="LADDER" th:selected="${groupType == 'LADDER'}">阶梯拼团</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">渠道</label>
-            <select name="channel" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
-              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
-              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">状态</label>
-            <select name="status" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
-              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
-              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small">搜索</label>
-            <div class="input-group input-group-sm">
-              <input type="text" name="keyword" class="form-control" placeholder="商品名称" th:value="${keyword}">
-              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+      .gb-add-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+      @media(max-width:991.98px){.gb-add-layout{grid-template-columns:1fr}}
+      .gb-card{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:10px;overflow:hidden}
+      .gb-card-hd{padding:18px 22px;border-bottom:1px solid var(--border,#E4E7EC);background:var(--brand-softer,#F3FAF8)}
+      .gb-card-hd h3{margin:0;font-size:16px;font-weight:700;color:var(--text)}
+      .gb-card-hd h3 i{color:var(--accent);margin-right:8px}
+      .gb-card-hd p{margin:6px 0 0;font-size:13px;color:var(--text-3)}
+      .gb-card-bd{padding:22px}
+      .gb-section-lbl{font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--accent-text);margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--brand-soft,#E9F5F2)}
+      .gb-section-lbl:not(:first-child){margin-top:28px}
+      .gb-section-lbl em{font-style:normal;display:inline-block;min-width:20px;color:var(--accent);opacity:.65}
+
+      .gb-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+      @media(max-width:575.98px){.gb-grid2{grid-template-columns:1fr}}
+      .gb-field{margin-bottom:18px}
+      .gb-field:last-child{margin-bottom:0}
+      .gb-field label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:7px}
+      .gb-field .req{color:#D92D20;margin-left:2px}
+      .gb-field .opt{font-size:11px;font-weight:400;color:var(--text-3);background:var(--surface-2,#F7FAF9);border:1px solid var(--border,#E4E7EC);border-radius:4px;padding:1px 6px;margin-left:6px}
+      .gb-input{display:block;width:100%;height:40px;padding:0 12px;font-size:14px;color:var(--text);background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:7px;outline:none;transition:border-color .15s,box-shadow .15s}
+      .gb-input::placeholder{color:var(--text-3)}
+      .gb-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim,rgba(14,122,107,.08))}
+      .gb-input.is-invalid{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.10)}
+      textarea.gb-input{height:auto;padding:10px 12px;resize:vertical;line-height:1.5}
+      .gb-field-hint{font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5}
+      .gb-field-hint.err{color:#D92D20}
+      .gb-cond{display:none}
+      .gb-cond.show{display:block}
+
+      .gb-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:20px}
+      .gb-type-card{position:relative;appearance:none;text-align:center;background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:9px;padding:14px 6px 12px;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+      .gb-type-card:hover{border-color:var(--accent-border,rgba(14,122,107,.35));background:var(--brand-softer,#F3FAF8)}
+      .gb-type-card.active{border-color:var(--accent);background:var(--brand-soft,#E9F5F2);box-shadow:0 0 0 2px var(--accent-dim,rgba(14,122,107,.08))}
+      .gb-type-card i{display:block;font-size:20px;color:var(--text-3);margin-bottom:8px;transition:color .15s}
+      .gb-type-card.active i{color:var(--accent)}
+      .gb-type-card b{display:block;font-size:12px;font-weight:600;color:var(--text-2)}
+      .gb-type-card.active b{color:var(--accent-text)}
+      .gb-type-card small{display:block;font-size:11px;color:var(--text-3);margin-top:3px}
+      .gb-type-card .gb-tick{display:none;position:absolute;top:6px;right:7px;font-size:11px;color:var(--accent)}
+      .gb-type-card.active .gb-tick{display:block}
+
+      .gb-seg{display:inline-flex;border:1px solid var(--border,#E4E7EC);border-radius:8px;overflow:hidden}
+      .gb-seg label{margin:0;padding:9px 20px;font-size:13px;font-weight:600;color:var(--text-2);cursor:pointer;border-right:1px solid var(--border,#E4E7EC);transition:background .15s,color .15s}
+      .gb-seg label:last-child{border-right:0}
+      .gb-seg label.active{background:var(--accent);color:var(--on-accent,#fff)}
+      .gb-seg input{position:absolute;opacity:0;pointer-events:none}
+
+      .gb-ladder-box{background:var(--surface-2,#F7FAF9);border:1px solid var(--border,#E4E7EC);border-radius:9px;padding:16px;margin-bottom:4px}
+      .gb-ladder-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:12px;font-weight:600;color:var(--text-2)}
+      .gb-ladder-row{display:grid;grid-template-columns:1fr 1fr 32px;gap:8px;align-items:end;margin-bottom:8px}
+      .gb-ladder-row label{font-size:11px;color:var(--text-3);display:block;margin-bottom:4px}
+      .gb-ladder-row .gb-input{height:34px;font-size:13px}
+      .gb-ladder-del{height:34px;width:32px;border:1px solid var(--border,#E4E7EC);border-radius:6px;background:var(--surface,#fff);color:var(--text-3);cursor:pointer;font-size:12px}
+      .gb-ladder-del:hover{color:#D92D20;border-color:#D92D20}
+      .gb-ladder-add{height:32px;padding:0 14px;font-size:12px;font-weight:600;border-radius:6px;background:var(--surface,#fff);border:1px solid var(--accent-border,rgba(14,122,107,.35));color:var(--accent-text);cursor:pointer}
+      .gb-ladder-add:hover{background:var(--brand-soft,#E9F5F2)}
+
+      .gb-card-ft{padding:16px 22px;background:var(--surface-2,#F7FAF9);border-top:1px solid var(--border,#E4E7EC);display:flex;justify-content:flex-end;gap:10px}
+      .gb-btn{height:38px;padding:0 20px;font-size:14px;font-weight:600;border-radius:7px;cursor:pointer;transition:background .15s,border-color .15s}
+      .gb-btn-ghost{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);color:var(--text-2)}
+      .gb-btn-ghost:hover{border-color:var(--accent-border,rgba(14,122,107,.30));color:var(--accent-text)}
+      .gb-btn-primary{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent,#fff)}
+      .gb-btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+
+      .gb-aside .gb-card-hd{background:transparent}
+      .gb-guide{list-style:none;margin:0;padding:18px 22px}
+      .gb-guide li{position:relative;padding-left:26px;margin-bottom:15px;font-size:13px;color:var(--text-2);line-height:1.6}
+      .gb-guide li:last-child{margin-bottom:0}
+      .gb-guide li i{position:absolute;left:0;top:2px;color:var(--accent);font-size:13px}
+      .gb-guide li b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
+      .gb-aside-foot{margin:0 22px 20px;padding:11px 13px;background:var(--brand-soft,#E9F5F2);border-radius:7px;font-size:12px;color:var(--accent-text);line-height:1.6}
+      .gb-aside-foot i{margin-right:5px}
+
+      .gb-preview-wrap{padding:16px 18px 20px;border-top:1px solid var(--border,#E4E7EC)}
+      .gb-preview-wrap .gb-preview-lbl{font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:12px}
+      .gb-ticket{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:12px;overflow:hidden;box-shadow:0 5px 16px rgba(16,24,40,.07)}
+      .gb-ticket-hd{background:linear-gradient(135deg,var(--accent),var(--accent-hi));color:var(--on-accent,#fff);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+      .gb-ticket-hd .gb-th-users{font-size:20px;opacity:.9}
+      .gb-ticket-hd .gb-th-type{font-size:11px;opacity:.9;border:1px solid rgba(255,255,255,.5);border-radius:20px;padding:2px 10px}
+      .gb-ticket-bd{padding:16px}
+      .gb-ticket-title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
+      .gb-ticket-price{display:flex;align-items:baseline;gap:8px;margin:10px 0}
+      .gb-ticket-price .gb-now{font-size:26px;font-weight:800;color:var(--accent-text)}
+      .gb-ticket-price .gb-old{font-size:13px;color:var(--text-3);text-decoration:line-through}
+      .gb-ticket-price .gb-off{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
+      .gb-ticket-meta{font-size:11px;color:var(--text-3);line-height:1.7;border-top:1px dashed var(--border,#E4E7EC);padding-top:10px}
+      .gb-ticket-status{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
+    </style>
+
+    <div class="gb-tabs" role="tablist" aria-label="拼团活动视图">
+      <button type="button" class="gb-tab active" id="gbTabList" role="tab" aria-selected="true" onclick="switchGbTab('list')"><i class="fas fa-list me-2"></i>拼团活动列表</button>
+      <button type="button" class="gb-tab" id="gbTabAdd" role="tab" aria-selected="false" onclick="openCreate()"><i class="fas fa-users me-2"></i>新增拼团</button>
+    </div>
+
+    <div id="gbPanelList" role="tabpanel">
+      <!-- 指标卡：口径为本店全量拼团活动，不受下方筛选影响 -->
+      <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+      <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+      <div class="pv2-panel pv2-filters">
+        <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+        <div class="pv2-panel-bd">
+          <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/group-buys}">
+            <div class="col-md-2">
+              <label class="form-label small">拼团类型</label>
+              <select name="groupType" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="NORMAL" th:selected="${groupType == 'NORMAL'}">普通拼团</option>
+                <option value="LADDER" th:selected="${groupType == 'LADDER'}">阶梯拼团</option>
+              </select>
             </div>
+            <div class="col-md-2">
+              <label class="form-label small">渠道</label>
+              <select name="channel" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+                <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+                <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small">状态</label>
+              <select name="status" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+                <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+                <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">搜索</label>
+              <div class="input-group input-group-sm">
+                <input type="text" name="keyword" class="form-control" placeholder="商品名称" th:value="${keyword}">
+                <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+              </div>
+            </div>
+            <div class="col-md-3 text-end">
+              <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+              <a th:href="@{/merchant/marketing/group-buys/export(groupType=${groupType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
+              <a th:href="@{/merchant/marketing/group-buys}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+              <button type="button" class="btn btn-success btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增拼团</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="pv2-panel">
+        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>拼团活动列表</h6></div>
+        <div class="pv2-panel-bd is-flush">
+          <div class="table-responsive">
+            <table class="table table-hover admin-table mb-0">
+              <thead><tr><th>活动号</th><th>商品名称</th><th>类型</th><th>拼团价</th><th>已成团</th><th>订单数</th><th>销售额</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
+              <tbody>
+                <tr th:each="g : ${groups}"
+                    th:attr="data-id=${g.id},data-name=${g.productName},data-org=${g.originalPrice},data-price=${g.groupPrice},data-gtype=${g.groupType},data-channel=${g.channel},data-size=${g.groupSize},data-lens=${g.supportCustomLens},data-start=${g.startTime},data-end=${g.endTime},data-ladder=${g.ladderConfig},data-remark=${g.remark},data-status=${g.status}">
+                  <td class="small font-monospace" th:text="${g.activityNo} ?: '-'">-</td>
+                  <td class="fw-semibold" th:text="${g.productName}">-</td>
+                  <td>
+                    <span th:if="${g.groupType == 'LADDER'}" class="badge bg-warning text-dark">阶梯拼团</span>
+                    <span th:unless="${g.groupType == 'LADDER'}" class="badge bg-primary">普通拼团</span>
+                  </td>
+                  <td class="text-danger fw-bold" th:text="'¥' + ${g.groupPrice}">0</td>
+                  <td th:text="${g.formedGroups}">0</td>
+                  <td th:text="${g.orderCount}">0</td>
+                  <td class="text-success" th:text="'¥' + ${g.saleAmount}">0</td>
+                  <td th:text="${g.channel}">-</td>
+                  <td th:text="${g.supportCustomLens == 'Y'} ? '支持' : '不支持'">-</td>
+                  <td th:switch="${g.status}">
+                    <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                    <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                    <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
+                    <span th:case="*" class="badge bg-secondary">-</span>
+                  </td>
+                  <td class="text-nowrap">
+                    <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">查看团</a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
+                    <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline" th:if="${g.status == 'ACTIVE' or g.status == 'DRAFT'}">
+                      <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
+                    </form>
+                    <form method="post" th:action="@{/merchant/marketing/group-buys/delete/{id}(id=${g.id})}" style="display:inline" onsubmit="return confirm('确定删除拼团活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                    </form>
+                  </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(groups)}"><td colspan="11" class="text-center text-muted py-4">暂无拼团活动</td></tr>
+              </tbody>
+            </table>
           </div>
-          <div class="col-md-3 text-end">
-            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
-            <a th:href="@{/merchant/marketing/group-buys/export(groupType=${groupType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
-            <a th:href="@{/merchant/marketing/group-buys}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
-            <button type="button" class="btn btn-success btn-sm" onclick="openGroup()"><i class="fas fa-plus me-1"></i>新增拼团</button>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
 
-    <div class="pv2-panel">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>拼团活动列表</h6></div>
-      <div class="pv2-panel-bd is-flush">
-        <div class="table-responsive">
-          <table class="table table-hover admin-table mb-0">
-            <thead><tr><th>活动号</th><th>商品名称</th><th>类型</th><th>拼团价</th><th>已成团</th><th>订单数</th><th>销售额</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
-            <tbody>
-              <tr th:each="g : ${groups}"
-                  th:attr="data-id=${g.id},data-name=${g.productName},data-org=${g.originalPrice},data-price=${g.groupPrice},data-gtype=${g.groupType},data-channel=${g.channel},data-size=${g.groupSize},data-lens=${g.supportCustomLens},data-start=${g.startTime},data-end=${g.endTime},data-ladder=${g.ladderConfig},data-remark=${g.remark},data-status=${g.status}">
-                <td class="small font-monospace" th:text="${g.activityNo} ?: '-'">-</td>
-                <td class="fw-semibold" th:text="${g.productName}">-</td>
-                <td>
-                  <span th:if="${g.groupType == 'LADDER'}" class="badge bg-warning text-dark">阶梯拼团</span>
-                  <span th:unless="${g.groupType == 'LADDER'}" class="badge bg-primary">普通拼团</span>
-                </td>
-                <td class="text-danger fw-bold" th:text="'¥' + ${g.groupPrice}">0</td>
-                <td th:text="${g.formedGroups}">0</td>
-                <td th:text="${g.orderCount}">0</td>
-                <td class="text-success" th:text="'¥' + ${g.saleAmount}">0</td>
-                <td th:text="${g.channel}">-</td>
-                <td th:text="${g.supportCustomLens == 'Y'} ? '支持' : '不支持'">-</td>
-                <td th:switch="${g.status}">
-                  <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
-                  <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
-                  <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
-                  <span th:case="*" class="badge bg-secondary">-</span>
-                </td>
-                <td class="text-nowrap">
-                  <span class="row-actions">
-                    <span class="row-readonly" title="拼团活动编辑使用右侧抽屉，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-                  </span>
-                  <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">查看团</a>
-                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
-                  <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline" th:if="${g.status == 'ACTIVE' or g.status == 'DRAFT'}">
-                    <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
-                  </form>
-                  <form method="post" th:action="@{/merchant/marketing/group-buys/delete/{id}(id=${g.id})}" style="display:inline" onsubmit="return confirm('确定删除拼团活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
-                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                  </form>
-                </td>
-              </tr>
-              <tr th:if="${#lists.isEmpty(groups)}"><td colspan="11" class="text-center text-muted py-4">暂无拼团活动</td></tr>
-            </tbody>
-          </table>
-        </div>
+    <div id="gbPanelAdd" role="tabpanel" style="display:none;">
+      <div class="gb-add-layout">
+        <form class="gb-card" id="gbForm" method="post" th:action="@{/merchant/marketing/group-buys/save}" onsubmit="return beforeGroupSubmit()">
+          <input type="hidden" name="id" id="gbId">
+          <input type="hidden" name="groupType" id="gbType">
+          <input type="hidden" name="activityType" value="GOODS">
+          <input type="hidden" name="supportCustomLens" id="gbLens">
+          <input type="hidden" name="ladderConfig" id="ladderConfigJson">
+          <div class="gb-card-hd">
+            <h3><i class="fas fa-users"></i><span id="gbFormTitle">新增拼团</span></h3>
+            <p id="gbFormDesc">配置商品、拼团价与成团规则，保存后可选择立即生效或存为草稿。</p>
+          </div>
+          <div class="gb-card-bd">
+            <p class="gb-section-lbl"><em>01</em>商品信息</p>
+            <div class="gb-field">
+              <label for="gbName">商品名称<span class="req">*</span></label>
+              <input type="text" class="gb-input" id="gbName" name="productName" maxlength="60" placeholder="例如：轻量钛合金镜架" autocomplete="off">
+              <div class="gb-field-hint" id="gbNameHint">商品名称将展示在活动页与订单中，请简洁清晰。</div>
+            </div>
+            <div class="gb-grid2">
+              <div class="gb-field">
+                <label for="gbOrg">原价（¥）<span class="opt">选填</span></label>
+                <input type="number" step="0.01" min="0" class="gb-input" id="gbOrg" name="originalPrice" placeholder="例如：399">
+                <div class="gb-field-hint">用于展示划线价与优惠对比。</div>
+              </div>
+              <div class="gb-field">
+                <label for="gbPrice">拼团价（¥）<span class="opt">选填</span></label>
+                <input type="number" step="0.01" min="0" class="gb-input" id="gbPrice" name="groupPrice" placeholder="例如：299">
+                <div class="gb-field-hint" id="gbPriceHint">阶梯拼团可由阶梯配置决定价格，此处可留空。</div>
+              </div>
+            </div>
+
+            <p class="gb-section-lbl"><em>02</em>拼团设置</p>
+            <div class="gb-type-grid" id="gbTypeGrid">
+              <button type="button" class="gb-type-card active" data-type="NORMAL" onclick="selectGbType('NORMAL')"><i class="fas fa-users"></i><b>普通拼团</b><small>满固定人数成团</small><i class="fas fa-check gb-tick"></i></button>
+              <button type="button" class="gb-type-card" data-type="LADDER" onclick="selectGbType('LADDER')"><i class="fas fa-layer-group"></i><b>阶梯拼团</b><small>人数越多价格越低</small><i class="fas fa-check gb-tick"></i></button>
+            </div>
+            <div class="gb-grid2">
+              <div class="gb-field">
+                <label for="gbChannel">发放渠道</label>
+                <select class="gb-input" id="gbChannel" name="channel">
+                  <option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option>
+                </select>
+              </div>
+              <div class="gb-field gb-cond" id="gbSizeRow">
+                <label for="gbSize">成团人数</label>
+                <input type="number" min="2" class="gb-input" id="gbSize" name="groupSize" value="2">
+                <div class="gb-field-hint">达到该人数即成团。</div>
+              </div>
+              <div class="gb-field">
+                <label>支持定制镜片</label>
+                <div class="gb-seg" id="gbLensSeg">
+                  <label data-v="N" class="active"><input type="radio" name="gbLensRadio" value="N" checked>否</label>
+                  <label data-v="Y"><input type="radio" name="gbLensRadio" value="Y">是</label>
+                </div>
+              </div>
+            </div>
+
+            <p class="gb-section-lbl gb-cond" id="gbLadderLbl"><em>03</em>阶梯配置</p>
+            <div class="gb-cond" id="gbLadderBox">
+              <div class="gb-ladder-box">
+                <div class="gb-ladder-hd"><span>满 X 人按 Y 元（人数越多价格越低）</span><span id="gbLadderCount">0 档</span></div>
+                <div id="ladderRows"></div>
+                <button type="button" class="gb-ladder-add" onclick="addLadderRow()"><i class="fas fa-plus me-1"></i>添加阶梯</button>
+              </div>
+            </div>
+
+            <p class="gb-section-lbl" id="gbOtherLbl"><em>04</em>其它设置</p>
+            <div class="gb-field">
+              <label>活动时间<span class="opt">选填，留空不限时</span></label>
+              <div class="gb-grid2">
+                <input type="datetime-local" class="gb-input" id="gbStart" name="startTime" aria-label="开始时间">
+                <input type="datetime-local" class="gb-input" id="gbEnd" name="endTime" aria-label="结束时间">
+              </div>
+              <div class="gb-field-hint" id="gbTimeHint">开始时间需早于结束时间。</div>
+            </div>
+            <div class="gb-field">
+              <label>保存状态</label>
+              <div class="gb-seg" id="gbStatusSeg">
+                <label data-status="DRAFT" class="active"><input type="radio" name="status" value="DRAFT" checked>存为草稿</label>
+                <label data-status="ACTIVE"><input type="radio" name="status" value="ACTIVE">立即生效</label>
+              </div>
+              <div class="gb-field-hint">草稿不对外展示，可随时在列表中启用。</div>
+            </div>
+            <div class="gb-field">
+              <label for="gbRemark">备注<span class="opt">选填</span></label>
+              <textarea class="gb-input" id="gbRemark" name="remark" rows="2" maxlength="200" placeholder="内部备注，不展示给用户"></textarea>
+            </div>
+          </div>
+          <div class="gb-card-ft">
+            <button type="button" class="gb-btn gb-btn-ghost" onclick="switchGbTab('list')"><i class="fas fa-arrow-left me-1"></i>返回列表</button>
+            <button type="submit" class="gb-btn gb-btn-primary"><i class="fas fa-check me-1"></i>保存拼团</button>
+          </div>
+        </form>
+
+        <aside class="gb-card gb-aside">
+          <div class="gb-card-hd"><h3><i class="fas fa-circle-info"></i>填写说明</h3></div>
+          <ul class="gb-guide">
+            <li><i class="fas fa-check-circle"></i><b>商品名必填</b>原价选填，用于展示划线价与优惠对比。</li>
+            <li><i class="fas fa-check-circle"></i><b>普通拼团</b>设置成团人数，达到人数即成团。</li>
+            <li><i class="fas fa-check-circle"></i><b>阶梯拼团</b>按人数分档定价，人数越多单价越低。</li>
+            <li><i class="fas fa-check-circle"></i><b>渠道与定制</b>决定活动展示范围与是否支持定制镜片。</li>
+            <li><i class="fas fa-check-circle"></i><b>生效方式</b>可存草稿稍后启用，或选择立即生效对外展示。</li>
+          </ul>
+          <div class="gb-aside-foot"><i class="fas fa-lightbulb"></i>右侧活动预览随填写内容实时更新，保存前可先核对拼团价与规则。</div>
+          <div class="gb-preview-wrap">
+            <div class="gb-preview-lbl">活动预览</div>
+            <div class="gb-ticket">
+              <div class="gb-ticket-hd"><i class="fas fa-users gb-th-users"></i><span class="gb-th-type" id="pvType">普通拼团</span></div>
+              <div class="gb-ticket-bd">
+                <div class="gb-ticket-title" id="pvName">商品名称</div>
+                <div class="gb-ticket-price">
+                  <span class="gb-now" id="pvPrice">¥—</span>
+                  <span class="gb-old" id="pvOld">¥—</span>
+                  <span class="gb-off" id="pvOff">—</span>
+                </div>
+                <div class="gb-ticket-meta" id="pvMeta">全渠道 · 2 人成团</div>
+                <div class="gb-ticket-status" id="pvStatus">草稿</div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
-<div id="groupDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
-  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>新增/编辑拼团活动</h5><button class="btn-close" onclick="closeGroup()"></button></div>
-  <form method="post" th:action="@{/merchant/marketing/group-buys/save}" onsubmit="return beforeGroupSubmit()">
-    <input type="hidden" name="id" id="groupId">
-    <input type="hidden" name="ladderConfig" id="ladderConfigJson">
-    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" id="gName" class="form-control" required></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" id="gOrg" class="form-control"></div><div class="col-6"><label class="form-label">拼团价(¥)</label><input type="number" step="0.01" name="groupPrice" id="gPrice" class="form-control" required></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">拼团类型</label><select name="groupType" id="gType" class="form-select" onchange="toggleLadderEditor()"><option value="NORMAL">普通拼团</option><option value="LADDER">阶梯拼团</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" id="gChannel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
-    <div class="row mb-3" id="gSizeRow"><div class="col-6"><label class="form-label">成团人数</label><input type="number" name="groupSize" id="gSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">支持定制镜片</label><select name="supportCustomLens" id="gLens" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div></div>
-    <div class="mb-3" id="ladderEditor" style="display:none;">
-      <label class="form-label">阶梯配置（满 X 人 按 Y 元）</label>
-      <div id="ladderRows"></div>
-      <button type="button" class="btn btn-sm btn-outline-primary mt-1" onclick="addLadderRow()"><i class="fas fa-plus me-1"></i>添加阶梯</button>
-    </div>
-    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="gStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="gEnd" class="form-control"></div></div></div>
-    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="gRemark" class="form-control" rows="2"></textarea></div>
-    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="gStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
-    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeGroup()">取消</button></div>
-  </form>
-</div>
-<script>
-function openGroup(){document.getElementById('groupDrawer').style.display='flex';resetGroupForm();}
-function closeGroup(){document.getElementById('groupDrawer').style.display='none';}
-function resetGroupForm(){
-  ['gName','gOrg','gPrice','gStart','gEnd','gRemark'].forEach(function(id){document.getElementById(id).value='';});
-  document.getElementById('groupId').value='';
-  document.getElementById('gType').value='NORMAL';
-  document.getElementById('gChannel').value='ALL';
-  document.getElementById('gSize').value=2;
-  document.getElementById('gLens').value='N';
-  document.getElementById('gStatus').value='DRAFT';
-  document.getElementById('ladderConfigJson').value='';
+<script th:inline="none">
+// ===== 2026-12-20 新增拼团页内 Tab：列表 / 新增（编辑复用同一表单） =====
+var GB_TYPE_NAME = {NORMAL:'普通拼团',LADDER:'阶梯拼团'};
+var GB_CHANNEL_NAME = {ALL:'全渠道',STORE:'门店',ONLINE:'线上'};
+
+function switchGbTab(which){
+  var isAdd = (which === 'add');
+  var tabList = document.getElementById('gbTabList');
+  var tabAdd = document.getElementById('gbTabAdd');
+  var panelList = document.getElementById('gbPanelList');
+  var panelAdd = document.getElementById('gbPanelAdd');
+  if(tabList){tabList.classList.toggle('active',!isAdd);tabList.setAttribute('aria-selected',String(!isAdd));}
+  if(tabAdd){tabAdd.classList.toggle('active',isAdd);tabAdd.setAttribute('aria-selected',String(isAdd));}
+  if(panelList)panelList.style.display = isAdd ? 'none' : '';
+  if(panelAdd)panelAdd.style.display  = isAdd ? '' : 'none';
+  try{
+    var u = new URL(window.location.href);
+    if(isAdd)u.searchParams.set('tab','add'); else u.searchParams.delete('tab');
+    history.replaceState(null,'',u.toString());
+  }catch(e){}
+  if(isAdd)window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function setVal(id,v){var el=document.getElementById(id);if(el)el.value=(v==null?'':v);}
+
+function setSeg(segId,hiddenId,val){
+  var seg=document.getElementById(segId);
+  if(!seg)return;
+  var radios=seg.querySelectorAll('input[type="radio"]');
+  for(var i=0;i<radios.length;i++){radios[i].checked=(radios[i].value===val);}
+  var labels=seg.querySelectorAll('label');
+  for(var j=0;j<labels.length;j++){labels[j].classList.toggle('active',labels[j].getAttribute('data-v')===val||labels[j].getAttribute('data-status')===val);}
+  if(hiddenId)setVal(hiddenId,val);
+}
+
+function resetGbForm(){
+  setVal('gbId','');
+  setVal('gbName','');
+  setVal('gbOrg','');
+  setVal('gbPrice','');
+  setVal('gbChannel','ALL');
+  setVal('gbSize',2);
+  setVal('gbStart','');
+  setVal('gbEnd','');
+  setVal('gbRemark','');
+  setVal('ladderConfigJson','');
+  setSeg('gbLensSeg','gbLens','N');
+  setSeg('gbStatusSeg','','DRAFT');
+  var n=document.getElementById('gbName'), nh=document.getElementById('gbNameHint');
+  if(n)n.classList.remove('is-invalid');
+  if(nh){nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';}
+  var th=document.getElementById('gbTimeHint');
+  if(th){th.classList.remove('err');th.textContent='开始时间需早于结束时间。';}
+  var ft=document.getElementById('gbFormTitle'), fd=document.getElementById('gbFormDesc');
+  if(ft)ft.textContent='新增拼团';
+  if(fd)fd.textContent='配置商品、拼团价与成团规则，保存后可选择立即生效或存为草稿。';
   document.getElementById('ladderRows').innerHTML='';
-  toggleLadderEditor();
+  addLadderRow();
+  selectGbType('NORMAL');
 }
+
+function openCreate(){resetGbForm();switchGbTab('add');}
+
 function openEdit(btn){
+  if(!btn)return;
   var d=btn.closest('tr').dataset;
-  document.getElementById('groupId').value=d.id||'';
-  document.getElementById('gName').value=d.name||'';
-  document.getElementById('gOrg').value=d.org||'';
-  document.getElementById('gPrice').value=d.price||'';
-  document.getElementById('gType').value=d.gtype==='LADDER'?'LADDER':'NORMAL';
-  document.getElementById('gChannel').value=d.channel||'ALL';
-  document.getElementById('gSize').value=d.size||2;
-  document.getElementById('gLens').value=d.lens==='Y'?'Y':'N';
-  document.getElementById('gStart').value=(d.start||'').substring(0,16);
-  document.getElementById('gEnd').value=(d.end||'').substring(0,16);
-  document.getElementById('gRemark').value=d.remark||'';
-  document.getElementById('gStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';
+  setVal('gbId',d.id||'');
+  setVal('gbName',d.name||'');
+  setVal('gbOrg',d.org||'');
+  setVal('gbPrice',d.price||'');
+  setVal('gbChannel',d.channel||'ALL');
+  setVal('gbSize',d.size||2);
+  setVal('gbStart',(d.start||'').substring(0,16));
+  setVal('gbEnd',(d.end||'').substring(0,16));
+  setVal('gbRemark',d.remark||'');
+  setSeg('gbLensSeg','gbLens',d.lens==='Y'?'Y':'N');
+  setSeg('gbStatusSeg','',d.status==='ACTIVE'?'ACTIVE':'DRAFT');
   loadLadder(d.ladder||'');
-  toggleLadderEditor();
-  document.getElementById('groupDrawer').style.display='flex';
+  var ft=document.getElementById('gbFormTitle'), fd=document.getElementById('gbFormDesc');
+  if(ft)ft.textContent='编辑拼团';
+  if(fd)fd.textContent='修改活动配置后保存，活动号与已成团记录保持不变。';
+  selectGbType(d.gtype==='LADDER'?'LADDER':'NORMAL');
+  switchGbTab('add');
 }
-function toggleLadderEditor(){
-  var isLadder=document.getElementById('gType').value==='LADDER';
-  document.getElementById('ladderEditor').style.display=isLadder?'block':'none';
-  document.getElementById('gSizeRow').style.display=isLadder?'none':'flex';
+
+function selectGbType(type){
+  setVal('gbType',type);
+  var cards=document.querySelectorAll('#gbTypeGrid .gb-type-card');
+  for(var i=0;i<cards.length;i++){cards[i].classList.toggle('active',cards[i].getAttribute('data-type')===type);}
+  var isLadder=(type==='LADDER');
+  toggleRow('gbSizeRow',!isLadder);
+  toggleRow('gbLadderBox',isLadder);
+  var lbl=document.getElementById('gbLadderLbl');
+  if(lbl)lbl.classList.toggle('show',isLadder);
+  var other=document.getElementById('gbOtherLbl');
+  if(other)other.innerHTML='<em>'+(isLadder?'04':'03')+'</em>其它设置';
+  updatePreview();
 }
+function toggleRow(id,show){var el=document.getElementById(id);if(el)el.classList.toggle('show',!!show);}
+
 function addLadderRow(people,price){
+  var box=document.getElementById('ladderRows');
+  if(!box)return;
   var row=document.createElement('div');
-  row.className='row g-2 mb-2 align-items-center ladder-row';
-  row.innerHTML='<div class="col-4"><label class="form-label small mb-0">满人数</label><input type="number" class="form-control form-control-sm ladder-people" value="'+(people||'')+'" min="1"></div>'+
-    '<div class="col-4"><label class="form-label small mb-0">价格(¥)</label><input type="number" class="form-control form-control-sm ladder-price" value="'+(price||'')+'" step="0.01" min="0"></div>'+
-    '<div class="col-4 text-end"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'.ladder-row\').remove()">删除</button></div>';
-  document.getElementById('ladderRows').appendChild(row);
+  row.className='gb-ladder-row ladder-row';
+  row.innerHTML='<div><label>满人数</label><input type="number" class="gb-input ladder-people" min="1" value="'+(people||'')+'" placeholder="例如：3"></div>'+
+    '<div><label>拼团价（¥）</label><input type="number" class="gb-input ladder-price" step="0.01" min="0" value="'+(price||'')+'" placeholder="例如：259"></div>'+
+    '<button type="button" class="gb-ladder-del" onclick="removeLadderRow(this)" title="删除该阶梯"><i class="fas fa-times"></i></button>';
+  box.appendChild(row);
+  updateLadderCount();
+}
+function removeLadderRow(btn){var r=btn.closest('.ladder-row');if(r)r.remove();updateLadderCount();updatePreview();}
+function updateLadderCount(){
+  var n=document.querySelectorAll('#ladderRows .ladder-row').length;
+  var el=document.getElementById('gbLadderCount');
+  if(el)el.textContent=n+' 档';
 }
 function loadLadder(json){
-  document.getElementById('ladderRows').innerHTML='';
+  var box=document.getElementById('ladderRows');
+  if(box)box.innerHTML='';
   var arr=[];
   try{arr=json?JSON.parse(json):[];}catch(e){}
   if(!Array.isArray(arr)||arr.length===0){addLadderRow();return;}
@@ -193,8 +471,53 @@ function loadLadder(json){
     addLadderRow(p,pr);
   });
 }
+
+function numVal(id){var el=document.getElementById(id);if(!el)return null;var v=(el.value||'').trim();return v===''?null:v;}
+
+function updatePreview(){
+  var type=document.getElementById('gbType').value;
+  var name=(document.getElementById('gbName').value||'').trim()||'商品名称';
+  var price=numVal('gbPrice'), org=numVal('gbOrg');
+  var channel=document.getElementById('gbChannel').value||'ALL';
+  var size=document.getElementById('gbSize').value||'2';
+  var isLadder=(type==='LADDER');
+  if(isLadder){
+    var rows=document.querySelectorAll('#ladderRows .ladder-row');
+    var minPrice=null, maxPeople=null;
+    for(var i=0;i<rows.length;i++){
+      var pv=rows[i].querySelector('.ladder-price');
+      var pp=rows[i].querySelector('.ladder-people');
+      if(pv&&pv.value)minPrice=(minPrice==null||parseFloat(pv.value)<minPrice)?parseFloat(pv.value):minPrice;
+      if(pp&&pp.value)maxPeople=(maxPeople==null||parseInt(pp.value)>maxPeople)?parseInt(pp.value):maxPeople;
+    }
+    if(minPrice!=null)price=minPrice;
+  }
+  var statusEl=document.querySelector('#gbStatusSeg input[name="status"]:checked');
+  var status=statusEl?statusEl.value:'DRAFT';
+  var meta=(GB_CHANNEL_NAME[channel]||channel)+' · ';
+  meta+=isLadder?('阶梯 '+(document.querySelectorAll('#ladderRows .ladder-row').length)+' 档'):(size+' 人成团');
+  setText('pvType',GB_TYPE_NAME[type]||'普通拼团');
+  setText('pvName',name);
+  setText('pvPrice',price!=null?('¥'+price):'¥—');
+  setText('pvOld',org!=null?('¥'+org):'');
+  var off='—';
+  if(price!=null&&org!=null&&parseFloat(org)>0){off=(Math.round(parseFloat(price)/parseFloat(org)*100)/10)+'折';}
+  setText('pvOff',off);
+  setText('pvMeta',meta);
+  setText('pvStatus',status==='ACTIVE'?'生效中':'草稿');
+}
+function setText(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}
+
 function beforeGroupSubmit(){
-  if(document.getElementById('gType').value!=='LADDER'){document.getElementById('ladderConfigJson').value='';return true;}
+  var n=document.getElementById('gbName'), nh=document.getElementById('gbNameHint');
+  var name=(n.value||'').trim();
+  if(!name){n.classList.add('is-invalid');nh.classList.add('err');nh.textContent='请填写商品名称。';n.focus();return false;}
+  n.classList.remove('is-invalid');nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';
+  var s=document.getElementById('gbStart').value, e=document.getElementById('gbEnd').value;
+  var th=document.getElementById('gbTimeHint');
+  if(s&&e&&s>=e){th.classList.add('err');th.textContent='结束时间必须晚于开始时间。';return false;}
+  th.classList.remove('err');th.textContent='开始时间需早于结束时间。';
+  if(document.getElementById('gbType').value!=='LADDER'){document.getElementById('ladderConfigJson').value='';return true;}
   var rows=document.querySelectorAll('#ladderRows .ladder-row');
   var arr=[];
   for(var i=0;i<rows.length;i++){
@@ -205,6 +528,37 @@ function beforeGroupSubmit(){
   document.getElementById('ladderConfigJson').value=JSON.stringify(arr);
   return true;
 }
+
+(function(){
+  selectGbType('NORMAL');
+  var bindIds=['gbName','gbOrg','gbPrice','gbChannel','gbSize','gbStart','gbEnd','gbRemark'];
+  bindIds.forEach(function(id){
+    var el=document.getElementById(id);
+    if(el){el.addEventListener('input',updatePreview);el.addEventListener('change',updatePreview);}
+  });
+  var lb=document.getElementById('ladderRows');
+  if(lb){lb.addEventListener('input',updatePreview);lb.addEventListener('change',updatePreview);}
+  ['gbLensSeg','gbStatusSeg'].forEach(function(id){
+    var seg=document.getElementById(id);
+    if(!seg)return;
+    var hidden=(id==='gbLensSeg')?'gbLens':'';
+    seg.addEventListener('change',function(){
+      var labels=seg.querySelectorAll('label');
+      var chosen='';
+      for(var i=0;i<labels.length;i++){
+        var input=labels[i].querySelector('input');
+        var on=!!(input&&input.checked);
+        labels[i].classList.toggle('active',on);
+        if(on)chosen=input.value;
+      }
+      if(hidden)setVal(hidden,chosen);
+      updatePreview();
+    });
+  });
+  try{
+    if(new URL(window.location.href).searchParams.get('tab')==='add')openCreate();
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
