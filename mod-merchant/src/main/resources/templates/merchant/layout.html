@@ -412,6 +412,12 @@
             // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
             function stripSid(u) { return (u || "").replace(/;jsessionid=[^\/?#]*/gi, ""); }
             var path = stripSid(location.pathname);
+            // 全屏大屏页（/merchant/stores/{id}/fullscreen、/merchant/board/fullscreen）
+            // 只做完全匹配：它们的 URL 以 /stores/ 开头，若沿用前缀匹配会误命中
+            // 「门店与员工」(/merchant/stores)，导致登录后侧边栏无端展开「门店组织」分组
+            // 并高亮「门店与员工」——用户其实在大屏，导航状态却指向另一个页面。
+            // 大屏自身的「运营大屏」「商家数据大屏」入口是精确 href，完全匹配照常高亮。
+            var isFullscreen = /\/fullscreen\/?$/.test(path);
             document.querySelectorAll(".menu-group").forEach(function (group) {
                 var matched = false, active = null, best = -1;
                 group.querySelectorAll("a.nav-link").forEach(function (a) {
@@ -420,7 +426,7 @@
                     try {
                         var p = stripSid(new URL(href, location.origin).pathname);
                         if (!p) { return; }
-                        if (path === p || path.indexOf(p.replace(/\/$/, "") + "/") === 0) {
+                        if (path === p || (!isFullscreen && path.indexOf(p.replace(/\/$/, "") + "/") === 0)) {
                             matched = true;
                             if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
                         }
