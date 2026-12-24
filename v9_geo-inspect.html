@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GEO 效果巡检 - LensCabin 商家后台</title>
+    <link rel="stylesheet" href="/static/merchant/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/merchant/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/merchant/merchant.css">
+    <!-- 双主题视觉层（2026-10-23）：白天白 / 夜间深色，按时间自动切换。删掉这两行即整站回滚到原皮肤 -->
+    <link rel="stylesheet" href="/static/merchant/theme.css">
+    <link rel="stylesheet" href="/static/merchant/layout-v2.css">
+    <link rel="stylesheet" href="/static/merchant/theme-ybg-v3.css">
+    <link rel="stylesheet" href="/static/merchant/design-ybg-v3.css">
+    <link rel="stylesheet" href="/static/merchant/sidebar-v2.css">
+    <link rel="stylesheet" href="/static/merchant/sidebar-v2-fix.css">
+    <!-- 分组色相层（2026-12-14 像素君）：10 个折叠组各配一个色相，与平台后台同一套语言。
+         必须排在 sidebar-v2-fix.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" href="/static/merchant/sidebar-v2-hue.css?v=20261214a">
+    <!-- 门店与员工层级分组层（2026-12-16 像素君）：门店页的分组卡片 / 二级店缩进。
+         必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" href="/static/merchant/store-hierarchy.css?v=20261216a">
+    <!-- 表单信息层级层（2026-12-14 像素君）：sx 分区序号 / 必填选填分组 / 吸底操作条。
+         必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" href="/static/merchant/form-v2-hierarchy.css?v=20261214a">
+    <link rel="stylesheet" href="/static/merchant/design-v2-system.css">
+    <link rel="stylesheet" href="/static/merchant/v2-ops-console.css">
+    <!-- 列表页视觉一致性层（2026-12-14 像素君）：补齐 stat-card（此前零定义）、对齐 filter-bar。
+         必须排在最后（要覆盖既有 card/filter 样式）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" href="/static/merchant/list-consistency.css?v=20261214b">
+    <!-- 列表页标准块层（2026-12-17 像素君）：.row-actions / .row-act / .row-more-menu 操作列样式。
+         此前这套规则只内联在 orders.html 里，其它页面用不了 —— 提到公共层统一提供。
+         必须排在 list-consistency.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" href="/static/merchant/list-standard.css?v=20261218a">
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/溢出翻转/外部关闭/ESC关闭。
+         此前 openRowMoreMenu 只定义在 orders.html，其余页面点了⋯没反应。 -->
+    <script src="/static/merchant/list-standard.js?v=20261218a"></script>
+    <!-- 图片加载失败统一兜底（2026-12-22）：历史过期签名图 / 缺失运营图不再显示裂图 -->
+    <script src="/static/merchant/image-fallback.js?v=20261222a"></script>
+    <script src="/static/merchant/theme-switch.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+
+    <!-- ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治） ★★
+         历史问题：`.modal` 的尺寸规则曾在 pipeline / launch / distribute /
+         automation / config 五个模板里各存一份拷贝，互相用 !important 抢优先级，
+         导致「改了却完全不生效」（坑 #113）。现将尺寸定义上提到本公共 head。
+         子模板如需外观差异，只允许写 padding / border-radius / background 等
+         非尺寸属性，禁止再写 `.modal { width: ... }`。 -->
+    <style>
+    /* ==========================================================================
+       ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治）
+       --------------------------------------------------------------------------
+       三个尺寸变体共用前缀 `body .modal-mask .modal`、共用特异性层级，
+       靠书写顺序取胜，不会互相反杀：
+         · 默认        → 520px（绝大多数弹窗）
+         · modal-wide  → 1424px（宽屏工作台，如微信营销 Agent，内容按 1383px 设计）
+         · modal-full  → 近全屏（大表 / 大图预览）
+
+       ★ 关键认知（纠正本轮发现的历史错误表述）：
+         CSS 层叠是**逐属性**的，不是整条规则整体替换。
+         低特异性规则里独有的属性（如 padding / box-shadow）依然会生效，
+         只有被高特异性规则**声明并覆盖**的属性才会失效。
+         因此排查「某属性没生效」时，应查「谁在同一属性上特异性更高」，
+         而不是笼统地说「整条规则被压制」。
+
+       用法：给 .modal 加 `modal-wide` / `modal-full` 类（由 wxSetWideModal() 等开关，
+             关闭时务必移除，避免污染其它弹窗）。
+       新增尺寸：只在下面加一条 `body .modal-mask .modal.<name> { ... }`。
+       验收：必须回浏览器读 `getComputedStyle(modal).width` 实测值。
+       ========================================================================== */
+    body .modal-mask .modal {
+      display: block !important;
+      position: relative !important;
+      top: auto !important;
+      left: auto !important;
+      width: 520px !important;              /* 默认宽度 */
+      height: auto !important;
+      min-height: 200px !important;
+      max-height: 88vh !important;
+      overflow-y: auto !important;
+      background: var(--surface) !important;
+      border-radius: 14px !important;
+      flex-shrink: 0 !important;
+      z-index: 1 !important;
+      outline: 0 !important;
+    }
+    body .modal-mask .modal.modal-wide {    /* 宽屏工作台：微信营销 Agent（内容按 1383px 设计） */
+      width: 1424px !important;
+      max-width: 96vw !important;
+      max-height: 90vh !important;
+      padding: 18px 20px !important;
+    }
+    body .modal-mask .modal.modal-full {    /* 近全屏：大表 / 大图预览 */
+      width: calc(100vw - 48px) !important;
+      max-width: 1600px !important;
+      max-height: 92vh !important;
+      padding: 18px 20px !important;
+    }
+    </style>
+    
+
+    
+        <style>
+    /* =========================================================================
+       GEO 效果巡检 v9 · 私有样式（.gi- 前缀，不污染全站）
+       设计目标：让店长一眼看懂「AI 到底怎么回答顾客、我们有没有被提到、怎么再查一轮」
+       ========================================================================= */
+    .gi-root {
+      --gi-a: var(--accent, #0E7A6B);
+      --gi-a-soft: var(--accent-dim, #e7f4f1);
+      --gi-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .gi-root *, .gi-root *::before, .gi-root *::after { box-sizing: border-box; }
+
+    /* ---- 顶部说明条 ---- */
+    .gi-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .gi-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .gi-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 720px; }
+    .gi-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .gi-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .gi-btn:hover { border-color: var(--gi-a); color: var(--gi-a-text); }
+    .gi-btn.primary { background: var(--gi-a); border-color: var(--gi-a); color: #fff; font-weight: 600; }
+    .gi-btn.primary:hover { opacity: .92; color: #fff; }
+    .gi-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .gi-btn:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+    .gi-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    /* ---- 常驻状态条 ---- */
+    .gi-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .gi-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .gi-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .gi-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .gi-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    /* ---- 四格概览 ---- */
+    .gi-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .gi-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .gi-kpi:hover { transform: translateY(-2px); border-color: var(--gi-a); }
+    .gi-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .gi-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .gi-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .gi-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .gi-kpi:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+
+    /* ---- 待办条 ---- */
+    .gi-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .gi-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .gi-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .gi-todo-i:first-of-type { border-top: none; }
+    .gi-todo-tx { flex: 1; min-width: 220px; }
+    .gi-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .gi-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 主体两栏 ---- */
+    .gi-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+    .gi-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .gi-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .gi-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .gi-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+    .gi-panel-b { padding: 14px 16px; }
+
+    /* ---- 过滤 chips ---- */
+    .gi-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 10px; }
+    .gi-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .gi-chip:hover { color: var(--gi-a-text); border-color: var(--gi-a); }
+    .gi-chip.on { background: var(--gi-a); border-color: var(--gi-a); color: #fff; font-weight: 600; }
+    .gi-chip:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+
+    /* ---- 批次卡 ---- */
+    .gi-cards { display: grid; gap: 10px; padding: 4px 16px 16px; }
+    .gi-card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px;
+      background: var(--surface); cursor: pointer; transition: .15s;
+    }
+    .gi-card:hover { border-color: var(--gi-a); transform: translateY(-1px); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .gi-card.on { border-color: var(--gi-a); background: var(--gi-a-soft); box-shadow: inset 0 0 0 1px var(--gi-a); }
+    .gi-card-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; }
+    .gi-card-m { font-size: 11.5px; color: var(--text-3); margin-top: 7px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .gi-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; }
+    .gi-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .gi-badge.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); }
+    .gi-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .gi-badge.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+    .gi-badge.accent { background: var(--gi-a-soft); color: var(--gi-a-text); }
+
+    /* ---- 右侧详情 ---- */
+    .gi-detail { position: sticky; top: 76px; }
+    .gi-d-kv { display: grid; grid-template-columns: 78px 1fr; gap: 8px 12px; font-size: 12.5px; }
+    .gi-d-kv dt { color: var(--text-3); }
+    .gi-d-kv dd { margin: 0; color: var(--text); line-height: 1.6; word-break: break-all; }
+    .gi-d-sec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .gi-d-sec-t { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 9px; }
+    .gi-d-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; background: var(--surface-2); color: var(--text-2); }
+    .gi-d-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .gi-d-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .gi-d-ops { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; }
+
+    /* ---- 模型勾选 ---- */
+    .gi-models { display: flex; flex-direction: column; gap: 7px; }
+    .gi-model {
+      display: flex; align-items: center; gap: 9px; padding: 9px 11px;
+      border: 1px solid var(--border); border-radius: 9px; cursor: pointer; font-size: 12.5px; color: var(--text);
+    }
+    .gi-model:hover { border-color: var(--gi-a); }
+    .gi-model.on { border-color: var(--gi-a); background: var(--gi-a-soft); }
+    .gi-model input { width: auto; margin: 0; accent-color: var(--gi-a); }
+    .gi-model small { color: var(--text-3); margin-left: auto; font-size: 11px; }
+    .gi-field { margin-bottom: 13px; }
+    .gi-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+    .gi-field label i { color: var(--text-3); font-weight: 400; font-style: normal; margin-left: 4px; font-size: 11px; }
+    .gi-field input, .gi-field select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; outline: none; background: var(--surface); color: var(--text); font-family: inherit;
+    }
+    .gi-field input:focus { border-color: var(--gi-a); box-shadow: 0 0 0 3px var(--gi-a-soft); }
+
+    /* ---- 明细问答卡 ---- */
+    .gi-qa { border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px; margin-bottom: 10px; }
+    .gi-qa-h { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-bottom: 7px; }
+    .gi-qa-q { font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.5; }
+    .gi-qa-a { font-size: 12px; color: var(--text-2); line-height: 1.75; white-space: pre-wrap; }
+    .gi-qa-c { font-size: 11.5px; color: var(--warning-text, #a66d12); margin-top: 7px; }
+
+    /* ---- 项目条 / 页内 tabs（兼容 GEO 公共片段） ---- */
+    .gi-projbar { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .gi-projbar select, .gi-projbar button, .gi-projbar input {
+      font-family: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    }
+    .gi-projbar button { cursor: pointer; color: var(--gi-a-text); }
+    .gi-gtabs { margin-bottom: 14px; }
+
+    /* ---- 空态 ---- */
+    .gi-empty { padding: 26px 16px; text-align: center; color: var(--text-3); font-size: 13px; line-height: 1.8; }
+    .gi-empty b { display: block; color: var(--text-2); font-size: 14px; margin-bottom: 5px; }
+
+    /* ---- 弹窗 ---- */
+    .gi-mask { display: none; position: fixed; inset: 0; background: rgba(10,28,30,.55); z-index: 1200; align-items: center; justify-content: center; padding: 20px; }
+    .gi-mask.show { display: flex; }
+    .gi-modal { width: min(560px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; max-height: 88vh; display: flex; flex-direction: column; }
+    .gi-modal-h { padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; color: var(--text); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .gi-modal-b { padding: 18px 20px; font-size: 13px; color: var(--text-2); line-height: 1.85; overflow-y: auto; }
+    .gi-modal-f { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .gi-modal-b .gi-warn { padding: 11px 13px; border-radius: 9px; background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .gi-modal-b h4 { margin: 16px 0 8px; font-size: 13px; color: var(--text); font-weight: 700; }
+    .gi-modal-b h4:first-child { margin-top: 0; }
+    .gi-flash { animation: giFlash .8s ease; }
+    @keyframes giFlash { 0% { box-shadow: 0 0 0 0 rgba(14,122,107,.45); } 100% { box-shadow: 0 0 0 10px rgba(14,122,107,0); } }
+
+    @media (max-width:1180px){ .gi-main { grid-template-columns: 1fr; } .gi-detail { position: static; } }
+    @media (max-width:900px){ .gi-kpis { grid-template-columns: repeat(2,1fr); } .gi-hero-ops { margin-left: 0; width: 100%; } }
+    @media (prefers-reduced-motion:reduce){ .gi-root * { animation: none !important; transition: none !important; } }
+    </style>
+    
+</head>
+<body>
+<div>
+    <div class="admin-sidebar" id="adminSidebar">
+        <div class="brand">
+            <i class="fas fa-industry"></i>
+            <span>LensCabin</span>
+            <small>MERCHANT</small>
+            <button class="menu-toggle btn-icon" id="sidebarToggle" type="button" title="折叠/展开">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+        </div>
+        <nav>
+            <!-- ===== V2 侧边栏重划分（2026-12-11） =====
+                 固定快捷 / 业务域 / 系统域三层。只改归位与命名，
+                 所有 th:if 角色条件、href、文案与折叠脚本保持原样。 -->
+            <div class="sb-v2-section" data-section="quick">
+                <div class="sb-v2-label">固定快捷</div>
+                <div>
+                    <div class="menu-group">
+                        <a class="nav-link nav-link-top" href="/merchant/stores/1/fullscreen" title="全渠道运营控制大屏">
+                            <i class="fas fa-expand me-2"></i><span>运营大屏</span>
+                        </a>
+                    </div>
+                    
+                    
+                </div>
+                
+            </div>
+
+            <div class="sb-v2-section" data-section="biz">
+                <div class="sb-v2-label">业务域</div>
+                <div>
+                    <div class="menu-group" data-group="mch-trade">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-truck me-2"></i>交易履约</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/orders"><i class="fas fa-box me-2"></i><span>订单管理</span></a>
+                            <a class="nav-link" href="/merchant/processing"><i class="fas fa-cogs me-2"></i><span>加工管理</span></a>
+                            <a class="nav-link" href="/merchant/refunds"><i class="fas fa-undo me-2"></i><span>退款管理</span></a>
+                            <a class="nav-link" href="/merchant/comments"><i class="fas fa-comments me-2"></i><span>评论管理</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-growth">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-users me-2"></i>客户增长</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/stores/1/customers"><i class="fas fa-user-friends me-2"></i><span>会员数据</span></a>
+                            <a class="nav-link" href="/merchant/fission/members"><i class="fas fa-sitemap me-2"></i><span>入会会员</span></a>
+                            <div class="menu-sub-header">营销活动</div>
+                            <a class="nav-link" href="/merchant/marketing"><i class="fas fa-chart-pie me-2"></i><span>营销概览</span></a>
+                            <a class="nav-link" href="/merchant/marketing/coupons"><i class="fas fa-ticket-alt me-2"></i><span>优惠券</span></a>
+                            <a class="nav-link" href="/merchant/marketing/coupon-records"><i class="fas fa-receipt me-2"></i><span>优惠券记录</span></a>
+                            <a class="nav-link" href="/merchant/marketing/flash-sales"><i class="fas fa-bolt me-2"></i><span>秒杀活动</span></a>
+                            <a class="nav-link" href="/merchant/marketing/group-buys"><i class="fas fa-layer-group me-2"></i><span>拼团活动</span></a>
+                            <a class="nav-link" href="/merchant/marketing/group-instances"><i class="fas fa-cog me-2"></i><span>拼团管理</span></a>
+                            <a class="nav-link" href="/merchant/fission-orders"><i class="fas fa-share-alt me-2"></i><span>裂变</span></a>
+                            <a class="nav-link" href="/merchant/multi-discounts"><i class="fas fa-percent me-2"></i><span>多副折扣</span></a>
+                            <a class="nav-link" href="/merchant/price-zones"><i class="fas fa-money-bill-wave me-2"></i><span>价格专区</span></a>
+                            <div class="menu-sub-header">试戴体验</div>
+                            <a class="nav-link" href="/merchant/tryon-sessions"><i class="fas fa-history me-2"></i><span>试戴会话管理</span></a>
+                            <a class="nav-link" href="/merchant/tryon-stats"><i class="fas fa-chart-bar me-2"></i><span>试戴记录统计</span></a>
+                            <a class="nav-link" href="/merchant/tryon-media"><i class="fas fa-photo-video me-2"></i><span>试戴屏保媒体</span></a>
+                            <a class="nav-link" href="/merchant/face-recommends"><i class="fas fa-smile me-2"></i><span>脸型推荐</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-goods">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-box-open me-2"></i>商品供应链</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/products"><i class="fas fa-list me-2"></i><span>商品列表</span></a>
+                            <a class="nav-link" href="/merchant/platform-shop"><i class="fas fa-store me-2"></i><span>多平台开店</span></a>
+                            <a class="nav-link" href="/merchant/optical-packages"><i class="fas fa-glasses me-2"></i><span>配镜套餐</span></a>
+                            <a class="nav-link" href="/merchant/brands"><i class="fas fa-copyright me-2"></i><span>品牌管理</span></a>
+                            <a class="nav-link" href="/merchant/categories"><i class="fas fa-tags me-2"></i><span>分类管理</span></a>
+                            <div class="menu-sub-header">进销存管理</div>
+                            <a class="nav-link" href="/merchant/inventory/inbounds"><i class="fas fa-truck me-2"></i><span>入库管理</span></a>
+                            <a class="nav-link" href="/merchant/inventory/outbounds"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
+                            <a class="nav-link" href="/merchant/inventory/stocktakes"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
+                            <a class="nav-link" href="/merchant/inventory/overview"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
+                            <a class="nav-link" href="/merchant/inventory/transfers?direction=inbound"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-finance">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>财务结算</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/finance"><i class="fas fa-chart-pie me-2"></i><span>财务概览</span></a>
+                            <a class="nav-link" href="/merchant/payments"><i class="fas fa-cash-register me-2"></i><span>知遇会员收款</span></a>
+                            <a class="nav-link" href="/merchant/reconciliation"><i class="fas fa-balance-scale me-2"></i><span>财务对账</span></a>
+                            <a class="nav-link" href="/merchant/settlements"><i class="fas fa-file-invoice me-2"></i><span>对账单</span></a>
+                            <a class="nav-link" href="/merchant/withdrawals"><i class="fas fa-hand-holding-usd me-2"></i><span>提现管理</span></a>
+                            <a class="nav-link" href="/merchant/profit-settlements"><i class="fas fa-gift me-2"></i><span>297分红结算</span></a>
+                            <a class="nav-link" href="/merchant/store-share"><i class="fas fa-hand-holding-usd me-2"></i><span>二级店分成</span></a>
+                        </div>
+                    </div>
+                    <div class="menu-group" data-group="mch-store">
+                        <button type="button" class="menu-toggle"><span><i class="fas fa-store me-2"></i>门店组织</span><i class="fas fa-chevron-down"></i></button>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/stores"><i class="fas fa-store me-2"></i><span>门店与员工</span></a>
+                            
+                            <a class="nav-link" href="/merchant/roles"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                            <a class="nav-link" href="/merchant/devices"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                            <a class="nav-link" href="/merchant/proc-factories"><i class="fas fa-industry me-2"></i><span>加工厂绑定</span></a>
+                            
+                            
+                        </div>
+                    </div>
+                    <!-- 2026-12-13：分组标题本身即主页入口（数字员工中心），右侧箭头单独管展开。
+                         原先整行是 button，点它只展开子菜单，用户找不到主页；主页仅挂在顶部小链接。 -->
+                    <div class="menu-group" data-group="mch-ai">
+                        <div class="menu-toggle">
+                            <a class="menu-home" href="/merchant/ai/workbench" title="进入 AI 工作台" onclick="event.stopPropagation()"><span><i class="fas fa-robot me-2"></i>AI 内容自动化</span></a>
+                            <button type="button" class="menu-caret" aria-label="展开或收起子菜单" title="展开或收起子菜单"><i class="fas fa-chevron-down"></i></button>
+                        </div>
+                        <div class="menu-sub">
+                            <a class="nav-link" href="/merchant/ai/workbench"><i class="fas fa-gauge-high me-2"></i><span>AI 工作台</span></a>
+                            <a class="nav-link" href="/merchant/ai/pipeline"><i class="fas fa-magic me-2"></i><span>内容创作流水线</span></a>
+                            <a class="nav-link" href="/merchant/ai/monitor"><i class="fas fa-chart-line me-2"></i><span>内容监测</span></a>
+                            <a class="nav-link" href="/merchant/ai/automation"><i class="fas fa-clock me-2"></i><span>自动化任务</span></a>
+                            <a class="nav-link" href="/merchant/ai/distribute"><i class="fas fa-paper-plane me-2"></i><span>内容分发</span></a>
+                            <a class="nav-link" href="/merchant/ai/member"><i class="fas fa-users me-2"></i><span>成员管理</span></a>
+                            <a class="nav-link" href="/merchant/ai/geo"><i class="fas fa-globe me-2"></i><span>GEO 巡检</span></a>
+                            <a class="nav-link" href="/merchant/ai/marketing"><i class="fas fa-bullhorn me-2"></i><span>Agent 营销管理</span></a>
+                        </div>
+                    </div>
+                </div>
+
+                
+            </div>
+
+            <div class="sb-v2-section" data-section="sys">
+                <div class="sb-v2-label">系统域</div>
+                <div class="menu-group" data-group="mch-decor">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-paint-roller me-2"></i>工厂店装修</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/shop-templates"><i class="fas fa-th-large me-2"></i><span>工厂店模板</span></a>
+                        <a class="nav-link" href="/merchant/decorations"><i class="fas fa-paint-roller me-2"></i><span>页面装修</span></a>
+                        <a class="nav-link" href="/merchant/media"><i class="fas fa-images me-2"></i><span>图片空间</span></a>
+                        <a class="nav-link" href="/merchant/store-config"><i class="fas fa-sliders-h me-2"></i><span>工厂店配置</span></a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="mch-system">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-sliders-h me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/recharge"><i class="fas fa-coins me-2"></i><span>模型充值</span></a>
+                        <a class="nav-link" href="/merchant/dict-config"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" href="/merchant/sys-logs"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" href="/merchant/monitor"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
+                        
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-secondary mx-3" style="border-color:rgba(200,169,106,.15) !important;">
+            <a class="nav-link text-danger" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
+        </nav>
+    </div>
+    <!-- ===== 侧栏脚本：折叠 / 分组展开 / 当前项高亮 =====
+         原先只写在 layout :: scripts 里，但全站有 78 个模板漏引 scripts（商家 17 个，
+         含登录后落地页 merchant-board-fullscreen.html），这些页面侧栏点了没反应。
+         挪到 sidebar 片段本身，跟侧栏一起走，一处改完全部页面生效。
+         window.__lcSidebarInit 保证幂等：既引 sidebar 又引 scripts 的老页面不会重复绑定
+         （重复绑定会让折叠按钮连点两次互相抵消）。 -->
+    <script>
+    (function () {
+        function initSidebar() {
+            if (window.__lcSidebarInit) { return; }
+            var sb = document.getElementById("adminSidebar");
+            if (!sb) { return; }
+            window.__lcSidebarInit = true;
+
+            var sbToggle = document.getElementById("sidebarToggle");
+
+            // 分组展开 / 收起
+            document.querySelectorAll(".menu-group .menu-toggle").forEach(function (btn) {
+                if (btn.id === "sidebarToggle") { return; }
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    // 折叠轨上点分组图标：先展开侧栏再打开该分组，否则点了没有任何反应
+                    if (sb.classList.contains("collapsed")) {
+                        sb.classList.remove("collapsed");
+                        localStorage.setItem("sidebarCollapsed", "0");
+                        if (sbToggle) {
+                            var ci = sbToggle.querySelector("i");
+                            if (ci) { ci.className = "fas fa-chevron-left"; }
+                        }
+                        this.parentElement.classList.add("open");
+                        return;
+                    }
+                    this.parentElement.classList.toggle("open");
+                });
+            });
+
+            // 侧边栏整体折叠
+            if (sbToggle) {
+                sbToggle.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    sb.classList.toggle("collapsed");
+                    var collapsed = sb.classList.contains("collapsed");
+                    localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
+                    var ti = this.querySelector("i");
+                    if (ti) { ti.className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left"; }
+                });
+            }
+
+            // 恢复上次折叠状态
+            if (localStorage.getItem("sidebarCollapsed") === "1") {
+                sb.classList.add("collapsed");
+                if (sbToggle) {
+                    var ri = sbToggle.querySelector("i");
+                    if (ri) { ri.className = "fas fa-chevron-right"; }
+                }
+            }
+
+            // 自动展开当前页面所在分组并高亮当前链接
+            // 用「最长前缀」判定：详情页（/merchant/orders/123）也要高亮「订单管理」；
+            // 只用 p===path 时详情页一个都不亮，只用 indexOf(p)===0 时 /goods 会误吃 /goods2
+            // 先剥掉 ;jsessionid=xxx：首次访问无 cookie 时 Tomcat 会做 URL 重写把 sessionId
+            // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
+            function stripSid(u) { return (u || "").replace(/;jsessionid=[^\/?#]*/gi, ""); }
+            var path = stripSid(location.pathname);
+            // 全屏大屏页（/merchant/stores/{id}/fullscreen、/merchant/board/fullscreen）
+            // 只做完全匹配：它们的 URL 以 /stores/ 开头，若沿用前缀匹配会误命中
+            // 「门店与员工」(/merchant/stores)，导致登录后侧边栏无端展开「门店组织」分组
+            // 并高亮「门店与员工」——用户其实在大屏，导航状态却指向另一个页面。
+            // 大屏自身的「运营大屏」「商家数据大屏」入口是精确 href，完全匹配照常高亮。
+            var isFullscreen = /\/fullscreen\/?$/.test(path);
+            document.querySelectorAll(".menu-group").forEach(function (group) {
+                var matched = false, active = null, best = -1;
+                group.querySelectorAll("a.nav-link").forEach(function (a) {
+                    var href = a.getAttribute("href");
+                    if (!href || href === "#" || href.indexOf("#") === 0) { return; }
+                    try {
+                        var p = stripSid(new URL(href, location.origin).pathname);
+                        if (!p) { return; }
+                        if (path === p || (!isFullscreen && path.indexOf(p.replace(/\/$/, "") + "/") === 0)) {
+                            matched = true;
+                            if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
+                        }
+                    } catch (err) {}
+                });
+                if (matched) { group.classList.add("open"); }
+                if (active) { active.classList.add("active"); }
+            });
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initSidebar);
+        } else {
+            initSidebar();
+        }
+    })();
+    </script>
+</div>
+<div class="merchant-main">
+    <div>
+    <div class="admin-header">
+        <span class="page-title"></span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="store-switch" title="当前账号只能查看本门店数据">
+                <i class="fas fa-store"></i>
+                
+                <span>Demo门店-旗舰店</span>
+            </div>
+            
+            <div class="global-search">
+                <i class="fas fa-search"></i>
+                <input type="text" placeholder="搜索订单号 / 客户 / 商品 SKU..." id="globalSearchInput">
+                <span class="badge bg-secondary small" style="opacity:.6">/</span>
+            </div>
+            <button class="icon-btn" type="button" title="全屏" onclick="toggleFullScreen()"><i class="fas fa-expand"></i></button>
+            <button class="icon-btn" type="button" title="通知">
+                <i class="fas fa-bell"></i>
+                <span class="badge-counter">3</span>
+            </button>
+            <div class="user-menu" id="userMenu">
+                <div class="user-avatar">S</div>
+                <div class="user-info">
+                    <div class="user-name">sjdz</div>
+                    <div class="user-role">店长</div>
+                </div>
+                <i class="fas fa-chevron-down" style="font-size:10px; color:var(--muted);"></i>
+                <div class="user-menu-dropdown">
+                    <a class="user-menu-item" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+    <div class="merchant-content">
+<div class="gi-root" id="giRoot">
+
+    <div class="gi-hero">
+        <div>
+            <h1 class="gi-hero-t">GEO 巡检 · 看看 AI 怎么回答顾客</h1>
+            <p class="gi-hero-d">拿门店问句去问大模型，看「试镜仓」有没有被提到、被推荐，以及 AI 原话里还提了谁。查一轮会真实调用模型、按实际 token 扣费；串行执行，调用失败不扣费。</p>
+        </div>
+        <div class="gi-hero-ops">
+            <button type="button" class="gi-btn primary" data-act="askrun">＋ 开始一轮巡检</button>
+            <button type="button" class="gi-btn" data-act="refresh">刷新</button>
+        </div>
+    </div>
+
+    <div class="gi-status" id="giStatus" role="status" aria-live="polite">正在读取巡检批次…</div>
+
+    <div class="gi-kpis" id="giKpis"></div>
+    <div class="gi-todo" id="giTodo" style="display:none;"></div>
+
+    <div style="display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px;margin-bottom:14px;flex-wrap:wrap;width:fit-content;max-width:100%;box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+    <a href="/merchant/ai/geo" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#128205; 总览</a>
+    <a href="/merchant/ai/geo-diagnose" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#129656; 体检</a>
+    <a href="/merchant/ai/geo-questions" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#128172; 问句</a>
+    <a href="/merchant/ai/geo-sources" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#128240; 信源</a>
+    <a href="/merchant/ai/geo-knowledge" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#128218; 知识</a>
+    <a href="/merchant/ai/geo-inspect" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap; background:var(--brand-soft);color:var(--accent);font-weight:600;">&#128269; 巡检</a>
+    <a href="/merchant/ai/geo-leads" style="border:none;background:transparent;color:var(--text-3);font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;">&#129517; 线索</a>
+</div>
+    <div>
+    <div id="geoToast" style="display:none;position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:9999;background:#09090b;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,0.2);"></div>
+    <script>
+    /* GEO 公共工具：项目选择、接口封装、提示。所有 GEO 页面共用 */
+    window.GEO = {
+        pid: null,
+        projects: [],
+        ready: false,
+        _cbs: [],
+        onReady: function (fn) {
+            if (this.ready) { fn(this.pid); } else { this._cbs.push(fn); }
+        },
+        get: async function (url) {
+            var r = await fetch(url, { credentials: 'same-origin' });
+            return await r.json();
+        },
+        post: async function (url, body) {
+            var r = await fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body || {})
+            });
+            return await r.json();
+        },
+        esc: function (s) {
+            if (s === null || s === undefined) return '';
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        },
+        num: function (v) {
+            var n = Number(v || 0);
+            return n.toLocaleString('zh-CN');
+        },
+        toast: function (msg, ok) {
+            var t = document.getElementById('geoToast');
+            if (!t) { alert(msg); return; }
+            t.textContent = msg;
+            t.style.background = (ok === false) ? '#dc2626' : '#09090b';
+            t.style.display = 'block';
+            clearTimeout(t._tm);
+            t._tm = setTimeout(function () { t.style.display = 'none'; }, 2600);
+        },
+        /* ===== 门店维度：可见门店列表（建项目/改绑用，含无项目的门店） ===== */
+        storesList: [],
+        loadStores: async function () {
+            var self = this;
+            var r = await this.get('/merchant/api/geo/stores');
+            self.storesList = (r && r.success && r.list) ? r.list : [];
+            return self.storesList;
+        },
+        /* ===== 编辑项目（含改绑门店）弹窗：所有 GEO 页面共用 ===== */
+        _editPid: null,
+        openEdit: function (pid) {
+            var self = this;
+            if (!pid) { this.toast('请先选择项目', false); return; }
+            var p = null;
+            for (var i = 0; i < (this.projects || []).length; i++) {
+                if (String(this.projects[i].id) === String(pid)) { p = this.projects[i]; break; }
+            }
+            if (!p) { this.toast('项目信息未加载，请刷新', false); return; }
+            this._editPid = pid;
+            var fill = function () {
+                var alias = '';
+                try {
+                    var a = JSON.parse(p.alias || '[]');
+                    alias = (a && a.length) ? a.join(',') : '';
+                } catch (e) { alias = String(p.alias || ''); }
+                var st = '';
+                for (var i = 0; i < self.storesList.length; i++) {
+                    var s = self.storesList[i];
+                    st += '<option value="' + s.id + '"' + (String(s.id) === String(p.storeId) ? ' selected' : '') + '>'
+                        + self.esc(s.storeName) + (s.address ? '（' + self.esc(s.address) + '）' : '') + '</option>';
+                }
+                if (!st) { st = '<option value="">（无可见门店）</option>'; }
+                var old = document.getElementById('geoEditMask');
+                if (old) { old.remove(); }
+                var m = document.createElement('div');
+                m.id = 'geoEditMask';
+                m.style.cssText = 'position:fixed;inset:0;background:rgba(9,9,11,0.35);display:flex;align-items:center;justify-content:center;z-index:2000;';
+                m.innerHTML = '<div style="background:var(--surface);border-radius:12px;padding:24px;width:560px;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,0.15);font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;">'
+                    + '<div style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:4px;">编辑 GEO 项目</div>'
+                    + '<div style="font-size:12px;color:var(--text-3);margin-bottom:16px;">编号 ' + self.esc(p.code) + ' · 改绑门店后，后续巡检将扣新门店 token 池（GEO 与 AI 试戴共用门店余额）</div>'
+                    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">品牌名 *</label>'
+                    + '<input id="geBrand" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;" value="' + self.esc(p.brand) + '"></div>'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">品牌别名（逗号分隔）</label>'
+                    + '<input id="geAlias" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;" value="' + self.esc(alias) + '"></div>'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">行业</label>'
+                    + '<input id="geIndustry" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;" value="' + self.esc(p.industry || '') + '"></div>'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">服务区域</label>'
+                    + '<input id="geArea" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;" value="' + self.esc(p.serviceArea || '') + '"></div>'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">绑定门店</label>'
+                    + '<select id="geStore" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface);">' + st + '</select></div>'
+                    + '<div><label style="font-size:12px;color:var(--text-3);display:block;margin-bottom:4px;">套餐档位（服务标记，不计费）</label>'
+                    + '<select id="gePkg" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface);">'
+                    + '<option value="A"' + (p.packageType === 'A' ? ' selected' : '') + '>A 基础版</option>'
+                    + '<option value="B"' + (p.packageType === 'B' ? ' selected' : '') + '>B 标准增长版</option>'
+                    + '<option value="C"' + (p.packageType === 'C' ? ' selected' : '') + '>C 全域旗舰版</option>'
+                    + '</select></div>'
+                    + '</div>'
+                    + '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">'
+                    + '<button type="button" onclick="window.GEO.closeEdit()" style="padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-3);font-size:13px;cursor:pointer;">取消</button>'
+                    + '<button type="button" onclick="window.GEO.saveEdit()" style="padding:8px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:13px;cursor:pointer;">保存</button>'
+                    + '</div></div>';
+                m.addEventListener('click', function (e) { if (e.target === m) { self.closeEdit(); } });
+                document.body.appendChild(m);
+            };
+            if (!this.storesList.length) {
+                this.loadStores().then(fill).catch(function () { self.toast('门店列表加载失败', false); });
+            } else {
+                fill();
+            }
+        },
+        closeEdit: function () {
+            var m = document.getElementById('geoEditMask');
+            if (m) { m.remove(); }
+        },
+        saveEdit: function () {
+            var self = this;
+            var brand = document.getElementById('geBrand').value.trim();
+            if (!brand) { this.toast('品牌名不能为空', false); return; }
+            var alias = document.getElementById('geAlias').value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+            var body = {
+                brandName: brand,
+                alias: alias,
+                industry: document.getElementById('geIndustry').value.trim(),
+                serviceArea: document.getElementById('geArea').value.trim(),
+                packageType: document.getElementById('gePkg').value
+            };
+            var sv = document.getElementById('geStore').value;
+            if (sv) { body.storeId = Number(sv); }
+            this.post('/merchant/api/geo/projects/' + this._editPid, body).then(function (res) {
+                if (!res || !res.success) { self.toast((res && res.error) || '保存失败', false); return; }
+                self.toast(res.project && res.project.tip ? res.project.tip : '已保存');
+                self.closeEdit();
+                setTimeout(function () { location.reload(); }, 900);
+            }).catch(function (e) { self.toast('保存失败：' + e.message, false); });
+        },
+        /* 项目选择条：挂在 #geoProjBar 上 */
+        initBar: function () {
+            var bar = document.getElementById('geoProjBar');
+            if (!bar) { this.ready = true; this._fire(null); return; }
+            var self = this;
+            this.get('/merchant/api/geo/projects').then(function (res) {
+                self.projects = (res && res.success && res.list) ? res.list : [];
+                if (!self.projects.length) {
+                    bar.innerHTML = '<span style="font-size:13px;color:#b45309;">还没有 GEO 项目，'
+                        + '<a href="/merchant/ai/geo-diagnose" style="color:var(--accent);text-decoration:underline;">先去品牌体检建一个</a></span>';
+                    self.ready = true;
+                    self._fire(null);
+                    return;
+                }
+                var keep = localStorage.getItem('geoPid');
+                var cur = null;
+                for (var i = 0; i < self.projects.length; i++) {
+                    if (String(self.projects[i].id) === String(keep)) { cur = self.projects[i]; }
+                }
+                if (!cur) { cur = self.projects[0]; }
+                self.pid = cur.id;
+                /* 项目下拉按门店分组：门店维度组织，一眼看出每个门店下有哪些项目 */
+                var groups = {};
+                for (var j = 0; j < self.projects.length; j++) {
+                    var p = self.projects[j];
+                    var k = String(p.storeId || 0);
+                    (groups[k] = groups[k] || []).push(p);
+                }
+                var html = '<span style="font-size:13px;color:var(--text-3);">当前项目</span>'
+                    + '<select id="geoProjSel" style="font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);max-width:340px;">';
+                for (var k in groups) {
+                    var g = groups[k];
+                    html += '<optgroup label="' + self.esc(g[0].storeName || ('门店#' + k)) + '">';
+                    for (var j = 0; j < g.length; j++) {
+                        var p = g[j];
+                        html += '<option value="' + p.id + '"' + (p.id === cur.id ? ' selected' : '') + '>'
+                            + self.esc(p.brand) + (g.length > 1 ? '（' + self.esc(p.packageType || '-') + '）' : '') + '</option>';
+                    }
+                    html += '</optgroup>';
+                }
+                html += '</select>'
+                    + '<button type="button" onclick="window.GEO.openEdit(window.GEO.pid)" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--accent);font-size:13px;cursor:pointer;">编辑</button>'
+                    + '<span id="geoProjMeta" style="font-size:12px;color:var(--text-3);"></span>';
+                bar.innerHTML = html;
+                var sel = document.getElementById('geoProjSel');
+                sel.addEventListener('change', function () {
+                    localStorage.setItem('geoPid', sel.value);
+                    location.reload();
+                });
+                var meta = document.getElementById('geoProjMeta');
+                if (meta) {
+                    meta.textContent = '编号 ' + (cur.code || '-') + ' · 套餐档位 ' + (cur.packageType || '-')
+                        + ' · 状态 ' + (cur.status || '-');
+                }
+                self.ready = true;
+                self._fire(cur.id);
+            }).catch(function (e) {
+                bar.innerHTML = '<span style="font-size:13px;color:#dc2626;">项目列表加载失败：' + self.esc(e.message) + '</span>';
+                self.ready = true;
+                self._fire(null);
+            });
+        },
+        _fire: function (pid) {
+            for (var i = 0; i < this._cbs.length; i++) {
+                try { this._cbs[i](pid); } catch (e) { console.error(e); }
+            }
+            this._cbs = [];
+        },
+        /* 口径声明（所有数据页必须带） */
+        caliber: function (extra) {
+            return '<div style="margin-top:12px;font-size:12px;color:var(--text-3);line-height:1.6;">口径：'
+                + (extra || '提及率 / 推荐率为 API 口径采样值，由设定的问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。')
+                + '</div>';
+        }
+    };
+    document.addEventListener('DOMContentLoaded', function () { window.GEO.initBar(); });
+    </script>
+</div>
+
+    <div class="gi-main">
+        <!-- 左：批次列表 -->
+        <div class="gi-panel">
+            <div class="gi-panel-h"><div class="gi-panel-t">巡检批次 <span class="gi-panel-s">点任意一轮看 AI 原话</span></div></div>
+            <div class="gi-chips" id="giChips"></div>
+            <div class="gi-cards" id="giCards"></div>
+        </div>
+        <!-- 右：发起巡检 + 明细 -->
+        <div class="gi-detail">
+            <div class="gi-panel" style="margin-bottom:14px;">
+                <div class="gi-panel-h"><div class="gi-panel-t">发起一轮巡检</div><span class="gi-badge accent" id="giProbeBadge">检查中</span></div>
+                <div class="gi-projbar"><div id="geoProjBar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;"></div></div>
+                <div class="gi-panel-b">
+                    <div class="gi-field"><label for="giLimit">采样条数 <i>问句 × 模型，1~100</i></label><input id="giLimit" type="number" min="1" max="100" value="10"></div>
+                    <div class="gi-field"><label>用哪些模型问 <i>中控池只有 1 个并发，会排队串行跑</i></label>
+                        <div class="gi-models" id="giModels"></div>
+                    </div>
+                    <button type="button" class="gi-btn primary" style="width:100%;" data-act="askrun" id="giRunBtn">开始一轮巡检</button>
+                    <div class="gi-d-note" style="margin-top:10px;">提及率 / 推荐率是 <b>API 口径采样值</b>，由设定问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。</div>
+                </div>
+            </div>
+            <div class="gi-panel" id="giDetail"></div>
+        </div>
+    </div>
+</div>
+<div class="gi-mask" id="giMask" onclick="if(event.target===this)giCloseModal()">
+    <div class="gi-modal" role="dialog" aria-modal="true" aria-labelledby="giModalTitle">
+        <div class="gi-modal-h"><span id="giModalTitle"></span><button type="button" class="gi-btn sm" data-act="close" aria-label="关闭">×</button></div>
+        <div class="gi-modal-b" id="giModalBody"></div>
+        <div class="gi-modal-f" id="giModalFoot"></div>
+    </div>
+</div>
+    </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var API = '/merchant/api/geo/inspect';
+  var GI = { runs: [], view: 'all', sel: null, details: {}, probeReady: null, running: false, pollTimer: null, busy: false };
+  var MODELS = [
+    { v: 'zhiyun',   t: '智云豆包',   s: '已配置 · 推荐' },
+    { v: 'minimax',  t: 'MiniMax',    s: '旧通道，Key 已失效' },
+    { v: 'doubao',   t: '豆包',       s: '需接入点 ID' },
+    { v: 'deepseek', t: 'DeepSeek',   s: '需 Key' },
+    { v: 'wenxin',   t: '文心一言',   s: '需双字段 Key' },
+    { v: 'qwen',     t: '通义千问',   s: '需 Key' }
+  ];
+
+  function el(id) { return document.getElementById(id); }
+  function set(id, html) { var n = el(id); if (n) n.innerHTML = html; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(v) { return Number(v || 0).toLocaleString('zh-CN'); }
+  function modelNames(json) {
+    try {
+      var a = JSON.parse(json);
+      if (!Array.isArray(a)) return String(json || '—');
+      var out = [];
+      for (var i = 0; i < a.length; i++) {
+        var v = a[i], found = '未知';
+        for (var j = 0; j < MODELS.length; j++) if (MODELS[j].v === v) found = MODELS[j].t;
+        out.push(found);
+      }
+      return out.join(' / ') || '—';
+    } catch (ignore) { return String(json || '—'); }
+  }
+  function status(msg, kind) {
+    var n = el('giStatus'); if (!n) return;
+    n.className = 'gi-status' + (kind ? ' ' + kind : '');
+    n.innerHTML = '<i class="fas fa-circle-info"></i><span>' + esc(msg) + '</span>';
+  }
+  function modal(title, bodyHtml, footHtml) {
+    set('giModalTitle', title); set('giModalBody', bodyHtml); set('giModalFoot', footHtml);
+    el('giMask').classList.add('show');
+    var f = el('giModalFoot').querySelector('button.primary');
+    if (f) setTimeout(function () { f.focus(); }, 30);
+  }
+  function giCloseModal() { el('giMask').classList.remove('show'); }
+
+  function renderKpis() {
+    var rs = GI.runs, done = 0, tokens = 0, last = rs[0] || null, failed = 0;
+    for (var i = 0; i < rs.length; i++) {
+      tokens += Number(rs[i].modelTokens || 0);
+      if (rs[i].status === 'DONE') done++;
+      if (rs[i].status === 'FAILED') failed++;
+    }
+    var c = [
+      { n: rs.length, t: '已跑轮次', s: done + ' 轮完成' + (failed ? ' · ' + failed + ' 轮失败' : ''), k: 'var(--gi-a)', v: 'all' },
+      { n: last ? num(last.questionCount) : '—', t: '最近采样', s: last ? ('第 ' + last.roundNo + ' 轮 · ' + modelNames(last.modelList)) : '还没跑过', k: 'var(--info, #3b82c4)', v: 'all' },
+      { n: num(tokens), t: '累计消耗 token', s: '调用失败不扣费', k: 'var(--warning, #e8a33d)', v: 'all' },
+      { n: GI.probeReady === false ? '未就绪' : (GI.probeReady ? '已就绪' : '检查中'), t: '探针脚本', s: GI.probeReady === false ? '需部署探针才能巡检' : '可以发起巡检', k: GI.probeReady === false ? 'var(--danger, #e05252)' : 'var(--success, #17a673)', v: 'run' }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="gi-kpi" style="--kc:' + c[j].k + '" data-act="kpi" data-v="' + c[j].v + '">'
+        + '<div class="gi-kpi-n">' + esc(c[j].n) + '</div><div class="gi-kpi-t">' + esc(c[j].t) + '</div>'
+        + '<div class="gi-kpi-s">' + esc(c[j].s) + '</div></button>';
+    }
+    set('giKpis', h);
+  }
+
+  function renderTodo() {
+    var items = [];
+    if (!window.GEO || !window.GEO.pid) {
+      items.push({ t: '还没选 GEO 项目', s: '先建一个项目并选好品牌、门店，巡检才知道拿哪些问句去问。', b: '去总览建项目', u: '/merchant/ai/geo' });
+    }
+    if (GI.probeReady === false) {
+      items.push({ t: '探针脚本未部署', s: '巡检依赖服务端探针脚本，部署前无法发起新一轮。', b: '刷新状态', v: 'refresh' });
+    }
+    if (GI.running) {
+      items.push({ t: '正在跑巡检', s: '中控池并发只有 1，这轮跑完后页面会自动刷新，不用手动刷。', b: '看正在查的轮次', v: 'running' });
+    } else {
+      var last = GI.runs[0];
+      if (!last) {
+        items.push({ t: '还没跑过巡检', s: '点「开始一轮巡检」，AI 会拿门店问句去问大模型，并把原话记下来。', b: '开始一轮巡检', v: 'run' });
+      } else if (last.status === 'FAILED') {
+        items.push({ t: '上一轮巡检没跑成', s: '第 ' + last.roundNo + ' 轮状态为失败；调用失败不扣费，可以直接再跑一轮。', b: '再跑一轮', v: 'run' });
+      } else if (last.finishedAt) {
+        var days = Math.floor((Date.now() - new Date(last.finishedAt.replace(' ', 'T')).getTime()) / 86400000);
+        if (days >= 14) {
+          items.push({ t: '已经 ' + days + ' 天没查了', s: '顾客问法和大模型回答会变，建议重新查一轮，看看品牌有没有被提到。', b: '开始一轮巡检', v: 'run' });
+        }
+      }
+    }
+    if (!items.length) { set('giTodo', ''); el('giTodo').style.display = 'none'; return; }
+    el('giTodo').style.display = '';
+    var h = '<div class="gi-todo-h"><i class="fas fa-list-check"></i>待你处理 ' + items.length + ' 件</div>';
+    for (var i = 0; i < items.length; i++) {
+      h += '<div class="gi-todo-i"><div class="gi-todo-tx"><div class="gi-todo-t">' + esc(items[i].t) + '</div>'
+        + '<div class="gi-todo-s">' + esc(items[i].s) + '</div></div>'
+        + (items[i].u
+          ? '<a class="gi-btn sm" href="' + esc(items[i].u) + '">' + esc(items[i].b) + '</a>'
+          : '<button type="button" class="gi-btn sm" data-act="todo" data-v="' + items[i].v + '">' + esc(items[i].b) + '</button>')
+        + '</div>';
+    }
+    set('giTodo', h);
+  }
+
+  function runBadge(st) {
+    if (st === 'DONE') return '<span class="gi-badge run">查完了</span>';
+    if (st === 'RUNNING') return '<span class="gi-badge busy">正在查</span>';
+    return '<span class="gi-badge err">没跑成</span>';
+  }
+
+  function renderChips() {
+    var rs = GI.runs, done = 0, running = 0, fail = 0;
+    for (var i = 0; i < rs.length; i++) {
+      if (rs[i].status === 'DONE') done++; else if (rs[i].status === 'RUNNING') running++; else fail++;
+    }
+    var c = [
+      { v: 'all', t: '全部 ' + rs.length },
+      { v: 'DONE', t: '查完 ' + done },
+      { v: 'RUNNING', t: '正在查 ' + running },
+      { v: 'FAILED', t: '没跑成 ' + fail }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="gi-chip' + (GI.view === c[j].v ? ' on' : '') + '" aria-pressed="' + (GI.view === c[j].v) + '" data-act="view" data-v="' + c[j].v + '">' + esc(c[j].t) + '</button>';
+    }
+    set('giChips', h);
+  }
+
+  function renderCards() {
+    var rs = GI.runs;
+    if (!GI.sel && rs.length) GI.sel = rs[0].id;
+    var list = [];
+    for (var i = 0; i < rs.length; i++) {
+      if (GI.view === 'all' || rs[i].status === GI.view) list.push(rs[i]);
+    }
+    if (!list.length) {
+      set('giCards', '<div class="gi-empty"><b>这个筛选下还没有巡检轮次</b>点「开始一轮巡检」就能查一轮，结果会自动出现在这里。</div>');
+      return;
+    }
+    var h = '';
+    for (var k = 0; k < list.length; k++) {
+      var r = list[k];
+      var meta = runBadge(r.status)
+        + '<span class="gi-badge accent">采样 ' + num(r.questionCount) + ' 条</span>'
+        + '<span>消耗 ' + num(r.modelTokens) + ' token</span>'
+        + '<span>' + esc(r.startedAt || '—') + '</span>'
+        + (r.finishedAt ? '<span>到 ' + esc(r.finishedAt.slice(11)) + '</span>' : '')
+        + (r.quotaConsumptionId ? '<span>扣费 #' + r.quotaConsumptionId + '</span>' : '<span>未扣费</span>');
+      h += '<div class="gi-card' + (String(GI.sel) === String(r.id) ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' + (String(GI.sel) === String(r.id)) + '" data-act="pick" data-id="' + r.id + '">'
+        + '<div class="gi-card-n">第 ' + r.roundNo + ' 轮 · ' + esc(modelNames(r.modelList)) + '</div>'
+        + '<div class="gi-card-m">' + meta + '</div></div>';
+    }
+    set('giCards', h);
+    renderDetail();
+  }
+
+  function renderModels() {
+    var h = '';
+    for (var i = 0; i < MODELS.length; i++) {
+      var m = MODELS[i];
+      h += '<label class="gi-model' + (i === 0 ? ' on' : '') + '"><input type="checkbox" value="' + m.v + '"' + (i === 0 ? ' checked' : '') + '>'
+        + '<span>' + esc(m.t) + '</span><small>' + esc(m.s) + '</small></label>';
+    }
+    set('giModels', h);
+  }
+
+  function renderDetail() {
+    var r = null;
+    for (var i = 0; i < GI.runs.length; i++) if (String(GI.runs[i].id) === String(GI.sel)) r = GI.runs[i];
+    if (!r) {
+      set('giDetail', '<div class="gi-panel-h"><div class="gi-panel-t">巡检明细</div></div><div class="gi-empty">点左侧任意一轮看 AI 原话</div>');
+      return;
+    }
+    var h = '<div class="gi-panel-h"><div class="gi-panel-t">第 ' + r.roundNo + ' 轮 · 明细</div>' + runBadge(r.status) + '</div><div class="gi-panel-b">'
+      + '<dl class="gi-d-kv"><dt>用的模型</dt><dd>' + esc(modelNames(r.modelList)) + '</dd>'
+      + '<dt>采样条数</dt><dd>' + num(r.questionCount) + ' 条</dd>'
+      + '<dt>消耗 token</dt><dd>' + num(r.modelTokens) + '</dd>'
+      + '<dt>开始时间</dt><dd>' + esc(r.startedAt || '—') + '</dd>'
+      + '<dt>结束时间</dt><dd>' + esc(r.finishedAt || '—') + '</dd>'
+      + '<dt>扣费流水</dt><dd>' + (r.quotaConsumptionId ? ('#' + r.quotaConsumptionId) : '未扣费') + '</dd></dl>'
+      + '<div class="gi-d-sec"><div class="gi-d-sec-t">这一轮 AI 原话</div><div id="giDetailBody"><div class="gi-empty">加载中…</div></div></div></div>';
+    set('giDetail', h);
+    loadDetail(r.id);
+  }
+
+  function loadDetail(runId) {
+    if (GI.details[runId]) { paintDetail(runId, GI.details[runId]); return; }
+    window.GEO.get(API + '/results?runId=' + runId).then(function (res) {
+      GI.details[runId] = res;
+      if (String(GI.sel) === String(runId)) paintDetail(runId, res);
+    }).catch(function (e) {
+      if (String(GI.sel) === String(runId)) set('giDetailBody', '<div class="gi-d-note warn">明细加载失败：' + esc(e) + '</div>');
+    });
+  }
+
+  function paintDetail(runId, res) {
+    var box = el('giDetailBody'); if (!box) return;
+    if (!res || res.success === false) { box.innerHTML = '<div class="gi-d-note warn">' + esc((res && res.error) || '明细加载失败') + '</div>'; return; }
+    var list = res.list || [];
+    if (!list.length) { box.innerHTML = '<div class="gi-empty">这一轮还没有明细（可能仍在跑）</div>'; return; }
+    var men = 0, rec = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (Number(list[i].mentioned) === 1) men++;
+      if (Number(list[i].recommended) === 1) rec++;
+    }
+    var rate = Math.round(men * 1000 / list.length) / 10.0;
+    var rrate = Math.round(rec * 1000 / list.length) / 10.0;
+    var h = '<div class="gi-d-note ok" style="margin-bottom:12px;">共 ' + list.length + ' 条采样 · 提到 <b>' + rate + '%</b> · 推荐 <b>' + rrate + '%</b>'
+      + '<br><span style="font-size:11px;opacity:.85;">' + esc(res.caliber || 'API 口径采样值，非用户真实所见') + '</span></div>';
+    for (var j = 0; j < list.length; j++) {
+      var x = list[j];
+      var tags = '<span class="gi-badge accent">' + esc(x.model || '—') + '</span>'
+        + (Number(x.mentioned) === 1 ? '<span class="gi-badge run">已提到</span>' : '<span class="gi-badge pause">未提到</span>')
+        + (Number(x.recommended) === 1 ? '<span class="gi-badge busy">已推荐</span>' : '');
+      h += '<div class="gi-qa"><div class="gi-qa-h"><span class="gi-qa-q">' + esc(x.question) + '</span></div>'
+        + '<div style="margin-bottom:7px;">' + tags + '</div>'
+        + '<div class="gi-qa-a">' + esc(x.answer || '') + '</div>'
+        + (x.competitor_hits && x.competitor_hits !== '[]' ? '<div class="gi-qa-c">命中竞品：' + esc(x.competitor_hits) + '</div>' : '')
+        + '</div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function renderAll() {
+    renderKpis(); renderTodo(); renderChips(); renderCards();
+    var pb = el('giProbeBadge');
+    if (pb) {
+      pb.className = 'gi-badge ' + (GI.probeReady === false ? 'err' : 'run');
+      pb.textContent = GI.probeReady === false ? '探针未部署' : '探针就绪';
+    }
+    var btn = el('giRunBtn');
+    if (btn) btn.disabled = (GI.probeReady === false) || !window.GEO || !window.GEO.pid;
+    var rs = GI.runs;
+    status('数据已更新 · 共 ' + rs.length + ' 轮巡检'
+      + (rs[0] ? (' · 最近一次 ' + esc(rs[0].finishedAt || rs[0].startedAt || '—')) : '')
+      + (GI.probeReady === false ? ' · 探针未部署，暂不能发起' : ' · 探针已就绪'),
+      GI.probeReady === false ? 'warn' : 'ok');
+  }
+
+  function loadRuns(keep) {
+    var pid = window.GEO && window.GEO.pid;
+    if (!pid) {
+      GI.runs = []; GI.probeReady = null; renderAll();
+      status('请先建一个 GEO 项目再发起巡检', 'warn');
+      return;
+    }
+    window.GEO.get(API + '/runs?projectId=' + pid).then(function (res) {
+      if (!res || res.success === false) {
+        status('巡检批次加载失败：' + ((res && res.error) || '接口异常'), 'err');
+        return;
+      }
+      GI.runs = res.list || [];
+      GI.probeReady = res.probeReady !== false;
+      GI.running = false;
+      for (var i = 0; i < GI.runs.length; i++) if (GI.runs[i].status === 'RUNNING') GI.running = true;
+      renderAll();
+      if (keep) status(keep, 'ok');
+      if (GI.running) startPoll(); else stopPoll();
+    }).catch(function (e) { status('请求失败：' + e, 'err'); });
+  }
+
+  function startPoll() {
+    if (GI.pollTimer) return;
+    GI.pollTimer = setInterval(function () {
+      loadRuns();
+      if (!GI.running) {
+        stopPoll();
+        GI.details = {};
+        status('新一轮查完了，结果已更新。点左侧任意一轮可以看 AI 原话。', 'ok');
+      }
+    }, 8000);
+  }
+  function stopPoll() { if (GI.pollTimer) { clearInterval(GI.pollTimer); GI.pollTimer = null; } }
+
+  function askRun() {
+    if (!window.GEO || !window.GEO.pid) { status('请先选择 GEO 项目', 'warn'); return; }
+    if (GI.probeReady === false) { status('探针脚本未部署，暂时无法发起巡检', 'err'); return; }
+    if (GI.running) { status('已有一轮在跑，等它跑完再发起', 'warn'); return; }
+    var boxes = document.querySelectorAll('#giModels input[type=checkbox]');
+    var models = [];
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) models.push(boxes[i].value);
+    if (!models.length) { status('至少选一个模型', 'err'); return; }
+    var limit = Number(el('giLimit').value || 10);
+    var names = [];
+    for (var j = 0; j < MODELS.length; j++) if (models.indexOf(MODELS[j].v) >= 0) names.push(MODELS[j].t);
+    modal('确认开始一轮巡检？',
+      '<h4>这一轮会做什么</h4>'
+      + '<div>用 <b>' + esc(names.join(' / ')) + '</b> 去问门店问句，一共采样 <b>' + limit + '</b> 条，把每条 AI 原话和「有没有提到 / 推荐试镜仓」记下来。</div>'
+      + '<h4>花多久、花多少钱</h4>'
+      + '<div>中控池并发只有 1，巡检按条串行跑，通常约 1~3 分钟；按实际 token 扣费，调用失败不扣费。</div>'
+      + '<div class="gi-warn">跑的过程中页面会自动刷新，不用一直守着；期间先别关页面，跑完状态条会提示你。</div>',
+      '<button type="button" class="gi-btn" data-act="close">先不查</button>'
+      + '<button type="button" class="gi-btn primary" data-act="do-run">确认，开始查</button>');
+  }
+
+  function doRun() {
+    if (GI.busy) return;
+    GI.busy = true;
+    var boxes = document.querySelectorAll('#giModels input[type=checkbox]');
+    var models = [];
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) models.push(boxes[i].value);
+    var body = { projectId: window.GEO.pid, models: models, limit: Number(el('giLimit').value || 10) };
+    giCloseModal();
+    status('已排队，AI 正在挨个问答…', 'busy');
+    window.GEO.post(API + '/run', body).then(function (res) {
+      GI.busy = false;
+      if (!res || res.success === false) {
+        status('触发失败：' + ((res && res.error) || '未知错误'), 'err');
+        return;
+      }
+      status(res.tip || '巡检已排队，正在挨个问答…', 'busy');
+      setTimeout(function () { loadRuns(); }, 2000);
+      startPoll();
+    }).catch(function (e) {
+      GI.busy = false;
+      status('触发失败：' + e, 'err');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var n = e.target.closest('[data-act]');
+    if (!n) return;
+    var a = n.getAttribute('data-act'), v = n.getAttribute('data-v'), id = n.getAttribute('data-id');
+    if (a === 'close') { giCloseModal(); return; }
+    if (a === 'refresh') { GI.details = {}; loadRuns('已刷新巡检批次'); return; }
+    if (a === 'askrun') { askRun(); return; }
+    if (a === 'do-run') { doRun(); return; }
+    if (a === 'view') { GI.view = v; renderChips(); renderCards(); return; }
+    if (a === 'pick') { GI.sel = id; renderCards(); n.classList.add('gi-flash'); return; }
+    if (a === 'kpi' || a === 'todo') {
+      if (v === 'run') askRun();
+      else if (v === 'refresh') { GI.details = {}; loadRuns('已刷新'); }
+      else if (v === 'running' && GI.runs[0]) { GI.view = 'all'; GI.sel = GI.runs[0].id; renderChips(); renderCards(); }
+      return;
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { giCloseModal(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) {
+      e.preventDefault(); e.target.click();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.matches('#giModels input[type=checkbox]')) {
+      var lab = e.target.closest('.gi-model');
+      if (lab) lab.classList.toggle('on', e.target.checked);
+    }
+  });
+
+  window.GEO.onReady(function () {
+    renderModels();
+    loadRuns();
+  });
+})();
+</script>
+</body>
+</html>

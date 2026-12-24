@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>首页拖拽装修 · 静态预览</title>
+<style>
+:root{
+  --a:#0E7A6B; --a-soft:#e7f4f1; --a-text:#0E7A6B;
+  --bg:#f4f6f8; --surface:#fff; --surface-2:#f8fafb;
+  --border:#e3e8ec; --border-2:#cfd8de;
+  --text:#17252b; --text-2:#3e525c; --text-3:#7a8d97;
+  --ok:#0f8259; --ok-dim:#e6f7f0;
+  --warn:#a66d12; --warn-dim:#fff4e3;
+  --danger:#b83232; --danger-dim:#fdecec;
+  --shadow:0 2px 10px rgba(16,36,44,.05);
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Microsoft YaHei","Segoe UI",sans-serif}
+button,input,textarea,select{font-family:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.lib-item:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+
+/* 顶部 */
+.top{background:#fff;border-bottom:1px solid var(--border);padding:14px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top h1{font-size:18px;font-weight:700;margin:0;display:flex;align-items:center;gap:9px}
+.top .mark{width:28px;height:28px;border-radius:8px;background:var(--a);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.top .sub{font-size:12px;color:var(--text-3);margin-left:2px}
+.top .ops{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);font-size:13px;font-weight:500;transition:.15s}
+.btn:hover{border-color:var(--a);color:var(--a-text)}
+.btn.primary{background:var(--a);border-color:var(--a);color:#fff;font-weight:600}
+.btn.primary:hover{opacity:.92;color:#fff}
+.btn.sm{padding:5px 9px;font-size:12px;border-radius:6px}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text-3)}
+.btn.ghost:hover{background:var(--a-soft);color:var(--a-text);border-color:transparent}
+.btn.danger:hover{border-color:var(--danger);color:var(--danger)}
+.note-bar{background:var(--warn-dim);color:var(--warn);font-size:12px;padding:8px 22px;border-bottom:1px solid #f0e2c8}
+.note-bar b{font-weight:700}
+
+/* 三栏 */
+.workspace{display:grid;grid-template-columns:232px minmax(0,1fr) 300px;gap:14px;padding:14px 22px 28px;align-items:start;max-width:1680px;margin:0 auto}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.panel-h{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel-t{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px}
+.panel-s{font-size:11px;color:var(--text-3);font-weight:400}
+.panel-b{padding:12px 14px}
+
+/* 组件库 */
+.lib-group{font-size:11px;color:var(--text-3);font-weight:600;margin:10px 0 7px;letter-spacing:.3px}
+.lib-group:first-child{margin-top:0}
+.lib-grid{display:grid;gap:7px}
+.lib-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:#fff;text-align:left;transition:.15s;cursor:grab}
+.lib-item:hover{border-color:var(--a);background:var(--a-soft)}
+.lib-item:active{cursor:grabbing}
+.lib-ico{width:30px;height:30px;border-radius:7px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:14px;color:var(--a)}
+.lib-item:hover .lib-ico{background:#fff}
+.lib-name{font-size:12.5px;font-weight:600;color:var(--text)}
+.lib-desc{font-size:10.5px;color:var(--text-3);margin-top:1px}
+.lib-plus{margin-left:auto;color:var(--text-3);font-size:15px}
+.lib-item:hover .lib-plus{color:var(--a)}
+
+/* 中间：设备切换 + 画布 */
+.stage-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:2px}
+.seg button{border:0;background:transparent;padding:6px 14px;border-radius:6px;font-size:12.5px;color:var(--text-2);font-weight:500}
+.seg button.on{background:#fff;color:var(--a-text);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.stage-hint{font-size:11.5px;color:var(--text-3);margin-left:auto}
+.canvas-wrap{padding:18px;background:#eef2f4;min-height:560px;display:flex;justify-content:center}
+.device{background:#fff;border:1px solid var(--border-2);border-radius:14px;overflow:hidden;transition:width .2s;align-self:flex-start}
+.device.pc{width:100%;max-width:860px}
+.device.mp{width:390px;border-radius:26px;border:7px solid #263238;box-shadow:0 12px 34px rgba(15,30,38,.18)}
+.dev-top{height:36px;background:#263238;color:#dbe5e9;display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.3px}
+.device.pc .dev-top{background:#1f2e35;justify-content:space-between;padding:0 14px}
+.dot{width:7px;height:7px;border-radius:50%;background:#5c7079;display:inline-block;margin-right:5px}
+.canvas{padding:0;min-height:460px}
+.drop-end{min-height:44px;margin:8px 12px;border:1.5px dashed var(--border-2);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--text-3);transition:.15s}
+.drop-end.over,.drop-end.on{border-color:var(--a);background:var(--a-soft);color:var(--a-text)}
+
+/* 画布块 */
+.block{position:relative;border:2px solid transparent;margin:0;padding:0;transition:.15s}
+.block:hover{border-color:#9fd8ce}
+.block.sel{border-color:var(--a);box-shadow:0 0 0 3px rgba(14,122,107,.1)}
+.block.drag-over-top{box-shadow:0 -3px 0 0 var(--a)}
+.block.drag-over-bot{box-shadow:0 3px 0 0 var(--a)}
+.block-bar{position:absolute;right:6px;top:6px;z-index:5;display:none;align-items:center;gap:3px;background:rgba(23,37,43,.88);border-radius:7px;padding:3px}
+.block:hover .block-bar,.block.sel .block-bar{display:flex}
+.block-bar span{color:#fff;font-size:10.5px;padding:0 6px;white-space:nowrap}
+.block-bar button{border:0;background:rgba(255,255,255,.12);color:#fff;width:22px;height:22px;border-radius:5px;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.block-bar button:hover{background:var(--a)}
+.block-bar .handle{cursor:grab}
+.empty-canvas{padding:70px 20px;text-align:center;color:var(--text-3);font-size:13px}
+.empty-canvas b{display:block;color:var(--text);font-size:15px;margin-bottom:6px}
+
+/* 组件预览样式（与真实首页接近） */
+.r-banner{padding:10px 12px}
+.r-banner-in{background:linear-gradient(120deg,#0e5f55,#178b7b);color:#fff;border-radius:10px;padding:24px 26px;min-height:132px;display:flex;flex-direction:column;justify-content:center}
+.r-banner-in .t{font-size:20px;font-weight:700;letter-spacing:.3px}
+.r-banner-in .d{font-size:12.5px;opacity:.9;margin-top:6px}
+.r-banner-in .tag{display:inline-block;align-self:flex-start;background:rgba(255,255,255,.2);padding:2px 8px;border-radius:999px;font-size:10.5px;margin-bottom:8px}
+.device.mp .r-banner-in{padding:18px;min-height:112px}
+.device.mp .r-banner-in .t{font-size:16px}
+.r-ad{padding:8px 12px}
+.r-ad-in{border-radius:10px;overflow:hidden;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:16px 20px}
+.r-ad-in .t{font-size:15px;font-weight:700}
+.r-ad-in .s{font-size:11.5px;color:var(--text-3)}
+.r-title{padding:14px 16px 4px;display:flex;align-items:baseline;justify-content:space-between}
+.r-title .t{font-size:16px;font-weight:700}
+.r-title .s{font-size:11.5px;color:var(--text-3)}
+.r-title .m{font-size:11.5px;color:var(--a-text)}
+.r-products{padding:6px 14px 12px;display:grid;gap:10px}
+.r-prod{border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#fff}
+.r-prod .pic{background:linear-gradient(135deg,#e6efed,#d8e6e3);height:92px;display:flex;align-items:center;justify-content:center;color:#7d9e97;font-size:11px}
+.r-prod .info{padding:8px 10px}
+.r-prod .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-prod .p{font-size:13px;color:var(--a-text);font-weight:700;margin-top:3px}
+.r-flash{padding:8px 14px 12px}
+.r-flash-in{background:#fff5f2;border:1px solid #f4d8cf;border-radius:10px;padding:12px 14px}
+.r-flash-h{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;color:#b5442c}
+.r-flash-h .cd{font-size:11px;background:#b5442c;color:#fff;padding:2px 7px;border-radius:5px}
+.r-flash-row{display:flex;gap:8px;margin-top:10px;overflow:hidden}
+.r-flash-item{flex:1;min-width:0;background:#fff;border-radius:7px;padding:7px;border:1px solid #f6e4de}
+.r-flash-item .n{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-flash-item .p{font-size:12px;color:#b5442c;font-weight:700;margin-top:3px}
+.r-cats{padding:8px 14px 12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.r-cat{text-align:center;background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:12px 4px}
+.r-cat .ic{font-size:18px;color:var(--a)}
+.r-cat .n{font-size:11px;margin-top:5px;color:var(--text-2)}
+.r-brands{padding:8px 14px 12px;display:flex;flex-wrap:wrap;gap:8px}
+.r-brand{border:1px solid var(--border);background:#fff;border-radius:7px;padding:7px 14px;font-size:12px;font-weight:600;color:var(--text-2);letter-spacing:.4px}
+.r-feats{padding:8px 14px 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.r-feat{background:var(--surface-2);border-radius:9px;padding:11px;text-align:center}
+.r-feat .ic{font-size:17px;color:var(--a)}
+.r-feat .t{font-size:12px;font-weight:600;margin-top:4px}
+.r-feat .d{font-size:10.5px;color:var(--text-3);margin-top:2px}
+.r-reviews{padding:8px 14px 12px;display:grid;gap:8px}
+.r-review{border:1px solid var(--border);border-radius:9px;padding:10px 12px;background:#fff}
+.r-review .t{font-size:12px;color:var(--text-2)}
+.r-review .u{font-size:11px;color:var(--text-3);margin-top:5px}
+.r-notice{padding:10px 14px}
+.r-notice-in{background:var(--a-soft);color:var(--a-text);border-radius:8px;padding:10px 13px;font-size:12px}
+.r-notice-in b{font-weight:700;margin-right:8px}
+.device.mp .r-products{grid-template-columns:repeat(2,1fr)!important}
+.device.mp .r-feats{grid-template-columns:repeat(3,1fr)}
+
+/* 右侧属性 */
+.prop-empty{padding:40px 16px;text-align:center;color:var(--text-3);font-size:12.5px;line-height:1.8}
+.prop-empty b{display:block;color:var(--text);font-size:14px;margin-bottom:6px}
+.field{margin-bottom:11px}
+.field label{display:block;font-size:11.5px;color:var(--text-2);font-weight:600;margin-bottom:4px}
+.field input[type=text],.field textarea,.field select{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:12.5px;color:var(--text);background:#fff}
+.field textarea{resize:vertical;min-height:58px}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--a)}
+.field .hint{font-size:10.5px;color:var(--text-3);margin-top:3px}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.prop-type{font-size:11px;background:var(--a-soft);color:var(--a-text);display:inline-block;padding:2px 8px;border-radius:999px;font-weight:600}
+.prop-list{border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px;display:grid;gap:6px}
+.prop-list-row{display:flex;gap:5px;align-items:center}
+.prop-list-row input{flex:1;min-width:0;padding:5px 7px;font-size:11.5px;border:1px solid var(--border);border-radius:6px}
+.prop-list-row button{border:1px solid var(--border);background:#fff;border-radius:6px;padding:4px 7px;font-size:11px;color:var(--text-2)}
+.prop-list-row button:hover{border-color:var(--danger);color:var(--danger)}
+.prop-del{margin-top:8px;width:100%}
+.status{padding:9px 13px;border-radius:8px;font-size:12px;margin:0 22px 10px;max-width:1636px;background:var(--ok-dim);color:var(--ok)}
+.status.warn{background:var(--warn-dim);color:var(--warn)}
+
+/* 弹层 */
+.mask{position:fixed;inset:0;background:rgba(15,30,38,.5);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.mask.on{display:flex}
+.modal{background:#fff;border-radius:14px;max-width:560px;width:100%;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.modal h2{margin:0 0 8px;font-size:17px}
+.modal p{font-size:12.5px;color:var(--text-2);line-height:1.7;margin:0 0 12px}
+.modal pre{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:11px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:var(--text-2)}
+.modal .ops{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1><span class="mark">装</span> 首页拖拽装修 <span class="sub">组件级 · 不懂代码也能用</span></h1>
+  <div class="ops">
+    <button class="btn" id="btnReset">恢复示例</button>
+    <button class="btn" id="btnDraft">保存草稿</button>
+    <button class="btn primary" id="btnPublish">发布生效</button>
+  </div>
+</div>
+<div class="note-bar"><b>静态预览</b>：本页只演示交互与视觉效果，全部改动存在浏览器内存里，不连数据库、不改线上；确认后再做后端与两端接入。</div>
+<div class="status" id="status">提示：从左侧点「+」或把组件拖进中间画布；点画布里的区块在右侧改内容，拖左上角把手或用 ↑↓ 调顺序。</div>
+
+<div class="workspace">
+  <!-- 左：组件库 -->
+  <aside class="panel">
+    <div class="panel-h"><span class="panel-t">组件库</span><span class="panel-s">点或拖入</span></div>
+    <div class="panel-b" id="lib"></div>
+  </aside>
+
+  <!-- 中：画布 -->
+  <main class="panel">
+    <div class="stage-bar">
+      <div class="seg" role="tablist">
+        <button type="button" class="on" data-dev="pc">PC 首页</button>
+        <button type="button" data-dev="mp">小程序首页</button>
+      </div>
+      <span class="stage-hint" id="stageHint">同一套配置，两个终端各自适配排版</span>
+    </div>
+    <div class="canvas-wrap">
+      <div class="device pc" id="device">
+        <div class="dev-top" id="devTop"></div>
+        <div class="canvas" id="canvas"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右：属性 -->
+  <aside class="panel">
+    <div class="panel-h"><span class="panel-t">属性设置</span><span class="panel-s" id="propType"></span></div>
+    <div class="panel-b" id="props"></div>
+  </aside>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h2 id="modalTitle">发布生效</h2>
+    <p id="modalDesc"></p>
+    <pre id="modalJson"></pre>
+    <div class="ops">
+      <button class="btn" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalOk">我知道了</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var LIB = [
+    {g:'基础组件',items:[
+      {t:'banner',n:'轮播图',d:'首页顶部大图',ic:'▣'},
+      {t:'imageAd',n:'图片广告',d:'单张横幅图',ic:'▤'},
+      {t:'title',n:'标题栏',d:'区块标题+说明',ic:'T'},
+      {t:'notice',n:'公告条',d:'一句话通知',ic:'!'},
+      {t:'products',n:'商品列表',d:'自动展示商品',ic:'▦'}
+    ]},
+    {g:'营销与导航',items:[
+      {t:'flashSale',n:'秒杀活动',d:'自动读取活动',ic:'⚡'},
+      {t:'category',n:'分类导航',d:'镜架/太阳镜等',ic:'⊞'},
+      {t:'brands',n:'品牌墙',d:'品牌名展示',ic:'B'}
+    ]},
+    {g:'内容与信任',items:[
+      {t:'features',n:'服务特点',d:'三项服务承诺',ic:'✓'},
+      {t:'reviews',n:'顾客评价',d:'真实评价展示',ic:'★'}
+    ]}
+  ];
+  var TYPE_NAME = {};
+  LIB.forEach(function(g){g.items.forEach(function(i){TYPE_NAME[i.t]=i.n;});});
+
+  function demo(){
+    return [
+      {id:1,t:'banner',tag:'限时上新',title:'清晰视界 · 焕新出发',desc:'专业验光配镜，线上选款到店取镜'},
+      {id:2,t:'category',items:['光学镜架','太阳镜','蓝光防护','儿童眼镜']},
+      {id:3,t:'flashSale',title:'限时秒杀',cd:'距结束 06:18:42',items:[{n:'1.74超薄近视镜片',p:'199'},{n:'钛合金轻量镜架',p:'299'},{n:'防蓝光镜片',p:'159'}]},
+      {id:4,t:'title',title:'人气精选',sub:'按你的脸型与度数推荐',more:'查看全部'},
+      {id:5,t:'products',cols:4,items:[{n:'轻钛圆框 · 雾银',p:'¥ 399'},{n:'复古板材 · 琥珀',p:'¥ 329'},{n:'1.67非球面镜片',p:'¥ 268'},{n:'偏光太阳镜 · 曜黑',p:'¥ 459'}]},
+      {id:6,t:'features',items:[{ic:'◎',t:'专业验光',d:'21项精细检测'},{ic:'⚙',t:'工厂加工',d:'镜片原厂直供'},{ic:'✓',t:'售后无忧',d:'30天不适可换'}]}
+    ];
+  }
+  var state = {dev:'pc',sel:null,seq:100,blocks:demo()};
+  var el = function(id){return document.getElementById(id);};
+  var esc = function(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
+  function say(msg,warn){var s=el('status');s.textContent=msg;s.className='status'+(warn?' warn':'');}
+
+  function renderLib(){
+    var h='';
+    LIB.forEach(function(g){
+      h+='<div class="lib-group">'+esc(g.g)+'</div><div class="lib-grid">';
+      g.items.forEach(function(it){
+        h+='<button type="button" class="lib-item" draggable="true" data-type="'+it.t+'">'
+          +'<span class="lib-ico">'+esc(it.ic)+'</span>'
+          +'<span><span class="lib-name">'+esc(it.n)+'</span><span class="lib-desc">'+esc(it.d)+'</span></span>'
+          +'<span class="lib-plus">+</span></button>';
+      });
+      h+='</div>';
+    });
+    el('lib').innerHTML=h;
+    Array.prototype.forEach.call(document.querySelectorAll('.lib-item'),function(btn){
+      btn.addEventListener('click',function(){addBlock(btn.getAttribute('data-type'));});
+      btn.addEventListener('dragstart',function(e){e.dataTransfer.setData('text/new-type',btn.getAttribute('data-type'));e.dataTransfer.effectAllowed='copy';});
+    });
+  }
+
+  function makeBlock(t){
+    var id=++state.seq, b={id:id,t:t};
+    if(t==='banner'){b.tag='品牌活动';b.title='新组件标题';b.desc='在这里写一句吸引人的说明';}
+    else if(t==='imageAd'){b.title='图片广告位';b.sub='点击右侧填写跳转说明';}
+    else if(t==='title'){b.title='区块标题';b.sub='补充说明';b.more='查看全部';}
+    else if(t==='notice'){b.tag='公告';b.text='在这里输入给顾客看的公告内容';}
+    else if(t==='products'){b.cols=4;b.items=[{n:'商品一',p:'¥ 199'},{n:'商品二',p:'¥ 299'},{n:'商品三',p:'¥ 399'},{n:'商品四',p:'¥ 499'}];}
+    else if(t==='flashSale'){b.title='限时秒杀';b.cd='距结束 12:00:00';b.items=[{n:'秒杀商品一',p:'199'},{n:'秒杀商品二',p:'299'}];}
+    else if(t==='category'){b.items=['光学镜架','太阳镜','蓝光防护','儿童眼镜'];}
+    else if(t==='brands'){b.items=['ZEISS','HOYA','ESSILOR','明月'];}
+    else if(t==='features'){b.items=[{ic:'◎',t:'专业验光',d:'21项精细检测'},{ic:'⚙',t:'工厂加工',d:'镜片原厂直供'},{ic:'✓',t:'售后无忧',d:'30天不适可换'}];}
+    else if(t==='reviews'){b.items=[{t:'验光很细致，取镜也快，镜框戴着很轻。',u:'王女士 · 到店配镜'},{t:'线上选款到店试戴，价格透明没踩坑。',u:'李先生 · 线上订购'}];}
+    return b;
+  }
+  function addBlock(t,at){
+    var b=makeBlock(t);
+    if(at==null) state.blocks.push(b); else state.blocks.splice(at,0,b);
+    state.sel=b.id; renderAll(); say('已添加「'+TYPE_NAME[t]+'」，可在右侧直接改内容');
+  }
+  function findB(id){for(var i=0;i<state.blocks.length;i++) if(state.blocks[i].id===id) return state.blocks[i]; return null;}
+  function idxOf(id){for(var i=0;i<state.blocks.length;i++) if(state.blocks[i].id===id) return i; return -1;}
+  function move(id,dir){
+    var i=idxOf(id), j=i+dir;
+    if(i<0||j<0||j>=state.blocks.length) return;
+    var x=state.blocks[i]; state.blocks[i]=state.blocks[j]; state.blocks[j]=x;
+    renderAll(); say('已调整顺序');
+  }
+  function del(id){
+    state.blocks.splice(idxOf(id),1);
+    if(state.sel===id) state.sel=null;
+    renderAll(); say('已移除该组件');
+  }
+
+  function renderBlock(b){
+    var s='';
+    switch(b.t){
+      case 'banner':
+        s='<div class="r-banner"><div class="r-banner-in"><span class="tag">'+esc(b.tag)+'</span><div class="t">'+esc(b.title)+'</div><div class="d">'+esc(b.desc)+'</div></div></div>';break;
+      case 'imageAd':
+        s='<div class="r-ad"><div class="r-ad-in"><div><div class="t">'+esc(b.title)+'</div><div class="s">'+esc(b.sub)+'</div></div><div style="color:var(--a-text);font-size:12px">查看详情 →</div></div></div>';break;
+      case 'title':
+        s='<div class="r-title"><div><span class="t">'+esc(b.title)+'</span> <span class="s">'+esc(b.sub)+'</span></div><span class="m">'+esc(b.more)+' →</span></div>';break;
+      case 'notice':
+        s='<div class="r-notice"><div class="r-notice-in"><b>'+esc(b.tag)+'</b>'+esc(b.text)+'</div></div>';break;
+      case 'products':
+        s='<div class="r-products" style="grid-template-columns:repeat('+(Number(b.cols)||4)+',1fr)">';
+        (b.items||[]).forEach(function(p){s+='<div class="r-prod"><div class="pic">商品图</div><div class="info"><div class="n">'+esc(p.n)+'</div><div class="p">'+esc(p.p)+'</div></div></div>';});
+        s+='</div>';break;
+      case 'flashSale':
+        s='<div class="r-flash"><div class="r-flash-in"><div class="r-flash-h"><span>⚡ '+esc(b.title)+'</span><span class="cd">'+esc(b.cd)+'</span></div><div class="r-flash-row">';
+        (b.items||[]).forEach(function(p){s+='<div class="r-flash-item"><div class="n">'+esc(p.n)+'</div><div class="p">¥'+esc(p.p)+'</div></div>';});
+        s+='</div></div></div>';break;
+      case 'category':
+        s='<div class="r-cats">';var ic=['◉','☀','◐','☆'];
+        (b.items||[]).forEach(function(n,i){s+='<div class="r-cat"><div class="ic">'+(ic[i%4])+'</div><div class="n">'+esc(n)+'</div></div>';});
+        s+='</div>';break;
+      case 'brands':
+        s='<div class="r-brands">'+(b.items||[]).map(function(n){return '<span class="r-brand">'+esc(n)+'</span>';}).join('')+'</div>';break;
+      case 'features':
+        s='<div class="r-feats">'+(b.items||[]).map(function(f){return '<div class="r-feat"><div class="ic">'+esc(f.ic)+'</div><div class="t">'+esc(f.t)+'</div><div class="d">'+esc(f.d)+'</div></div>';}).join('')+'</div>';break;
+      case 'reviews':
+        s='<div class="r-reviews">'+(b.items||[]).map(function(r){return '<div class="r-review"><div class="t">“'+esc(r.t)+'”</div><div class="u">'+esc(r.u)+'</div></div>';}).join('')+'</div>';break;
+    }
+    return s;
+  }
+
+  function renderCanvas(){
+    el('device').className='device '+state.dev;
+    el('devTop').innerHTML = state.dev==='pc'
+      ? '<span><span class="dot"></span>LensCabin 官网首页 · PC 预览</span><span>首页　镜架　镜片　太阳镜　AI试戴　会员中心</span>'
+      : '9:41　　LensCabin 小程序首页 · 手机预览';
+    var h='';
+    if(!state.blocks.length){
+      h='<div class="empty-canvas"><b>首页还是空的</b>从左侧点组件或拖进来，开始搭首页</div>';
+    }else{
+      state.blocks.forEach(function(b,i){
+        h+='<div class="block'+(state.sel===b.id?' sel':'')+'" data-id="'+b.id+'">'
+          +'<div class="block-bar"><span class="handle" draggable="true" title="拖动排序">⠿ '+esc(TYPE_NAME[b.t])+'</span>'
+          +'<button type="button" data-act="up" title="上移" '+(i===0?'disabled':'')+'>↑</button>'
+          +'<button type="button" data-act="down" title="下移" '+(i===state.blocks.length-1?'disabled':'')+'>↓</button>'
+          +'<button type="button" data-act="del" title="删除">×</button></div>'
+          +renderBlock(b)+'</div>';
+      });
+    }
+    h+='<div class="drop-end" id="dropEnd">把组件拖到这里，加到页面末尾</div>';
+    var c=el('canvas');c.innerHTML=h;
+    bindCanvas();
+  }
+
+  function bindCanvas(){
+    Array.prototype.forEach.call(c.querySelectorAll('.block'),function(node){
+      var id=Number(node.getAttribute('data-id'));
+      node.addEventListener('click',function(e){
+        if(e.target.closest('.block-bar')) return;
+        state.sel=id; renderCanvas(); renderProps();
+      });
+      var handle=node.querySelector('.handle');
+      handle.addEventListener('dragstart',function(e){
+        e.dataTransfer.setData('text/move-id',String(id));e.dataTransfer.effectAllowed='move';
+      });
+      node.addEventListener('dragover',function(e){
+        e.preventDefault();
+        node.classList.remove('drag-over-top','drag-over-bot');
+        var r=node.getBoundingClientRect();
+        node.classList.add(e.clientY < r.top+r.height/2 ? 'drag-over-top':'drag-over-bot');
+      });
+      node.addEventListener('dragleave',function(){node.classList.remove('drag-over-top','drag-over-bot');});
+      node.addEventListener('drop',function(e){
+        e.preventDefault();e.stopPropagation();
+        node.classList.remove('drag-over-top','drag-over-bot');
+        var r=node.getBoundingClientRect();
+        var pos=idxOf(id)+(e.clientY < r.top+r.height/2 ? 0:1);
+        var nt=e.dataTransfer.getData('text/new-type'), mid=e.dataTransfer.getData('text/move-id');
+        if(nt){addBlock(nt,pos);return;}
+        if(mid){var from=idxOf(Number(mid));if(from<0)return;var b=state.blocks.splice(from,1)[0];
+          if(from<pos) pos--;state.blocks.splice(pos,0,b);renderAll();say('已调整顺序');}
+      });
+      Array.prototype.forEach.call(node.querySelectorAll('.block-bar button'),function(btn){
+        btn.addEventListener('click',function(e){
+          e.stopPropagation();var a=btn.getAttribute('data-act');
+          if(a==='up') move(id,-1); else if(a==='down') move(id,1); else del(id);
+        });
+      });
+    });
+    var de=el('dropEnd');
+    de.addEventListener('dragover',function(e){e.preventDefault();de.classList.add('on');});
+    de.addEventListener('dragleave',function(){de.classList.remove('on');});
+    de.addEventListener('drop',function(e){
+      e.preventDefault();de.classList.remove('on');
+      var nt=e.dataTransfer.getData('text/new-type'), mid=e.dataTransfer.getData('text/move-id');
+      if(nt){addBlock(nt);return;}
+      if(mid){var b=state.blocks.splice(idxOf(Number(mid)),1)[0];state.blocks.push(b);renderAll();say('已移到末尾');}
+    });
+  }
+
+  function fld(label,key,val,hint){
+    return '<div class="field"><label>'+esc(label)+'</label><input type="text" data-k="'+key+'" value="'+esc(val)+'">'+(hint?'<div class="hint">'+esc(hint)+'</div>':'')+'</div>';
+  }
+  function renderProps(){
+    var b=state.sel==null?null:findB(state.sel), box=el('props');
+    if(!b){el('propType').textContent='';box.innerHTML='<div class="prop-empty"><b>先选中一个组件</b>点画布里任意区块，就能在这里改文字、图片和顺序；不需要写任何代码。</div>';return;}
+    el('propType').textContent=TYPE_NAME[b.t];
+    var h='';
+    if(b.t==='banner') h=fld('角标', 'tag',b.tag)+fld('主标题','title',b.title)+fld('副标题','desc',b.desc)+fld('图片地址','image',b.image||'','留空则用默认青绿渐变图');
+    else if(b.t==='imageAd') h=fld('广告标题','title',b.title)+fld('说明文字','sub',b.sub)+fld('图片地址','image',b.image||'');
+    else if(b.t==='title') h=fld('区块标题','title',b.title)+fld('补充说明','sub',b.sub)+fld('右侧链接文案','more',b.more);
+    else if(b.t==='notice') h=fld('前缀标签','tag',b.tag)+fld('公告内容','text',b.text);
+    else if(b.t==='products') h='<div class="field"><label>每行显示列数</label><select data-k="cols">'+[2,3,4].map(function(n){return '<option value="'+n+'"'+(Number(b.cols)===n?' selected':'')+'>'+n+' 列</option>';}).join('')+'</select><div class="hint">小程序端自动按 2 列排版，不用单独设置</div></div>'+listEditor('商品（名称 | 价格）',b.items,['n','p'],'name|price');
+    else if(b.t==='flashSale') h=fld('活动标题','title',b.title)+fld('倒计时文案','cd',b.cd)+'<div class="hint" style="margin:-4px 0 10px">正式版从营销活动自动读取，无需手填商品</div>'+listEditor('展示商品（名称 | 价格）',b.items,['n','p'],'name|price');
+    else if(b.t==='category') h=listEditor('分类名称',b.items,null,'每项一行分类名');
+    else if(b.t==='brands') h=listEditor('品牌名称',b.items,null,'每项一行品牌名');
+    else if(b.t==='features') h=listEditor('服务项（图标 | 标题 | 说明）',b.items,['ic','t','d'],'icon|title|desc');
+    else if(b.t==='reviews') h=listEditor('评价（内容 | 署名）',b.items,['t','u'],'content|user');
+    h+='<button type="button" class="btn sm danger prop-del" id="propDel">删除这个组件</button>';
+    box.innerHTML=h;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-k]'),function(inp){
+      inp.addEventListener('input',function(){b[inp.getAttribute('data-k')]=inp.value;renderCanvas();});
+      inp.addEventListener('change',function(){b[inp.getAttribute('data-k')]=inp.value;renderCanvas();});
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-li]'),function(inp){
+      inp.addEventListener('input',function(){
+        var i=Number(inp.getAttribute('data-li')), k=inp.getAttribute('data-lk');
+        if(k){b.items[i][k]=inp.value;}else{b.items[i]=inp.value;}
+        renderCanvas();
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-add]'),function(btn){
+      btn.addEventListener('click',function(){
+        var k=btn.getAttribute('data-add');
+        if(k==='s') b.items.push('新项目');
+        else if(k==='np') b.items.push({n:'新商品',p:'199'});
+        else if(k==='itd') b.items.push({ic:'★',t:'新服务',d:'一句话说明'});
+        else if(k==='tu') b.items.push({t:'新评价内容',u:'顾客 · 到店'});
+        renderProps();renderCanvas();
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-rm]'),function(btn){
+      btn.addEventListener('click',function(){b.items.splice(Number(btn.getAttribute('data-rm')),1);renderProps();renderCanvas();});
+    });
+    el('propDel').addEventListener('click',function(){del(b.id);});
+  }
+
+  function listEditor(label,items,keys,hint){
+    var h='<div class="field"><label>'+esc(label)+'</label><div class="prop-list">';
+    (items||[]).forEach(function(row,i){
+      h+='<div class="prop-list-row">';
+      if(keys){
+        keys.forEach(function(k){h+='<input type="text" data-li="'+i+'" data-lk="'+k+'" value="'+esc(row[k]||'')+'">';});
+      }else{
+        h+='<input type="text" data-li="'+i+'" value="'+esc(row)+'">';
+      }
+      h+='<button type="button" data-rm="'+i+'" title="删除">×</button></div>';
+    });
+    var add = !keys ? 's' : (keys.length===2 ? (keys[0]==='n'?'np':'tu') : 'itd');
+    h+='</div><button type="button" class="btn sm" data-add="'+add+'">+ 添加一项</button><div class="hint">'+esc(hint)+'</div></div>';
+    return h;
+  }
+
+  function openModal(title,desc,obj){
+    el('modalTitle').textContent=title;el('modalDesc').textContent=desc;
+    el('modalJson').textContent=JSON.stringify(obj,null,2);
+    el('mask').classList.add('on');
+  }
+  function payload(){
+    return {
+      layoutVersion:2,
+      devices:['pc','mp'],
+      blocks:state.blocks.map(function(b){var c={};Object.keys(b).forEach(function(k){if(k!=='id')c[k]=b[k];});return c;}),
+      showHot:true,showNew:true,showRecommend:true,
+      shareCover:'',shareCoverEnabled:true
+    };
+  }
+
+  function renderAll(){renderCanvas();renderProps();}
+  Array.prototype.forEach.call(document.querySelectorAll('.seg button'),function(btn){
+    btn.addEventListener('click',function(){
+      state.dev=btn.getAttribute('data-dev');
+      Array.prototype.forEach.call(document.querySelectorAll('.seg button'),function(x){x.classList.toggle('on',x===btn);});
+      renderCanvas();
+    });
+  });
+  el('btnDraft').addEventListener('click',function(){say('草稿已存在浏览器内存（预览态，未写数据库）');});
+  el('btnPublish').addEventListener('click',function(){
+    openModal('发布生效 · 预览演示',
+      '正式实现时，这段配置会合并写入 lc_store_decoration.layout_config（只覆盖本次改的键，保留 banners / brands / reviews 等旧配置），PC 静态首页与小程序首页各自按同一份配置渲染。当前为静态预览，未写数据库。',
+      payload());
+  });
+  el('modalCancel').addEventListener('click',function(){el('mask').classList.remove('on');});
+  el('modalOk').addEventListener('click',function(){el('mask').classList.remove('on');say('发布演示完成：上面就是两端共用的首页配置结构（未写库）');});
+  el('btnReset').addEventListener('click',function(){state.blocks=demo();state.sel=null;renderAll();say('已恢复示例首页');});
+
+  renderLib();renderAll();
+})();
+</script>
+</body>
+</html>

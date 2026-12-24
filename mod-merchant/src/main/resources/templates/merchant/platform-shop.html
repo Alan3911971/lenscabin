@@ -1,100 +1,335 @@
-<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}"><title th:text="|${pageTitle} - 商家|">多平台开店</title>  
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+  <title th:text="|${pageTitle} - 商家|">多平台开店</title>
   <style th:fragment="pageStyle">
-  .ps-tip{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;font-size:13px;color:#4b5563;line-height:1.9}
-  .ps-tip b{color:#111827}
-  .ps-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;height:100%;display:flex;flex-direction:column}
-  .ps-hd{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #f1f2f4}
-  .ps-logo{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
-  .ps-name{font-size:15px;font-weight:700;color:#111827}
-  .ps-sub{font-size:12px;color:#9ca3af}
-  .ps-body{padding:14px 18px;flex:1}
-  .ps-step{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed #f1f2f4}
-  .ps-step:last-child{border-bottom:0}
-  .ps-no{flex:0 0 20px;height:20px;border-radius:50%;background:#eef2ff;color:#4f46e5;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
-  .ps-step-title{font-size:13px;font-weight:600;color:#111827}
-  .ps-step-desc{font-size:12px;color:#6b7280;line-height:1.7;margin:3px 0 8px}
-  .ps-badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
-  .ps-badge-ok{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+    /* ===== 2026-12-21 像素君：多平台开店 v2（渠道拓展工作台）· 青绿 v3 ===== */
+    /* 1. KPI 补充 */
+    .mps-stats .pv2-stat-val small{font-size:12px;font-weight:600;color:var(--text-3,#707784);margin-left:4px;letter-spacing:0}
+    .mps-stat-note{font-size:11.5px;color:var(--text-3,#707784);line-height:1.55;margin-top:5px}
 
-</style>
+    /* 2. 两栏骨架：主工作区 + 右侧说明栏 */
+    .mps-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+    @media(max-width:1180px){.mps-layout{grid-template-columns:minmax(0,1fr)}}
+    .mps-main{min-width:0}
+    .mps-rail{position:sticky;top:0;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 150px);overflow-y:auto;padding-right:2px}
+    .mps-rail .pv2-panel{margin-bottom:0}
+    .mps-rail::-webkit-scrollbar{width:6px}
+    .mps-rail::-webkit-scrollbar-thumb{background:var(--border,#D6DCE0);border-radius:99px}
+
+    /* 3. 三步流程 */
+    .mps-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    @media(max-width:1080px){.mps-flow{grid-template-columns:minmax(0,1fr)}}
+    .mps-step{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px 14px 13px;border:1px solid var(--line,#EBEDF0);border-radius:12px;background:var(--surface-2,#F7FAF9)}
+    .mps-step.is-ready{background:linear-gradient(180deg,#F0F9F6 0%,#FFFFFF 74%);border-color:#BFDDD5}
+    .mps-step-hd{display:flex;align-items:center;gap:9px;min-width:0}
+    .mps-step-no{width:24px;height:24px;flex:0 0 24px;border-radius:7px;display:inline-grid;place-items:center;font:700 11px/1 "Cascadia Mono",Consolas,ui-monospace,monospace;background:var(--surface,#fff);border:1px solid var(--border,#D6DCE0);color:var(--text-2,#475467)}
+    .mps-step.is-ready .mps-step-no{background:var(--accent,#0E7A6B);border-color:var(--accent,#0E7A6B);color:#fff}
+    .mps-step-title{font-size:13.5px;font-weight:700;color:var(--text,#0F1728);line-height:1.3;white-space:nowrap}
+    .mps-chip{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1;white-space:nowrap;border:1px solid transparent}
+    .mps-chip i{font-size:8px}
+    .mps-chip.is-manual{background:var(--surface,#fff);color:var(--text-2,#475467);border-color:var(--border,#D6DCE0)}
+    .mps-chip.is-wait{background:var(--amber-soft,#FFF6E6);color:#8A5A00;border-color:#F3D9AE}
+    .mps-chip.is-ready{background:var(--brand-soft,#E9F5F2);color:var(--accent-text,#0A5F54);border-color:#BFDDD5}
+    .mps-step-desc{margin:0;font-size:12px;color:var(--text-2,#475467);line-height:1.7;flex:1}
+    .mps-step-desc b{color:var(--text,#0F1728);font-weight:600}
+    .mps-step-ft{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .mps-entry{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:7px;background:var(--surface,#fff);border:1px solid var(--border,#D6DCE0);font-size:11.5px;font-weight:600;color:var(--text-2,#475467);text-decoration:none;white-space:nowrap;transition:all .15s}
+    .mps-entry:hover{color:var(--accent-text,#0A5F54);border-color:var(--accent-border,rgba(14,122,107,.3));background:var(--brand-softer,#F3FAF8);text-decoration:none}
+    .mps-entry i{font-size:11px;line-height:1}
+    .mps-entry em{font-style:normal;color:var(--text-3,#707784);font-weight:500}
+    .mps-entry.is-off{background:var(--surface-2,#F7FAF9);color:var(--text-3,#707784);border-style:dashed;cursor:not-allowed}
+    .mps-entry.is-off:hover{color:var(--text-3,#707784);border-color:var(--border,#D6DCE0);background:var(--surface-2,#F7FAF9)}
+    .mps-step-tip{font-size:11px;color:var(--text-3,#707784);line-height:1.55}
+
+    /* 4. 平台卡网格 */
+    .mps-sec{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 10px}
+    .mps-sec h2{margin:0;font-size:14px;font-weight:700;color:var(--text,#0F1728);display:flex;align-items:center;gap:8px;line-height:1.4}
+    .mps-sec h2::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent,#0E7A6B)}
+    .mps-sec>span{font-size:11.5px;color:var(--text-3,#707784)}
+    .mps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:16px}
+    .mps-card{position:relative;display:flex;flex-direction:column;background:var(--surface,#fff);border:1px solid var(--line,#EBEDF0);border-radius:14px;box-shadow:0 1px 2px rgba(15,23,40,.04);overflow:hidden;transition:box-shadow .16s,border-color .16s,transform .16s}
+    .mps-card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--mps-brand,var(--accent,#0E7A6B))}
+    .mps-card:hover{border-color:#C6DAD4;box-shadow:0 12px 26px -20px rgba(15,23,40,.45);transform:translateY(-1px)}
+    .mps-card-hd{display:flex;align-items:center;gap:11px;padding:16px 16px 12px}
+    .mps-logo{width:40px;height:40px;flex:0 0 40px;border-radius:11px;display:inline-grid;place-items:center;color:#fff;font-size:18px;box-shadow:inset 0 -8px 14px -8px rgba(0,0,0,.35)}
+    .mps-id{min-width:0;flex:1}
+    .mps-name{font-size:15px;font-weight:700;color:var(--text,#0F1728);line-height:1.3}
+    .mps-tag{font-size:11.5px;color:var(--text-3,#707784);line-height:1.5;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mps-card-bd{display:flex;flex-direction:column;gap:10px;flex:1;padding:0 16px 12px}
+    .mps-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;background:var(--surface-2,#F7FAF9);border:1px solid var(--line,#EBEDF0);border-radius:10px}
+    .mps-tk{min-width:0}
+    .mps-tk-k{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;line-height:1.4;color:var(--text-2,#475467);white-space:nowrap}
+    .mps-tk-k .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 6px}
+    .mps-tk-v{font-size:10.5px;color:var(--text-3,#707784);line-height:1.4;margin-top:2px;padding-left:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mps-tk.is-wait .mps-tk-k{color:#8A5A00}
+    .mps-tk.is-ready .mps-tk-k{color:var(--accent-text,#0A5F54)}
+    .mps-req{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0}
+    .mps-req li{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;background:var(--surface-2,#F7FAF9);border:1px solid var(--line,#EBEDF0);font-size:10.5px;font-weight:500;color:var(--text-2,#475467);white-space:nowrap}
+    .mps-req li i{font-size:7px;color:var(--accent,#0E7A6B)}
+    .mps-path{display:flex;align-items:flex-start;gap:7px;padding:9px 10px;border-radius:9px;background:var(--surface-2,#F7FAF9);border:1px dashed var(--border,#D6DCE0);font-size:11.5px;color:var(--text-2,#475467);line-height:1.6}
+    .mps-path>i{font-size:11px;color:var(--text-3,#707784);margin-top:3px;flex:0 0 auto}
+    .mps-path b{color:var(--text,#0F1728);font-weight:600}
+    .mps-card-ft{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--line-soft,#F2F5F5);background:#FCFDFC}
+    .mps-btn{height:34px;padding:0 13px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid transparent;cursor:pointer;text-decoration:none;font-family:inherit;line-height:1;transition:all .15s}
+    .mps-btn i{font-size:11.5px}
+    .mps-btn.primary{background:var(--accent,#0E7A6B);color:#fff;box-shadow:0 8px 16px -10px rgba(14,122,107,.8)}
+    .mps-btn.primary:hover{background:var(--accent-hi,#0A5F54);color:#fff;text-decoration:none}
+    .mps-btn.ghost{background:var(--surface,#fff);border-color:var(--border,#D6DCE0);color:var(--text-2,#475467)}
+    .mps-btn.ghost:hover{border-color:var(--accent-border,rgba(14,122,107,.3));color:var(--accent-text,#0A5F54);background:var(--brand-softer,#F3FAF8);text-decoration:none}
+    .mps-link{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--text-3,#707784);text-decoration:none;white-space:nowrap}
+    .mps-link:hover{color:var(--accent-text,#0A5F54);text-decoration:none}
+    .mps-link i{font-size:9px}
+
+    /* 5. 右栏说明卡 */
+    .mps-colgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .mps-colgrid span{display:block;height:26px;line-height:24px;padding:0 8px;border-radius:6px;background:var(--surface-2,#F7FAF9);border:1px solid var(--line,#EBEDF0);font-size:11px;color:var(--text-2,#475467);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mps-note{margin:10px 0 0;font-size:11.5px;color:var(--text-3,#707784);line-height:1.65}
+    .mps-note b{color:var(--text-2,#475467);font-weight:600}
+    .mps-next-lead{margin:0 0 10px;font-size:12px;color:var(--text-2,#475467);line-height:1.7}
+    .mps-next-lead b{color:var(--text,#0F1728);font-weight:600}
+    .mps-next-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+    .mps-next-list li{display:flex;align-items:flex-start;gap:9px}
+    .mps-next-list li>i{width:24px;height:24px;flex:0 0 24px;border-radius:7px;background:var(--brand-soft,#E9F5F2);color:var(--accent,#0E7A6B);display:grid;place-items:center;font-size:10.5px;margin-top:1px}
+    .mps-next-list b{display:block;font-size:12px;font-weight:700;color:var(--text,#0F1728);line-height:1.45}
+    .mps-next-list span{display:block;font-size:11px;color:var(--text-3,#707784);line-height:1.55;margin-top:1px}
+    .mps-next-tip{display:flex;align-items:flex-start;gap:7px;margin-top:12px;padding:9px 10px;border-radius:9px;background:var(--amber-soft,#FFF6E6);border:1px solid #F3D9AE;font-size:11.5px;color:#7A5200;line-height:1.65}
+    .mps-next-tip i{font-size:11px;margin-top:3px;flex:0 0 auto}
+    .mps-next-tip b{font-weight:700}
+    .mps-fact{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+    .mps-fact li{position:relative;padding-left:13px;font-size:11.5px;color:var(--text-2,#475467);line-height:1.7}
+    .mps-fact li::before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:var(--accent,#0E7A6B);opacity:.65}
+    .mps-fact b{color:var(--text,#0F1728);font-weight:600}
+  </style>
 </head>
-<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content pv2">
 
-    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
+    <!-- 页头 -->
     <div class="pv2-head">
       <div class="pv2-head-titles">
-        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+        <h1 class="pv2-title">
+          <i class="fas fa-store"></i>
+          <span th:text="${pageTitle}">多平台开店</span>
+          <span class="pv2-count" th:text="${#lists.size(platforms)} + ' 个平台'">4 个平台</span>
+        </h1>
+        <p class="pv2-sub">把 LensCabin 的商品卖到 <b>淘宝 / 京东 / 拼多多 / 抖音小店</b>：开店是平台人工审核、系统代不了；当前可用的是<b>导出商品包 xlsx</b>，到平台商家后台「批量发布 / 批量导入」上传。</p>
+      </div>
+      <div class="pv2-head-actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/products}"><i class="fas fa-box-open me-1"></i>本店商品</a>
+        <a class="btn btn-primary btn-sm" th:href="@{/merchant/products(tab='add')}"><i class="fas fa-plus me-1"></i>新增商品</a>
       </div>
     </div>
 
-<div class="page-header">
-  <div>
-    <h4>多平台开店</h4>
-    <div class="page-desc">把 LensCabin 的商品卖到淘宝、京东、拼多多、抖音小店</div>
-  </div>
-</div>
-
-<div class="ps-tip mb-3">
-  <b>先说清楚哪一步是自动的、哪一步不是。</b><br>
-  ① <b>开店</b>：四个平台都要营业执照 + 法人实名 + 类目资质 + 保证金，是平台人工审核，任何系统都代不了。这里只放官方入驻入口和资料清单。<br>
-  ② <b>授权店铺</b>：要平台开放平台应用（AppKey / AppSecret）才能拿到发布商品的接口权限，现在没配，所以显示「待接入」。<br>
-  ③ <b>发布商品</b>：现在可用的是导出商品包（xlsx，含标题、价格、库存、图片链接、规格），到平台商家后台用「批量发布 / 批量导入」上传。AppKey 到位后换成接口直发。
-  <br><span style="color:#9ca3af">本店当前商品 <b th:text="${productCount}">0</b> 款，其中有货在售 <b th:text="${onSaleCount}">0</b> 款。</span>
-</div>
-
-<div class="row g-3">
-  <div class="col-lg-6" th:each="p : ${platforms}">
-    <div class="ps-card">
-      <div class="ps-hd">
-        <div class="ps-logo" th:style="'background:' + ${p.color}"><i th:class="${p.icon}"></i></div>
-        <div class="flex-grow-1">
-          <div class="ps-name" th:text="${p.name}">淘宝</div>
-          <div class="ps-sub">店铺授权 <span class="ps-badge">待接入</span></div>
-        </div>
+    <!-- KPI -->
+    <div class="pv2-stats mps-stats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">本店商品</span>
+        <span class="pv2-stat-val is-accent"><span th:text="${productCount}">0</span><small>款</small></span>
+        <span class="mps-stat-note">全部状态合计</span>
       </div>
-      <div class="ps-body">
-        <div class="ps-step">
-          <div class="ps-no">1</div>
-          <div class="flex-grow-1">
-            <div class="ps-step-title">开店入驻</div>
-            <div class="ps-step-desc">准备营业执照、法人身份证、对公账户、行业资质；平台审核 1–7 个工作日，需缴保证金。</div>
-            <a class="btn btn-sm btn-outline-primary" th:href="${p.entryUrl}" target="_blank" rel="noopener">
-              <i class="fas fa-external-link-alt me-1"></i>去平台开店
-            </a>
-          </div>
-        </div>
-        <div class="ps-step">
-          <div class="ps-no">2</div>
-          <div class="flex-grow-1">
-            <div class="ps-step-title">授权绑定</div>
-            <div class="ps-step-desc">店铺审核通过后，需要平台开放平台应用（AppKey/AppSecret）才能授权本系统代发商品。未配置时不可点。</div>
-            <button class="btn btn-sm btn-secondary" disabled><i class="fas fa-link me-1"></i>待接入 AppKey</button>
-          </div>
-        </div>
-        <div class="ps-step">
-          <div class="ps-no">3</div>
-          <div class="flex-grow-1">
-            <div class="ps-step-title">发布商品</div>
-            <div class="ps-step-desc" th:text="'导出后在「' + ${p.publishHint} + '」上传；列名以平台后台下载的最新模板为准。'">导出后上传</div>
-            <a class="btn btn-sm btn-primary" th:href="@{/merchant/platform-shop/export(platform=${p.code})}">
-              <i class="fas fa-file-excel me-1"></i>导出商品包
-            </a>
-            <a class="btn btn-sm btn-outline-secondary ms-1" th:href="${p.sellerUrl}" target="_blank" rel="noopener">
-              去商家后台
-            </a>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">有货在售</span>
+        <span class="pv2-stat-val"><span th:text="${onSaleCount}">0</span><small>款</small></span>
+        <span class="mps-stat-note">已上架且库存 &gt; 0</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">可开店平台</span>
+        <span class="pv2-stat-val"><span th:text="${#lists.size(platforms)}">4</span><small>个</small></span>
+        <span class="mps-stat-note">淘宝 / 京东 / 拼多多 / 抖店</span>
+      </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已授权店铺</span>
+        <span class="pv2-stat-val"><span>0</span><small>个</small></span>
+        <span class="mps-stat-note">待接入 AppKey</span>
       </div>
     </div>
+
+    <div class="mps-layout">
+      <!-- 主工作区 -->
+      <div class="mps-main">
+
+        <!-- 三步流程 -->
+        <div class="pv2-panel">
+          <div class="pv2-panel-hd">
+            <span class="pv2-panel-title">开店到出单 · 三步</span>
+            <span class="pv2-panel-meta">第 3 步现在可用</span>
+          </div>
+          <div class="pv2-panel-bd">
+            <div class="mps-flow">
+              <div class="mps-step">
+                <div class="mps-step-hd">
+                  <span class="mps-step-no">01</span>
+                  <span class="mps-step-title">平台入驻</span>
+                  <span class="mps-chip is-manual"><i class="fas fa-user-tie"></i>平台人工审核</span>
+                </div>
+                <p class="mps-step-desc">准备<b>营业执照、法人实名、对公账户、行业资质</b>，审核 1–7 个工作日，需缴保证金。这一步任何系统都代不了，下面只给官方入口。</p>
+                <div class="mps-step-ft">
+                  <a class="mps-entry" th:each="p : ${platforms}" th:href="${p.entryUrl}" target="_blank" rel="noopener">
+                    <i th:class="${p.icon}" th:style="'color:' + ${p.color}"></i><span th:text="${p.name}">平台</span><em>入驻</em>
+                  </a>
+                </div>
+              </div>
+              <div class="mps-step">
+                <div class="mps-step-hd">
+                  <span class="mps-step-no">02</span>
+                  <span class="mps-step-title">店铺授权</span>
+                  <span class="mps-chip is-wait"><i class="fas fa-circle"></i>待接入 AppKey</span>
+                </div>
+                <p class="mps-step-desc">要拿到平台<b>开放平台应用（AppKey / AppSecret）</b>，才能调商品发布接口代你发品。现在没配，所以授权按钮不可点。</p>
+                <div class="mps-step-ft">
+                  <span class="mps-entry is-off"><i class="fas fa-lock"></i>待接入 AppKey</span>
+                </div>
+                <div class="mps-step-tip">先办完第 1 步，再去平台开放平台创建应用。</div>
+              </div>
+              <div class="mps-step is-ready">
+                <div class="mps-step-hd">
+                  <span class="mps-step-no">03</span>
+                  <span class="mps-step-title">发布商品</span>
+                  <span class="mps-chip is-ready"><i class="fas fa-circle"></i>现在可用</span>
+                </div>
+                <p class="mps-step-desc">先<b>导出商品包（xlsx）</b>，到平台商家后台「批量发布 / 批量导入」上传；列名以平台后台下载的最新模板为准。AppKey 到位后换成接口直发。</p>
+                <div class="mps-step-ft">
+                  <a class="mps-entry" th:each="p : ${platforms}" th:href="@{/merchant/platform-shop/export(platform=${p.code})}">
+                    <i th:class="${p.icon}" th:style="'color:' + ${p.color}"></i><span th:text="'导出' + ${p.name}">导出</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 平台接入 -->
+        <div class="mps-sec">
+          <h2>平台接入</h2>
+          <span>授权状态：未接入 · 导出可用</span>
+        </div>
+        <div class="mps-grid">
+          <article class="mps-card" th:each="p : ${platforms}" th:style="'--mps-brand:' + ${p.color}">
+            <header class="mps-card-hd">
+              <span class="mps-logo" th:style="'background:' + ${p.color}"><i th:class="${p.icon}"></i></span>
+              <div class="mps-id">
+                <div class="mps-name" th:text="${p.name}">淘宝</div>
+                <div class="mps-tag" th:text="${p.tagline}">综合货架电商</div>
+              </div>
+              <span class="mps-chip is-wait"><i class="fas fa-circle"></i>未授权</span>
+            </header>
+            <div class="mps-card-bd">
+              <div class="mps-track">
+                <div class="mps-tk is-manual">
+                  <div class="mps-tk-k"><i class="dot"></i>入驻</div>
+                  <div class="mps-tk-v">平台审核</div>
+                </div>
+                <div class="mps-tk is-wait">
+                  <div class="mps-tk-k"><i class="dot"></i>授权</div>
+                  <div class="mps-tk-v">待接入</div>
+                </div>
+                <div class="mps-tk is-ready">
+                  <div class="mps-tk-k"><i class="dot"></i>发布</div>
+                  <div class="mps-tk-v">可导出</div>
+                </div>
+              </div>
+              <ul class="mps-req">
+                <li><i class="fas fa-check"></i>营业执照</li>
+                <li><i class="fas fa-check"></i>法人实名</li>
+                <li><i class="fas fa-check"></i>对公账户</li>
+                <li><i class="fas fa-check"></i>类目资质</li>
+                <li><i class="fas fa-check"></i>保证金</li>
+              </ul>
+              <div class="mps-path">
+                <i class="fas fa-route"></i>
+                <span>发布路径：<b th:text="${p.publishHint}">卖家中心 → 宝贝管理 → 批量发布</b></span>
+              </div>
+            </div>
+            <footer class="mps-card-ft">
+              <a class="mps-btn primary" th:href="@{/merchant/platform-shop/export(platform=${p.code})}"><i class="fas fa-file-excel"></i>导出商品包</a>
+              <a class="mps-btn ghost" th:href="${p.entryUrl}" target="_blank" rel="noopener"><i class="fas fa-store"></i>去平台开店</a>
+              <a class="mps-link" th:href="${p.sellerUrl}" target="_blank" rel="noopener">商家后台<i class="fas fa-arrow-up-right-from-square"></i></a>
+            </footer>
+          </article>
+        </div>
+
+      </div>
+
+      <!-- 右栏 -->
+      <aside class="mps-rail">
+
+        <!-- 导出列说明 -->
+        <div class="pv2-panel">
+          <div class="pv2-panel-hd">
+            <span class="pv2-panel-title">导出商品包 · 12 列</span>
+            <span class="pv2-panel-meta">XLSX</span>
+          </div>
+          <div class="pv2-panel-bd">
+            <div class="mps-colgrid">
+              <span>商品编码</span>
+              <span>商品标题</span>
+              <span>商品类型</span>
+              <span>品牌</span>
+              <span>销售价</span>
+              <span>划线价</span>
+              <span>库存</span>
+              <span>主图链接</span>
+              <span>图集链接</span>
+              <span>规格 JSON</span>
+              <span>商品描述</span>
+              <span>备注</span>
+            </div>
+            <p class="mps-note">列名是<b>通用批量发布字段</b>，各平台后台下载的模板列名不同，上传前按平台最新模板对一遍列。</p>
+            <p class="mps-note">图片链接已转成<b>绝对地址</b>（https://lenscabin.com/…），平台抓图需要公网可访问。</p>
+          </div>
+        </div>
+
+        <!-- 下一步 -->
+        <div class="pv2-panel">
+          <div class="pv2-panel-hd">
+            <span class="pv2-panel-title">下一步 · 接上第 2 步</span>
+          </div>
+          <div class="pv2-panel-bd">
+            <p class="mps-next-lead">给我任一平台的<b>开放平台应用</b>（AppKey / AppSecret，或商家授权后的 token），就能把「授权绑定」和「接口直发」接上。</p>
+            <ul class="mps-next-list">
+              <li>
+                <i class="fas fa-key"></i>
+                <div><b>开放平台应用</b><span>AppKey / AppSecret，由商家账号在平台开放平台创建</span></div>
+              </li>
+              <li>
+                <i class="fas fa-shield-halved"></i>
+                <div><b>店铺授权</b><span>OAuth 回调地址 + 授权 token 的存储与刷新</span></div>
+              </li>
+              <li>
+                <i class="fas fa-diagram-project"></i>
+                <div><b>类目与字段映射</b><span>平台类目树、必填属性与 LensCabin 字段对照</span></div>
+              </li>
+            </ul>
+            <div class="mps-next-tip">
+              <i class="fas fa-lightbulb"></i>
+              <span>建议先做<b>抖音小店</b>：审核最快，也和你现有的抖音小程序是一套生态。四家一起做是四套类目映射，工程量按周算。</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 口径 -->
+        <div class="pv2-panel">
+          <div class="pv2-panel-hd">
+            <span class="pv2-panel-title">口径说明</span>
+          </div>
+          <div class="pv2-panel-bd">
+            <ul class="mps-fact">
+              <li>开店与资质审核由各平台人工完成，本系统只提供官方入驻入口与资料清单，<b>不代开、不伪造「已开通」</b>。</li>
+              <li>「未授权 · 待接入」是真实状态：未配置开放平台应用前，授权与接口直发都不可用。</li>
+              <li>导出的商品包包含本店<b>全部商品</b>（含未上架、零库存），上架前请在平台侧核对价格与库存。</li>
+            </ul>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+
   </div>
 </div>
-
-<div class="ps-tip mt-3" style="border-style:dashed">
-  <b>想把第 2 步变成真的？</b> 给我任一平台的开放平台应用（AppKey / AppSecret，商家授权后拿到的 token 也行），我就能接上商品发布接口——建议先做抖音小店，审核最快，也和你现有的抖音小程序是一套生态。四家一起做是四套类目映射，工程量按周算。
-</div>
-
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
-</body></html>
+</body>
+</html>

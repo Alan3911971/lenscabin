@@ -35,19 +35,22 @@ public class MerchantMarketingDashboardController {
     private final CouponRepository couponRepo;
     private final CouponRecordRepository couponRecordRepo;
     private final FirstOrderDiscountRepository firstOrderRepo;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     public MerchantMarketingDashboardController(FlashSaleRepository saleRepo,
                                                 GroupBuyRepository groupRepo,
                                                 GroupBuyInstanceRepository instanceRepo,
                                                 CouponRepository couponRepo,
                                                 CouponRecordRepository couponRecordRepo,
-                                                FirstOrderDiscountRepository firstOrderRepo) {
+                                                FirstOrderDiscountRepository firstOrderRepo,
+                                                com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
         this.saleRepo = saleRepo;
         this.groupRepo = groupRepo;
         this.instanceRepo = instanceRepo;
         this.couponRepo = couponRepo;
         this.couponRecordRepo = couponRecordRepo;
         this.firstOrderRepo = firstOrderRepo;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping({"", "/", "/dashboard"})
@@ -131,6 +134,63 @@ public class MerchantMarketingDashboardController {
         model.addAttribute("firstOrderRate",
                 firstOrder != null && firstOrder.getDiscountRate() != null ? firstOrder.getDiscountRate() : new BigDecimal("0.80"));
         model.addAttribute("pageTitle", "营销概览");
+
+        // ★ v9 工作台：把统计与近期列表序列化成一个 JSON 块注入页面，
+        //   避免模板里写大量 th:text 表达式；口径与上面的 model 属性完全一致。
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("flashTotal", flashTotal);
+        payload.put("flashActive", flashActive);
+        payload.put("flashSold", flashSold);
+        payload.put("flashGmv", flashGmv);
+        payload.put("flashStatusMap", statusMap(sales.stream().map(FlashSale::getStatus).collect(Collectors.toList())));
+        payload.put("groupTotal", groupTotal);
+        payload.put("groupActive", groupActive);
+        payload.put("groupFormed", groupFormed);
+        payload.put("groupOrders", groupOrders);
+        payload.put("groupGmv", groupGmv);
+        payload.put("groupStatusMap", statusMap(groups.stream().map(GroupBuy::getStatus).collect(Collectors.toList())));
+        payload.put("instancePending", instancePending);
+        payload.put("instanceFull", instanceFull);
+        payload.put("instanceCompleted", instanceCompleted);
+        payload.put("couponTotal", couponTotal);
+        payload.put("couponActive", couponActive);
+        payload.put("couponIssued", couponIssued);
+        payload.put("couponUsed", couponUsed);
+        payload.put("recordUsed", recordUsed);
+        payload.put("recordAvailable", recordAvailable);
+        payload.put("firstOrderActive", MerchantMarketingFirstOrderController.isActive(firstOrder));
+        payload.put("firstOrderRate", firstOrder != null && firstOrder.getDiscountRate() != null
+                ? firstOrder.getDiscountRate() : new BigDecimal("0.80"));
+        payload.put("recentSales", sales.stream().limit(5).map(s -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("productName", s.getProductName());
+            m.put("seckillPrice", s.getSeckillPrice());
+            m.put("totalStock", s.getTotalStock());
+            m.put("soldStock", s.getSoldStock());
+            m.put("status", s.getStatus());
+            return m;
+        }).collect(Collectors.toList()));
+        payload.put("recentGroups", groups.stream().limit(5).map(g -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("productName", g.getProductName());
+            m.put("groupPrice", g.getGroupPrice());
+            m.put("groupSize", g.getGroupSize());
+            m.put("formedGroups", g.getFormedGroups());
+            m.put("status", g.getStatus());
+            return m;
+        }).collect(Collectors.toList()));
+        payload.put("pendingTop", pendingTop.stream().limit(6).map(i -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("groupNo", i.getGroupNo());
+            m.put("currentCount", i.getCurrentCount());
+            m.put("targetCount", i.getTargetCount());
+            return m;
+        }).collect(Collectors.toList()));
+        try {
+            model.addAttribute("mkPayloadJson", objectMapper.writeValueAsString(payload));
+        } catch (Exception e) {
+            model.addAttribute("mkPayloadJson", "{}");
+        }
         return "marketing/dashboard";
     }
 

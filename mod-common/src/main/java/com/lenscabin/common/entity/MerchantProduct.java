@@ -108,6 +108,22 @@ public class MerchantProduct {
 
     private Boolean needProcessing = true;  // 是否需要加工
     private Boolean notDiscountable = false;  // 是否限制打折（不参与折扣）
+
+    // 2026-12-21：新增商品工作台 v3 已有录入项，此前无库列（保存即丢）→ 补齐字段落地
+    private Boolean isLimitBuy = false;             // 是否限购
+    private Integer limitNum;                       // 限购数量（每人累计）
+    private Boolean supportExpress = true;          // 支持快递发货
+    private Boolean supportPickup = true;           // 支持到店自提
+    private Boolean supportLocalDelivery = false;   // 支持同城配送
+    @Column(length = 20)
+    private String expressType = "fixed";           // 快递计费：fixed 固定运费 / template 运费模板
+    @Column(precision = 10, scale = 2)
+    private BigDecimal fixedFreight;                // 固定运费（元/单）
+    @Column(columnDefinition = "TEXT")
+    private String detailContent;                   // 图文详情（HTML）
+    @Column(length = 500)
+    private String serviceTags;                     // 服务标签，逗号分隔
+    private Integer virtualSales = 0;               // 前台展示销量（虚拟）
     @Transient private String categoryName;
     @Transient private Integer storeTotalStock;
     @Transient private Integer storeLockedStock;

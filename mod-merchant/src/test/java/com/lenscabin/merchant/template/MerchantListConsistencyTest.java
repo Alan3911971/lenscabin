@@ -26,7 +26,7 @@ class MerchantListConsistencyTest {
     private static final String CSS = "list-consistency.css";
     /** 用到 stat-card / filter-bar 的页面（必须能收到对齐层）。 */
     private static final String[] CONSUMER_PAGES = {
-            "monitor.html", "ai/config.html", "ai/launch.html", "ai/monitor.html", "ai/release.html",
+            "monitor.html", "ai/config.html", "ai/launch.html", "ai/release.html",
             "comments.html", "coupons.html", "fission-orders.html",
             "flash-sale-orders.html", "group-buy-orders.html", "store-purchases-new.html",
     };

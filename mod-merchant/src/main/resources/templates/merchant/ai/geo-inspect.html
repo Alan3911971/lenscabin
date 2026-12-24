@@ -1,210 +1,600 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
-    <title>GEO 效果巡检 - AI 工作台</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>GEO 效果巡检 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       GEO 效果巡检 v9 · 私有样式（.gi- 前缀，不污染全站）
+       设计目标：让店长一眼看懂「AI 到底怎么回答顾客、我们有没有被提到、怎么再查一轮」
+       ========================================================================= */
+    .gi-root {
+      --gi-a: var(--accent, #0E7A6B);
+      --gi-a-soft: var(--accent-dim, #e7f4f1);
+      --gi-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .gi-root *, .gi-root *::before, .gi-root *::after { box-sizing: border-box; }
+
+    /* ---- 顶部说明条 ---- */
+    .gi-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .gi-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .gi-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 720px; }
+    .gi-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .gi-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .gi-btn:hover { border-color: var(--gi-a); color: var(--gi-a-text); }
+    .gi-btn.primary { background: var(--gi-a); border-color: var(--gi-a); color: #fff; font-weight: 600; }
+    .gi-btn.primary:hover { opacity: .92; color: #fff; }
+    .gi-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .gi-btn:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+    .gi-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    /* ---- 常驻状态条 ---- */
+    .gi-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .gi-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .gi-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .gi-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .gi-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    /* ---- 四格概览 ---- */
+    .gi-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .gi-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .gi-kpi:hover { transform: translateY(-2px); border-color: var(--gi-a); }
+    .gi-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .gi-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .gi-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .gi-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .gi-kpi:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+
+    /* ---- 待办条 ---- */
+    .gi-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .gi-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .gi-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .gi-todo-i:first-of-type { border-top: none; }
+    .gi-todo-tx { flex: 1; min-width: 220px; }
+    .gi-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .gi-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 主体两栏 ---- */
+    .gi-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+    .gi-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .gi-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .gi-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .gi-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+    .gi-panel-b { padding: 14px 16px; }
+
+    /* ---- 过滤 chips ---- */
+    .gi-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 10px; }
+    .gi-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .gi-chip:hover { color: var(--gi-a-text); border-color: var(--gi-a); }
+    .gi-chip.on { background: var(--gi-a); border-color: var(--gi-a); color: #fff; font-weight: 600; }
+    .gi-chip:focus-visible { outline: 2px solid var(--gi-a); outline-offset: 2px; }
+
+    /* ---- 批次卡 ---- */
+    .gi-cards { display: grid; gap: 10px; padding: 4px 16px 16px; }
+    .gi-card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px;
+      background: var(--surface); cursor: pointer; transition: .15s;
+    }
+    .gi-card:hover { border-color: var(--gi-a); transform: translateY(-1px); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .gi-card.on { border-color: var(--gi-a); background: var(--gi-a-soft); box-shadow: inset 0 0 0 1px var(--gi-a); }
+    .gi-card-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; }
+    .gi-card-m { font-size: 11.5px; color: var(--text-3); margin-top: 7px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .gi-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; }
+    .gi-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .gi-badge.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); }
+    .gi-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .gi-badge.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+    .gi-badge.accent { background: var(--gi-a-soft); color: var(--gi-a-text); }
+
+    /* ---- 右侧详情 ---- */
+    .gi-detail { position: sticky; top: 76px; }
+    .gi-d-kv { display: grid; grid-template-columns: 78px 1fr; gap: 8px 12px; font-size: 12.5px; }
+    .gi-d-kv dt { color: var(--text-3); }
+    .gi-d-kv dd { margin: 0; color: var(--text); line-height: 1.6; word-break: break-all; }
+    .gi-d-sec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .gi-d-sec-t { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 9px; }
+    .gi-d-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; background: var(--surface-2); color: var(--text-2); }
+    .gi-d-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .gi-d-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .gi-d-ops { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; }
+
+    /* ---- 模型勾选 ---- */
+    .gi-models { display: flex; flex-direction: column; gap: 7px; }
+    .gi-model {
+      display: flex; align-items: center; gap: 9px; padding: 9px 11px;
+      border: 1px solid var(--border); border-radius: 9px; cursor: pointer; font-size: 12.5px; color: var(--text);
+    }
+    .gi-model:hover { border-color: var(--gi-a); }
+    .gi-model.on { border-color: var(--gi-a); background: var(--gi-a-soft); }
+    .gi-model input { width: auto; margin: 0; accent-color: var(--gi-a); }
+    .gi-model small { color: var(--text-3); margin-left: auto; font-size: 11px; }
+    .gi-field { margin-bottom: 13px; }
+    .gi-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+    .gi-field label i { color: var(--text-3); font-weight: 400; font-style: normal; margin-left: 4px; font-size: 11px; }
+    .gi-field input, .gi-field select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; outline: none; background: var(--surface); color: var(--text); font-family: inherit;
+    }
+    .gi-field input:focus { border-color: var(--gi-a); box-shadow: 0 0 0 3px var(--gi-a-soft); }
+
+    /* ---- 明细问答卡 ---- */
+    .gi-qa { border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px; margin-bottom: 10px; }
+    .gi-qa-h { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-bottom: 7px; }
+    .gi-qa-q { font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.5; }
+    .gi-qa-a { font-size: 12px; color: var(--text-2); line-height: 1.75; white-space: pre-wrap; }
+    .gi-qa-c { font-size: 11.5px; color: var(--warning-text, #a66d12); margin-top: 7px; }
+
+    /* ---- 项目条 / 页内 tabs（兼容 GEO 公共片段） ---- */
+    .gi-projbar { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .gi-projbar select, .gi-projbar button, .gi-projbar input {
+      font-family: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    }
+    .gi-projbar button { cursor: pointer; color: var(--gi-a-text); }
+    .gi-gtabs { margin-bottom: 14px; }
+
+    /* ---- 空态 ---- */
+    .gi-empty { padding: 26px 16px; text-align: center; color: var(--text-3); font-size: 13px; line-height: 1.8; }
+    .gi-empty b { display: block; color: var(--text-2); font-size: 14px; margin-bottom: 5px; }
+
+    /* ---- 弹窗 ---- */
+    .gi-mask { display: none; position: fixed; inset: 0; background: rgba(10,28,30,.55); z-index: 1200; align-items: center; justify-content: center; padding: 20px; }
+    .gi-mask.show { display: flex; }
+    .gi-modal { width: min(560px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; max-height: 88vh; display: flex; flex-direction: column; }
+    .gi-modal-h { padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; color: var(--text); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .gi-modal-b { padding: 18px 20px; font-size: 13px; color: var(--text-2); line-height: 1.85; overflow-y: auto; }
+    .gi-modal-f { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .gi-modal-b .gi-warn { padding: 11px 13px; border-radius: 9px; background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .gi-modal-b h4 { margin: 16px 0 8px; font-size: 13px; color: var(--text); font-weight: 700; }
+    .gi-modal-b h4:first-child { margin-top: 0; }
+    .gi-flash { animation: giFlash .8s ease; }
+    @keyframes giFlash { 0% { box-shadow: 0 0 0 0 rgba(14,122,107,.45); } 100% { box-shadow: 0 0 0 10px rgba(14,122,107,0); } }
+
+    @media (max-width:1180px){ .gi-main { grid-template-columns: 1fr; } .gi-detail { position: static; } }
+    @media (max-width:900px){ .gi-kpis { grid-template-columns: repeat(2,1fr); } .gi-hero-ops { margin-left: 0; width: 100%; } }
+    @media (prefers-reduced-motion:reduce){ .gi-root * { animation: none !important; transition: none !important; } }
+    </style>
 </head>
 <body>
-<style>
-.card { background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
-.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:var(--accent);color:#fff; }
-.btn.gray { background:var(--surface-2);color:var(--text-3); }
-.btn:disabled { background:#c4b5fd;cursor:not-allowed; }
-.fld { padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;box-sizing:border-box; }
-table { width:100%;border-collapse:collapse;font-size:13px; }
-th { text-align:left;padding:10px;background:var(--surface);color:var(--text-3);font-weight:500;border-bottom:1px solid var(--border); }
-td { padding:10px;border-bottom:1px solid #f4f4f5;color:var(--text); }
-.mask { position:fixed;inset:0;background:rgba(9,9,11,0.4);display:none;align-items:center;justify-content:center;z-index:1200;padding:20px; }
-.mask .inner { background:var(--surface);border-radius:12px;padding:20px;max-width:900px;width:100%;max-height:80vh;overflow:auto; }
-.chk { display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text); }
-</style>
-<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-    <div style="margin-bottom:16px;">
-        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">GEO 第六步 · 效果巡检</h1>
-        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">拿问句去问大模型，看品牌有没有被提到、被推荐。串行执行，按实际 token 计费。</p>
-    </div>
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(~{'GEO 效果巡检'})}"></div>
+    <div class="merchant-content">
+<div class="gi-root" id="giRoot">
 
-    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
-        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
+    <div class="gi-hero">
         <div>
-            <div th:replace="~{ai/geo-frag :: gtabs('inspect')}"></div>
-            <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+            <h1 class="gi-hero-t">GEO 巡检 · 看看 AI 怎么回答顾客</h1>
+            <p class="gi-hero-d">拿门店问句去问大模型，看「试镜仓」有没有被提到、被推荐，以及 AI 原话里还提了谁。查一轮会真实调用模型、按实际 token 扣费；串行执行，调用失败不扣费。</p>
+        </div>
+        <div class="gi-hero-ops">
+            <button type="button" class="gi-btn primary" data-act="askrun">＋ 开始一轮巡检</button>
+            <button type="button" class="gi-btn" data-act="refresh">刷新</button>
+        </div>
+    </div>
 
-            <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <div id="geoProjBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;"></div>
-                <span style="font-size:12px;color:var(--text-3);">采样条数</span>
-                <input id="fLimit" class="fld" style="width:70px;" type="number" value="10" min="1" max="100"/>
-                <span id="probeFlag" style="font-size:12px;color:var(--text-3);"></span>
-                <button id="btnRun" class="btn" onclick="startRun()">开始巡检</button>
-                <button class="btn gray" onclick="loadRuns()">刷新列表</button>
-            </div>
+    <div class="gi-status" id="giStatus" role="status" aria-live="polite">正在读取巡检批次…</div>
 
-            <div class="card" style="margin-bottom:16px;">
-                <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px;">巡检模型</div>
-                <div style="font-size:12px;color:var(--text-3);margin-bottom:12px;">中转站并发池只有 1，巡检必须串行。没配 Key 的模型勾了也不会跑。</div>
-                <div id="modelBox" style="display:flex;gap:16px;flex-wrap:wrap;">
-                    <label class="chk"><input type="checkbox" value="zhiyun" checked/> 智云豆包（已配置）</label>
-                    <label class="chk"><input type="checkbox" value="minimax"/> MiniMax（旧通道，Key 已失效）</label>
-                    <label class="chk"><input type="checkbox" value="doubao"/> 豆包（需接入点 ID）</label>
-                    <label class="chk"><input type="checkbox" value="deepseek"/> DeepSeek（需 Key）</label>
-                    <label class="chk"><input type="checkbox" value="wenxin"/> 文心一言（需双字段 Key）</label>
-                    <label class="chk"><input type="checkbox" value="qwen"/> 通义千问（需 Key）</label>
+    <div class="gi-kpis" id="giKpis"></div>
+    <div class="gi-todo" id="giTodo" style="display:none;"></div>
+
+    <div class="gi-gtabs" th:replace="~{ai/geo-frag :: gtabs('inspect')}"></div>
+    <div th:replace="~{ai/geo-frag :: gcommon}"></div>
+
+    <div class="gi-main">
+        <!-- 左：批次列表 -->
+        <div class="gi-panel">
+            <div class="gi-panel-h"><div class="gi-panel-t">巡检批次 <span class="gi-panel-s">点任意一轮看 AI 原话</span></div></div>
+            <div class="gi-chips" id="giChips"></div>
+            <div class="gi-cards" id="giCards"></div>
+        </div>
+        <!-- 右：发起巡检 + 明细 -->
+        <div class="gi-detail">
+            <div class="gi-panel" style="margin-bottom:14px;">
+                <div class="gi-panel-h"><div class="gi-panel-t">发起一轮巡检</div><span class="gi-badge accent" id="giProbeBadge">检查中</span></div>
+                <div class="gi-projbar"><div id="geoProjBar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;"></div></div>
+                <div class="gi-panel-b">
+                    <div class="gi-field"><label for="giLimit">采样条数 <i>问句 × 模型，1~100</i></label><input id="giLimit" type="number" min="1" max="100" value="10"></div>
+                    <div class="gi-field"><label>用哪些模型问 <i>中控池只有 1 个并发，会排队串行跑</i></label>
+                        <div class="gi-models" id="giModels"></div>
+                    </div>
+                    <button type="button" class="gi-btn primary" style="width:100%;" data-act="askrun" id="giRunBtn">开始一轮巡检</button>
+                    <div class="gi-d-note" style="margin-top:10px;">提及率 / 推荐率是 <b>API 口径采样值</b>，由设定问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。</div>
                 </div>
             </div>
-
-            <div class="card">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                    <div style="font-size:15px;font-weight:600;color:var(--text);">巡检批次</div>
-                    <div style="font-size:12px;color:var(--text-3);">点「明细」看每条问句的实际回答</div>
-                </div>
-                <table>
-                    <thead><tr><th>轮次</th><th>模型</th><th>采样</th><th>消耗 token</th><th>状态</th><th>开始</th><th>结束</th><th>扣费流水</th><th style="width:80px;">明细</th></tr></thead>
-                    <tbody id="runList"><tr><td colspan="9" style="color:var(--text-3);">加载中…</td></tr></tbody>
-                </table>
-                <div style="margin-top:12px;font-size:12px;color:var(--text-3);line-height:1.6;">口径：提及率 / 推荐率为 API 口径采样值，由设定的问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。调用失败不扣费。</div>
-            </div>
+            <div class="gi-panel" id="giDetail"></div>
         </div>
     </div>
 </div>
-
-<div class="mask" id="mask" onclick="if(event.target===this)closeDetail()">
-    <div class="inner">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <div style="font-size:16px;font-weight:600;color:var(--text);" id="dTitle">巡检明细</div>
-            <button class="btn gray" onclick="closeDetail()">关闭</button>
-        </div>
-        <div id="dBody" style="font-size:13px;color:var(--text-3);">加载中…</div>
+<div class="gi-mask" id="giMask" onclick="if(event.target===this)giCloseModal()">
+    <div class="gi-modal" role="dialog" aria-modal="true" aria-labelledby="giModalTitle">
+        <div class="gi-modal-h"><span id="giModalTitle"></span><button type="button" class="gi-btn sm" data-act="close" aria-label="关闭">×</button></div>
+        <div class="gi-modal-b" id="giModalBody"></div>
+        <div class="gi-modal-f" id="giModalFoot"></div>
     </div>
 </div>
-
+    </div>
+</div>
 <script>
-function loadRuns() {
-    var pid = window.GEO.pid;
-    if (!pid) { document.getElementById('runList').innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">请先建项目</td></tr>'; return; }
-    window.GEO.get('/merchant/api/geo/inspect/runs?projectId=' + pid).then(function (res) {
-        var tb = document.getElementById('runList');
-        if (!res || !res.success) {
-            tb.innerHTML = '<tr><td colspan="9" style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</td></tr>';
-            return;
-        }
-        if (res.probeReady === false) {
-            document.getElementById('probeFlag').innerHTML = '<span style="color:#dc2626;">探针脚本未部署，巡检不可用</span>';
-            document.getElementById('btnRun').disabled = true;
-        } else {
-            document.getElementById('probeFlag').textContent = '探针已就绪';
-        }
-        var list = res.list || [];
-        if (!list.length) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--text-3);">还没有巡检记录，点右上角「开始巡检」跑第一轮</td></tr>'; return; }
-        var h = '';
-        for (var i = 0; i < list.length; i++) {
-            var r = list[i];
-            var st = r.status || '-';
-            var c = (st === 'DONE') ? '#16a34a' : ((st === 'RUNNING') ? '#d97706' : '#dc2626');
-            h += '<tr><td>第 ' + r.roundNo + ' 轮</td>'
-                + '<td style="font-size:12px;">' + window.GEO.esc(r.modelList || '-') + '</td>'
-                + '<td>' + window.GEO.num(r.questionCount) + '</td>'
-                + '<td>' + window.GEO.num(r.modelTokens) + '</td>'
-                + '<td style="color:' + c + ';font-weight:600;">' + st + '</td>'
-                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(r.startedAt || '-') + '</td>'
-                + '<td style="font-size:12px;color:var(--text-3);">' + window.GEO.esc(r.finishedAt || '-') + '</td>'
-                + '<td style="font-size:12px;color:var(--text-3);">' + (r.quotaConsumptionId ? ('#' + r.quotaConsumptionId) : '未扣费') + '</td>'
-                + '<td><button class="btn" style="padding:4px 10px;" onclick="showDetail(' + r.id + ')">明细</button></td></tr>';
-        }
-        tb.innerHTML = h;
-    });
-}
+(function () {
+  'use strict';
+  var API = '/merchant/api/geo/inspect';
+  var GI = { runs: [], view: 'all', sel: null, details: {}, probeReady: null, running: false, pollTimer: null, busy: false };
+  var MODELS = [
+    { v: 'zhiyun',   t: '智云豆包',   s: '已配置 · 推荐' },
+    { v: 'minimax',  t: 'MiniMax',    s: '旧通道，Key 已失效' },
+    { v: 'doubao',   t: '豆包',       s: '需接入点 ID' },
+    { v: 'deepseek', t: 'DeepSeek',   s: '需 Key' },
+    { v: 'wenxin',   t: '文心一言',   s: '需双字段 Key' },
+    { v: 'qwen',     t: '通义千问',   s: '需 Key' }
+  ];
 
-/* 触发后轮询批次状态：巡检是异步跑的，原来只刷新一次，界面上看不到什么时候跑完 */
-var _pollTimer = null;
-function pollRuns(pid, done) {
-    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
-    var n = 0;
-    _pollTimer = setInterval(function () {
-        n++;
-        if (n > 75) { clearInterval(_pollTimer); _pollTimer = null; if (done) done(); return; }
-        window.GEO.get('/merchant/api/geo/inspect/runs?projectId=' + pid).then(function (res) {
-            var list = (res && res.list) || [];
-            var running = false;
-            for (var i = 0; i < list.length; i++) { if (list[i].status === 'RUNNING') { running = true; break; } }
-            loadRuns();
-            if (!running) {
-                clearInterval(_pollTimer); _pollTimer = null;
-                if (done) done();
-                window.GEO.toast('本轮巡检已结束，列表已刷新');
-            }
-        }).catch(function () { });
-    }, 8000);
-}
+  function el(id) { return document.getElementById(id); }
+  function set(id, html) { var n = el(id); if (n) n.innerHTML = html; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(v) { return Number(v || 0).toLocaleString('zh-CN'); }
+  function modelNames(json) {
+    try {
+      var a = JSON.parse(json);
+      if (!Array.isArray(a)) return String(json || '—');
+      var out = [];
+      for (var i = 0; i < a.length; i++) {
+        var v = a[i], found = '未知';
+        for (var j = 0; j < MODELS.length; j++) if (MODELS[j].v === v) found = MODELS[j].t;
+        out.push(found);
+      }
+      return out.join(' / ') || '—';
+    } catch (ignore) { return String(json || '—'); }
+  }
+  function status(msg, kind) {
+    var n = el('giStatus'); if (!n) return;
+    n.className = 'gi-status' + (kind ? ' ' + kind : '');
+    n.innerHTML = '<i class="fas fa-circle-info"></i><span>' + esc(msg) + '</span>';
+  }
+  function modal(title, bodyHtml, footHtml) {
+    set('giModalTitle', title); set('giModalBody', bodyHtml); set('giModalFoot', footHtml);
+    el('giMask').classList.add('show');
+    var f = el('giModalFoot').querySelector('button.primary');
+    if (f) setTimeout(function () { f.focus(); }, 30);
+  }
+  function giCloseModal() { el('giMask').classList.remove('show'); }
 
-function startRun() {
-    var pid = window.GEO.pid;
-    if (!pid) { window.GEO.toast('请先建项目', false); return; }
-    var boxes = document.querySelectorAll('#modelBox input[type=checkbox]');
-    var models = [];
-    for (var i = 0; i < boxes.length; i++) { if (boxes[i].checked) { models.push(boxes[i].value); } }
-    if (!models.length) { window.GEO.toast('至少选一个模型', false); return; }
-    var btn = document.getElementById('btnRun');
-    btn.disabled = true;
-    btn.textContent = '已排队…';
-    window.GEO.post('/merchant/api/geo/inspect/run', {
-        projectId: pid,
-        models: models,
-        limit: Number(document.getElementById('fLimit').value || 10)
-    }).then(function (res) {
-        btn.disabled = false;
-        btn.textContent = '开始巡检';
-        if (!res || !res.success) {
-            window.GEO.toast((res && res.error) || '触发失败', false);
-            return;
+  function renderKpis() {
+    var rs = GI.runs, done = 0, tokens = 0, last = rs[0] || null, failed = 0;
+    for (var i = 0; i < rs.length; i++) {
+      tokens += Number(rs[i].modelTokens || 0);
+      if (rs[i].status === 'DONE') done++;
+      if (rs[i].status === 'FAILED') failed++;
+    }
+    var c = [
+      { n: rs.length, t: '已跑轮次', s: done + ' 轮完成' + (failed ? ' · ' + failed + ' 轮失败' : ''), k: 'var(--gi-a)', v: 'all' },
+      { n: last ? num(last.questionCount) : '—', t: '最近采样', s: last ? ('第 ' + last.roundNo + ' 轮 · ' + modelNames(last.modelList)) : '还没跑过', k: 'var(--info, #3b82c4)', v: 'all' },
+      { n: num(tokens), t: '累计消耗 token', s: '调用失败不扣费', k: 'var(--warning, #e8a33d)', v: 'all' },
+      { n: GI.probeReady === false ? '未就绪' : (GI.probeReady ? '已就绪' : '检查中'), t: '探针脚本', s: GI.probeReady === false ? '需部署探针才能巡检' : '可以发起巡检', k: GI.probeReady === false ? 'var(--danger, #e05252)' : 'var(--success, #17a673)', v: 'run' }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="gi-kpi" style="--kc:' + c[j].k + '" data-act="kpi" data-v="' + c[j].v + '">'
+        + '<div class="gi-kpi-n">' + esc(c[j].n) + '</div><div class="gi-kpi-t">' + esc(c[j].t) + '</div>'
+        + '<div class="gi-kpi-s">' + esc(c[j].s) + '</div></button>';
+    }
+    set('giKpis', h);
+  }
+
+  function renderTodo() {
+    var items = [];
+    if (!window.GEO || !window.GEO.pid) {
+      items.push({ t: '还没选 GEO 项目', s: '先建一个项目并选好品牌、门店，巡检才知道拿哪些问句去问。', b: '去总览建项目', u: '/merchant/ai/geo' });
+    }
+    if (GI.probeReady === false) {
+      items.push({ t: '探针脚本未部署', s: '巡检依赖服务端探针脚本，部署前无法发起新一轮。', b: '刷新状态', v: 'refresh' });
+    }
+    if (GI.running) {
+      items.push({ t: '正在跑巡检', s: '中控池并发只有 1，这轮跑完后页面会自动刷新，不用手动刷。', b: '看正在查的轮次', v: 'running' });
+    } else {
+      var last = GI.runs[0];
+      if (!last) {
+        items.push({ t: '还没跑过巡检', s: '点「开始一轮巡检」，AI 会拿门店问句去问大模型，并把原话记下来。', b: '开始一轮巡检', v: 'run' });
+      } else if (last.status === 'FAILED') {
+        items.push({ t: '上一轮巡检没跑成', s: '第 ' + last.roundNo + ' 轮状态为失败；调用失败不扣费，可以直接再跑一轮。', b: '再跑一轮', v: 'run' });
+      } else if (last.finishedAt) {
+        var days = Math.floor((Date.now() - new Date(last.finishedAt.replace(' ', 'T')).getTime()) / 86400000);
+        if (days >= 14) {
+          items.push({ t: '已经 ' + days + ' 天没查了', s: '顾客问法和大模型回答会变，建议重新查一轮，看看品牌有没有被提到。', b: '开始一轮巡检', v: 'run' });
         }
-        window.GEO.toast(res.tip || '巡检已排队');
-        btn.disabled = true;
-        btn.textContent = '执行中…';
-        setTimeout(loadRuns, 2500);
-        pollRuns(pid, function () { btn.disabled = false; btn.textContent = '开始巡检'; });
+      }
+    }
+    if (!items.length) { set('giTodo', ''); el('giTodo').style.display = 'none'; return; }
+    el('giTodo').style.display = '';
+    var h = '<div class="gi-todo-h"><i class="fas fa-list-check"></i>待你处理 ' + items.length + ' 件</div>';
+    for (var i = 0; i < items.length; i++) {
+      h += '<div class="gi-todo-i"><div class="gi-todo-tx"><div class="gi-todo-t">' + esc(items[i].t) + '</div>'
+        + '<div class="gi-todo-s">' + esc(items[i].s) + '</div></div>'
+        + (items[i].u
+          ? '<a class="gi-btn sm" href="' + esc(items[i].u) + '">' + esc(items[i].b) + '</a>'
+          : '<button type="button" class="gi-btn sm" data-act="todo" data-v="' + items[i].v + '">' + esc(items[i].b) + '</button>')
+        + '</div>';
+    }
+    set('giTodo', h);
+  }
+
+  function runBadge(st) {
+    if (st === 'DONE') return '<span class="gi-badge run">查完了</span>';
+    if (st === 'RUNNING') return '<span class="gi-badge busy">正在查</span>';
+    return '<span class="gi-badge err">没跑成</span>';
+  }
+
+  function renderChips() {
+    var rs = GI.runs, done = 0, running = 0, fail = 0;
+    for (var i = 0; i < rs.length; i++) {
+      if (rs[i].status === 'DONE') done++; else if (rs[i].status === 'RUNNING') running++; else fail++;
+    }
+    var c = [
+      { v: 'all', t: '全部 ' + rs.length },
+      { v: 'DONE', t: '查完 ' + done },
+      { v: 'RUNNING', t: '正在查 ' + running },
+      { v: 'FAILED', t: '没跑成 ' + fail }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="gi-chip' + (GI.view === c[j].v ? ' on' : '') + '" aria-pressed="' + (GI.view === c[j].v) + '" data-act="view" data-v="' + c[j].v + '">' + esc(c[j].t) + '</button>';
+    }
+    set('giChips', h);
+  }
+
+  function renderCards() {
+    var rs = GI.runs;
+    if (!GI.sel && rs.length) GI.sel = rs[0].id;
+    var list = [];
+    for (var i = 0; i < rs.length; i++) {
+      if (GI.view === 'all' || rs[i].status === GI.view) list.push(rs[i]);
+    }
+    if (!list.length) {
+      set('giCards', '<div class="gi-empty"><b>这个筛选下还没有巡检轮次</b>点「开始一轮巡检」就能查一轮，结果会自动出现在这里。</div>');
+      return;
+    }
+    var h = '';
+    for (var k = 0; k < list.length; k++) {
+      var r = list[k];
+      var meta = runBadge(r.status)
+        + '<span class="gi-badge accent">采样 ' + num(r.questionCount) + ' 条</span>'
+        + '<span>消耗 ' + num(r.modelTokens) + ' token</span>'
+        + '<span>' + esc(r.startedAt || '—') + '</span>'
+        + (r.finishedAt ? '<span>到 ' + esc(r.finishedAt.slice(11)) + '</span>' : '')
+        + (r.quotaConsumptionId ? '<span>扣费 #' + r.quotaConsumptionId + '</span>' : '<span>未扣费</span>');
+      h += '<div class="gi-card' + (String(GI.sel) === String(r.id) ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' + (String(GI.sel) === String(r.id)) + '" data-act="pick" data-id="' + r.id + '">'
+        + '<div class="gi-card-n">第 ' + r.roundNo + ' 轮 · ' + esc(modelNames(r.modelList)) + '</div>'
+        + '<div class="gi-card-m">' + meta + '</div></div>';
+    }
+    set('giCards', h);
+    renderDetail();
+  }
+
+  function renderModels() {
+    var h = '';
+    for (var i = 0; i < MODELS.length; i++) {
+      var m = MODELS[i];
+      h += '<label class="gi-model' + (i === 0 ? ' on' : '') + '"><input type="checkbox" value="' + m.v + '"' + (i === 0 ? ' checked' : '') + '>'
+        + '<span>' + esc(m.t) + '</span><small>' + esc(m.s) + '</small></label>';
+    }
+    set('giModels', h);
+  }
+
+  function renderDetail() {
+    var r = null;
+    for (var i = 0; i < GI.runs.length; i++) if (String(GI.runs[i].id) === String(GI.sel)) r = GI.runs[i];
+    if (!r) {
+      set('giDetail', '<div class="gi-panel-h"><div class="gi-panel-t">巡检明细</div></div><div class="gi-empty">点左侧任意一轮看 AI 原话</div>');
+      return;
+    }
+    var h = '<div class="gi-panel-h"><div class="gi-panel-t">第 ' + r.roundNo + ' 轮 · 明细</div>' + runBadge(r.status) + '</div><div class="gi-panel-b">'
+      + '<dl class="gi-d-kv"><dt>用的模型</dt><dd>' + esc(modelNames(r.modelList)) + '</dd>'
+      + '<dt>采样条数</dt><dd>' + num(r.questionCount) + ' 条</dd>'
+      + '<dt>消耗 token</dt><dd>' + num(r.modelTokens) + '</dd>'
+      + '<dt>开始时间</dt><dd>' + esc(r.startedAt || '—') + '</dd>'
+      + '<dt>结束时间</dt><dd>' + esc(r.finishedAt || '—') + '</dd>'
+      + '<dt>扣费流水</dt><dd>' + (r.quotaConsumptionId ? ('#' + r.quotaConsumptionId) : '未扣费') + '</dd></dl>'
+      + '<div class="gi-d-sec"><div class="gi-d-sec-t">这一轮 AI 原话</div><div id="giDetailBody"><div class="gi-empty">加载中…</div></div></div></div>';
+    set('giDetail', h);
+    loadDetail(r.id);
+  }
+
+  function loadDetail(runId) {
+    if (GI.details[runId]) { paintDetail(runId, GI.details[runId]); return; }
+    window.GEO.get(API + '/results?runId=' + runId).then(function (res) {
+      GI.details[runId] = res;
+      if (String(GI.sel) === String(runId)) paintDetail(runId, res);
     }).catch(function (e) {
-        btn.disabled = false;
-        btn.textContent = '开始巡检';
-        window.GEO.toast('触发失败：' + e.message, false);
+      if (String(GI.sel) === String(runId)) set('giDetailBody', '<div class="gi-d-note warn">明细加载失败：' + esc(e) + '</div>');
     });
-}
+  }
 
-function showDetail(runId) {
-    document.getElementById('mask').style.display = 'flex';
-    document.getElementById('dTitle').textContent = '第 ' + runId + ' 批巡检明细';
-    document.getElementById('dBody').innerHTML = '加载中…';
-    window.GEO.get('/merchant/api/geo/inspect/results?runId=' + runId).then(function (res) {
-        var box = document.getElementById('dBody');
-        if (!res || !res.success) { box.innerHTML = '<span style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</span>'; return; }
-        var list = res.list || [];
-        if (!list.length) { box.innerHTML = '该批次还没有明细（可能仍在跑）'; return; }
-        var men = 0, rec = 0;
-        var h = '';
-        for (var i = 0; i < list.length; i++) {
-            var x = list[i];
-            if (Number(x.mentioned) === 1) { men++; }
-            if (Number(x.recommended) === 1) { rec++; }
-            h += '<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;">'
-                + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">'
-                + '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:var(--brand-soft);color:var(--accent);">' + window.GEO.esc(x.model) + '</span>'
-                + '<span style="font-size:13px;font-weight:600;color:var(--text);">' + window.GEO.esc(x.question) + '</span>'
-                + (Number(x.mentioned) === 1 ? '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:#f0fdf4;color:#16a34a;">已提及</span>' : '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-3);">未提及</span>')
-                + (Number(x.recommended) === 1 ? '<span style="font-size:11px;padding:2px 8px;border-radius:6px;background:#eff6ff;color:#2563eb;">已推荐</span>' : '')
-                + '</div>'
-                + '<div style="font-size:12px;color:var(--text-3);line-height:1.6;white-space:pre-wrap;">' + window.GEO.esc(x.answer || '') + '</div>'
-                + (x.competitor_hits ? '<div style="font-size:12px;color:#d97706;margin-top:6px;">命中竞品：' + window.GEO.esc(x.competitor_hits) + '</div>' : '')
-                + '</div>';
-        }
-        var rate = (Math.round(men * 1000 / list.length) / 10.0);
-        var rrate = (Math.round(rec * 1000 / list.length) / 10.0);
-        box.innerHTML = '<div style="margin-bottom:12px;font-size:13px;color:var(--text);">共 ' + list.length + ' 条采样 · 提及率 <b>' + rate + '%</b> · 推荐率 <b>' + rrate + '%</b>'
-            + '<span style="color:var(--text-3);font-size:12px;"> （' + (res.caliber || 'API 口径采样值') + '）</span></div>' + h;
+  function paintDetail(runId, res) {
+    var box = el('giDetailBody'); if (!box) return;
+    if (!res || res.success === false) { box.innerHTML = '<div class="gi-d-note warn">' + esc((res && res.error) || '明细加载失败') + '</div>'; return; }
+    var list = res.list || [];
+    if (!list.length) { box.innerHTML = '<div class="gi-empty">这一轮还没有明细（可能仍在跑）</div>'; return; }
+    var men = 0, rec = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (Number(list[i].mentioned) === 1) men++;
+      if (Number(list[i].recommended) === 1) rec++;
+    }
+    var rate = Math.round(men * 1000 / list.length) / 10.0;
+    var rrate = Math.round(rec * 1000 / list.length) / 10.0;
+    var h = '<div class="gi-d-note ok" style="margin-bottom:12px;">共 ' + list.length + ' 条采样 · 提到 <b>' + rate + '%</b> · 推荐 <b>' + rrate + '%</b>'
+      + '<br><span style="font-size:11px;opacity:.85;">' + esc(res.caliber || 'API 口径采样值，非用户真实所见') + '</span></div>';
+    for (var j = 0; j < list.length; j++) {
+      var x = list[j];
+      var tags = '<span class="gi-badge accent">' + esc(x.model || '—') + '</span>'
+        + (Number(x.mentioned) === 1 ? '<span class="gi-badge run">已提到</span>' : '<span class="gi-badge pause">未提到</span>')
+        + (Number(x.recommended) === 1 ? '<span class="gi-badge busy">已推荐</span>' : '');
+      h += '<div class="gi-qa"><div class="gi-qa-h"><span class="gi-qa-q">' + esc(x.question) + '</span></div>'
+        + '<div style="margin-bottom:7px;">' + tags + '</div>'
+        + '<div class="gi-qa-a">' + esc(x.answer || '') + '</div>'
+        + (x.competitor_hits && x.competitor_hits !== '[]' ? '<div class="gi-qa-c">命中竞品：' + esc(x.competitor_hits) + '</div>' : '')
+        + '</div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function renderAll() {
+    renderKpis(); renderTodo(); renderChips(); renderCards();
+    var pb = el('giProbeBadge');
+    if (pb) {
+      pb.className = 'gi-badge ' + (GI.probeReady === false ? 'err' : 'run');
+      pb.textContent = GI.probeReady === false ? '探针未部署' : '探针就绪';
+    }
+    var btn = el('giRunBtn');
+    if (btn) btn.disabled = (GI.probeReady === false) || !window.GEO || !window.GEO.pid;
+    var rs = GI.runs;
+    status('数据已更新 · 共 ' + rs.length + ' 轮巡检'
+      + (rs[0] ? (' · 最近一次 ' + esc(rs[0].finishedAt || rs[0].startedAt || '—')) : '')
+      + (GI.probeReady === false ? ' · 探针未部署，暂不能发起' : ' · 探针已就绪'),
+      GI.probeReady === false ? 'warn' : 'ok');
+  }
+
+  function loadRuns(keep) {
+    var pid = window.GEO && window.GEO.pid;
+    if (!pid) {
+      GI.runs = []; GI.probeReady = null; renderAll();
+      status('请先建一个 GEO 项目再发起巡检', 'warn');
+      return;
+    }
+    window.GEO.get(API + '/runs?projectId=' + pid).then(function (res) {
+      if (!res || res.success === false) {
+        status('巡检批次加载失败：' + ((res && res.error) || '接口异常'), 'err');
+        return;
+      }
+      GI.runs = res.list || [];
+      GI.probeReady = res.probeReady !== false;
+      GI.running = false;
+      for (var i = 0; i < GI.runs.length; i++) if (GI.runs[i].status === 'RUNNING') GI.running = true;
+      renderAll();
+      if (keep) status(keep, 'ok');
+      if (GI.running) startPoll(); else stopPoll();
+    }).catch(function (e) { status('请求失败：' + e, 'err'); });
+  }
+
+  function startPoll() {
+    if (GI.pollTimer) return;
+    GI.pollTimer = setInterval(function () {
+      loadRuns();
+      if (!GI.running) {
+        stopPoll();
+        GI.details = {};
+        status('新一轮查完了，结果已更新。点左侧任意一轮可以看 AI 原话。', 'ok');
+      }
+    }, 8000);
+  }
+  function stopPoll() { if (GI.pollTimer) { clearInterval(GI.pollTimer); GI.pollTimer = null; } }
+
+  function askRun() {
+    if (!window.GEO || !window.GEO.pid) { status('请先选择 GEO 项目', 'warn'); return; }
+    if (GI.probeReady === false) { status('探针脚本未部署，暂时无法发起巡检', 'err'); return; }
+    if (GI.running) { status('已有一轮在跑，等它跑完再发起', 'warn'); return; }
+    var boxes = document.querySelectorAll('#giModels input[type=checkbox]');
+    var models = [];
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) models.push(boxes[i].value);
+    if (!models.length) { status('至少选一个模型', 'err'); return; }
+    var limit = Number(el('giLimit').value || 10);
+    var names = [];
+    for (var j = 0; j < MODELS.length; j++) if (models.indexOf(MODELS[j].v) >= 0) names.push(MODELS[j].t);
+    modal('确认开始一轮巡检？',
+      '<h4>这一轮会做什么</h4>'
+      + '<div>用 <b>' + esc(names.join(' / ')) + '</b> 去问门店问句，一共采样 <b>' + limit + '</b> 条，把每条 AI 原话和「有没有提到 / 推荐试镜仓」记下来。</div>'
+      + '<h4>花多久、花多少钱</h4>'
+      + '<div>中控池并发只有 1，巡检按条串行跑，通常约 1~3 分钟；按实际 token 扣费，调用失败不扣费。</div>'
+      + '<div class="gi-warn">跑的过程中页面会自动刷新，不用一直守着；期间先别关页面，跑完状态条会提示你。</div>',
+      '<button type="button" class="gi-btn" data-act="close">先不查</button>'
+      + '<button type="button" class="gi-btn primary" data-act="do-run">确认，开始查</button>');
+  }
+
+  function doRun() {
+    if (GI.busy) return;
+    GI.busy = true;
+    var boxes = document.querySelectorAll('#giModels input[type=checkbox]');
+    var models = [];
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) models.push(boxes[i].value);
+    var body = { projectId: window.GEO.pid, models: models, limit: Number(el('giLimit').value || 10) };
+    giCloseModal();
+    status('已排队，AI 正在挨个问答…', 'busy');
+    window.GEO.post(API + '/run', body).then(function (res) {
+      GI.busy = false;
+      if (!res || res.success === false) {
+        status('触发失败：' + ((res && res.error) || '未知错误'), 'err');
+        return;
+      }
+      status(res.tip || '巡检已排队，正在挨个问答…', 'busy');
+      setTimeout(function () { loadRuns(); }, 2000);
+      startPoll();
+    }).catch(function (e) {
+      GI.busy = false;
+      status('触发失败：' + e, 'err');
     });
-}
+  }
 
-function closeDetail() { document.getElementById('mask').style.display = 'none'; }
+  document.addEventListener('click', function (e) {
+    var n = e.target.closest('[data-act]');
+    if (!n) return;
+    var a = n.getAttribute('data-act'), v = n.getAttribute('data-v'), id = n.getAttribute('data-id');
+    if (a === 'close') { giCloseModal(); return; }
+    if (a === 'refresh') { GI.details = {}; loadRuns('已刷新巡检批次'); return; }
+    if (a === 'askrun') { askRun(); return; }
+    if (a === 'do-run') { doRun(); return; }
+    if (a === 'view') { GI.view = v; renderChips(); renderCards(); return; }
+    if (a === 'pick') { GI.sel = id; renderCards(); n.classList.add('gi-flash'); return; }
+    if (a === 'kpi' || a === 'todo') {
+      if (v === 'run') askRun();
+      else if (v === 'refresh') { GI.details = {}; loadRuns('已刷新'); }
+      else if (v === 'running' && GI.runs[0]) { GI.view = 'all'; GI.sel = GI.runs[0].id; renderChips(); renderCards(); }
+      return;
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { giCloseModal(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) {
+      e.preventDefault(); e.target.click();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.matches('#giModels input[type=checkbox]')) {
+      var lab = e.target.closest('.gi-model');
+      if (lab) lab.classList.toggle('on', e.target.checked);
+    }
+  });
 
-window.GEO.onReady(function (pid) { loadRuns(); });
+  window.GEO.onReady(function () {
+    renderModels();
+    loadRuns();
+  });
+})();
 </script>
 </body>
 </html>

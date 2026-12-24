@@ -78,6 +78,25 @@ public class TransferOrder {
     /** 入库时间 */
     private LocalDateTime inboundAt;
 
+    /** 结算状态: UNSETTLED(待结算) / SETTLED(已完成结算) */
+    @Column(length = 20)
+    private String settlementStatus = "UNSETTLED";
+
+    /** 已结算金额（支持部分结算） */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal settledAmount = BigDecimal.ZERO;
+
+    /** 结算完成时间 */
+    private LocalDateTime settledAt;
+
+    /** 结算完成操作人 */
+    @Column(length = 50)
+    private String settledBy;
+
+    /** 收款方式: 对公转账 / 现金 / 微信 / 支付宝 / 其他 */
+    @Column(length = 20)
+    private String payMethod;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -85,4 +104,15 @@ public class TransferOrder {
 
     @PreUpdate
     public void preUpdate() { this.updatedAt = LocalDateTime.now(); }
+
+    /** 已结算金额（兼容历史行 NULL） */
+    public BigDecimal getSettledAmountSafe() {
+        return settledAmount != null ? settledAmount : BigDecimal.ZERO;
+    }
+
+    /** 待结算金额（兼容历史行 NULL，不为负） */
+    public BigDecimal getDueAmount() {
+        BigDecimal t = totalAmount != null ? totalAmount : BigDecimal.ZERO;
+        return t.subtract(getSettledAmountSafe()).max(BigDecimal.ZERO);
+    }
 }

@@ -30,6 +30,7 @@ public class PublicProductController {
         } else {
             list = productRepository.findByStatus("ACTIVE");
         }
+        list = list.stream().filter(PublicProductController::mallVisible).collect(java.util.stream.Collectors.toList());
         List<Map<String, Object>> data = new ArrayList<>();
         for (MerchantProduct p : list) {
             data.add(toProductMap(p));
@@ -41,9 +42,15 @@ public class PublicProductController {
         return resp;
     }
 
+    /** 2026-12-21：C 端商城只展示「通用 / 仅商城」，`shop_only`（仅店内）商品不上商城。 */
+    private static boolean mallVisible(MerchantProduct p) {
+        return !"shop_only".equals(p.getGoodsScope());
+    }
+
     @GetMapping("/products/hot")
     public Map<String, Object> hotProducts() {
         List<MerchantProduct> list = productRepository.findByIsHotAndStatusOrderBySortOrderAsc(1, "ACTIVE");
+        list = list.stream().filter(PublicProductController::mallVisible).collect(java.util.stream.Collectors.toList());
         List<Map<String, Object>> data = new ArrayList<>();
         for (MerchantProduct p : list) {
             data.add(toProductMap(p));
@@ -58,6 +65,7 @@ public class PublicProductController {
     @GetMapping("/products/new")
     public Map<String, Object> newProducts() {
         List<MerchantProduct> list = productRepository.findByIsNewAndStatusOrderBySortOrderAsc(1, "ACTIVE");
+        list = list.stream().filter(PublicProductController::mallVisible).collect(java.util.stream.Collectors.toList());
         List<Map<String, Object>> data = new ArrayList<>();
         for (MerchantProduct p : list) {
             data.add(toProductMap(p));
@@ -72,6 +80,7 @@ public class PublicProductController {
     @GetMapping("/products/recommend")
     public Map<String, Object> recommendProducts() {
         List<MerchantProduct> list = productRepository.findByIsRecommendAndStatusOrderBySortOrderAsc(1, "ACTIVE");
+        list = list.stream().filter(PublicProductController::mallVisible).collect(java.util.stream.Collectors.toList());
         List<Map<String, Object>> data = new ArrayList<>();
         for (MerchantProduct p : list) {
             data.add(toProductMap(p));
@@ -140,6 +149,11 @@ public class PublicProductController {
         m.put("shape", shape);
         m.put("material", material);
         m.put("category", p.getProductCategory() != null ? p.getProductCategory() : "");
+        // 2026-12-21：v3 页面新增落地字段，随列表下发
+        m.put("serviceTags", p.getServiceTags() != null ? p.getServiceTags() : "");
+        m.put("virtualSales", p.getVirtualSales() != null ? p.getVirtualSales() : 0);
+        m.put("isLimitBuy", p.getIsLimitBuy() != null && p.getIsLimitBuy());
+        m.put("limitNum", p.getLimitNum());
         return m;
     }
 
@@ -152,7 +166,8 @@ public class PublicProductController {
     public ResponseEntity<Map<String, Object>> productDetail(@PathVariable Long id) {
         Map<String, Object> resp = new HashMap<>();
         Optional<MerchantProduct> opt = productRepository.findById(id);
-        if (!opt.isPresent() || !"ACTIVE".equals(opt.get().getStatus())) {
+        if (!opt.isPresent() || !"ACTIVE".equals(opt.get().getStatus())
+                || "shop_only".equals(opt.get().getGoodsScope())) {
             resp.put("code", 404);
             resp.put("msg", "商品不存在或已下架");
             resp.put("success", false);
@@ -168,6 +183,13 @@ public class PublicProductController {
         item.put("weight", p.getWeight());
         item.put("video", p.getVideo() != null ? p.getVideo() : "");
         item.put("spec_json", p.getSpecJson() != null ? p.getSpecJson() : "");
+        // 2026-12-21：详情补充图文详情与履约信息（v3 页面落地字段）
+        item.put("detailContent", p.getDetailContent() != null ? p.getDetailContent() : "");
+        item.put("supportExpress", p.getSupportExpress() == null || p.getSupportExpress());
+        item.put("supportPickup", p.getSupportPickup() == null || p.getSupportPickup());
+        item.put("supportLocalDelivery", p.getSupportLocalDelivery() != null && p.getSupportLocalDelivery());
+        item.put("expressType", p.getExpressType() != null ? p.getExpressType() : "fixed");
+        item.put("fixedFreight", p.getFixedFreight());
         resp.put("data", item);
         resp.put("code", 0);
         resp.put("msg", "success");

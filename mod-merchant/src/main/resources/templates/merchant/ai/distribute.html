@@ -1,372 +1,449 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
-    <title>内容分发 - AI 工作台</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>内容分发 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       内容分发 v9 · 私有样式（.ds- 前缀，不污染全站）
+       设计目标：让用户一眼看懂「内容发到哪去了、为什么没发出去、下一步点什么」
+       ========================================================================= */
+    .ds-root {
+      --ds-a: var(--accent, #0E7A6B);
+      --ds-a-soft: var(--accent-dim, #e7f4f1);
+      --ds-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .ds-root *, .ds-root *::before, .ds-root *::after { box-sizing: border-box; }
+
+    /* ---- 顶部说明 ---- */
+    .ds-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .ds-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .ds-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 660px; }
+    .ds-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .ds-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .ds-btn:hover { border-color: var(--ds-a); color: var(--ds-a-text); }
+    .ds-btn.primary { background: var(--ds-a); border-color: var(--ds-a); color: #fff; font-weight: 600; }
+    .ds-btn.primary:hover { opacity: .92; color: #fff; }
+    .ds-btn.danger:hover { border-color: var(--danger, #e05252); color: var(--danger-text, #b83232); }
+    .ds-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .ds-btn:focus-visible { outline: 2px solid var(--ds-a); outline-offset: 2px; }
+    .ds-btn[disabled] { opacity: .45; cursor: not-allowed; }
+    .ds-btn.dashed { border-style: dashed; color: var(--text-2); }
+
+    /* ---- 状态条 ---- */
+    .ds-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .ds-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .ds-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .ds-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .ds-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+    .ds-status i { font-size: 13px; }
+
+    /* ---- 四格概览 ---- */
+    .ds-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .ds-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .ds-kpi:hover { transform: translateY(-2px); border-color: var(--ds-a); }
+    .ds-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .ds-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .ds-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .ds-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .ds-kpi:focus-visible { outline: 2px solid var(--ds-a); outline-offset: 2px; }
+
+    /* ---- 待办 ---- */
+    .ds-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .ds-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .ds-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .ds-todo-i:first-of-type { border-top: none; }
+    .ds-todo-tx { flex: 1; min-width: 240px; }
+    .ds-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .ds-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+    .ds-todo-ops { display: flex; gap: 7px; flex-shrink: 0; flex-wrap: wrap; }
+
+    /* ---- 主体两栏 ---- */
+    .ds-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+    .ds-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .ds-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .ds-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .ds-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+    .ds-panel-b { padding: 14px 16px; }
+
+    /* ---- 页内切换 ---- */
+    .ds-tabs { display: flex; gap: 4px; padding: 12px 16px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .ds-tab {
+      padding: 8px 14px; font-size: 13px; color: var(--text-3); cursor: pointer;
+      border-bottom: 2px solid transparent; background: none; border-top: none; border-left: none; border-right: none;
+      font-family: inherit; transition: .15s;
+    }
+    .ds-tab:hover { color: var(--ds-a-text); }
+    .ds-tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--ds-a); }
+    .ds-tab:focus-visible { outline: 2px solid var(--ds-a); outline-offset: -2px; }
+
+    /* ---- 筛选 chips ---- */
+    .ds-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 10px; }
+    .ds-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .ds-chip:hover { color: var(--ds-a-text); border-color: var(--ds-a); }
+    .ds-chip.on { background: var(--ds-a); border-color: var(--ds-a); color: #fff; font-weight: 600; }
+    .ds-chip:focus-visible { outline: 2px solid var(--ds-a); outline-offset: 2px; }
+
+    /* ---- 平台账号卡 ---- */
+    .ds-accounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 4px 16px 16px; }
+    .ds-acc {
+      border: 1px solid var(--border); border-radius: 11px; padding: 12px 13px;
+      background: var(--surface); transition: .15s;
+    }
+    .ds-acc:hover { border-color: var(--ds-a); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .ds-acc-h { display: flex; align-items: flex-start; gap: 10px; }
+    .ds-acc-icon {
+      width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; font-size: 15px; font-weight: 600; flex: none; overflow: hidden;
+      background: var(--surface-2); color: var(--text-2);
+    }
+    .ds-acc-icon img { width: 24px; height: 24px; object-fit: contain; display: block; }
+    .ds-acc-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; }
+    .ds-acc-d { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.55; }
+    .ds-acc-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+    .ds-acc-ops { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .ds-acc-list { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .ds-acc-item {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      background: var(--surface-2); border-radius: 8px; padding: 7px 9px;
+    }
+    .ds-acc-in { font-size: 12.5px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .ds-acc-im { font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+
+    /* ---- 徽章 ---- */
+    .ds-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 500; }
+    .ds-badge.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .ds-badge.skip { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .ds-badge.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+    .ds-badge.gray { background: var(--surface-2); color: var(--text-3); }
+    .ds-badge.info { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); }
+    .ds-badge.accent { background: var(--ds-a-soft); color: var(--ds-a-text); }
+
+    /* ---- 台账列表 ---- */
+    .ds-rows { padding: 4px 16px 16px; }
+    .ds-row {
+      display: flex; align-items: flex-start; gap: 11px; padding: 11px 0;
+      border-bottom: 1px solid var(--border); font-size: 12.5px;
+    }
+    .ds-row:last-child { border-bottom: none; }
+    .ds-row-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
+    .ds-row-dot.ok { background: var(--success, #17a673); }
+    .ds-row-dot.skip { background: var(--warning, #e8a33d); }
+    .ds-row-dot.err { background: var(--danger, #e05252); }
+    .ds-row-body { flex: 1; min-width: 0; }
+    .ds-row-t { font-size: 13px; color: var(--text); font-weight: 600; line-height: 1.5; word-break: break-word; }
+    .ds-row-m { font-size: 11px; color: var(--text-3); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ds-row-r { font-size: 11.5px; color: var(--warning-text, #a66d12); margin-top: 5px; line-height: 1.65; word-break: break-word; }
+    .ds-row-r.err { color: var(--danger-text, #b83232); }
+    .ds-row-ops { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+
+    /* ---- 右侧详情 ---- */
+    .ds-detail { position: sticky; top: 76px; }
+    .ds-d-kv { display: grid; grid-template-columns: 72px 1fr; gap: 8px 12px; font-size: 12.5px; }
+    .ds-d-kv dt { color: var(--text-3); }
+    .ds-d-kv dd { margin: 0; color: var(--text); line-height: 1.6; word-break: break-all; }
+    .ds-d-sec { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--border); }
+    .ds-d-sec-t { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 8px; }
+    .ds-d-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; background: var(--surface-2); color: var(--text-2); }
+    .ds-d-note.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+    .ds-d-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .ds-d-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .ds-d-ops { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+
+    /* ---- 空态 ---- */
+    .ds-empty { padding: 26px 16px; text-align: center; color: var(--text-3); font-size: 13px; line-height: 1.8; }
+    .ds-empty b { display: block; color: var(--text-2); font-size: 14px; margin-bottom: 5px; }
+
+    /* ---- 弹窗 ---- */
+    .ds-mask { display: none; position: fixed; inset: 0; background: rgba(10,28,30,.55); z-index: 1200; align-items: center; justify-content: center; padding: 20px; }
+    .ds-mask.show { display: flex; }
+    .ds-modal { width: min(560px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; max-height: 88vh; display: flex; flex-direction: column; }
+    .ds-modal-h { padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; color: var(--text); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .ds-modal-b { padding: 18px 20px; font-size: 13px; color: var(--text-2); line-height: 1.85; overflow-y: auto; }
+    .ds-modal-f { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .ds-modal-b .ds-warn { padding: 11px 13px; border-radius: 9px; background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .ds-modal-b .ds-err { padding: 11px 13px; border-radius: 9px; background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .ds-modal-b .ds-ok { padding: 11px 13px; border-radius: 9px; background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .ds-modal-b pre {
+      white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.7;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; margin: 10px 0 0; max-height: 46vh; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    /* ---- 扫码弹窗兼容别名 ----
+       扫码链路是服务端浏览器驱动的独立浮层，用的是历史 .btn 类名；
+       这里做视觉别名，保证与新版按钮完全一致（不改动扫码逻辑本身）。 */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .btn:hover { border-color: var(--ds-a); color: var(--ds-a-text); }
+    .btn-primary { background: var(--ds-a); border-color: var(--ds-a); color: #fff; font-weight: 600; }
+    .btn-primary:hover { opacity: .92; color: #fff; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+
+    /* ---- 平台分组标题 ---- */
+    .ds-group-h {
+      grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+      flex-wrap: wrap; margin-top: 14px; padding-bottom: 2px;
+    }
+    .ds-group-h:first-child { margin-top: 4px; }
+    .ds-group-n { font-size: 13px; font-weight: 700; color: var(--text); }
+    .ds-group-c { font-size: 11.5px; color: var(--text-3); }
+
+    @media (max-width:1280px){ .ds-accounts { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width:1180px){ .ds-main { grid-template-columns: 1fr; } .ds-detail { position: static; } }
+    @media (max-width:900px){ .ds-kpis { grid-template-columns: repeat(2, 1fr); } .ds-accounts { grid-template-columns: 1fr; } .ds-hero-ops { margin-left: 0; width: 100%; } }
+    @media (prefers-reduced-motion:reduce){ .ds-root * { animation: none !important; transition: none !important; } }
+    </style>
 </head>
 <body>
-<style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: var(--surface); color:var(--text); }
-.sidebar { background: var(--surface); border:1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 18px; }
-.sidebar .item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
-.sidebar .item .icon { width: 36px; height: 36px; border-radius: 8px; color:var(--text-3); display: flex; align-items: center; justify-content: center; font-size: 16px; }
-.sidebar .item .label { font-size: 11px; color:var(--text-3); }
-.sidebar .item.active .icon { width: 40px; height: 40px; border-radius: 10px; background: #fce7f3; color: #db2777; font-size: 18px; }
-.sidebar .item.active .label { font-size: 12px; font-weight: 600; color:var(--text); }
-.sidebar .item:hover .icon { background:var(--surface-2); }
-.card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
-.card-head { height: 48px; padding: 0 16px; border-bottom:1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-.card-head .title { font-size: 14px; font-weight: 600; }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border:1px solid var(--border); background: var(--surface); font-size: 13px; color:var(--text); cursor: pointer; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
-.btn:hover { opacity: 0.9; }
-.tabs { display: flex; gap: 4px; border-bottom:1px solid var(--border); margin-bottom: 16px; }
-.tab { padding: 9px 18px; font-size: 14px; color:var(--text-3); cursor: pointer; border-bottom: 2px solid transparent; }
-.tab.active { color:var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-.platform-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.platform-card { background: var(--surface); border:1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-@media (max-width: 1180px) { .platform-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 760px) { .platform-grid { grid-template-columns: 1fr; } }
-.platform-card .p-info { display: flex; align-items: center; gap: 12px; }
-.platform-card .p-icon { width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; flex: none; }
-.platform-card .p-icon.p-icon-img { padding: 0; }
-.platform-card .p-icon-img { background: var(--surface); border: 1px solid #f0f0f2; }
-.platform-card .p-icon-img img { width: 36px; height: 36px; object-fit: contain; display: block; }
-.platform-card .p-name { font-size: 14px; font-weight: 600; }
-.platform-card .p-desc { font-size: 12px; color:var(--text-3); margin-top: 2px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; padding: 10px 12px; color:var(--text-3); font-weight: 500; border-bottom:1px solid var(--border); white-space: nowrap; background: var(--surface); }
-td { padding: 12px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
-tr:last-child td { border-bottom: none; }
-.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; }
-.tag-green { background: #f0fdf4; color: #16a34a; }
-.tag-red { background: #fef2f2; color: #dc2626; }
-.tag-orange { background: #fff7ed; color: #ea580c; }
-.link { color: #2563eb; cursor: pointer; }
-.link.danger { color: #dc2626; }
-.modal-mask { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
-.modal-mask { display: flex !important; align-items: center; justify-content: center; visibility: hidden; opacity: 0; pointer-events: none; } .modal-mask.show { display: flex !important; visibility: visible; opacity: 1; pointer-events: auto; }
-/* ⚠ 尺寸统一：width / max-width / max-height / overflow 由 layout.html
-   「★★ 弹窗宽度统一体系 ★★」全站唯一定义，此处不再声明（坑 #113 根治）。
-   本行只保留本页特有外观：背景 + 圆角 14px + 阴影。 */
-.modal { background: var(--surface) !important; border-radius: 14px !important; flex-shrink: 0 !important; box-shadow: 0 20px 60px rgba(0,0,0,0.2) !important; }
-.modal-head { padding: 16px 20px; border-bottom:1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-.modal-head h3 { font-size: 16px; font-weight: 600; }
-.modal-head .close { background: none; border: none; font-size: 22px; color:var(--text-3); cursor: pointer; line-height: 1; }
-.modal-body { padding: 20px; }
-.modal-foot { padding: 14px 20px; border-top:1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
-.form-group { margin-bottom: 14px; }
-.form-group label { display: block; font-size: 13px; font-weight: 500; color:var(--text-2); margin-bottom: 6px; }
-.form-group input, .form-group select { width: 100%; padding: 9px 12px; border:1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none; }
-.form-row { display: flex; gap: 12px; }
-.form-row .form-group { flex: 1; }
-.icon-note { display: flex; gap: 16px; background:var(--surface-2); border:1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
-.icon-note .step { font-size: 12px; color:var(--text-2); }
-.icon-note .step b { color:var(--text); }
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(~{'内容分发'})}"></div>
+<div class="merchant-content og-root" style="background:var(--bg);min-height:calc(100vh - 60px);width:100%;box-sizing:border-box;">
 
-/* Bootstrap 5 .modal 覆盖（最后加载，必胜） */
-body #adModal .modal,
-body #dsAddModal {
-  display: block !important;
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  width: 520px !important;
-  height: auto !important;
-  min-height: 200px !important;
-  max-height: 88vh !important;
-  overflow-y: auto !important;
-  background: var(--surface) !important;
-  border-radius: 14px !important;
-  flex-shrink: 0 !important;
-  z-index: 1 !important;
-  outline: 0 !important;
-}
-body #adModal .modal.show,
-body .modal-mask.show .modal { display: block !important; }
+<div class="ds-root" id="dsRoot">
 
-/* ★★ 弹窗宽度统一体系 ★★（2026-10-29 坑 #113 根治）
-   ↑ 已上提到公共 layout.html 的 <head> 末尾，全站唯一定义处。
-   本页如需尺寸变体，给 .modal 加 modal-wide / modal-full 类即可，
-   ★ 禁止在此或任何子模板再写 `.modal { width: ... }`。 */
-
-</style>
-<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-    <div style="margin-bottom:16px;">
-        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">内容分发</h1>
-        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">绑定平台账号，一键发布到微信公众号 / 微信小程序 / 抖音小程序等</p>
-    </div>
-    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
-        <!-- 侧边导航 -->
-        <div class="sidebar">
-            <div class="item" onclick="location.href='/merchant/ai/pipeline'">
-                <div class="icon">🧠</div><span class="label">创作</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/monitor'">
-                <div class="icon">📊</div><span class="label">监测</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/automation'">
-                <div class="icon">⚙️</div><span class="label">自动化</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/config'">
-                <div class="icon">🔧</div><span class="label">配置</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/member'">
-                <div class="icon">🏠</div><span class="label">成员</span>
-            </div>
-            <div class="item active">
-                <div class="icon"><i class="fas fa-paper-plane"></i></div><span class="label">分发</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/launch'">
-                <div class="icon">📢</div><span class="label">投放</span>
-            </div>
-            <div class="item" onclick="location.href='/merchant/ai/geo'">
-                <div class="icon">🌐</div><span class="label">GEO</span>
-            </div>
+    <!-- 顶部说明 -->
+    <div class="ds-hero">
+        <div style="flex:1;min-width:280px;">
+            <h1 class="ds-hero-t">内容分发</h1>
+            <p class="ds-hero-d">这里管两件事：<b>把内容发到各个平台</b>，以及<b>把平台账号绑上来</b>。审核通过的内容会自动发到已绑定的平台；发不出去时，下面会写清楚是哪一步卡住了、点哪里能解决。</p>
         </div>
-        <!-- 主内容区 -->
+        <div class="ds-hero-ops">
+            <button type="button" class="ds-btn primary" data-ds-act="tab" data-ds-v="accounts"><i class="fas fa-link"></i> 绑定平台账号</button>
+            <button type="button" class="ds-btn" data-ds-act="tab" data-ds-v="ledger"><i class="fas fa-list-check"></i> 看发布台账</button>
+            <button type="button" class="ds-btn" data-ds-act="refresh"><i class="fas fa-rotate-right"></i> 刷新</button>
+        </div>
+    </div>
+
+    <!-- 常驻状态条 -->
+    <div class="ds-status" id="dsStatus" role="status" aria-live="polite"><i class="fas fa-spinner fa-spin"></i> 正在读取分发数据…</div>
+
+    <!-- 四格概览 -->
+    <div class="ds-kpis" id="dsKpis"></div>
+
+    <!-- 待你处理 -->
+    <div id="dsTodo"></div>
+
+    <!-- 主体 -->
+    <div class="ds-main">
         <div>
-            <div class="tabs">
-                <div class="tab active" onclick="switchTab(this,'pub-account')">平台账号</div>
-                <div class="tab" onclick="switchTab(this,'pub-task')">发布任务</div>
-            </div>
-
-            <!-- 平台账号 -->
-            <div id="pub-account" class="tab-panel">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
-                    <div style="font-size:13px;color:var(--text-3);">绑定各平台<b>个人账号</b>（服务端浏览器出码 → 手机 App 扫码登录），创作流水线审核通过后自动发布；连续 7 天未运行登录态会失效，需重新扫码</div>
-                    <div style="display:flex;gap:8px;">
-                        <button class="btn btn-sm" onclick="loadAccounts()">🔄 刷新状态</button>
-                        <button class="btn btn-sm" onclick="location.href='/merchant/platform-accounts'">账号管理</button>
-                    </div>
+            <!-- 页内切换 -->
+            <div class="ds-panel">
+                <div class="ds-tabs" role="tablist">
+                    <button type="button" class="ds-tab on" role="tab" data-ds-act="tab" data-ds-v="accounts">平台账号</button>
+                    <button type="button" class="ds-tab" role="tab" data-ds-act="tab" data-ds-v="ledger">发布台账</button>
                 </div>
-                <div class="platform-grid" id="platGrid">
-                    <div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--text-3);font-size:13px;">加载中…</div>
-                </div>
-            </div>
 
-            <!-- 发布任务 -->
-            <div id="pub-task" class="tab-panel" style="display:none;">
-                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px;" id="pubStats"></div>
-                <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;" id="pubChips"></div>
-                <div class="card">
-                    <div class="card-head">
-                        <div class="title">📤 发布台账</div>
-                        <div style="display:flex;gap:8px;">
-                            <button class="btn btn-sm" onclick="loadPublishTasks()">🔄 刷新</button>
-                            <button class="btn btn-sm" onclick="location.href='/merchant/ai/pipeline?tab=pipeline'">去创作流水线</button>
+                <!-- 平台账号 -->
+                <div id="dsPaneAccounts">
+                    <div class="ds-panel-h" style="border-top:none;">
+                        <div class="ds-panel-t"><i class="fas fa-id-card"></i> 你的平台账号
+                            <span class="ds-panel-s">扫码登录后，AI 就能用这个账号帮你发内容</span>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <input type="search" id="dsAccSearch" placeholder="搜平台名…" aria-label="搜索平台名"
+                                   style="padding:6px 11px;border:1px solid var(--border);border-radius:8px;font-size:12px;width:140px;background:var(--surface);color:var(--text);">
+                            <button type="button" class="ds-btn sm" data-ds-act="go" data-ds-href="/merchant/platform-accounts">账号管理页 →</button>
                         </div>
                     </div>
-                    <div id="pubTaskToolbar" style="display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #f4f4f5;background:var(--bg);">
-                        <span id="pubTaskFailCount" style="font-size:12px;color:var(--text-3);align-self:center;margin-right:auto;">—</span>
-                        <button id="btnRetryAllFailed" class="btn btn-sm" style="background:#fee2e2;color:#dc2626;border-color:#fecaca;" onclick="retryAllFailed()">一键批量补发</button>
+                    <div class="ds-chips" id="dsAccChips"></div>
+                    <div class="ds-accounts" id="dsAccounts"></div>
+                </div>
+
+                <!-- 发布台账 -->
+                <div id="dsPaneLedger" style="display:none;">
+                    <div class="ds-panel-h" style="border-top:none;">
+                        <div class="ds-panel-t"><i class="fas fa-box-archive"></i> 发布台账
+                            <span class="ds-panel-s" id="dsLedgerSub">AI 每发一次都会记在这里</span>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <button type="button" class="ds-btn sm" data-ds-act="go" data-ds-href="/merchant/ai/pipeline?tab=pipeline">去创作流水线</button>
+                        </div>
                     </div>
-                    <table>
-                        <thead><tr><th>内容标题</th><th>目标平台</th><th>状态</th><th>结果 / 失败原因</th><th>发布时间</th><th>操作</th></tr></thead>
-                        <tbody id="taskTbody">
-                            <tr><td colspan="6" style="text-align:center;color:var(--text-3);padding:24px;">加载中…</td></tr>
-                        </tbody>
-                    </table>
+                    <div class="ds-chips" id="dsLedgerChips"></div>
+                    <div class="ds-rows" id="dsLedger"></div>
                 </div>
             </div>
         </div>
-    </div>
-</div>
 
-<!-- 发布结果 / 失败原因全文 -->
-<div class="modal-mask" id="resultModal">
-    <div class="modal">
-        <div class="modal-head"><h3 id="resultTitle">发布结果</h3><button class="close" onclick="closeModal('resultModal')">×</button></div>
-        <div class="modal-body">
-            <div id="resultMeta" style="font-size:12px;color:var(--text-3);margin-bottom:10px;"></div>
-            <pre id="resultBody" style="white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.7;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin:0;max-height:50vh;overflow:auto;"></pre>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" onclick="closeModal('resultModal')">关闭</button>
+        <!-- 右侧详情 -->
+        <div class="ds-panel ds-detail">
+            <div class="ds-panel-h">
+                <div class="ds-panel-t"><i class="fas fa-circle-info"></i> 详情</div>
+            </div>
+            <div class="ds-panel-b" id="dsDetail"></div>
         </div>
     </div>
 </div>
+</div>
+</div>
 
-<script th:inline="none">
-function showToast(msg) {
-    let t = document.getElementById('globalToast');
-    if(!t) {
-        t = document.createElement('div');
-        t.id = 'globalToast';
-        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
-        document.body.appendChild(t);
-    }
-    t.innerText = msg;
-    t.style.opacity = '1';
-    setTimeout(() => { t.style.opacity = '0'; }, 2200);
-}
+<!-- 通用弹窗 -->
+<div class="ds-mask" id="dsMask" role="dialog" aria-modal="true" aria-labelledby="dsModalTitle">
+    <div class="ds-modal">
+        <div class="ds-modal-h">
+            <span id="dsModalTitle">确认</span>
+            <button type="button" class="ds-btn sm" data-ds-act="modal-close" aria-label="关闭">×</button>
+        </div>
+        <div class="ds-modal-b" id="dsModalBody"></div>
+        <div class="ds-modal-f" id="dsModalFoot"></div>
+    </div>
+</div>
 
-function switchTab(el, panelId){
-    el.closest('.tabs').querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
-    el.classList.add('active');
-    document.querySelectorAll('.tab-panel').forEach(function(p){ p.style.display = 'none'; });
-    document.getElementById(panelId).style.display = 'block';
-}
-function openModal(id){ document.getElementById(id).classList.add('show'); }
-function closeModal(id){ document.getElementById(id).classList.remove('show'); }
-document.querySelectorAll('.modal-mask').forEach(function(m){
-    m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
-});
+<script>
+/* =========================================================================
+   内容分发 v9 · 渲染与闭环（不依赖任何外部 JS/CSS）
 
-/* ===== 真实数据接入（增量新增，不动原有函数） ===== */
-var DS_API = '/merchant/api/ai';
-var DS_DEMO = null;
-/* 平台清单：以蚁小二 3.2.20 实测为准（yxer schema get <平台中文名> <类型> 返回 ok 即通道可用）
- * types: video=可发视频 imageText=图文 article=文章；本项目当前只发视频，无 video 的仅展示
- * verified: 本项目已实测跑通（validate+dry-run）的平台，其余通道可用但未经本项目实测 */
-var DS_IMG_BASE = '/merchant/img/platform/';
-/* 图标取自各平台官方站点图标，本地化存放于 static/merchant/img/platform/；暂无图标的用品牌色首字兜底 */
-var DS_GROUPS = [
-    { name: '短视频', fg: '#18181b', items: [
-        ['抖音', 'douyin.png', 'video,imageText,article'],
-        ['快手', 'kuaishou.png', 'video,imageText'],
-        ['快手-Open', 'kuaishou.png', 'video'],
-        ['视频号', 'shipinhao.svg', 'video,imageText'],
-        ['哔哩哔哩', 'bilibili.png', 'video,article'],
-        ['哔哩哔哩-Open', 'bilibili.png', 'video'],
-        ['小红书', 'xiaohongshu.png', 'video,imageText'],
-        ['腾讯微视', '', 'video'],
-        ['皮皮虾', '', 'video'],
-        ['AcFun', 'acfun.png', 'video,article'],
-    ]},
-    { name: '长视频 / 影视', fg: '#4338ca', items: [
-        ['腾讯视频', 'tencentvideo.png', 'video'],
-        ['爱奇艺', 'iqiyi.png', 'video,article'],
-        ['搜狐视频', 'souhuvideo.png', 'video']
-    ]},
-    { name: '资讯号', fg: '#ea580c', items: [
-        ['百家号', 'baijiahao.png', 'video,imageText,article'],
-        ['头条号', 'toutiaohao.png', 'video,imageText,article'],
-        ['企鹅号', '', 'video,article'],
-        ['大鱼号', '', 'video,article'],
-        ['网易号', '', 'video,article'],
-        ['搜狐号', 'souhuhao.png', 'video,article'],
-        ['一点号', 'yidianhao.png', 'video,article'],
-        ['车家号', 'chejiahao.png', 'video,article'],
-        ['易车号', 'yichehao.png', 'video,article'],
-        ['蜂网', '', 'video'],
-        ['快传号', '', 'article'],
-        ['雪球号', 'xueqiuhao.png', 'article']
-    ]},
-    { name: '社交 / 社区', fg: '#a21caf', items: [
-        ['新浪微博', 'sinaweibo.svg', 'video,imageText,article'],
-        ['知乎', 'zhihu.png', 'video,imageText,article'],
-        ['得物', '', 'video'],
-        ['美柚', 'meiyou.png', 'video'],
-        ['微信公众号', 'weixingzh.svg', 'imageText,article'],
-        ['豆瓣', 'douban.png', 'article'],
-        ['简书', 'jianshu.png', 'article'],
-        ['CSDN', 'csdn.png', 'article']
-    ]},
-    { name: '电商内容', fg: '#d97706', items: [
-        ['淘宝光合', 'taobao.png', 'video,imageText']
-    ]},
-    { name: '海外', fg: '#0891b2', items: [
-        ['YouTube', 'youtube.svg', 'video'],
-        ['TikTok', 'tiktok.svg', 'video'],
-        ['Facebook', 'facebook.svg', 'video'],
-        ['Instagram', 'instagram.svg', 'video']
-    ]},
-    { name: '暂无发布通道', fg: '#a1a1aa', noChannel: true, items: [
-        ['美团', 'meituan.svg', ''],
-        ['京东', '', ''],
-        ['淘宝', 'taobao.png', ''],
-        ['微信', 'weixin.svg', ''],
-        ['西瓜视频', 'ixigua.png', '']
-    ]}
-];
-var DS_PLATFORMS = [];
+   接口（全部复用现有后端，一行未改）：
+     GET  /merchant/api/platform-accounts              平台账号列表
+     GET  /merchant/api/platform-accounts/scan-platforms  可扫码 / 手机号登录 / 无入口平台清单
+     POST /merchant/api/platform-accounts/scan-start   启动扫码
+     GET  /merchant/api/platform-accounts/scan-status  轮询扫码状态
+     POST /merchant/api/platform-accounts/bind-scan    确认绑定
+     POST /merchant/api/platform-accounts/unbind       解绑
+     POST /merchant/api/platform-accounts/sms-code     提交短信验证码
+     POST /merchant/api/platform-accounts/sms-resend   重发验证码
+     GET  /merchant/api/ai/publish-tasks               发布台账
+     POST /merchant/api/ai/publish-task/{id}/retry     单条补发
+     POST /merchant/api/ai/publish-task/retry-failed   批量补发（仅 FAILED）
+   ========================================================================= */
 (function () {
-    for (var g = 0; g < DS_GROUPS.length; g++) {
-        var grp = DS_GROUPS[g];
-        for (var i = 0; i < grp.items.length; i++) {
-            var it = grp.items[i];
-            DS_PLATFORMS.push({
-                name: it[0], icon: it[1] || '', types: it[2] || '',
-                fg: grp.fg, group: grp.name,
-                noChannel: !!grp.noChannel
-            });
-        }
-    }
-})();
-/* 图标地址：预览页会把图标内联进 __ICON_DATA，生产走真实静态路径 */
-function dsIconUrl(f) {
-    if (window.__ICON_DATA && window.__ICON_DATA[f]) return window.__ICON_DATA[f];
-    return DS_IMG_BASE + f;
-}
-function dsIcon(p, gray) {
-    var gs = gray ? 'filter:grayscale(1);opacity:.65;' : '';
-    if (p.icon) {
-        return '<div class="p-icon p-icon-img"><img src="' + dsIconUrl(p.icon) + '" alt="" style="' + gs + '"></div>';
-    }
-    var ch = String(p.name).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
-    return '<div class="p-icon" style="background:' + p.fg + ';color:#fff;">' + dsEsc(ch) + '</div>';
-}
-function dsIconSm(p) {
-    if (p.icon) return '<img src="' + dsIconUrl(p.icon) + '" style="width:16px;height:16px;object-fit:contain;vertical-align:-3px;margin-right:4px;" alt="">';
-    var ch = String(p.name).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
-    return '<span style="display:inline-flex;width:16px;height:16px;border-radius:4px;background:' + p.fg + ';color:#fff;font-size:10px;align-items:center;justify-content:center;vertical-align:-3px;margin-right:4px;">' + dsEsc(ch) + '</span>';
-}
-var DS_TASKS = [];
-var DS_FILTER = 'ALL';
+  'use strict';
 
-function dsApi(method, url, body, cb, errCb) {
-    if (DS_DEMO) {
-        var d = (url.indexOf('publish-tasks') >= 0) ? (DS_DEMO.tasks || []) : { apiKeyMasked: 'DEMO****DEMO', accounts: DS_DEMO.accounts || {} };
-        setTimeout(function () { if (cb) cb(d); }, 120);
-        return;
-    }
-    var opts = { method: method, headers: {}, credentials: 'same-origin' };
-    if (body !== null && body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-    fetch(url, opts).then(function (r) {
-        var ct = (r.headers.get('content-type') || '');
-        if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
-            showToast('登录已过期，正在跳转登录页…');
-            setTimeout(function () { location.href = '/merchant/login'; }, 1200);
-            return null;
-        }
-        return r.json();
-    }).then(function (j) {
-        if (!j) return;
-        if (j.success) { if (cb) cb(j.data); }
-        else { showToast((j && j.message) ? j.message : '请求失败'); if (errCb) errCb(j); }
-    }).catch(function (e) { showToast('网络错误：' + e.message); if (errCb) errCb(null); });
-}
-function dsEsc(s) {
-    return String(s === null || s === undefined ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function dsShort(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.substring(0, n) + '…' : s; }
-function dsFmt(v) {
+  var PA_API = '/merchant/api/platform-accounts';
+  var AI_API = '/merchant/api/ai';
+
+  var DS = {
+    accounts: [],        /* 平台账号原始列表 */
+    tasks: [],           /* 发布台账 */
+    tab: 'accounts',     /* accounts | ledger */
+    accFilter: 'ALL',    /* ALL | VALID | EXPIRED | UNBOUND */
+    ledFilter: 'ALL',    /* ALL | PUBLISHED | SKIPPED | FAILED | PENDING */
+    selAcc: null,        /* 选中的平台编码 */
+    selTask: null        /* 选中的台账 id */
+  };
+
+  /* ========================= 基础工具 ========================= */
+  function el(id) { return document.getElementById(id); }
+  function set(id, html) { var b = el(id); if (b) b.innerHTML = html; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function short(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.substring(0, n) + '…' : s; }
+  /* 后端时间可能是 [2026,12,22,8,20,4] 数组，也可能是 ISO 字符串 */
+  function fmt(v) {
     if (!v) return '';
-    /* 2026-11-02 修：同 platform-accounts.html，LocalDateTime 数组不能直接 String() */
     if (Object.prototype.toString.call(v) === '[object Array]') {
-        var p = function (n) { return (n < 10 ? '0' : '') + n; };
-        return v[0] + '-' + p(v[1]) + '-' + p(v[2]) + ' ' + p(v[3] || 0) + ':' + p(v[4] || 0);
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return v[0] + '-' + p(v[1]) + '-' + p(v[2]) + (v[3] ? ' ' + p(v[3]) + ':' + p(v[4] || 0) : '');
     }
     return String(v).replace('T', ' ').substring(0, 16);
-}
-function dsStatusMeta(st) {
-    if (st === 'PUBLISHED') return { label: '已发布', cls: 'tag-green' };
-    if (st === 'FAILED') return { label: '发布失败', cls: 'tag-red' };
-    return { label: '待发布', cls: 'tag-orange' };
-}
-/* ===== 个人账号体系（与 /merchant/platform-accounts 页面同一套后端接口） =====
- * 存储：lc_platform_account；绑定：服务端浏览器出二维码 → 手机 App 扫码登录；
- * 发布：/opt/lenscabin-ai-publisher 的 Playwright Agent（当前已注册 6 个平台）。 */
-var DS_PA_API = '/merchant/api/platform-accounts';
-var DS_PA_LIST = [];       // 账号原始列表（含 UNBOUND）
-var DS_PA_BYPLAT = {};     // code -> [账号,...]（仅 ACTIVE；2026-10-10 多账户：一个平台可挂多个账号）
-/* 平台清单与后端 MerchantPlatformAccountController.PLATFORMS 对齐：[编码, 中文名, 图标文件, 是否已接入自动发布] */
-var DS_PA_PLATFORMS = [
+  }
+  function ago(v) {
+    var s = fmt(v);
+    if (!s) return '';
+    var t = new Date(s.replace(/-/g, '/')).getTime();
+    if (isNaN(t)) return s;
+    var mi = Math.floor((Date.now() - t) / 60000);
+    if (mi < 60) return mi <= 1 ? '刚刚' : mi + ' 分钟前';
+    var h = Math.floor(mi / 60);
+    if (h < 24) return h + ' 小时前';
+    var d = Math.floor(h / 24);
+    if (d < 30) return d + ' 天前';
+    return s;
+  }
+  function dayDiff(v) {
+    var s = fmt(v);
+    if (!s) return 999;
+    var t = new Date(s.replace(/-/g, '/')).getTime();
+    if (isNaN(t)) return 999;
+    return Math.floor((Date.now() - t) / 86400000);
+  }
+
+
+  /* ========================= 扫码绑定辅助（与平台账号页同一套后端契约） ========================= */
+  DS._blocked = [];      /* 无扫码入口平台（后端 /scan-platforms 的 blocked） */
+  DS._phoneLogin = [];   /* 手机号登录平台（后端 /scan-platforms 的 phoneLogin） */
+  DS._byPlat = {};       /* platform -> [账号]（仅 ACTIVE） */
+  DS._scanMetaLoaded = false;
+
+  function dsIsBlocked(code) { return DS._blocked.indexOf(code) >= 0; }
+  function dsIsPhoneLogin(code) { return DS._phoneLogin.indexOf(code) >= 0; }
+  function dsReloadAccounts() {
+    paApi('GET', PA_API, null, function (d) {
+      DS.accounts = (d && d.list) ? d.list : [];
+      DS._byPlat = {};
+      for (var i = 0; i < DS.accounts.length; i++) {
+        var a = DS.accounts[i];
+        if (a.status !== 'ACTIVE') continue;
+        if (!DS._byPlat[a.platform]) DS._byPlat[a.platform] = [];
+        DS._byPlat[a.platform].push(a);
+      }
+      renderAll();
+    });
+  }
+
+  /* ========================= 状态条 ========================= */
+  function status(msg, kind) {
+    var b = el('dsStatus');
+    if (!b) return;
+    var ic = kind === 'ok' ? 'fa-circle-check' : kind === 'busy' ? 'fa-spinner fa-spin'
+            : kind === 'warn' ? 'fa-triangle-exclamation' : kind === 'err' ? 'fa-circle-exclamation'
+            : 'fa-circle-info';
+    b.className = 'ds-status' + (kind ? ' ' + kind : '');
+    b.innerHTML = '<i class="fas ' + ic + '"></i><span>' + esc(msg) + '</span>';
+  }
+
+  /* ========================= 通用弹窗 ========================= */
+  function modal(title, bodyHtml, footHtml) {
+    set('dsModalTitle', esc(title));
+    set('dsModalBody', bodyHtml);
+    set('dsModalFoot', footHtml || '');
+    var m = el('dsMask');
+    if (m) m.classList.add('show');
+  }
+  function modalClose() {
+    var m = el('dsMask');
+    if (m) m.classList.remove('show');
+  }
+
+  /* ========================= 平台清单（与后端 MerchantPlatformAccountController.PLATFORMS 对齐） =========================
+     [编码, 中文名, 图标文件, 是否已接自动发布, 分类] */
+  var PLATFORMS = [
     ['DOUYIN', '抖音', 'douyin.png', 1, 'video'],
     ['KUAISHOU', '快手', 'kuaishou.png', 1, 'video'],
     ['CHANNELS', '视频号', 'shipinhao.svg', 1, 'video'],
@@ -378,7 +455,7 @@ var DS_PA_PLATFORMS = [
     ['QIEHAO', '企鹅号', '', 0, 'article'],
     ['DAYUHAO', '大鱼号', '', 0, 'article'],
     ['WANGYIHAO', '网易号', '', 0, 'article'],
-    ['SOHUHAO', '搜狐号', 'souhuhao.png', 0, 'article'],
+    ['SOHUHAO', '搜狐号', 'sohuhao.png', 0, 'article'],
     ['WECHAT_OA', '微信公众号', 'weixingzh.svg', 0, 'article'],
     ['JIANSHU', '简书', 'jianshu.png', 0, 'article'],
     ['ZHIHU', '知乎', 'zhihu.png', 0, 'article'],
@@ -402,162 +479,715 @@ var DS_PA_PLATFORMS = [
     ['QQZONE', 'QQ空间', '', 0, 'social'],
     ['WECOM', '企业微信', 'wecom.png', 0, 'office'],
     ['DINGTALK', '钉钉', '', 0, 'office'],
-    ['FEISHU', '飞书', 'feishu.png', 0, 'office'],
-];
-var DS_PA_CATS = [
-    {id:'video', name:'短视频'},
-    {id:'article', name:'图文资讯'},
-    {id:'community', name:'种草社区'},
-    {id:'ecom', name:'电商本地生活'},
-    {id:'social', name:'社交'},
-    {id:'office', name:'办公协作'},
-];
-function dsPaMeta(code) {
-    for (var i = 0; i < DS_PA_PLATFORMS.length; i++) { if (DS_PA_PLATFORMS[i][0] === code) return DS_PA_PLATFORMS[i]; }
-    return null;
-}
+    ['FEISHU', '飞书', 'feishu.png', 0, 'office']
+  ];
+  var CATS = [
+    { id: 'video', name: '短视频平台' },
+    { id: 'article', name: '图文资讯平台' },
+    { id: 'community', name: '种草社区' },
+    { id: 'ecom', name: '电商与本地生活' },
+    { id: 'social', name: '社交平台' },
+    { id: 'office', name: '办公协作' }
+  ];
+  var IMG_BASE = '/merchant/img/platform/';
 
-function dsPaMeta(code) {
-    for (var i = 0; i < DS_PA_PLATFORMS.length; i++) { if (DS_PA_PLATFORMS[i][0] === code) return DS_PA_PLATFORMS[i]; }
+  function pMeta(code) {
+    for (var i = 0; i < PLATFORMS.length; i++) if (PLATFORMS[i][0] === code) return PLATFORMS[i];
     return null;
-}
-function dsPaItem(code) {
-    var m = dsPaMeta(code);
-    return m ? { name: m[1], icon: m[2], fg: '#52525b' } : { name: code, icon: '', fg: '#52525b' };
-}
-/* 个人账号接口返回 {success,list:[]} / {success,available,missing,expired}，与 pipeline 的 {data} 结构不同，单独封装 */
-function dsPaApi(method, url, body, cb) {
-    if (DS_DEMO) { setTimeout(function () { if (cb) cb(dsPaDemo(method, url, body)); }, 120); return; }
-    var opts = { method: method, headers: {}, credentials: 'same-origin' };
-    if (body !== null && body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-    fetch(url, opts).then(function (r) {
-        var ct = (r.headers.get('content-type') || '');
-        if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
-            showToast('登录已过期，正在跳转登录页…');
-            setTimeout(function () { location.href = '/merchant/login'; }, 1200);
-            return null;
-        }
-        return r.json();
-    }).then(function (j) {
-        if (!j) return;
-        if (j.success === false && j.message) { showToast(j.message); return; }
-        if (cb) cb(j);
-    }).catch(function (e) { showToast('网络错误：' + e.message); });
-}
-function loadAccounts() {
-    dsPaApi('GET', DS_PA_API, null, function (d) {
-        DS_PA_LIST = (d && d.list) ? d.list : [];
-        DS_PA_BYPLAT = {};
-        for (var i = 0; i < DS_PA_LIST.length; i++) {
-            var a = DS_PA_LIST[i];
-            if (a.status !== 'ACTIVE') continue;           // UNBOUND 不进已绑表
-            if (!DS_PA_BYPLAT[a.platform]) DS_PA_BYPLAT[a.platform] = [];
-            DS_PA_BYPLAT[a.platform].push(a);              // 多账户：同平台可挂多个
-        }
-        renderAccounts();
-    });
-}
-function renderAccounts() {
-    var box = document.getElementById('platGrid');
-    if (!box) return;
-    var h = '';
-    for (var c = 0; c < DS_PA_CATS.length; c++) {
-        var cat = DS_PA_CATS[c];
-        var list = [];
-        var liveCnt = 0;
-        for (var i = 0; i < DS_PA_PLATFORMS.length; i++) {
-            if (DS_PA_PLATFORMS[i][4] === cat.id) {
-                list.push(DS_PA_PLATFORMS[i]);
-                if (DS_PA_PLATFORMS[i][3]) liveCnt++;
-            }
-        }
-        if (!list.length) continue;
-        h += '<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:' + (c ? '18px' : '0') + ';">'
-            + '<span style="font-size:13px;font-weight:600;color:var(--text);">' + dsEsc(cat.name) + '</span>'
-            + '<span style="font-size:12px;color:var(--text-3);">' + list.length + ' 个平台</span>'
-            + '<span style="font-size:12px;color:var(--text-3);">· 其中 ' + liveCnt + ' 个已接自动发布</span></div>';
-        for (var k = 0; k < list.length; k++) { h += dsPaCard(list[k], list[k][3]); }
+  }
+  function pName(code) { var m = pMeta(code); return m ? m[1] : code; }
+  function pIcon(code) {
+    var m = pMeta(code);
+    var ch = String(pName(code)).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
+    if (m && m[2]) {
+      /* 图标加载失败时退回首字色块，不留裂图 */
+      return '<div class="ds-acc-icon" data-fb="' + esc(ch) + '">'
+        + '<img src="' + IMG_BASE + m[2] + '" alt="" loading="lazy" onerror="this.parentNode.textContent=this.parentNode.getAttribute(\'data-fb\');"></div>';
     }
-    box.innerHTML = h;
-    _dsUpdateFailCount();
-}
-function dsPaCard(item, live) {
-    var code = item[0], name = item[1];
-    var blocked = dsIsBlocked(code);
-    var accs = DS_PA_BYPLAT[code] || [];
-    var validCnt = 0;
-    for (var v = 0; v < accs.length; v++) { if (accs[v].loginState === 'VALID') validCnt++; }
-    var sub = accs.length
-        ? (accs.length + ' 个账号' + (validCnt ? (' · ' + validCnt + ' 个登录中') : ' · 均需重新扫码'))
-        : (live ? '未绑定 · 审核通过后会跳过该平台' : '未绑定 · 可扫码绑定个人账号');
-    /* 2026-10-10：把「账号绑定状态」和「发布通道状态」拆成两个标签。
-       以前只有一个分组标题体现"已接入"，绑了账号但没有发布通道的平台（唯品会/知乎/微博…）
-       仍归在"接入中"组，用户以为"绑定没生效"——两个维度必须各自可见。 */
-    var bindTag = accs.length
-        ? '<span class="tag tag-green">✅ 已绑定 ' + accs.length + ' 个账号</span>'
-        : '<span class="tag" style="background:var(--surface-2);color:var(--text-3);">未绑定账号</span>';
-    var chanTag = live
-        ? '<span class="tag tag-green">✅ 已接入自动发布</span>'
-        : '<span class="tag" style="background:#fef9c3;color:#ca8a04;">🔜 发布通道接入中</span>';
-    var h = '<div class="platform-card" style="flex-direction:column;align-items:stretch;gap:10px;">'
-        + '<div class="p-info">' + dsIcon(dsPaItem(code))
-        + '<div style="min-width:0;"><div class="p-name">' + dsEsc(name) + '</div>'
-        + '<div class="p-desc">' + sub + '</div>'
-        + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">' + bindTag + chanTag
-        + (blocked ? '<span class="tag" style="background:#fee2e2;color:#dc2626;">\ud83d\udeab \u65e0\u626b\u7801\u5165\u53e3</span>' : '') + '</div>'
-        + '</div></div>';
-    if (accs.length) {
-        h += '<div style="border-top:1px dashed var(--border);padding-top:8px;display:flex;flex-direction:column;gap:8px;">';
-        for (var k = 0; k < accs.length; k++) {
-            var a = accs[k];
-            var valid = a.loginState === 'VALID';
-            h += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:var(--bg);border:1px solid #f4f4f5;border-radius:8px;padding:8px 10px;">'
-                + '<div style="min-width:0;">'
-                + '<div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
-                + dsEsc(a.accountName || '未命名账号')
-                + (valid ? '<span class="tag tag-green">已登录·保持中</span>' : '<span class="tag tag-red">登录态过期</span>')
-                + '</div>'
-                + '<div style="font-size:11px;color:var(--text-3);margin-top:3px;">最近活跃 '
-                + dsEsc(dsShort(dsFmt(a.lastActiveAt) || '—', 16)) + (valid ? '' : ' · 需重新扫码') + '</div></div>'
-                + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;">'
-                + (blocked
-                    ? '<span style="color:var(--text-3);cursor:not-allowed;">\u65e0\u6cd5\u626b\u7801</span>'
-                    : '<span class="link" onclick="dsScanBind(\'' + code + '\',\'' + dsEsc(a.accountKey || 'default') + '\')">\u91cd\u65b0\u626b\u7801</span>')
-                + '<span class="link danger" onclick="dsUnbind(' + a.id + ')">解绑</span>'
-                + '</div></div>';
+    return '<div class="ds-acc-icon">' + esc(ch) + '</div>';
+  }
+
+  /* ========================= 接口封装 ========================= */
+  function paApi(method, url, body, cb, errCb) {
+    var opts = { method: method, headers: {}, credentials: 'same-origin' };
+    if (body !== null && body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    fetch(url, opts).then(function (r) {
+      var ct = (r.headers.get('content-type') || '');
+      if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
+        modal('登录已过期，请重新登录',
+          '<div>页面会话已失效，本次操作没有生效。</div>'
+          + '<div class="ds-warn">正在自动跳转登录页，登录后可继续绑定平台账号。</div>',
+          '<button type="button" class="ds-btn primary" data-ds-act="relogin">立即重新登录</button>');
+        setTimeout(function () { location.href = '/merchant/login'; }, 2500);
+        return null;
+      }
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
+      if (j.success === false) {
+        var msg = j.message || j.error || '请求失败';
+        if (errCb) errCb(j); else status(msg, 'err');
+        return;
+      }
+      if (cb) cb(j);
+    }).catch(function (e) { status('网络错误：' + e.message, 'err'); if (errCb) errCb(null); });
+  }
+  function aiApi(method, url, body, cb, errCb) {
+    var opts = { method: method, headers: {}, credentials: 'same-origin' };
+    if (body !== null && body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    fetch(url, opts).then(function (r) {
+      var ct = (r.headers.get('content-type') || '');
+      if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
+        status('登录已过期，请重新登录', 'err');
+        setTimeout(function () { location.href = '/merchant/login'; }, 2000);
+        return null;
+      }
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
+      if (j.success === false) {
+        var msg = j.message || j.error || '请求失败';
+        if (errCb) errCb(j); else status(msg, 'err');
+        return;
+      }
+      if (cb) cb(j);
+    }).catch(function (e) { status('网络错误：' + e.message, 'err'); if (errCb) errCb(null); });
+  }
+
+  /* ========================= 账号维度统计 ========================= */
+  function accStat() {
+    var valid = 0, expired = 0, unbound = 0, total = DS.accounts.length;
+    for (var i = 0; i < DS.accounts.length; i++) {
+      var a = DS.accounts[i];
+      if (a.status !== 'ACTIVE') { unbound++; continue; }
+      if (a.loginState === 'VALID') valid++; else expired++;
+    }
+    return { valid: valid, expired: expired, unbound: unbound, total: total };
+  }
+  function accsOf(code) {
+    var out = [];
+    for (var i = 0; i < DS.accounts.length; i++) if (DS.accounts[i].platform === code) out.push(DS.accounts[i]);
+    return out;
+  }
+
+  /* ========================= 台账维度统计 ========================= */
+  function taskStat() {
+    var ok = 0, skip = 0, fail = 0, pend = 0;
+    for (var i = 0; i < DS.tasks.length; i++) {
+      var s = String(DS.tasks[i].status || '').toUpperCase();
+      if (s === 'PUBLISHED' || s === 'SUCCESS') ok++;
+      else if (s === 'SKIPPED') skip++;
+      else if (s === 'FAILED') fail++;
+      else pend++;
+    }
+    return { ok: ok, skip: skip, fail: fail, pend: pend, all: DS.tasks.length };
+  }
+  /* 可补发：后端单条重试支持 FAILED / SKIPPED / UPLOADING */
+  function canRetry(t) {
+    var s = String(t.status || '').toUpperCase();
+    return s === 'FAILED' || s === 'SKIPPED' || s === 'UPLOADING';
+  }
+  function taskMeta(st) {
+    var s = String(st || '').toUpperCase();
+    if (s === 'PUBLISHED' || s === 'SUCCESS') return { label: '已发布', cls: 'ok', dot: 'ok' };
+    if (s === 'SKIPPED') return { label: '已跳过', cls: 'skip', dot: 'skip' };
+    if (s === 'FAILED') return { label: '发布失败', cls: 'err', dot: 'err' };
+    if (s === 'PENDING' || s === 'UPLOADING') return { label: '发布中', cls: 'info', dot: 'skip' };
+    return { label: '待发布', cls: 'gray', dot: 'skip' };
+  }
+
+  /* ========================= 失败原因归类 =========================
+     后端 result 文本是自由文本，这里按关键词归类，好让「待你处理」给出对症动作 */
+  function reasonKind(t) {
+    var r = String(t.result || '');
+    if (!r) return 'none';
+    if (/未绑定个人账号|未绑定账号|请先在分发页扫码绑定/.test(r)) return 'nobind';
+    if (/浏览器未登录|未登录/.test(r)) return 'nologin';
+    if (/token|授权|失效/.test(r)) return 'token';
+    if (/过期|已清理|历史台账/.test(r)) return 'expired';
+    return 'other';
+  }
+  var REASON_TEXT = {
+    nobind: '这个平台还没绑个人账号，AI 发了也发不出去',
+    nologin: '服务端浏览器没有登录这个平台，发布时直接跳过了',
+    token: '平台授权失效了，需要重新扫码登录',
+    expired: '这条是很久以前的记录，内容或平台通道已经失效',
+    other: '发布没能完成',
+    none: ''
+  };
+
+  /* ========================= 四格概览 ========================= */
+  function renderKpis() {
+    var a = accStat(), t = taskStat();
+    var items = [
+      { k: 'valid', c: 'var(--success,#17a673)', n: a.valid, t: '登录状态正常', s: '可以正常发布' },
+      { k: 'expired', c: 'var(--warning,#e8a33d)', n: a.expired, t: '登录已过期', s: '需重新扫码' },
+      { k: 'ok', c: 'var(--success,#17a673)', n: t.ok, t: '已成功发出', s: '共 ' + t.all + ' 条记录' },
+      { k: 'skip', c: 'var(--danger,#e05252)', n: t.skip + t.fail, t: '没发出去', s: '跳过或失败' }
+    ];
+    var h = '';
+    for (var i = 0; i < items.length; i++) {
+      var x = items[i];
+      h += '<button type="button" class="ds-kpi" style="--kc:' + x.c + '" data-ds-act="kpi" data-ds-k="' + x.k + '">'
+        + '<div class="ds-kpi-n">' + esc(String(x.n)) + '</div>'
+        + '<div class="ds-kpi-t">' + esc(x.t) + '</div>'
+        + '<div class="ds-kpi-s">' + esc(x.s) + '</div></button>';
+    }
+    set('dsKpis', h);
+  }
+
+  /* ========================= 待你处理 ========================= */
+  function renderTodo() {
+    var items = [];
+    var a = accStat();
+
+    /* 1) 登录态过期：这是「发不出去」的头号原因 */
+    if (a.expired > 0) {
+      var firstExpired = null;
+      for (var i = 0; i < DS.accounts.length; i++) {
+        if (DS.accounts[i].status === 'ACTIVE' && DS.accounts[i].loginState !== 'VALID') { firstExpired = DS.accounts[i]; break; }
+      }
+      items.push({
+        t: '有 ' + a.expired + ' 个平台账号登录已过期，发内容会被跳过',
+        s: '连续 7 天没运行过的登录态会自动失效，需要重新扫码一次。',
+        ops: '<button type="button" class="ds-btn sm primary" data-ds-act="pick-acc" data-ds-code="' + esc(firstExpired ? firstExpired.platform : '') + '">去重新扫码</button>'
+             + '<button type="button" class="ds-btn sm" data-ds-act="go" data-ds-href="/merchant/platform-accounts">账号管理页</button>'
+      });
+    }
+
+    /* 2) 完全没有账号 */
+    if (a.total === 0) {
+      items.push({
+        t: '还没有绑定任何平台账号',
+        s: '绑一个账号，AI 才能把审核通过的内容发出去。',
+        ops: '<button type="button" class="ds-btn sm primary" data-ds-act="tab" data-ds-v="accounts">去绑定账号</button>'
+      });
+    }
+
+    /* 3) 因缺账号而跳过的发布任务 */
+    var nobind = 0, nologin = 0, other = 0;
+    for (var t = 0; t < DS.tasks.length; t++) {
+      if (!canRetry(DS.tasks[t])) continue;
+      var k = reasonKind(DS.tasks[t]);
+      if (k === 'nobind') nobind++;
+      else if (k === 'nologin') nologin++;
+      else other++;
+    }
+    if (nobind > 0) {
+      items.push({
+        t: '有 ' + nobind + ' 条内容因为平台没绑账号而没发出去',
+        s: '先把对应平台绑上账号，这些内容就能重新发。',
+        ops: '<button type="button" class="ds-btn sm primary" data-ds-act="tab" data-ds-v="accounts">去绑账号</button>'
+             + '<button type="button" class="ds-btn sm" data-ds-act="kpi" data-ds-k="skip">看这些记录</button>'
+      });
+    }
+    if (nologin > 0) {
+      items.push({
+        t: '有 ' + nologin + ' 条内容因为服务端浏览器没登录而跳过',
+        s: '这类要重试才有效：补完登录态后点「重新发」即可。',
+        ops: '<button type="button" class="ds-btn sm primary" data-ds-act="kpi" data-ds-k="skip">去看并重发</button>'
+      });
+    }
+
+    /* 4) 有可重试的记录 */
+    var retryable = 0;
+    for (var r = 0; r < DS.tasks.length; r++) if (canRetry(DS.tasks[r])) retryable++;
+    if (retryable > 0 && nobind === 0 && nologin === 0) {
+      items.push({
+        t: '有 ' + retryable + ' 条发布记录没成功，可以重发',
+        s: '点开任意一条查看原因，处理完再重新发。',
+        ops: '<button type="button" class="ds-btn sm primary" data-ds-act="kpi" data-ds-k="skip">去看</button>'
+      });
+    }
+
+    if (!items.length) {
+      set('dsTodo', '<div class="ds-todo"><div class="ds-todo-h"><i class="fas fa-circle-check" style="color:var(--success,#17a673)"></i> 一切正常，没有要你操心的事</div>'
+        + '<div style="font-size:12px;color:var(--text-3);line-height:1.7;">'
+        + (DS.accounts.length ? '平台账号登录态都是好的，发布记录也没有失败的。' : '还没有账号。点右上角「绑定平台账号」开始。')
+        + '</div></div>');
+      return;
+    }
+    var h = '<div class="ds-todo"><div class="ds-todo-h"><i class="fas fa-bell"></i> 待你处理 · ' + items.length + ' 件</div>';
+    for (var q = 0; q < items.length; q++) {
+      h += '<div class="ds-todo-i"><div class="ds-todo-tx">'
+        + '<div class="ds-todo-t">' + esc(items[q].t) + '</div>'
+        + '<div class="ds-todo-s">' + esc(items[q].s) + '</div></div>'
+        + '<div class="ds-todo-ops">' + items[q].ops + '</div></div>';
+    }
+    set('dsTodo', h + '</div>');
+  }
+
+  /* ========================= 平台账号视图 ========================= */
+  function renderAccChips() {
+    var a = accStat();
+    var c = [
+      { v: 'ALL', t: '全部平台 ' + PLATFORMS.length },
+      { v: 'VALID', t: '登录正常 ' + a.valid },
+      { v: 'EXPIRED', t: '需重扫 ' + a.expired },
+      { v: 'UNBOUND', t: '未绑定 ' + a.unbound }
+    ];
+    var h = '';
+    for (var i = 0; i < c.length; i++) {
+      h += '<button type="button" class="ds-chip' + (DS.accFilter === c[i].v ? ' on' : '') + '" data-ds-act="acc-filter" data-ds-v="' + c[i].v + '">' + esc(c[i].t) + '</button>';
+    }
+    set('dsAccChips', h);
+  }
+
+  function renderAccounts() {
+    var kw = String((el('dsAccSearch') && el('dsAccSearch').value) || '').trim().toLowerCase();
+    var h = '';
+    var shown = 0;
+    for (var c = 0; c < CATS.length; c++) {
+      var cat = CATS[c];
+      var block = '';
+      var liveCnt = 0, cnt = 0;
+      for (var i = 0; i < PLATFORMS.length; i++) {
+        var code = PLATFORMS[i][0], name = PLATFORMS[i][1], live = PLATFORMS[i][3];
+        if (PLATFORMS[i][4] !== cat.id) continue;
+        if (kw && name.toLowerCase().indexOf(kw) < 0 && code.toLowerCase().indexOf(kw) < 0) continue;
+        cnt++;
+        if (live) liveCnt++;
+        var accs = accsOf(code);
+        var valid = 0, expired = 0, unbound = 0;
+        for (var v = 0; v < accs.length; v++) {
+          if (accs[v].status !== 'ACTIVE') unbound++;
+          else if (accs[v].loginState === 'VALID') valid++;
+          else expired++;
         }
-        h += '</div>'
-            + (blocked
-                ? '<button class="btn btn-sm" style="border-style:dashed;color:var(--text-3);width:100%;cursor:not-allowed;" onclick="dsNoScanTip(\'' + dsEsc(name) + '\')">\uff0b \u65b0\u589e\u8d26\u53f7\uff08\u65e0\u626b\u7801\u5165\u53e3\uff09</button>'
-                : '<button class="btn btn-sm" style="border-style:dashed;color:var(--text-2);width:100%;" onclick="dsAddAccount(\'' + code + '\')">\uff0b \u65b0\u589e\u8d26\u53f7</button>');
+        if (DS.accFilter === 'VALID' && valid === 0) continue;
+        if (DS.accFilter === 'EXPIRED' && expired === 0) continue;
+        if (DS.accFilter === 'UNBOUND' && unbound === 0 && accs.length === 0) continue;
+        shown++;
+        block += accCard(code, name, live, accs, valid, expired, unbound);
+      }
+      if (!block) continue;
+      h += '<div class="ds-group-h"><span class="ds-group-n">' + esc(cat.name) + '</span>'
+        + '<span class="ds-group-c">' + cnt + ' 个平台 · ' + liveCnt + ' 个已接自动发布</span></div>';
+      h += block;
+    }
+    if (!shown) {
+      set('dsAccounts', '<div class="ds-empty" style="grid-column:1/-1;"><b>没有匹配的平台</b>换个筛选条件或清空搜索词试试。</div>');
+      return;
+    }
+    set('dsAccounts', h);
+  }
+
+  function accCard(code, name, live, accs, valid, expired, unbound) {
+    var sub;
+    if (!accs.length) {
+      sub = live ? '还没绑账号 · 绑了之后发布就不会跳过它' : '还没绑账号';
+    } else if (valid > 0) {
+      sub = accs.length + ' 个账号 · ' + valid + ' 个登录正常';
     } else {
-        h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
-            + '<span class="tag" style="background:var(--surface-2);color:var(--text-3);">未绑定</span>'
-            + (blocked
-                ? '<button class="btn btn-sm" style="background:var(--surface-2);color:var(--text-3);cursor:not-allowed;" onclick="dsNoScanTip(\'' + dsEsc(name) + '\')">\u65e0\u626b\u7801\u5165\u53e3</button>'
-                : '<button class="btn btn-primary btn-sm" onclick="dsAddAccount(\'' + code + '\')">\u7ed1\u5b9a\u8d26\u53f7</button>') + '</div>';
+      sub = accs.length + ' 个账号 · 全部需要重新扫码';
+    }
+    var tags = '';
+    if (accs.length) {
+      tags += '<span class="ds-badge ok">已绑 ' + accs.length + ' 个</span>';
+    } else {
+      tags += '<span class="ds-badge gray">未绑定</span>';
+    }
+    if (valid > 0) tags += '<span class="ds-badge ok">' + valid + ' 个登录正常</span>';
+    if (expired > 0) tags += '<span class="ds-badge skip">' + expired + ' 个需重扫</span>';
+    if (unbound > 0) tags += '<span class="ds-badge gray">' + unbound + ' 个已解绑</span>';
+    tags += live
+      ? '<span class="ds-badge accent">已接自动发布</span>'
+      : '<span class="ds-badge info">发布通道接入中</span>';
+
+    var h = '<div class="ds-acc' + (DS.selAcc === code ? ' on' : '') + '" data-ds-act="pick-acc" data-ds-code="' + esc(code) + '" role="button" tabindex="0" aria-pressed="' + (DS.selAcc === code ? 'true' : 'false') + '">'
+      + '<div class="ds-acc-h">' + pIcon(code)
+      + '<div style="min-width:0;"><div class="ds-acc-n">' + esc(name) + '</div>'
+      + '<div class="ds-acc-d">' + esc(sub) + '</div></div></div>'
+      + '<div class="ds-acc-tags">' + tags + '</div>';
+
+    if (accs.length) {
+      h += '<div class="ds-acc-list">';
+      for (var k = 0; k < accs.length; k++) {
+        var a = accs[k];
+        var isValid = a.loginState === 'VALID';
+        h += '<div class="ds-acc-item"><div style="min-width:0;">'
+          + '<div class="ds-acc-in">' + esc(a.accountName || '未命名账号')
+          + (isValid ? '<span class="ds-badge ok">登录正常</span>' : '<span class="ds-badge skip">需重新扫码</span>') + '</div>'
+          + '<div class="ds-acc-im">最近活跃 ' + esc(fmt(a.lastActiveAt) || '—') + '</div></div>'
+          + '<div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">'
+          + '<button type="button" class="ds-btn sm" data-ds-act="rescan" data-ds-code="' + esc(code) + '" data-ds-key="' + esc(a.accountKey || 'default') + '">重新扫码</button>'
+          + '<button type="button" class="ds-btn sm danger" data-ds-act="unbind" data-ds-id="' + a.id + '">解绑</button>'
+          + '</div></div>';
+      }
+      h += '</div>';
+      h += '<div class="ds-acc-ops"><button type="button" class="ds-btn sm dashed" data-ds-act="add-acc" data-ds-code="' + esc(code) + '">＋ 再加一个账号</button></div>';
+    } else {
+      h += '<div class="ds-acc-ops"><button type="button" class="ds-btn sm primary" data-ds-act="add-acc" data-ds-code="' + esc(code) + '">扫码绑定账号</button></div>';
     }
     h += '</div>';
     return h;
+  }
+
+  /* ========================= 台账视图 ========================= */
+  function renderLedChips() {
+    var t = taskStat();
+    var c = [
+      { v: 'ALL', t: '全部 ' + t.all },
+      { v: 'PUBLISHED', t: '已发出 ' + t.ok },
+      { v: 'SKIPPED', t: '已跳过 ' + t.skip },
+      { v: 'FAILED', t: '失败 ' + t.fail },
+      { v: 'PENDING', t: '发布中 ' + t.pend }
+    ];
+    var h = '';
+    for (var i = 0; i < c.length; i++) {
+      h += '<button type="button" class="ds-chip' + (DS.ledFilter === c[i].v ? ' on' : '') + '" data-ds-act="led-filter" data-ds-v="' + c[i].v + '">' + esc(c[i].t) + '</button>';
+    }
+    set('dsLedgerChips', h);
+  }
+
+  function renderLedger() {
+    var list = [];
+    for (var i = 0; i < DS.tasks.length; i++) {
+      var t = DS.tasks[i];
+      if (DS.ledFilter === 'ALL') { list.push(t); continue; }
+      var s = String(t.status || '').toUpperCase();
+      if (DS.ledFilter === 'PUBLISHED' && !(s === 'PUBLISHED' || s === 'SUCCESS')) continue;
+      if (DS.ledFilter === 'SKIPPED' && s !== 'SKIPPED') continue;
+      if (DS.ledFilter === 'FAILED' && s !== 'FAILED') continue;
+      if (DS.ledFilter === 'PENDING' && !(s === 'PENDING' || s === 'UPLOADING')) continue;
+      list.push(t);
+    }
+    set('dsLedgerSub', '共 ' + list.length + ' 条' + (list.length < DS.tasks.length ? '（已筛选，总 ' + DS.tasks.length + ' 条）' : ''));
+
+    if (!list.length) {
+      set('dsLedger', '<div class="ds-empty"><b>这个筛选下没有记录</b>'
+        + (DS.tasks.length ? '换个筛选看看。' : 'AI 每发一次内容都会记在这里，第一次发布后就会出现。') + '</div>');
+      return;
+    }
+    var h = '';
+    for (var k = 0; k < list.length && k < 60; k++) {
+      var t = list[k];
+      var m = taskMeta(t.status);
+      var kind = reasonKind(t);
+      var r = String(t.result || '');
+      /* 失败原因太长时只显示尾部——历史台账前面常带 [2026-12-02 常驻前清理] 这类前缀 */
+      var showR = r.length > 120 ? ('…' + r.slice(-120)) : r;
+      var ops = '';
+      if (t.videoUrl) ops += '<a class="ds-btn sm" href="' + esc(t.videoUrl) + '" target="_blank">看视频</a>';
+      ops += '<button type="button" class="ds-btn sm" data-ds-act="pick-task" data-ds-id="' + t.id + '">详情</button>';
+      if (canRetry(t)) ops += '<button type="button" class="ds-btn sm" data-ds-act="retry" data-ds-id="' + t.id + '">重新发</button>';
+
+      h += '<div class="ds-row' + (String(DS.selTask) === String(t.id) ? ' on' : '') + '">'
+        + '<span class="ds-row-dot ' + m.dot + '"></span>'
+        + '<div class="ds-row-body">'
+        + '<div class="ds-row-t">' + esc(t.title || '(无标题)') + '</div>'
+        + '<div class="ds-row-m"><span class="ds-badge ' + m.cls + '">' + m.label + '</span>'
+        + '<span>' + esc(t.platform || '未知平台') + '</span>'
+        + '<span>' + esc(fmt(t.createdAt)) + '（' + esc(ago(t.createdAt)) + '）</span>'
+        + (t.taskId ? '<span>' + esc(t.taskId) + '</span>' : '')
+        + '</div>'
+        + (showR ? '<div class="ds-row-r' + (m.dot === 'err' ? ' err' : '') + '">' + esc(showR) + '</div>' : '')
+        + '</div>'
+        + '<div class="ds-row-ops">' + ops + '</div></div>';
+    }
+    if (list.length > 60) {
+      h += '<div class="ds-empty" style="padding:12px;">只显示最近 60 条，接口最多返回 100 条。</div>';
+    }
+    set('dsLedger', h);
+  }
+
+  /* ========================= 右侧详情 ========================= */
+  function renderDetail() {
+    /* 优先显示选中的台账，否则显示选中的平台账号 */
+    if (DS.selTask) {
+      var t = null;
+      for (var i = 0; i < DS.tasks.length; i++) if (String(DS.tasks[i].id) === String(DS.selTask)) t = DS.tasks[i];
+      if (t) { renderTaskDetail(t); return; }
+      DS.selTask = null;
+    }
+    if (DS.selAcc) {
+      var m = pMeta(DS.selAcc);
+      var accs = accsOf(DS.selAcc);
+      var valid = 0, expired = 0;
+      for (var v = 0; v < accs.length; v++) {
+        if (accs[v].status !== 'ACTIVE') continue;
+        if (accs[v].loginState === 'VALID') valid++; else expired++;
+      }
+      var live = m ? m[3] : 0;
+      var h = '<div class="ds-d-kv">'
+        + '<dt>平台</dt><dd>' + esc(m ? m[1] : DS.selAcc) + '</dd>'
+        + '<dt>已绑账号</dt><dd>' + accs.length + ' 个</dd>'
+        + '<dt>登录正常</dt><dd>' + valid + ' 个</dd>'
+        + '<dt>需重扫</dt><dd>' + expired + ' 个</dd>'
+        + '<dt>发布通道</dt><dd>' + (live ? '已接自动发布' : '接入中，暂不会自动发') + '</dd>'
+        + '</div>';
+      h += '<div class="ds-d-sec"><div class="ds-d-sec-t">下一步</div>';
+      if (!accs.length) {
+        h += '<div class="ds-d-note warn">这个平台还没绑账号，AI 发内容时会直接跳过它。</div>'
+          + '<div class="ds-d-ops"><button type="button" class="ds-btn sm primary" data-ds-act="add-acc" data-ds-code="' + esc(DS.selAcc) + '">扫码绑定账号</button></div>';
+      } else if (expired > 0) {
+        h += '<div class="ds-d-note warn">有 ' + expired + ' 个账号登录已过期，发布时会被跳过。重新扫码即可恢复。</div>'
+          + '<div class="ds-d-ops"><button type="button" class="ds-btn sm primary" data-ds-act="rescan" data-ds-code="' + esc(DS.selAcc) + '" data-ds-key="' + esc(accs[0].accountKey || 'default') + '">重新扫码</button></div>';
+      } else {
+        h += '<div class="ds-d-note ok">这个平台的账号都还能正常发布。</div>';
+      }
+      h += '</div>';
+      set('dsDetail', h);
+      return;
+    }
+    set('dsDetail', '<div class="ds-empty"><b>还没选东西</b>'
+      + '点左边任意一个平台看它的账号情况，或点一条发布记录看当时发生了什么。</div>');
+  }
+
+  function renderTaskDetail(t) {
+    var m = taskMeta(t.status);
+    var kind = reasonKind(t);
+    var h = '<div class="ds-d-kv">'
+      + '<dt>标题</dt><dd>' + esc(t.title || '(无标题)') + '</dd>'
+      + '<dt>平台</dt><dd>' + esc(t.platform || '未知') + '</dd>'
+      + '<dt>状态</dt><dd><span class="ds-badge ' + m.cls + '">' + m.label + '</span></dd>'
+      + '<dt>时间</dt><dd>' + esc(fmt(t.createdAt)) + '</dd>'
+      + (t.taskId ? '<dt>内容编号</dt><dd>' + esc(t.taskId) + '</dd>' : '')
+      + '</div>';
+    h += '<div class="ds-d-sec"><div class="ds-d-sec-t">当时发生了什么</div>';
+    if (t.result) {
+      h += '<div class="ds-d-note' + (m.dot === 'err' ? ' err' : (m.dot === 'skip' ? ' warn' : '')) + '">' + esc(REASON_TEXT[kind] || '') + '</div>'
+        + '<pre>' + esc(t.result) + '</pre>';
+    } else {
+      h += '<div class="ds-d-note">没有返回信息。</div>';
+    }
+    h += '<div class="ds-d-ops">';
+    if (t.videoUrl) h += '<a class="ds-btn sm" href="' + esc(t.videoUrl) + '" target="_blank">看视频</a>';
+    h += '<button type="button" class="ds-btn sm" data-ds-act="go" data-ds-href="/merchant/ai/pipeline?tab=pipeline">去创作流水线看内容</button>';
+    if (canRetry(t)) h += '<button type="button" class="ds-btn sm primary" data-ds-act="retry" data-ds-id="' + t.id + '">重新发一次</button>';
+    h += '</div></div>';
+    set('dsDetail', h);
+  }
+
+  /* ========================= 加载 ========================= */
+  function renderAll() {
+    renderKpis();
+    renderTodo();
+    renderAccChips();
+    renderAccounts();
+    renderLedChips();
+    renderLedger();
+    renderDetail();
+  }
+
+  function load(msg) {
+    paApi('GET', PA_API, null, function (d) {
+      DS.accounts = (d && d.list) ? d.list : [];
+      DS._byPlat = {};
+      for (var li = 0; li < DS.accounts.length; li++) {
+        var la = DS.accounts[li];
+        if (la.status !== 'ACTIVE') continue;
+        if (!DS._byPlat[la.platform]) DS._byPlat[la.platform] = [];
+        DS._byPlat[la.platform].push(la);
+      }
+      aiApi('GET', AI_API + '/publish-tasks', null, function (j) {
+        DS.tasks = (j && j.data) ? j.data : [];
+        renderAll();
+        if (msg) status(msg, 'ok');
+        else {
+          var a = accStat(), t = taskStat();
+          status('已更新 · ' + a.total + ' 个平台账号（' + a.valid + ' 个登录正常 / ' + a.expired + ' 个需重扫）'
+            + ' · ' + t.all + ' 条发布记录（' + t.ok + ' 条已发出）', 'ok');
+        }
+      }, function () {
+        DS.tasks = [];
+        renderAll();
+        if (msg) status(msg, 'ok');
+      });
+    }, function () {
+      DS.accounts = [];
+      renderAll();
+    });
+  }
+
+  /* ========================= 切换页内视图 ========================= */
+  function switchTab(v) {
+    DS.tab = v;
+    /* 详情面板跟随当前页签：看账号时显示平台详情，看台账时显示记录详情 */
+    if (v === 'accounts') DS.selTask = null;
+    else if (!DS.selAcc && DS.tasks.length) {
+      /* 进入台账时默认落在第一条有问题的记录上——那才是用户最该看的 */
+      for (var i = 0; i < DS.tasks.length; i++) {
+        if (canRetry(DS.tasks[i])) { DS.selTask = DS.tasks[i].id; break; }
+      }
+      if (!DS.selTask) DS.selTask = DS.tasks[0].id;
+    }
+    /* 注意：这里只能改 style.display，不能用 set()（set 是写 innerHTML，
+       会把面板内容整个替换掉，里面 id 元素随之消失，后续渲染就找不到目标） */
+    var pa = el('dsPaneAccounts'), pl = el('dsPaneLedger');
+    if (pa) pa.style.display = (v === 'accounts') ? '' : 'none';
+    if (pl) pl.style.display = (v === 'ledger') ? '' : 'none';
+    var tabs = document.querySelectorAll('#dsRoot .ds-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].className = 'ds-tab' + (tabs[i].getAttribute('data-ds-v') === v ? ' on' : '');
+      tabs[i].setAttribute('aria-selected', tabs[i].getAttribute('data-ds-v') === v ? 'true' : 'false');
+    }
+    renderDetail();
+  }
+
+  /* ========================= 重发单条 ========================= */
+  function openRetry(id) {
+    var t = null;
+    for (var i = 0; i < DS.tasks.length; i++) if (String(DS.tasks[i].id) === String(id)) t = DS.tasks[i];
+    if (!t) return;
+    var kind = reasonKind(t);
+    var advice = '';
+    if (kind === 'nobind') {
+      advice = '<div class="ds-err">这个平台还没绑账号，现在重发还是会被跳过。<br>建议先去「平台账号」页扫码绑定，再回来重发。</div>';
+    } else if (kind === 'nologin') {
+      advice = '<div class="ds-warn">上次是因为服务端浏览器没登录这个平台而跳过的。<br>请确认服务端浏览器已登录后再重发。</div>';
+    } else if (kind === 'token') {
+      advice = '<div class="ds-warn">平台授权已失效，需要重新扫码登录后再重发。</div>';
+    }
+    modal('重新发一次？',
+      '<div>把「' + esc(short(t.title, 40)) + '」重新放回发布队列，发到 ' + esc(t.platform) + '。</div>'
+      + advice
+      + '<div class="ds-warn">重发只是把状态重置为待发布，ai-publisher 稍后会扫描执行，不会立刻发出去。</div>',
+      '<button type="button" class="ds-btn" data-ds-act="modal-close">先不发</button>'
+      + '<button type="button" class="ds-btn primary" data-ds-act="retry-confirm" data-ds-id="' + t.id + '">确认，重新发</button>');
+  }
+  function doRetry(id) {
+    modalClose();
+    status('正在把这条放回发布队列…', 'busy');
+    aiApi('POST', AI_API + '/publish-task/' + id + '/retry', null, function (d) {
+      status((d && d.message) || '已加入补发队列，ai-publisher 稍后会扫描执行', 'ok');
+      setTimeout(function () { load(); }, 900);
+    }, function (j) {
+      status((j && (j.message || j.error)) || '重发请求失败', 'err');
+    });
+  }
+
+  /* ========================= 解绑确认 ========================= */
+  function openUnbind(id) {
+    var a = null;
+    for (var i = 0; i < DS.accounts.length; i++) if (String(DS.accounts[i].id) === String(id)) a = DS.accounts[i];
+    if (!a) return;
+    var label = pName(a.platform) + ' · ' + (a.accountName || '未命名账号');
+    modal('解除绑定？',
+      '<div>解绑「' + esc(label) + '」。</div>'
+      + '<div class="ds-warn">解绑后 AI 发内容会跳过这个平台，需要重新扫码才能恢复。已发出去的内容不受影响。</div>',
+      '<button type="button" class="ds-btn" data-ds-act="modal-close">取消</button>'
+      + '<button type="button" class="ds-btn danger" data-ds-act="unbind-confirm" data-ds-id="' + a.id + '">确认解绑</button>');
+  }
+
+  /* ========================= 事件委托 ========================= */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-ds-act]') : null;
+    if (!t) return;
+    var a = t.getAttribute('data-ds-act');
+
+    if (a === 'tab') { switchTab(t.getAttribute('data-ds-v')); return; }
+    if (a === 'refresh') { load(); return; }
+    if (a === 'go') { var h = t.getAttribute('data-ds-href'); if (h) location.href = h; return; }
+    if (a === 'relogin') { location.href = '/merchant/login'; return; }
+    if (a === 'modal-close') { modalClose(); return; }
+
+    if (a === 'acc-filter') { DS.accFilter = t.getAttribute('data-ds-v'); renderAccChips(); renderAccounts(); return; }
+    if (a === 'led-filter') { DS.ledFilter = t.getAttribute('data-ds-v'); renderLedChips(); renderLedger(); return; }
+
+    if (a === 'pick-acc') {
+      /* 卡片本身与「重新扫码 / 解绑」按钮共存，点按钮时不要再触发选中 */
+      if (t.getAttribute('data-ds-code')) {
+        DS.selAcc = t.getAttribute('data-ds-code');
+        DS.selTask = null;
+        renderAccounts(); renderDetail();
+      }
+      return;
+    }
+    if (a === 'pick-task') { DS.selTask = Number(t.getAttribute('data-ds-id')); DS.selAcc = null; renderLedger(); renderDetail(); return; }
+
+    if (a === 'retry') { openRetry(t.getAttribute('data-ds-id')); return; }
+    if (a === 'retry-confirm') { doRetry(t.getAttribute('data-ds-id')); return; }
+    if (a === 'unbind') { openUnbind(t.getAttribute('data-ds-id')); return; }
+    if (a === 'unbind-confirm') {
+      var uid = t.getAttribute('data-ds-id');
+      modalClose();
+      status('正在解除绑定…', 'busy');
+      paApi('POST', PA_API + '/unbind', { id: Number(uid) }, function () {
+        status('已解绑，可以随时重新扫码绑定', 'ok');
+        load('已解绑，可以随时重新扫码绑定');
+      }, function (j) { status((j && (j.message || j.error)) || '解绑失败', 'err'); });
+      return;
+    }
+
+    if (a === 'kpi') {
+      var k = t.getAttribute('data-ds-k');
+      if (k === 'valid') { DS.accFilter = 'VALID'; switchTab('accounts'); renderAccChips(); renderAccounts(); }
+      else if (k === 'expired') { DS.accFilter = 'EXPIRED'; switchTab('accounts'); renderAccChips(); renderAccounts(); }
+      else if (k === 'ok') { DS.ledFilter = 'PUBLISHED'; switchTab('ledger'); renderLedChips(); renderLedger(); }
+      else if (k === 'skip') { DS.ledFilter = 'ALL'; switchTab('ledger'); renderLedChips(); renderLedger(); }
+      return;
+    }
+
+    if (a === 'add-acc') { dsAddAccount(t.getAttribute('data-ds-code')); return; }
+    if (a === 'rescan') { dsScanBind(t.getAttribute('data-ds-code'), t.getAttribute('data-ds-key')); return; }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { modalClose(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.getAttribute
+        && e.target.getAttribute('role') === 'button') {
+      e.preventDefault(); e.target.click();
+    }
+  });
+
+  var searchTimer = null;
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'dsAccSearch') {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () { renderAccounts(); }, 180);
+    }
+  });
+
+
+/* 轻量提示：新版所有提示都走常驻状态条，这里只用于扫码这类独立浮层场景 */
+function dsToast(msg) {
+  var b = document.getElementById('dsStatus');
+  if (b) {
+    b.className = 'ds-status';
+    b.innerHTML = '<i class="fas fa-circle-info"></i><span>' + esc(msg) + '</span>';
+    return;
+  }
+  alert(msg);
 }
-/* ===== 扫码绑定：服务端浏览器出二维码 → 手机 App 扫码 → 自动写绑定记录 =====
- * 同时提供 noVNC 远程桌面（可折叠），需要时可直接操作服务端浏览器切"扫码登录"tab */
-/* 「＋ 新增账号」：先让用户起个备注名，再生成一个独立的 accountKey 去扫码绑定。
- * accountKey 用时间戳+随机数生成（纯 ASCII），备注名单独存 accountName —— 两者分开，避免中文进路径。 */
+/* 独立提示弹窗（扫码链路专用，不走通用弹窗的 id，避免与主弹窗互相覆盖） */
+function dsNotice(title, bodyHtml, btnText, onOk) {
+  var old = document.getElementById('dsNoticeModal');
+  if (old) old.remove();
+  var wrap = document.createElement('div');
+  wrap.id = 'dsNoticeModal';
+  wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(10,28,30,.55);z-index:2400;display:flex;align-items:center;justify-content:center;';
+  wrap.innerHTML = '<div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;width:460px;max-width:94vw;box-shadow:0 20px 60px rgba(0,0,0,.25);">'
+    + '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:8px;">' + esc(title) + '</div>'
+    + '<div style="font-size:13px;color:var(--text-2);line-height:1.8;">' + bodyHtml + '</div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">'
+    + '<button id="dsNoticeOk" class="ds-btn primary" style="padding:8px 16px;border-radius:9px;border:1px solid var(--accent,#0E7A6B);background:var(--accent,#0E7A6B);color:#fff;font-size:13px;cursor:pointer;font-family:inherit;">'
+    + esc(btnText || '知道了') + '</button></div></div>';
+  document.body.appendChild(wrap);
+  var ok = document.getElementById('dsNoticeOk');
+  if (ok) ok.onclick = function () { wrap.remove(); if (onOk) onOk(); };
+  wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
+}
+
 function dsAddAccount(code) {
-    var m = dsPaMeta(code);
+    var m = pMeta(code);
     if (!m) return;
     /* 无扫码入口平台直接拦在这里，别再启动脚本白等一场 */
     if (dsIsBlocked(code)) { dsNoScanTip(m[1]); return; }
-    if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
-    var accs = DS_PA_BYPLAT[code] || [];
+    var accs = DS._byPlat[code] || [];
     var old = document.getElementById('dsAddModal');
     if (old) old.remove();
     var wrap = document.createElement('div');
     wrap.id = 'dsAddModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2100;display:flex;align-items:center;justify-content:center;';
     wrap.innerHTML = '<div style="background:var(--surface);border-radius:14px;padding:20px;width:430px;max-width:94vw;box-shadow:0 8px 30px rgba(0,0,0,.2);">'
-        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">为「' + dsEsc(m[1]) + '」新增账号</div>'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">为「' + esc(m[1]) + '」新增账号</div>'
         + '<div style="font-size:12px;color:var(--text-3);margin-bottom:12px;line-height:1.7;">该平台当前已绑 ' + accs.length + ' 个账号。<br>新账号会有自己独立的登录态，与已有账号互不影响。</div>'
         + '<input id="dsAddName" placeholder="账号备注名，如：门店号-城南" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font-size:13px;margin-bottom:12px;">'
         + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
@@ -566,33 +1196,64 @@ function dsAddAccount(code) {
     document.body.appendChild(wrap);
     setTimeout(function () { var i = document.getElementById('dsAddName'); if (i) i.focus(); }, 50);
 }
+
 function dsAddGo(code) {
     var inp = document.getElementById('dsAddName');
     var nm = inp ? (inp.value || '').trim() : '';
-    if (!nm) { showToast('请先填写账号备注名'); return; }
+    if (!nm) { dsToast('请先填写账号备注名'); return; }
     var key = 'a' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
     var mdl = document.getElementById('dsAddModal');
     if (mdl) mdl.remove();
     dsScanBind(code, key, nm);
 }
+
 function dsScanBind(code, accountKey, accountName) {
-    var m = dsPaMeta(code);
+    var m = pMeta(code);
     if (!m) return;
     /* 无扫码入口平台直接拦在这里，别再启动脚本白等一场 */
     if (dsIsBlocked(code)) { dsNoScanTip(m[1]); return; }
-    if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
     accountKey = accountKey || 'default';
     /* 2026-10-10 手机号登录模式：美团创作者平台这类登录页根本没有二维码，
        只有「手机号 + 短信验证码」。走独立弹窗先收手机号，再收验证码，不动扫码链路。 */
     if (dsIsPhoneLogin(code)) { dsShowPhoneModal(code, m[1], accountKey, accountName || ''); return; }
-    showToast('正在启动「' + m[1] + '」登录页…');
+    dsToast('正在打开「' + m[1] + '」登录页，二维码约 15~60 秒后出现…');
     var body = { platform: code, accountKey: accountKey };
     if (accountName) body.accountName = accountName;
-    dsPaApi('POST', DS_PA_API + '/scan-start', body, function (d) {
-        if (!d || d.success === false) { showToast((d && d.message) || '启动扫码失败'); return; }
+    paApi('POST', PA_API + '/scan-start', body, function (d) {
+        if (!d || d.success === false) { dsToast((d && d.message) || '启动扫码失败'); return; }
         dsShowScanModal(code, m[1], d.qrUrl, accountKey, accountName || '', dsIsPhoneLogin(code));
     });
 }
+
+function dsWaitPlaceholder(name) {
+    return '<div style="display:inline-flex;align-items:center;gap:6px;color:var(--accent-text,#0A5F54);font-weight:600;margin-bottom:6px;">'
+        + '<span style="width:8px;height:8px;border-radius:50%;background:var(--accent,#0E7A6B);display:inline-block;"></span>'
+        + '正在打开「' + esc(name) + '」登录页</div>'
+        + '<div style="font-size:11px;color:var(--text-3);">已等待 <b id="dsScanSec" style="color:var(--accent-text,#0A5F54);">0</b> 秒 · 通常需要 15~60 秒</div>'
+        + '<div style="width:160px;height:4px;background:var(--border,#e4e4e7);border-radius:99px;margin:10px auto 6px;overflow:hidden;">'
+        + '<div id="dsScanBar" style="height:100%;width:4%;background:var(--accent,#0E7A6B);border-radius:99px;transition:width 1s linear;"></div></div>'
+        + '<div id="dsWaitHint" style="font-size:11px;color:var(--text-3);">请勿关闭弹窗，二维码出现后会自动显示</div>';
+}
+
+function dsStartWaitClock() {
+    if (window._dsWaitTimer) clearInterval(window._dsWaitTimer);
+    var start = Date.now();
+    window._dsWaitTimer = setInterval(function () {
+        var modal = document.getElementById('dsScanModal');
+        var ph = document.getElementById('dsScanPh');
+        if (!modal || !ph || ph.dataset.locked === '1' || ph.style.display === 'none') {
+            clearInterval(window._dsWaitTimer); window._dsWaitTimer = null; return;
+        }
+        var sec = Math.floor((Date.now() - start) / 1000);
+        var el = document.getElementById('dsScanSec');
+        if (el) el.textContent = String(sec);
+        var bar = document.getElementById('dsScanBar');
+        if (bar) bar.style.width = Math.min(96, 4 + sec * 1.5) + '%';
+        var hint = document.getElementById('dsWaitHint');
+        if (hint && sec >= 60) hint.innerHTML = '<span style="color:#b45309;">超过 60 秒仍没出码？可展开下方远程桌面手动登录</span>';
+    }, 1000);
+}
+
 function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) {
     var old = document.getElementById('dsScanModal');
     if (old) old.remove();
@@ -604,13 +1265,13 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) 
     wrap.id = 'dsScanModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
     wrap.innerHTML = '<div style="background:var(--surface);border-radius:14px;padding:20px;width:1000px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">'
-        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + (accountName ? ' · ' + dsEsc(accountName) : '') + (phoneMode ? ' 手机号登录' : ' 扫码绑定') + '</div>'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + esc(name) + (accountName ? ' · ' + esc(accountName) : '') + (phoneMode ? ' 手机号登录' : ' 扫码绑定') + '</div>'
         + '<div style="font-size:12px;color:var(--text-3);margin-bottom:10px;">' + (phoneMode
             ? '服务端浏览器正在用你填写的手机号登录，验证码会发到该手机号'
-            : '用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录') + '</div>'
+            : '用手机「' + esc(name) + '」App 扫描下方二维码，并在手机上点确认登录') + '</div>'
         + '<div style="margin-bottom:10px;' + (phoneMode ? 'display:none;' : '') + '"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid var(--border);border-radius:10px;background:var(--surface);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
         + '<img id="dsScanImg" alt="二维码" style="width:240px;height:240px;object-fit:contain;display:none;">'
-        + '<div id="dsScanPh" style="font-size:12px;color:var(--text-3);text-align:center;line-height:1.7;padding:0 18px;">二维码生成中…<br><span style="font-size:11px;color:var(--text-3);">服务端正在打开登录页<br>通常需要 15~60 秒</span></div></div></div>'
+        + '<div id="dsScanPh" style="font-size:12px;color:var(--text-2);text-align:center;line-height:1.7;padding:0 18px;">' + dsWaitPlaceholder(name) + '</div></div></div>'
         /* 短信验证码窗口：平台（抖音最常见）风控要求短信验证时才由轮询显示出来。
            2026-10-10 新增——以前脚本点完「接收短信验证码」后干等一个没人写的文件，
            页面上也完全没有填码入口，用户只能眼睁睁等到超时。
@@ -619,18 +1280,18 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) 
            「重新发送」降为角落小号文字链，仅作没收到短信时的兜底。 */
         + '<div id="dsSmsBox" style="display:none;margin:0 auto 10px;max-width:310px;padding:14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;text-align:left;">'
         + '<div style="font-size:13px;font-weight:600;color:#b45309;margin-bottom:4px;">填写短信验证码</div>'
-        + '<div id="dsSmsTip" style="font-size:12px;color:var(--text-3);line-height:1.6;margin-bottom:10px;">' + dsEsc(name) + '已把验证码发到你的手机，查看短信后直接填写即可。</div>'
-        + '<input id="dsSmsInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center;" onkeydown="if(event.key===\'Enter\'){dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\');}">'
+        + '<div id="dsSmsTip" style="font-size:12px;color:var(--text-3);line-height:1.6;margin-bottom:10px;">' + esc(name) + '已把验证码发到你的手机，查看短信后直接填写即可。</div>'
+        + '<input id="dsSmsInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center;" onkeydown="if(event.key===\'Enter\'){dsSubmitSmsCode(\'' + code + '\',\'' + esc(accountKey || 'default') + '\');}">'
         + '<div style="display:flex;gap:8px;margin-top:10px;">'
-        + '<button id="dsSmsSubmit" class="btn btn-primary btn-sm" style="flex:1;" onclick="dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">提交并登录</button></div>'
+        + '<button id="dsSmsSubmit" class="btn btn-primary btn-sm" style="flex:1;" onclick="dsSubmitSmsCode(\'' + code + '\',\'' + esc(accountKey || 'default') + '\')">提交并登录</button></div>'
         + '<div id="dsSmsMsg" style="font-size:12px;margin-top:8px;color:var(--text-3);"></div>'
-        + '<div style="margin-top:6px;font-size:11px;color:var(--text-3);">没收到短信？<a href="javascript:void(0)" style="color:#2563eb;text-decoration:none;" onclick="dsResendSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">点此重新发送</a></div></div>'
+        + '<div style="margin-top:6px;font-size:11px;color:var(--text-3);">没收到短信？<a href="javascript:void(0)" style="color:#2563eb;text-decoration:none;" onclick="dsResendSmsCode(\'' + code + '\',\'' + esc(accountKey || 'default') + '\')">点此重新发送</a></div></div>'
         + '<details style="text-align:left;margin-bottom:10px;"><summary style="cursor:pointer;font-size:12px;color:#2563eb;">二维码没出来？展开远程桌面直接操作服务端浏览器</summary>'
         + '<div style="margin-top:8px;height:520px;background:#000;border-radius:10px;overflow:hidden;">'
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
         + '<div id="dsScanState" style="font-size:12px;color:var(--text-3);margin-bottom:10px;">已启动，等待扫码…</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;">'
-        + (phoneMode ? '' : '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">我已扫码完成</button>')
+        + (phoneMode ? '' : '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\',\'' + esc(accountKey || 'default') + '\')">我已扫码完成</button>')
         + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsScanModal\');if(m)m.remove();">关闭</button></div></div>';
     document.body.appendChild(wrap);
     // 图片加载失败（文件还没生成 / 不存在）时保持占位，别让用户对着一个空白框猜
@@ -639,7 +1300,7 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) 
         img0.onerror = function () {
             img0.style.display = 'none';
             var ph = document.getElementById('dsScanPh');
-            if (ph && !ph.dataset.locked) ph.innerHTML = '二维码生成中…<br><span style="font-size:11px;color:var(--text-3);">服务端正在打开登录页<br>通常需要 15~60 秒</span>';
+            if (ph && !ph.dataset.locked) ph.innerHTML = dsWaitPlaceholder(name);
         };
         img0.onload = function () {
             // 已进入短信验证阶段：二维码此时已失效，别让 onload 把图又显示回来盖住填码提示
@@ -651,9 +1312,10 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) 
             }
         };
     }
+    dsStartWaitClock();
     dsPollScan(code, name, qrUrl, accountKey || 'default');
 }
-/* 二维码占位区控制：locked 后不再被 onerror 覆盖（错误提示要稳定显示） */
+
 function dsScanPhase(html, lock) {
     var ph = document.getElementById('dsScanPh');
     if (!ph) return;
@@ -661,29 +1323,37 @@ function dsScanPhase(html, lock) {
     ph.innerHTML = html;
     if (lock) ph.dataset.locked = '1';
 }
+
 function dsPollScan(code, name, qrUrl, accountKey) {
     var tries = 0, lastQr = '', idleN = 0;
     var timer = setInterval(function () {
         tries++;
         var el = document.getElementById('dsScanState');
         if (!el) { clearInterval(timer); return; }
-        if (tries > 120) { clearInterval(timer); el.innerHTML = '<span style="color:#dc2626;">绑定超时，请关闭后重试</span>'; return; }
-        dsPaApi('GET', DS_PA_API + '/scan-status?platform=' + code + '&accountKey=' + encodeURIComponent(accountKey || 'default'), null, function (d) {
+        if (tries > 120) {
+            clearInterval(timer);
+            el.innerHTML = '<span style="color:#dc2626;">绑定超时，请关闭后重试</span>';
+            dsNotice('扫码等待超时', '<div>等待「' + esc(name) + '」登录页超过 6 分钟仍未完成绑定。</div>'
+                + '<div style="margin-top:8px;color:var(--text-3);">建议关闭弹窗后点「重新扫码」重试；若反复超时，可展开弹窗内的远程桌面手动登录。</div>');
+            return;
+        }
+        paApi('GET', PA_API + '/scan-status?platform=' + code + '&accountKey=' + encodeURIComponent(accountKey || 'default'), null, function (d) {
             var st = document.getElementById('dsScanState');
             if (!st) { clearInterval(timer); return; }
             var state = (d && d.state) || 'idle';
             if (state === 'error') {
                 clearInterval(timer);
-                st.innerHTML = '<span style="color:#dc2626;">✕ ' + dsEsc((d && d.message) || '扫码失败') + '</span>';
+                st.innerHTML = '<span style="color:#dc2626;">✕ ' + esc((d && d.message) || '扫码失败') + '</span>';
                 dsScanPhase('<span style="color:#dc2626;">无法继续</span><br><span style="font-size:11px;color:var(--text-3);line-height:1.7;">'
-                    + dsEsc((d && d.message) || '') + '</span>', true);
-                showToast('扫码启动失败：' + ((d && d.message) || '未知原因'));
+                    + esc((d && d.message) || '') + '</span>', true);
+                dsNotice('扫码启动失败', '<div>' + esc((d && d.message) || '未知原因') + '</div>'
+                    + '<div style="margin-top:8px;color:var(--text-3);">请关闭扫码弹窗后重试；若同一账号反复失败，可能是上一个扫码进程还没退出。</div>');
             } else if (state === 'phone_required') {
                 /* 手机号登录模式：服务端浏览器已打开登录页，正在填手机号 / 点「发送验证码」。
                    这期间根本没有二维码，不能显示「二维码生成中」骗用户干等。 */
                 st.textContent = '正在登录页填写手机号并发送验证码…';
                 dsScanPhase('<span style="color:#2563eb;">等待服务端操作</span><br>'
-                    + '<span style="font-size:11px;color:var(--text-3);line-height:1.7;">已打开 ' + dsEsc(name) + ' 登录页<br>短信发出后这里会弹出验证码输入框</span>');
+                    + '<span style="font-size:11px;color:var(--text-3);line-height:1.7;">已打开 ' + esc(name) + ' 登录页<br>短信发出后这里会弹出验证码输入框</span>');
             } else if (state === 'sms_required' || (d && d.smsRequired)) {
                 /* 平台风控要短信验证：弹出填码窗口，并且**不能停轮询**——
                    用户提交后脚本还要几秒才填码、点确认、完成登录，停了就永远看不到成功提示。 */
@@ -696,21 +1366,21 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码成功，账号已绑定</span>';
                 dsScanPhase('<span style="color:#16a34a;font-size:22px;">✓</span><br>'
-                    + '<span style="font-size:13px;color:#16a34a;font-weight:600;">' + dsEsc(name) + ' 绑定成功</span><br>'
+                    + '<span style="font-size:13px;color:#16a34a;font-weight:600;">' + esc(name) + ' 绑定成功</span><br>'
                     + '<span style="font-size:11px;color:var(--text-3);">' + (d && d.bound ? '已写入账号列表' : '正在写入账号列表…') + '</span>', true);
-                showToast('✓ ' + name + ' 扫码绑定成功');
-                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2800);
+                dsToast('✓ ' + name + ' 扫码绑定成功');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); dsReloadAccounts(); }, 2800);
             } else if (state === 'done' && d && d.alreadyLogged) {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 该账号本来就登录着，无需扫码</span>';
                 dsScanPhase('<span style="color:#16a34a;">已登录</span><br><span style="font-size:11px;color:var(--text-3);">这个账号的登录态还在有效期内，可直接发布</span>', true);
-                showToast('✓ ' + name + ' 已登录，无需扫码');
-                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2500);
+                dsToast('✓ ' + name + ' 已登录，无需扫码');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); dsReloadAccounts(); }, 2500);
             } else if (state === 'done') {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码完成</span>';
-                showToast('✓ ' + name + ' 扫码完成');
-                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2500);
+                dsToast('✓ ' + name + ' 扫码完成');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); dsReloadAccounts(); }, 2500);
             } else if (state === 'timeout') {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#dc2626;">扫码超时，请关闭后重试</span>';
@@ -718,7 +1388,7 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                 // 页面打开了但没找到二维码：如实说明 + 引导手动登录，不继续假装「生成中」
                 st.innerHTML = '<span style="color:#b45309;">已打开登录页，但没找到二维码</span>';
                 dsScanPhase('<span style="color:#b45309;">自动没找到二维码</span><br><span style="font-size:11px;color:var(--text-3);line-height:1.7;">'
-                    + dsEsc((d && d.message) || '') + '<br>可展开下面的远程桌面手动登录</span>', true);
+                    + esc((d && d.message) || '') + '<br>可展开下面的远程桌面手动登录</span>', true);
             } else if (state === 'waiting_scan') {
                 st.textContent = '请用手机「' + name + '」App 扫码登录…';
                 // 只有后端确认「图里真的是二维码」（opencv 解码通过）才去加载，
@@ -731,7 +1401,7 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                     if (ph) { ph.style.display = 'none'; ph.dataset.locked = ''; }
                 }
             } else if (state === 'starting') {
-                st.textContent = '正在打开登录页…（约需 15~60 秒）';
+                st.textContent = '正在打开登录页…（约需 15~60 秒，请勿关闭弹窗）';
             } else if (state === 'idle') {
                 /* 服务端压根没有这个 slot 的状态：最常见的是扫码进程启动就失败了
                    （同一账号的登录环境被上一个进程占用 → Chromium 直接退出）。
@@ -743,7 +1413,8 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                     dsScanPhase('<span style="color:#dc2626;">没有收到服务端状态</span><br>'
                         + '<span style="font-size:11px;color:var(--text-3);line-height:1.7;">请关闭本弹窗后重试。<br>'
                         + '若反复出现，多半是上一个扫码进程还没退出<br>（同一账号不能同时开两个登录页）</span>', true);
-                    showToast('扫码进程没有启动，请关闭重试');
+                    dsNotice('扫码进程没有启动', '<div>服务端没有返回扫码状态，多半是上一个扫码进程还没退出（同一账号不能同时开两个登录页）。</div>'
+                        + '<div style="margin-top:8px;color:var(--text-3);">请关闭本弹窗，稍等片刻后重新点「重新扫码」。</div>');
                 } else {
                     st.textContent = '正在唤起服务端登录页…（' + (idleN * 3) + 's）';
                 }
@@ -751,40 +1422,7 @@ function dsPollScan(code, name, qrUrl, accountKey) {
         });
     }, 3000);
 }
-/* ===== 短信验证码窗口（抖音等平台风控触发） =====
- * 链路：抖音风控弹窗出现 → 脚本写 sms_req_<slot>（页面已有验证码输入框时**不点任何发送按钮**）
- *      → 后端 scan-status 回传 smsRequired
- *      → 这里弹窗收码 → 后端 /sms-code 写进脚本轮询的文件 → 脚本填码点确认 → 登录成功 */
-/* ===== 手机号登录模式（美团等无二维码平台）=====
- * 2026-10-10：美团创作者开放平台（czz.meituan.com/new/login）登录页只有「手机号 + 短信验证码」，
- *   压根没有二维码 —— 原来的扫码弹窗在那儿只能显示「没找到二维码」，用户束手无策。
- * 独立流程：后台填手机号 → 服务端浏览器点「发送验证码」→ 用户在后台回填验证码 → 完成登录。
- * 验证码环节完全复用扫码那套 sms_req / sms-code 契约，不另起炉灶。
- * 哪些平台走这个模式由后端 /scan-platforms 的 phoneLogin 决定（唯一数据源，前端不写死）。 */
-var DS_PA_PHONE_LOGIN = [];
-function dsIsPhoneLogin(code) { return DS_PA_PHONE_LOGIN.indexOf(code) >= 0; }
-/* 2026-10-11 无扫码入口平台：由后端 /scan-platforms 的 blocked 决定（唯一数据源，前端不写死）。
-   这些平台经真实浏览器实测拿不到登录二维码（判据＝cv2 解码 + URL 语义，
-   例如陌陌首页那个码解出来是 App 下载码）。以前前端完全没读这个字段，
-   点了照样走扫码流程，用户只会得到一个永远空白的二维码框和一句「没找到二维码」。 */
-var DS_PA_BLOCKED = [];
-function dsIsBlocked(code) { return DS_PA_BLOCKED.indexOf(code) >= 0; }
-function dsNoScanTip(name) {
-    showToast('\u300c' + name + '\u300dPC \u7aef\u6ca1\u6709\u626b\u7801\u767b\u5f55\u5165\u53e3\uff0c\u5b9e\u6d4b\u62ff\u4e0d\u5230\u4e8c\u7ef4\u7801\uff0c\u6682\u4e0d\u652f\u6301\u626b\u7801\u7ed1\u5b9a');
-}
-function dsLoadScanMeta() {
-    dsPaApi('GET', DS_PA_API + '/scan-platforms', null, function (d) {
-        if (!d) return;
-        DS_PA_PHONE_LOGIN = d.phoneLogin || [];
-        DS_PA_BLOCKED = d.blocked || [];
-    });
-}
-/* 后台填的手机号是 11 位明文，展示时打码，别把完整号码摊在提示里 */
-function dsMaskPhone(p) {
-    p = (p || '').trim();
-    return (/^1[3-9]\d{9}$/.test(p)) ? (p.slice(0, 3) + '****' + p.slice(7)) : p;
-}
-/* 步骤一：收手机号。与扫码弹窗完全独立（独立 DOM id dsPhoneModal），互不影响 */
+
 function dsShowPhoneModal(code, name, accountKey, accountName) {
     var old = document.getElementById('dsPhoneModal');
     if (old) old.remove();
@@ -792,17 +1430,17 @@ function dsShowPhoneModal(code, name, accountKey, accountName) {
     wrap.id = 'dsPhoneModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2050;display:flex;align-items:center;justify-content:center;';
     wrap.innerHTML = '<div style="background:var(--surface);border-radius:14px;padding:20px;width:420px;max-width:94vw;box-shadow:0 8px 30px rgba(0,0,0,.2);">'
-        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">' + dsEsc(name) + ' · 手机号登录</div>'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">' + esc(name) + ' · 手机号登录</div>'
         + '<div style="font-size:12px;color:var(--text-3);margin-bottom:14px;line-height:1.7;">该平台登录页没有二维码，需要用手机号接收短信验证码。<br>填好后，服务端浏览器会自动完成登录并保存登录态。</div>'
-        + '<input id="dsPhoneInput" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="请输入手机号" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--border);border-radius:8px;font-size:16px;letter-spacing:1px;text-align:center;margin-bottom:10px;" onkeydown="if(event.key===\'Enter\'){dsPhoneSend(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\',\'' + dsEsc(accountName || '') + '\');}">'
+        + '<input id="dsPhoneInput" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="请输入手机号" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--border);border-radius:8px;font-size:16px;letter-spacing:1px;text-align:center;margin-bottom:10px;" onkeydown="if(event.key===\'Enter\'){dsPhoneSend(\'' + code + '\',\'' + esc(accountKey || 'default') + '\',\'' + esc(accountName || '') + '\');}">'
         + '<div id="dsPhoneMsg" style="font-size:12px;color:var(--text-3);margin-bottom:12px;"></div>'
         + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
         + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsPhoneModal\');if(m)m.remove();">取消</button>'
-        + '<button id="dsPhoneSendBtn" class="btn btn-primary btn-sm" onclick="dsPhoneSend(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\',\'' + dsEsc(accountName || '') + '\')">发送验证码</button></div></div>';
+        + '<button id="dsPhoneSendBtn" class="btn btn-primary btn-sm" onclick="dsPhoneSend(\'' + code + '\',\'' + esc(accountKey || 'default') + '\',\'' + esc(accountName || '') + '\')">发送验证码</button></div></div>';
     document.body.appendChild(wrap);
     setTimeout(function () { var i = document.getElementById('dsPhoneInput'); if (i) i.focus(); }, 50);
 }
-/* 步骤二：把手机号交给后端启动脚本（后端会校验格式并写给脚本读的 phone_<slot>.txt） */
+
 function dsPhoneSend(code, accountKey, accountName) {
     var inp = document.getElementById('dsPhoneInput');
     var v = inp ? (inp.value || '').trim().replace(/\D/g, '') : '';
@@ -814,15 +1452,15 @@ function dsPhoneSend(code, accountKey, accountName) {
     }
     var btn = document.getElementById('dsPhoneSendBtn');
     if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '发送中…'; }
-    var m = dsPaMeta(code);
+    var m = pMeta(code);
     var body = { platform: code, accountKey: accountKey || 'default', phone: v };
     if (accountName) body.accountName = accountName;
-    dsPaApi('POST', DS_PA_API + '/scan-start', body, function (d) {
+    paApi('POST', PA_API + '/scan-start', body, function (d) {
         var b2 = document.getElementById('dsPhoneSendBtn');
         if (!d || d.success === false) {
             if (b2) { b2.disabled = false; b2.style.opacity = ''; b2.textContent = '发送验证码'; }
             var mg = document.getElementById('dsPhoneMsg');
-            if (mg) mg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '启动失败') + '</span>';
+            if (mg) mg.innerHTML = '<span style="color:#dc2626;">' + esc((d && d.message) || '启动失败') + '</span>';
             return;
         }
         var mdl = document.getElementById('dsPhoneModal');
@@ -830,7 +1468,6 @@ function dsPhoneSend(code, accountKey, accountName) {
         dsShowScanModal(code, m ? m[1] : code, d.qrUrl, accountKey || 'default', accountName || '', true);
     });
 }
-dsLoadScanMeta();
 
 function dsShowSmsBox(phone) {
     var box = document.getElementById('dsSmsBox');
@@ -839,7 +1476,7 @@ function dsShowSmsBox(phone) {
     var tip = document.getElementById('dsSmsTip');
     if (tip) {
         if (phone && phone !== 'RETRY') {
-            tip.innerHTML = '验证码已发到 <b>' + dsEsc(dsMaskPhone(phone)) + '</b>，查看短信后直接填写即可。';
+            tip.innerHTML = '验证码已发到 <b>' + esc(dsMaskPhone(phone)) + '</b>，查看短信后直接填写即可。';
         } else if (phone === 'RETRY') {
             tip.innerHTML = '<span style="color:#b45309;">上一次填的验证码没通过（错误或已过期），请重新填写。</span>';
         } else {
@@ -858,7 +1495,7 @@ function dsShowSmsBox(phone) {
     }
     if (!window._dsSmsShown) {
         window._dsSmsShown = 1;
-        showToast('请填写手机收到的验证码');
+        dsToast('请填写手机收到的验证码');
         var inp0 = document.getElementById('dsSmsInput');
         if (inp0) setTimeout(function () { inp0.focus(); }, 100);
     }
@@ -873,201 +1510,115 @@ function dsShowSmsBox(phone) {
         if (inp) { inp.value = ''; inp.focus(); }
     }
 }
+
 function dsSubmitSmsCode(code, accountKey) {
     var inp = document.getElementById('dsSmsInput');
     var v = inp ? (inp.value || '').trim() : '';
-    if (!v) { showToast('请先填写验证码'); if (inp) inp.focus(); return; }
+    if (!v) { dsToast('请先填写验证码'); if (inp) inp.focus(); return; }
     var btn = document.getElementById('dsSmsSubmit');
     if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '提交中…'; }
-    dsPaApi('POST', DS_PA_API + '/sms-code',
+    paApi('POST', PA_API + '/sms-code',
         { platform: code, accountKey: accountKey || 'default', code: v }, function (d) {
         var msg = document.getElementById('dsSmsMsg');
         var b2 = document.getElementById('dsSmsSubmit');
         if (d && d.success) {
             window._dsSmsSubmitAt = Date.now();
             if (msg) msg.innerHTML = '<span style="color:#16a34a;">✓ 已提交，正在完成登录…</span>';
-            showToast('验证码已提交，等待登录完成');
+            dsToast('验证码已提交，等待登录完成');
         } else {
             if (b2) { b2.disabled = false; b2.style.opacity = ''; b2.textContent = '提交并登录'; }
-            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '提交失败') + '</span>';
+            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + esc((d && d.message) || '提交失败') + '</span>';
         }
     });
 }
+
 function dsResendSmsCode(code, accountKey) {
-    dsPaApi('POST', DS_PA_API + '/sms-resend',
+    paApi('POST', PA_API + '/sms-resend',
         { platform: code, accountKey: accountKey || 'default' }, function (d) {
         var msg = document.getElementById('dsSmsMsg');
         if (d && d.success) {
             if (msg) msg.innerHTML = '<span style="color:#2563eb;">已请求重新发送，请留意新短信</span>';
-            showToast('已请求重新发送，请留意新短信');
+            dsToast('已请求重新发送，请留意新短信');
             window._dsSmsSubmitAt = 0;
         } else {
-            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '重发失败') + '</span>';
+            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + esc((d && d.message) || '重发失败') + '</span>';
         }
     });
 }
+
 function dsConfirmBind(code, accountKey) {
     var st = document.getElementById('dsScanState');
     if (st) st.innerHTML = '<span style="color:#2563eb;font-weight:600;">正在确认绑定…</span>';
-    dsPaApi('POST', DS_PA_API + '/bind-scan', { platform: code, accountKey: accountKey || 'default' }, function (d) {
+    paApi('POST', PA_API + '/bind-scan', { platform: code, accountKey: accountKey || 'default' }, function (d) {
         var el = document.getElementById('dsScanState');
         if (!el) return;
         if (d && d.success) {
-            el.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ ' + dsEsc(d.platformName || '账号') + ' 已绑定</span>';
-            setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1000);
+            el.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ ' + esc(d.platformName || '账号') + ' 已绑定</span>';
+            setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); dsReloadAccounts(); }, 1000);
         } else {
-            el.innerHTML = '<span style="color:#dc2626;">绑定失败：' + dsEsc((d && d.message) || '未知错误') + '</span>';
+            el.innerHTML = '<span style="color:#dc2626;">绑定失败：' + esc((d && d.message) || '未知错误') + '</span>';
         }
     });
 }
-function dsUnbind(id) {
-    if (DS_DEMO) { showToast('预览模式：不会真的解绑'); return; }
-    // 记录名从本地列表查（账号备注名可能带引号，不能拼进 onclick 字符串）
-    var label = '该账号';
-    for (var i = 0; i < DS_PA_LIST.length; i++) {
-        if (DS_PA_LIST[i].id === id) {
-            var p = dsPaMeta(DS_PA_LIST[i].platform);
-            label = (p ? p[1] : DS_PA_LIST[i].platform) + ' · ' + (DS_PA_LIST[i].accountName || '未命名账号');
-            break;
+
+/* dsUnbind 旧实现（原生 confirm）已移除：解绑改走新版自绘确认弹窗 openUnbind */
+
+function dsLoadScanMeta() {
+    paApi('GET', PA_API + '/scan-platforms', null, function (d) {
+        if (!d) return;
+        DS._phoneLogin = d.phoneLogin || [];
+        DS._blocked = d.blocked || [];
+    });
+}
+
+function dsMaskPhone(p) {
+    p = (p || '').trim();
+    return (/^1[3-9]\d{9}$/.test(p)) ? (p.slice(0, 3) + '****' + p.slice(7)) : p;
+}
+
+function dsIsPhoneLogin(code) { return DS._phoneLogin.indexOf(code) >= 0; }
+
+function dsIsBlocked(code) { return DS._blocked.indexOf(code) >= 0; }
+
+function dsNoScanTip(name) {
+    dsNotice('「' + name + '」暂不支持扫码绑定',
+        '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;margin-bottom:12px;color:#92400e;">'
+        + 'PC 端没有可用的扫码登录入口，实测拿不到登录二维码。</div>'
+        + '<div style="font-weight:600;color:var(--text,#18181b);margin-bottom:4px;">为什么不能扫码绑定？</div>'
+        + '<div>该平台登录页要么不提供二维码，要么展示的是 App 下载码而不是登录码，扫码后无法完成账号授权。系统已主动拦下，不会让你对着空白二维码干等。</div>'
+        + '<div style="font-weight:600;color:var(--text,#18181b);margin:12px 0 4px;">可以怎么办？</div>'
+        + '<div>1. 已绑定的账号会保留在列表里，登录态到期后需在该平台重新授权；<br>'
+        + '2. 换用已支持扫码的平台（如抖音、快手、视频号、小红书）绑定账号；<br>'
+        + '3. 确实需要此平台，请把平台名称反馈给管理员，后续接入发布通道时一并处理授权。</div>',
+        '知道了');
+}
+
+function dsSubmitSmsCode(code, accountKey) {
+    var inp = document.getElementById('dsSmsInput');
+    var v = inp ? (inp.value || '').trim() : '';
+    if (!v) { dsToast('请先填写验证码'); if (inp) inp.focus(); return; }
+    var btn = document.getElementById('dsSmsSubmit');
+    if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '提交中…'; }
+    paApi('POST', PA_API + '/sms-code',
+        { platform: code, accountKey: accountKey || 'default', code: v }, function (d) {
+        var msg = document.getElementById('dsSmsMsg');
+        var b2 = document.getElementById('dsSmsSubmit');
+        if (d && d.success) {
+            window._dsSmsSubmitAt = Date.now();
+            if (msg) msg.innerHTML = '<span style="color:#16a34a;">✓ 已提交，正在完成登录…</span>';
+            dsToast('验证码已提交，等待登录完成');
+        } else {
+            if (b2) { b2.disabled = false; b2.style.opacity = ''; b2.textContent = '提交并登录'; }
+            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + esc((d && d.message) || '提交失败') + '</span>';
         }
-    }
-    if (!confirm('确认解除「' + label + '」的绑定？\n解绑后发布时会跳过该账号，需要重新扫码才能恢复。')) return;
-    dsPaApi('POST', DS_PA_API + '/unbind', { id: id }, function () {
-        showToast('已解绑「' + label + '」');
-        loadAccounts();
     });
 }
-/* 预览模式：返回注入的数据快照（只读），不发起真实请求 */
-function dsPaDemo(method, url) {
-    var D = DS_DEMO || {};
-    if (url.indexOf('/scan-') >= 0 || url.indexOf('/bind') >= 0 || url.indexOf('/unbind') >= 0) return { success: false, message: '预览模式：不会真的操作' };
-    return { success: true, list: D.paList || [] };
-}
-function loadPublishTasks() {
-    dsApi('GET', DS_API + '/publish-tasks', null, function (list) {
-        DS_TASKS = list || [];
-        renderPubStats(); renderPubChips(); renderPubTasks();
-    }, function () {
-        DS_TASKS = [];
-        renderPubStats(); renderPubChips(); renderPubTasks();
-    });
-}
-function renderPubStats() {
-    var box = document.getElementById('pubStats');
-    if (!box) return;
-    var all = DS_TASKS.length, ok = 0, fail = 0, pend = 0;
-    for (var i = 0; i < DS_TASKS.length; i++) {
-        var s = DS_TASKS[i].status;
-        if (s === 'PUBLISHED') ok++; else if (s === 'FAILED') fail++; else pend++;
-    }
-    var defs = [ ['全部', all, '#09090b'], ['已发布', ok, '#16a34a'], ['发布失败', fail, '#dc2626'], ['待发布', pend, '#ea580c'] ];
-    var h = '';
-    for (var k = 0; k < defs.length; k++) {
-        h += '<div style="padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;">'
-            + '<div style="font-size:22px;font-weight:600;color:' + defs[k][2] + ';">' + defs[k][1] + '</div>'
-            + '<div style="font-size:12px;color:var(--text-3);margin-top:2px;">' + defs[k][0] + '</div></div>';
-    }
-    box.innerHTML = h;
-}
-function renderPubChips() {
-    var box = document.getElementById('pubChips');
-    if (!box) return;
-    var defs = [ ['ALL', '全部'], ['PUBLISHED', '已发布'], ['FAILED', '发布失败'], ['PENDING', '待发布'] ];
-    var h = '';
-    for (var k = 0; k < defs.length; k++) {
-        var on = (DS_FILTER === defs[k][0]);
-        h += '<div onclick="filterTasks(\'' + defs[k][0] + '\')" style="padding:6px 16px;border-radius:20px;font-size:13px;cursor:pointer;'
-            + 'background:' + (on ? 'var(--surface-2)' : '#fff') + ';color:' + (on ? 'var(--text-2)' : '#71717a') + ';border:1px solid ' + (on ? 'transparent' : 'var(--border)') + ';">'
-            + defs[k][1] + '</div>';
-    }
-    box.innerHTML = h;
-}
-function filterTasks(f) { DS_FILTER = f; renderPubChips(); renderPubTasks(); }
-function renderPubTasks() {
-    var box = document.getElementById('taskTbody');
-    if (!box) return;
-    var list = [];
-    for (var i = 0; i < DS_TASKS.length; i++) {
-        if (DS_FILTER === 'ALL' || DS_TASKS[i].status === DS_FILTER) list.push(DS_TASKS[i]);
-    }
-    if (list.length === 0) { box.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-3);padding:24px;">该筛选下暂无发布记录</td></tr>'; return; }
-    var h = '';
-    for (var k = 0; k < list.length; k++) {
-        var t = list[k];
-        var m = dsStatusMeta(t.status);
-        var pf = DS_PLATFORMS.filter(function (p) { return p.name === t.platform; })[0];
-        var icon = pf ? dsIconSm(pf) : '📣 ';
-        var res = dsShort(t.result || '', 42);
-        var acct = t.accountName || (t.accountId ? dsShort(t.accountId, 10) : '');
-        var canRetry = (t.status === 'FAILED' || t.status === 'SKIPPED' || t.status === 'UPLOADING');
-        h += '<tr><td><b>' + dsEsc(dsShort(t.title, 26)) + '</b>'
-            + (t.taskId ? '<div style="font-size:11px;color:var(--text-3);margin-top:2px;">' + dsEsc(t.taskId) + '</div>' : '') + '</td>'
-            + '<td>' + icon + ' ' + dsEsc(t.platform) + (acct ? '<div style="font-size:11px;color:var(--text-3);margin-top:2px;">' + dsEsc(acct) + '</div>' : '') + '</td>'
-            + '<td><span class="tag ' + m.cls + '">' + m.label + '</span></td>'
-            + '<td style="max-width:260px;color:' + (t.status === 'FAILED' ? '#dc2626' : 'var(--text-3)') + ';">' + dsEsc(res || '—')
-            + (t.result ? ' <span class="link" onclick="openResult(' + t.id + ')">详情</span>' : '') + '</td>'
-            + '<td>' + dsEsc(dsFmt(t.createdAt)) + '</td>'
-            + '<td style="white-space:nowrap;">'
-            + (t.videoUrl ? '<a class="link" href="' + dsEsc(t.videoUrl) + '" target="_blank">看视频</a> ' : '')
-            + '<span class="link" onclick="gotoContent()">看内容</span>'
-            + (canRetry ? ' <span class="link" style="color:#dc2626;font-weight:500;" onclick="retryTask(' + t.id + ')">处理</span>' : '')
-            + '</td></tr>';
-    }
-    box.innerHTML = h;
-}
-function openResult(id) {
-    var t = DS_TASKS.filter(function (x) { return x.id === id; })[0];
-    if (!t) return;
-    var el = document.getElementById('resultTitle');
-    if (el) el.textContent = t.platform + ' · 发布结果';
-    var mt = document.getElementById('resultMeta');
-    if (mt) mt.textContent = dsEsc(t.title) + ' ｜ ' + dsEsc(t.taskId || '') + ' ｜ ' + dsEsc(dsFmt(t.createdAt));
-    var bd = document.getElementById('resultBody');
-    if (bd) bd.textContent = t.result || '（无返回信息）';
-    openModal('resultModal');
-}
-function gotoContent() { location.href = '/merchant/ai/pipeline?tab=pipeline'; }
 
-loadAccounts();
-loadPublishTasks();
-
-function _dsCountFailed() {
-    var n = 0;
-    for (var i = 0; i < DS_TASKS.length; i++) {
-        if (DS_TASKS[i].status === 'FAILED') n++;
-    }
-    return n;
-}
-function _dsUpdateFailCount() {
-    var n = _dsCountFailed();
-    var el = document.getElementById('pubTaskFailCount');
-    var btn = document.getElementById('btnRetryAllFailed');
-    if (el) el.textContent = n > 0 ? ('当前 store 共有 ' + n + ' 条 FAILED 任务') : '当前 store 没有 FAILED 任务';
-    if (btn) {
-        btn.disabled = (n === 0);
-        btn.style.opacity = (n === 0) ? '0.45' : '1';
-        btn.style.cursor = (n === 0) ? 'not-allowed' : 'pointer';
-        btn.textContent = n > 0 ? ('一键批量补发（' + n + ' 条）') : '一键批量补发';
-    }
-}
-function retryTask(id) {
-    if (!confirm('确认将此条发布任务重新加入补发队列？\n（仅重置状态，ai-publisher 稍后会扫描执行）')) return;
-    dsApi('POST', DS_API + '/publish-task/' + id + '/retry', null, function (d) {
-        showToast('已加入补发队列，ai-publisher 稍后会扫描执行');
-        loadPublishTasks();
-    }, function () { showToast('补发请求失败'); });
-}
-function retryAllFailed() {
-    var n = _dsCountFailed();
-    if (n === 0) { showToast('当前 store 没有 FAILED 任务，无需补发'); return; }
-    if (!confirm('确认批量补发当前 store 所有 FAILED 任务？\n（共 ' + n + ' 条，重置后 ai-publisher 会扫描执行）')) return;
-    dsApi('POST', DS_API + '/publish-task/retry-failed', null, function (d) {
-        var affected = (d && (d.affected || 0)) || 0;
-        showToast('已批量补发 ' + affected + ' 条 FAILED 任务');
-        loadPublishTasks();
-    }, function () { showToast('批量补发失败'); });
-}
-
+  document.addEventListener('DOMContentLoaded', function () {
+    dsLoadScanMeta();
+    load();
+  });
+})();
 </script>
 </body>
 </html>

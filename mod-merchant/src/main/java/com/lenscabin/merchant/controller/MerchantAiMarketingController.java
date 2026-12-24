@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lenscabin.common.entity.AgentTask;
 import com.lenscabin.common.entity.WxAgentAccount;
 import com.lenscabin.common.entity.WxSendTask;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -150,7 +152,10 @@ public class MerchantAiMarketingController {
                         pm.put("tool", p.path("tool").asText());
                         pm.put("confirmText", p.path("confirmText").asText());
                         pm.put("args", json.convertValue(p.path("args"), Map.class));
-                        pm.put("executed", false);
+                        // 2026-12-21：执行态以 outputContent 里回写的 executed 为准，刷新页面后仍显示「已执行」
+                        pm.put("executed", p.path("executed").asBoolean(false));
+                        if (p.has("receipt")) pm.put("receipt", p.path("receipt").asText());
+                        if (p.has("executedAt")) pm.put("executedAt", p.path("executedAt").asText());
                         pending.add(pm);
                     }
                 }
@@ -200,22 +205,56 @@ public class MerchantAiMarketingController {
         String tool = action.path("tool").asText();
         Map<String, Object> args = json.convertValue(action.path("args"), Map.class);
 
+        Map<String, Object> res;
         try {
             switch (tool) {
                 case "wechat_mass":
-                    return executeWechatMass(sid, args, taskId, username(session));
+                    res = executeWechatMass(sid, args, taskId, username(session));
+                    break;
                 case "send_message":
-                    return executeSendMessage(sid, args, taskId);
+                    res = executeSendMessage(sid, args, taskId);
+                    break;
                 case "reach_out":
-                    return fail("这是旧版触达动作，请重新让营销 Agent 生成发送单");
+                    res = fail("这是旧版触达动作，请重新让营销 Agent 生成发送单");
+                    break;
                 case "issue_coupon":
-                    return fail("发券执行通道未接入，请到「营销管理 → 优惠券」里手动定向发放");
+                    res = fail("发券执行通道未接入，请到「营销管理 → 优惠券」里手动定向发放");
+                    break;
                 default:
-                    return fail("不支持执行的动作类型：" + tool);
+                    res = fail("不支持执行的动作类型：" + tool);
+                    break;
             }
         } catch (Exception e) {
             log.error("[营销Agent] 确认执行失败 storeId={} tool={}", sid, tool, e);
-            return fail("执行失败：" + e.getMessage());
+            res = fail("执行失败：" + e.getMessage());
+        }
+        /* 2026-12-21 闭环：只有真正执行成功才把该条待确认动作回写为 executed=true + 回执，
+           这样刷新/重进任务时不会重复出现「确认执行」，避免同一条群发被点两次。 */
+        if (Boolean.TRUE.equals(res.get("success"))) {
+            Object msg = res.get("message");
+            markPendingExecuted(task, index, msg == null ? "已执行" : String.valueOf(msg));
+            res.put("executed", true);
+        }
+        return res;
+    }
+
+    /** 把某条待确认动作标记为已执行（只改 outputContent 的 pending[index]，其余字段原样保留） */
+    private void markPendingExecuted(AgentTask task, int index, String receipt) {
+        try {
+            JsonNode out = json.readTree(task.getOutputContent());
+            if (!(out instanceof ObjectNode)) return;
+            JsonNode pend = out.path("pending");
+            if (!pend.isArray() || index < 0 || index >= pend.size()) return;
+            JsonNode item = pend.get(index);
+            if (!(item instanceof ObjectNode)) return;
+            ObjectNode on = (ObjectNode) item;
+            on.put("executed", true);
+            on.put("executedAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+            on.put("receipt", receipt == null ? "" : receipt);
+            task.setOutputContent(json.writeValueAsString(out));
+            agentTaskRepo.save(task);
+        } catch (Exception e) {
+            log.warn("[营销Agent] 回写待确认动作执行状态失败 taskId={} index={}: {}", task.getId(), index, e.getMessage());
         }
     }
 

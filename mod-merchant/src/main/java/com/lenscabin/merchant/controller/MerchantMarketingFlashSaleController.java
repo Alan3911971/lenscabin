@@ -1,9 +1,14 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.FlashSale;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.repository.FlashSaleRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -26,9 +31,72 @@ import java.util.stream.Collectors;
 public class MerchantMarketingFlashSaleController {
 
     private final FlashSaleRepository saleRepo;
+    private final MerchantProductRepository productRepo;
+    private final ObjectMapper objectMapper;
 
-    public MerchantMarketingFlashSaleController(FlashSaleRepository saleRepo) {
+    public MerchantMarketingFlashSaleController(FlashSaleRepository saleRepo,
+                                                MerchantProductRepository productRepo,
+                                                ObjectMapper objectMapper) {
         this.saleRepo = saleRepo;
+        this.productRepo = productRepo;
+        this.objectMapper = objectMapper;
+    }
+
+    /** v9 工作台只读接口：返回本店秒杀活动全量与概览统计 */
+    @GetMapping("/api/list")
+    @ResponseBody
+    public Map<String, Object> listApi() {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<FlashSale> all = storeId != null ? saleRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        long activeCount = all.stream().filter(s -> "ACTIVE".equals(s.getStatus())).count();
+        long endedCount = all.stream().filter(s -> "ENDED".equals(s.getStatus())).count();
+        long totalStock = all.stream().mapToLong(FlashSale::getTotalStock).sum();
+        long soldStock = all.stream().mapToLong(FlashSale::getSoldStock).sum();
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (FlashSale s : all) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", s.getId());
+            m.put("productId", s.getProductId());
+            m.put("productName", s.getProductName());
+            m.put("activityNo", s.getActivityNo());
+            m.put("originalPrice", s.getOriginalPrice());
+            m.put("seckillPrice", s.getSeckillPrice());
+            m.put("seckillType", s.getSeckillType());
+            m.put("channel", s.getChannel());
+            m.put("totalStock", s.getTotalStock());
+            m.put("soldStock", s.getSoldStock());
+            m.put("limitPerPerson", s.getLimitPerPerson());
+            m.put("storeRedeemOnly", s.getStoreRedeemOnly());
+            m.put("supportCustomDegree", s.getSupportCustomDegree());
+            m.put("startTime", s.getStartTime() == null ? null : s.getStartTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+            m.put("endTime", s.getEndTime() == null ? null : s.getEndTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+            m.put("status", s.getStatus());
+            m.put("remark", s.getRemark());
+            items.add(m);
+        }
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("total", all.size());
+        stats.put("active", activeCount);
+        stats.put("ended", endedCount);
+        stats.put("totalStock", totalStock);
+        stats.put("soldStock", soldStock);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("sales", items);
+        res.put("stats", stats);
+        return res;
+    }
+
+    /** 可关联的商品（顾客端活动位靠 productId 跳转商品详情；不关联就只能展示文案） */
+    private List<MerchantProduct> selectableProducts() {
+        try {
+            return productRepo.findByStatus("ACTIVE");
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     @GetMapping({"", "/"})
@@ -71,13 +139,16 @@ public class MerchantMarketingFlashSaleController {
         model.addAttribute("channel", channel);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 关联商品下拉：供 v9 表单选择，选中即写 productId，顾客端可跳商品详情
+        model.addAttribute("products", selectableProducts());
         model.addAttribute("pageTitle", "秒杀活动");
         return "marketing/flash-sales";
     }
 
     @PostMapping("/save")
-    public String save(@RequestParam(required = false) Long id,
+    public Object save(@RequestParam(required = false) Long id,
                        @RequestParam String productName,
+                       @RequestParam(required = false) Long productId,
                        @RequestParam(required = false) BigDecimal originalPrice,
                        @RequestParam BigDecimal seckillPrice,
                        @RequestParam(defaultValue = "GOODS") String seckillType,
@@ -91,11 +162,21 @@ public class MerchantMarketingFlashSaleController {
                        @RequestParam(required = false) String endTime,
                        @RequestParam(required = false) String status,
                        @RequestParam(required = false) String remark,
+                       HttpServletRequest req,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         FlashSale s = id != null ? saleRepo.findById(id).orElse(new FlashSale()) : new FlashSale();
         s.setStoreId(storeId != null ? storeId : 0L);
         s.setProductName(productName);
+        // ★ 关联商品：选中后自动带出商品名为活动名，并写入 productId，
+        //   顾客端（PC / 小程序）活动位据此跳商品详情；未关联时只有文案。
+        s.setProductId(productId);
+        if (productId != null) {
+            productRepo.findById(productId).ifPresent(p -> {
+                s.setProductName(p.getName());
+                if (originalPrice == null && p.getRetailPrice() != null) s.setOriginalPrice(p.getRetailPrice());
+            });
+        }
         s.setOriginalPrice(originalPrice);
         s.setSeckillPrice(seckillPrice);
         s.setSeckillType(seckillType);
@@ -112,31 +193,60 @@ public class MerchantMarketingFlashSaleController {
         if (status != null && !status.isEmpty()) s.setStatus(status);
         else if (s.getStatus() == null) s.setStatus("DRAFT");
         saleRepo.save(s);
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", "秒杀活动已保存：" + s.getProductName());
+            res.put("id", s.getId());
+            return ResponseEntity.ok(res);
+        }
         ra.addFlashAttribute("success", "秒杀活动已保存：" + productName);
         return "redirect:/merchant/marketing/flash-sales";
     }
 
+    private boolean isAjax(HttpServletRequest req) {
+        return "XMLHttpRequest".equals(req.getHeader("X-Requested-With"));
+    }
+
     @PostMapping("/toggle/{id}")
-    public String toggle(@PathVariable Long id, RedirectAttributes ra) {
+    public Object toggle(@PathVariable Long id, HttpServletRequest req, RedirectAttributes ra) {
+        final String[] newStatus = new String[1];
         saleRepo.findById(id).ifPresent(s -> {
             s.setStatus("ACTIVE".equals(s.getStatus()) ? "DRAFT" : "ACTIVE");
             saleRepo.save(s);
+            newStatus[0] = s.getStatus();
         });
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", "秒杀活动状态已切换");
+            res.put("status", newStatus[0]);
+            return ResponseEntity.ok(res);
+        }
         ra.addFlashAttribute("success", "秒杀活动状态已切换");
         return "redirect:/merchant/marketing/flash-sales";
     }
 
     @PostMapping("/delete/{id}")
-    public String delete(@PathVariable Long id, RedirectAttributes ra) {
+    public Object delete(@PathVariable Long id, HttpServletRequest req, RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
+        final boolean[] ok = {false};
+        final String[] name = {null};
         saleRepo.findById(id).ifPresent(s -> {
             if (storeId == null || storeId.equals(s.getStoreId())) {
+                name[0] = s.getProductName();
                 saleRepo.delete(s);
-                ra.addFlashAttribute("success", "秒杀活动已删除：" + s.getProductName());
-            } else {
-                ra.addFlashAttribute("error", "无权删除该活动");
+                ok[0] = true;
             }
         });
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", ok[0]);
+            res.put("message", ok[0] ? ("秒杀活动已删除：" + name[0]) : "无权删除该活动");
+            return ResponseEntity.ok(res);
+        }
+        if (ok[0]) ra.addFlashAttribute("success", "秒杀活动已删除：" + name[0]);
+        else ra.addFlashAttribute("error", "无权删除该活动");
         return "redirect:/merchant/marketing/flash-sales";
     }
 

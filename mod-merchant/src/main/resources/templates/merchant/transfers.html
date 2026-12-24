@@ -29,7 +29,7 @@
                         <span th:text="${factoryAdmin ? '总仓出库流程' : '待确认入库流程'}">流程</span>
                     </h6>
                     <p class="text-muted small mb-0" th:if="${factoryAdmin}">
-                        选择出库门店和目标门店 → 出库立即扣减库存 → 目标门店确认 → 自动入库。每个门店都是一个仓库。
+                        选择出库门店和目标门店 → 出库立即扣减库存 → 目标门店确认 → 自动入库 → 商家线下收到款后点「完成结算」。每个门店都是一个仓库。
                     </p>
                     <p class="text-muted small mb-0" th:unless="${factoryAdmin}">
                         总仓/其他门店出库到本店 → 确认后自动增加本店库存 → 库存日志自动记录。
@@ -38,6 +38,32 @@
                 <a th:if="${factoryAdmin}" th:href="@{/merchant/inventory/transfers/create}" class="btn btn-primary">
                     <i class="fas fa-plus me-1"></i>新建出库单
                 </a>
+            </div>
+        </div>
+
+        <!-- 商家后台：门店结算汇总（线下收款后在下方对应调拨单点「完成结算」） -->
+        <div class="pv2-panel" th:if="${factoryAdmin}">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i>门店结算汇总</h6>
+                <span class="small text-muted">待结算 <strong class="text-warning" th:text="'¥' + ${pendingSettlementTotal}">¥0.00</strong> · 已结算 <strong class="text-success" th:text="'¥' + ${settledTotal}">¥0.00</strong></span>
+            </div>
+            <div class="pv2-panel-bd is-flush">
+                <div th:if="${#lists.isEmpty(storeSettlements)}" class="text-center py-4 text-muted small">暂无已确认入库的配货单，门店确认收货后在此汇总待结算货款</div>
+                <table class="table table-hover mb-0" th:unless="${#lists.isEmpty(storeSettlements)}">
+                    <thead class="table-light">
+                        <tr><th>门店</th><th>已确认配货单</th><th>已确认货款</th><th>已结算</th><th>待结算</th><th>说明</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="row : ${storeSettlements}">
+                            <td><strong th:text="${row.storeName}">门店</strong></td>
+                            <td th:text="${row.orderCount} + ' 张'">0 张</td>
+                            <td th:text="'¥' + ${row.totalAmount}">¥0.00</td>
+                            <td class="text-success" th:text="'¥' + ${row.settledAmount}">¥0.00</td>
+                            <td class="fw-bold" th:text="'¥' + ${row.totalAmount.subtract(row.settledAmount)}">¥0.00</td>
+                            <td class="small text-muted">线下收到款后，在下方对应单据点「完成结算」</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -108,11 +134,18 @@
                             <td th:if="${factoryAdmin}" th:text="${o.fromStoreName}">出库门店</td>
                             <td th:text="${o.toStoreName}">目标门店</td>
                             <td><strong th:text="${o.totalQty}">0</strong>件</td>
-                            <td th:text="'¥' + ${o.totalAmount}">¥0.00</td>
+                            <td>
+                                <div th:text="'¥' + ${o.totalAmount}">¥0.00</div>
+                                <div class="small text-muted" th:if="${factoryAdmin and o.status == 'CONFIRMED'}">
+                                    <span th:if="${o.settlementStatus == 'SETTLED'}" class="text-success">已结算</span>
+                                    <span th:unless="${o.settlementStatus == 'SETTLED'}">待结算 ¥<span th:text="${o.dueAmount}">0.00</span></span>
+                                </div>
+                            </td>
                             <td>
                                 <span th:if="${o.status == 'PENDING'}" class="badge bg-warning">待确认</span>
                                 <span th:if="${o.status == 'CONFIRMED'}" class="badge bg-success">已确认</span>
                                 <span th:if="${o.status == 'CANCELLED'}" class="badge bg-secondary">已取消</span>
+                                <span th:if="${o.status == 'CONFIRMED' and o.settlementStatus == 'SETTLED'}" class="badge bg-info">已完成结算</span>
                             </td>
                             <td class="small" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">时间</td>
                             <td>
@@ -121,6 +154,16 @@
                                         <i class="fas fa-eye"></i><span>详情</span>
                                     </a>
                                 </span>
+                                <!-- 商家后台：门店已确认、线下收款后 → 完成结算 -->
+                                <button type="button" class="btn btn-sm btn-success"
+                                        th:if="${factoryAdmin and o.status == 'CONFIRMED' and o.settlementStatus != 'SETTLED'}"
+                                        data-settle-btn
+                                        th:data-id="${o.id}"
+                                        th:data-no="${o.transferNo}"
+                                        th:data-due="${o.dueAmount}"
+                                        th:data-store="${o.toStoreName}">
+                                    <i class="fas fa-check-double me-1"></i>完成结算
+                                </button>
                                 <!-- 门店后台：调入且待确认 → 确认入库 -->
                                 <form th:if="${!factoryAdmin and o.toStoreId == currentStoreId and o.status == 'PENDING'}"
                                       th:action="@{'/merchant/inventory/transfers/confirm/' + ${o.id}}" method="post"
@@ -149,5 +192,55 @@
 
     </div>
 </div>
+
+<!-- 完成结算弹窗：商家线下收到款后点确认 -->
+<div id="settleMask" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1080;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:10px;width:420px;max-width:92vw;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,.2);">
+    <h6 class="fw-bold mb-2"><i class="fas fa-check-double me-1 text-success"></i>完成结算</h6>
+    <div class="small text-muted mb-3" id="settleInfo"></div>
+    <form action="/merchant/inventory/transfers/settle/0" method="post" id="settleForm">
+      <div class="mb-2">
+        <label class="form-label small">本次线下收到货款金额</label>
+        <input type="number" step="0.01" min="0.01" name="amount" id="settleAmt" class="form-control form-control-sm" required>
+      </div>
+      <div class="mb-2">
+        <label class="form-label small">收款方式</label>
+        <select name="payMethod" class="form-select form-select-sm">
+          <option>对公转账</option><option>现金</option><option>微信</option><option>支付宝</option><option>其他</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small">结算备注</label>
+        <input type="text" name="remark" class="form-control form-control-sm" placeholder="如：12月货款已到账">
+      </div>
+      <div class="small text-muted mb-3">仅登记结算流水与核销本单，不自动扣款或改动钱包、积分；结清后不可重复结算。</div>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="settleCancel">取消</button>
+        <button type="submit" class="btn btn-sm btn-success">确认完成结算</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+  var mask=document.getElementById('settleMask');
+  var form=document.getElementById('settleForm');
+  var info=document.getElementById('settleInfo');
+  var amt=document.getElementById('settleAmt');
+  document.querySelectorAll('[data-settle-btn]').forEach(function(btn){
+    btn.onclick=function(){
+      var due=btn.dataset.due||'0.00';
+      form.action='/merchant/inventory/transfers/settle/'+btn.dataset.id;
+      info.textContent='门店：'+(btn.dataset.store||'')+' · 单号：'+btn.dataset.no+' · 待结算 ¥'+due;
+      amt.value=due;amt.max=due;
+      mask.style.display='flex';
+    };
+  });
+  function close(){mask.style.display='none'}
+  document.getElementById('settleCancel').onclick=close;
+  mask.onclick=function(e){if(e.target===mask)close()};
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
+})();
+</script>
 </body>
 </html>

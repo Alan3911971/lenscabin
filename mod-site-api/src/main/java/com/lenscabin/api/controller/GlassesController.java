@@ -62,6 +62,9 @@ public class GlassesController {
             }
             productList = filtered;
         }
+        // 2026-12-21：按商品归属过滤，shop_only（仅店内）不上 C 端
+        productList = productList.stream().filter(GlassesController::mallVisible)
+                .collect(java.util.stream.Collectors.toList());
 
         List<Map<String, Object>> items = new ArrayList<>();
         for (MerchantProduct p : productList) {
@@ -81,20 +84,28 @@ public class GlassesController {
         List<MerchantProduct> all = productRepository.findByStatus("ACTIVE");
         List<Map<String, Object>> items = new ArrayList<>();
         for (MerchantProduct p : all) {
+            if (!mallVisible(p)) continue;
             items.add(toGlassesMap(p));
         }
         return items;
     }
 
+    /** 2026-12-21：C 端只展示「通用 / 仅商城」；`shop_only`（仅店内）商品不上商城/小程序。 */
+    private static boolean mallVisible(MerchantProduct p) {
+        return !"shop_only".equals(p.getGoodsScope());
+    }
+
     @GetMapping("/{id}")
     public Map<String, Object> detail(@PathVariable Long id) {
         MerchantProduct p = productRepository.findById(id).orElse(null);
-        if (p == null) {
+        if (p == null || !mallVisible(p)) {
             Map<String, Object> err = new HashMap<>();
-            err.put("error", "商品不存在");
+            err.put("error", "商品不存在或已下架");
             return err;
         }
-        return toGlassesMap(p);
+        Map<String, Object> m = toGlassesMap(p);
+        m.put("detailContent", p.getDetailContent() != null ? p.getDetailContent() : "");
+        return m;
     }
 
     /**
@@ -113,6 +124,7 @@ public class GlassesController {
         List<MerchantProduct> list = productRepository.findTop10ByStatusOrderByIdDesc("ACTIVE");
         List<Map<String, Object>> items = new ArrayList<>();
         for (MerchantProduct p : list) {
+            if (!mallVisible(p)) continue;
             items.add(toGlassesMap(p));
         }
         return items;
@@ -124,6 +136,25 @@ public class GlassesController {
         m.put("name", p.getName());
         m.put("main_image", p.getMainImage() != null ? p.getMainImage() : "");
         m.put("images", p.getImages() != null ? p.getImages() : "");
+        // 2026-12-21：小程序详情页读的是 image2 / image3，此前接口只给 images 字符串，
+        // 导致后台传了多图、小程序详情也只显示主图。这里从 images（JSON 数组字符串）拆出第 2/3 张。
+        String image2 = "";
+        String image3 = "";
+        if (p.getImages() != null && !p.getImages().isBlank()) {
+            try {
+                JsonNode arr = objectMapper.readTree(p.getImages());
+                if (arr != null && arr.isArray()) {
+                    if (arr.size() > 1 && arr.get(1).isTextual()) image2 = arr.get(1).asText("");
+                    if (arr.size() > 2 && arr.get(2).isTextual()) image3 = arr.get(2).asText("");
+                }
+            } catch (Exception e) {
+                String[] parts = p.getImages().split(",");
+                if (parts.length > 1) image2 = parts[1].replace("\"", "").trim();
+                if (parts.length > 2) image3 = parts[2].replace("\"", "").trim();
+            }
+        }
+        m.put("image2", image2);
+        m.put("image3", image3);
         long priceFen = 0;
         if (p.getRetailPrice() != null) {
             priceFen = p.getRetailPrice().multiply(new BigDecimal("100")).longValue();
@@ -211,6 +242,17 @@ public class GlassesController {
         m.put("lensRefractiveIndex", p.getLensRefractiveIndex());
         m.put("lensFunction", p.getLensFunction());
         m.put("degreeRange", p.getDegreeRange());
+        // 2026-12-21：v3 页面落地字段随小程序接口下发
+        m.put("serviceTags", p.getServiceTags() != null ? p.getServiceTags() : "");
+        m.put("virtualSales", p.getVirtualSales() != null ? p.getVirtualSales() : 0);
+        m.put("isLimitBuy", p.getIsLimitBuy() != null && p.getIsLimitBuy());
+        m.put("limitNum", p.getLimitNum());
+        m.put("supportExpress", p.getSupportExpress() == null || p.getSupportExpress());
+        m.put("supportPickup", p.getSupportPickup() == null || p.getSupportPickup());
+        m.put("supportLocalDelivery", p.getSupportLocalDelivery() != null && p.getSupportLocalDelivery());
+        m.put("expressType", p.getExpressType() != null ? p.getExpressType() : "fixed");
+        m.put("fixedFreight", p.getFixedFreight());
+        m.put("video", p.getVideo() != null ? p.getVideo() : "");
         return m;
     }
 }

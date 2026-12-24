@@ -206,6 +206,57 @@ public class AgentChatController {
     }
 
     /**
+     * 待审草稿清单（2026-12-21 工作台闭环新增）。
+     *
+     * <p>店长在 AI 工作台「待你处理」里直接看到待审草稿并操作通过/驳回，不必再跳草稿箱逐条找。
+     * 只返回店长该审的：商品上架 / 仓库业务 / 退款赔付（可在工作台直接审核）+ 预开单（只读，引导去开单页）。
+     * Bug 工单是开发侧事项，不混进店长待办。
+     */
+    @GetMapping("/drafts")
+    public ResponseEntity<Map<String, Object>> listDrafts(@RequestParam(required = false, defaultValue = "PENDING") String status,
+                                                           @RequestParam(defaultValue = "12") int limit,
+                                                           HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            result.put("success", false);
+            result.put("message", "未登录，请先登录");
+            return ResponseEntity.status(401).body(result);
+        }
+        Object sidObj = session.getAttribute("storeId");
+        Long storeId = sidObj instanceof Number ? ((Number) sidObj).longValue() : null;
+        if (storeId == null) {
+            result.put("success", false);
+            result.put("message", "未取到门店归属");
+            return ResponseEntity.ok(result);
+        }
+        try {
+            String st = status == null || status.trim().isEmpty() ? null : status.trim().toUpperCase();
+            List<Map<String, Object>> all = new ArrayList<>();
+            for (Map<String, Object> d : draftService.getDraftList(storeId, st)) {
+                Object dt = d.get("draftType");
+                if ("PRODUCT_IMPORT".equals(dt) || "WAREHOUSE".equals(dt) || "REFUND_COMPENSATE".equals(dt)) {
+                    all.add(d);
+                }
+            }
+            all.addAll(draftService.getSalesOrderDrafts(storeId, st));
+            all.sort((a, b) -> String.valueOf(b.get("createdAt")).compareTo(String.valueOf(a.get("createdAt"))));
+            int lim = Math.max(1, Math.min(limit, 30));
+            if (all.size() > lim) all = new ArrayList<>(all.subList(0, lim));
+            result.put("success", true);
+            result.put("list", all);
+            result.put("count", all.size());
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("待审草稿列表查询异常", e);
+            result.put("success", false);
+            result.put("message", "查询失败：" + e.getMessage());
+            return ResponseEntity.ok(result);
+        }
+    }
+
+    /**
      * 审核草稿（通过/驳回）
      */
     @PostMapping("/drafts/audit")

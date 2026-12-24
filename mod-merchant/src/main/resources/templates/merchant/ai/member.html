@@ -1,633 +1,736 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
-    <title>成员管理 - AI 工作台</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>成员管理 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       成员管理 v9 · 私有样式（.mm- 前缀，不污染全站）
+       设计目标：让店长一眼看懂「谁在店里、谁能干什么、谁还没绑微信、怎么加人」
+       ========================================================================= */
+    .mm-root {
+      --mm-a: var(--accent, #0E7A6B);
+      --mm-a-soft: var(--accent-dim, #e7f4f1);
+      --mm-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .mm-root *, .mm-root *::before, .mm-root *::after { box-sizing: border-box; }
+
+    /* ---- 顶部说明条 ---- */
+    .mm-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .mm-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .mm-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 720px; }
+    .mm-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .mm-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .mm-btn:hover { border-color: var(--mm-a); color: var(--mm-a-text); }
+    .mm-btn.primary { background: var(--mm-a); border-color: var(--mm-a); color: #fff; font-weight: 600; }
+    .mm-btn.primary:hover { opacity: .92; color: #fff; }
+    .mm-btn.danger:hover { border-color: var(--danger, #e05252); color: var(--danger-text, #b83232); }
+    .mm-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .mm-btn:focus-visible { outline: 2px solid var(--mm-a); outline-offset: 2px; }
+    .mm-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    /* ---- 常驻状态条 ---- */
+    .mm-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .mm-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .mm-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .mm-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .mm-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    /* ---- 四格概览 ---- */
+    .mm-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .mm-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .mm-kpi:hover { transform: translateY(-2px); border-color: var(--mm-a); }
+    .mm-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .mm-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .mm-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .mm-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .mm-kpi:focus-visible { outline: 2px solid var(--mm-a); outline-offset: 2px; }
+
+    /* ---- 待办条 ---- */
+    .mm-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .mm-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .mm-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .mm-todo-i:first-of-type { border-top: none; }
+    .mm-todo-tx { flex: 1; min-width: 220px; }
+    .mm-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .mm-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 页签 ---- */
+    .mm-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+    .mm-tab {
+      padding: 8px 16px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); font-size: 13px; cursor: pointer;
+      font-family: inherit; transition: .15s;
+    }
+    .mm-tab:hover { color: var(--mm-a-text); border-color: var(--mm-a); }
+    .mm-tab.on { background: var(--mm-a); border-color: var(--mm-a); color: #fff; font-weight: 600; }
+    .mm-tab:focus-visible { outline: 2px solid var(--mm-a); outline-offset: 2px; }
+
+    /* ---- 主体两栏 ---- */
+    .mm-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+    .mm-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .mm-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .mm-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .mm-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+    .mm-panel-b { padding: 14px 16px; }
+
+    /* ---- 过滤 chips ---- */
+    .mm-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 10px; }
+    .mm-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .mm-chip:hover { color: var(--mm-a-text); border-color: var(--mm-a); }
+    .mm-chip.on { background: var(--mm-a); border-color: var(--mm-a); color: #fff; font-weight: 600; }
+    .mm-chip:focus-visible { outline: 2px solid var(--mm-a); outline-offset: 2px; }
+
+    /* ---- 成员卡 ---- */
+    .mm-cards { display: grid; gap: 10px; padding: 4px 16px 16px; }
+    .mm-card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px;
+      background: var(--surface); cursor: pointer; transition: .15s;
+    }
+    .mm-card:hover { border-color: var(--mm-a); transform: translateY(-1px); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .mm-card.on { border-color: var(--mm-a); background: var(--mm-a-soft); box-shadow: inset 0 0 0 1px var(--mm-a); }
+    .mm-card-h { display: flex; align-items: center; gap: 11px; }
+    .mm-avatar {
+      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+      background: var(--mm-a-soft); color: var(--mm-a-text);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 700;
+    }
+    .mm-card.off .mm-avatar { background: var(--surface-2); color: var(--text-3); }
+    .mm-card-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; }
+    .mm-card-m { font-size: 11.5px; color: var(--text-3); margin-top: 4px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .mm-card-ops { display: flex; gap: 7px; margin-top: 11px; flex-wrap: wrap; }
+    .mm-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; }
+    .mm-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .mm-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .mm-badge.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+    .mm-badge.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .mm-badge.accent { background: var(--mm-a-soft); color: var(--mm-a-text); }
+
+    /* ---- 右侧详情 ---- */
+    .mm-detail { position: sticky; top: 76px; }
+    .mm-d-kv { display: grid; grid-template-columns: 78px 1fr; gap: 8px 12px; font-size: 12.5px; }
+    .mm-d-kv dt { color: var(--text-3); }
+    .mm-d-kv dd { margin: 0; color: var(--text); line-height: 1.6; word-break: break-all; }
+    .mm-d-sec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .mm-d-sec-t { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 9px; }
+    .mm-d-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; background: var(--surface-2); color: var(--text-2); }
+    .mm-d-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .mm-d-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .mm-d-ops { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; }
+
+    /* ---- 角色说明 / 步骤 ---- */
+    .mm-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .mm-role { border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px; background: var(--surface); }
+    .mm-role-t { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .mm-role-d { font-size: 11.5px; color: var(--text-3); line-height: 1.65; margin-top: 6px; }
+    .mm-steps { display: flex; flex-direction: column; gap: 10px; }
+    .mm-step { display: flex; align-items: flex-start; gap: 11px; font-size: 12.5px; color: var(--text-2); line-height: 1.7; }
+    .mm-step-n {
+      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0; margin-top: 1px;
+      background: var(--mm-a); color: #fff; font-size: 12px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .mm-step code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; color: var(--mm-a-text); font-family: inherit; }
+
+    /* ---- 空态 ---- */
+    .mm-empty { padding: 26px 16px; text-align: center; color: var(--text-3); font-size: 13px; line-height: 1.8; }
+    .mm-empty b { display: block; color: var(--text-2); font-size: 14px; margin-bottom: 5px; }
+
+    /* ---- 弹窗 ---- */
+    .mm-mask { display: none; position: fixed; inset: 0; background: rgba(10,28,30,.55); z-index: 1200; align-items: center; justify-content: center; padding: 20px; }
+    .mm-mask.show { display: flex; }
+    .mm-modal { width: min(540px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; max-height: 88vh; display: flex; flex-direction: column; }
+    .mm-modal-h { padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; color: var(--text); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .mm-modal-b { padding: 18px 20px; font-size: 13px; color: var(--text-2); line-height: 1.85; overflow-y: auto; }
+    .mm-modal-f { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .mm-modal-b .mm-warn { padding: 11px 13px; border-radius: 9px; background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .mm-modal-b .mm-err { padding: 11px 13px; border-radius: 9px; background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); font-size: 12px; margin-top: 10px; line-height: 1.7; }
+    .mm-modal-b h4 { margin: 16px 0 8px; font-size: 13px; color: var(--text); font-weight: 700; }
+    .mm-modal-b h4:first-child { margin-top: 0; }
+    .mm-field { margin-bottom: 13px; }
+    .mm-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+    .mm-field label i { color: var(--text-3); font-weight: 400; font-style: normal; margin-left: 4px; font-size: 11px; }
+    .mm-field input, .mm-field select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; outline: none; background: var(--surface); color: var(--text); font-family: inherit;
+    }
+    .mm-field input:focus, .mm-field select:focus { border-color: var(--mm-a); box-shadow: 0 0 0 3px var(--mm-a-soft); }
+    .mm-field-row { display: flex; gap: 12px; }
+    .mm-field-row .mm-field { flex: 1; margin-bottom: 13px; }
+    .mm-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; color: var(--mm-a-text); word-break: break-all; }
+    .mm-flash { animation: mmFlash .8s ease; }
+    @keyframes mmFlash { 0% { box-shadow: 0 0 0 0 rgba(14,122,107,.45); } 100% { box-shadow: 0 0 0 10px rgba(14,122,107,0); } }
+
+    @media (max-width:1180px){ .mm-main { grid-template-columns: 1fr; } .mm-detail { position: static; } }
+    @media (max-width:900px){ .mm-kpis { grid-template-columns: repeat(2,1fr); } .mm-hero-ops { margin-left: 0; width: 100%; } }
+    @media (prefers-reduced-motion:reduce){ .mm-root * { animation: none !important; transition: none !important; } }
+    </style>
 </head>
 <body>
-<style>
-.badge { padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500; }
-.badge-success { background:#dcfce7;color:#16a34a; }
-.badge-warning { background:#fef3c7;color:#d97706; }
-.badge-danger { background:#fef2f2;color:#ef4444; }
-</style>
-<div class="merchant-content og-root" style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-    <div style="margin-bottom:20px;">
-        <h1 style="font-size:22px;font-weight:700;color:var(--text);line-height:1.3;margin:0;">成员管理</h1>
-        <p style="font-size:13px;color:var(--text-3);margin-top:4px;margin-bottom:0;">管理团队成员和权限设置</p>
-    </div>
-    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
-        <!-- 侧边导航 -->
-        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:18px;">
-            <div onclick="location.href='/merchant/ai/pipeline'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:var(--text-3);display:flex;align-items:center;justify-content:center;font-size:16px;">🧠</div>
-                <span style="font-size:11px;color:var(--text-3);">创作</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/monitor'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:16px;">📊</div>
-                <span style="font-size:11px;color:var(--text-3);">监测</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/automation'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</div>
-                <span style="font-size:11px;color:var(--text-3);">自动化</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/config'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:#4f46e5;display:flex;align-items:center;justify-content:center;font-size:16px;">🔧</div>
-                <span style="font-size:11px;color:var(--text-3);">配置</span>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:40px;height:40px;border-radius:10px;background:#dbeafe;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:18px;">🏠</div>
-                <span style="font-size:12px;font-weight:600;color:var(--text);">成员</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/distribute'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:var(--text-3);display:flex;align-items:center;justify-content:center;font-size:16px;"><i class="fa-solid fa-paper-plane"></i></div>
-                <span style="font-size:11px;color:var(--text-3);">分发</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/launch'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
-                <span style="font-size:11px;color:var(--text-3);">投放</span>
-            </div>
-            <div onclick="location.href='/merchant/ai/geo'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
-                <div style="width:36px;height:36px;border-radius:8px;color:var(--accent-text);display:flex;align-items:center;justify-content:center;font-size:16px;">🌐</div>
-                <span style="font-size:11px;color:var(--accent-text);">GEO</span>
-            </div>
-        </div>
-        <!-- 主内容区 -->
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(~{'成员管理'})}"></div>
+    <div class="merchant-content">
+<div class="mm-root" id="mmRoot">
+
+    <div class="mm-hero">
         <div>
-            <!-- Tab 切换：成员 / 员工微信绑定 -->
-            <div style="display:flex;gap:8px;margin-bottom:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px;width:fit-content;">
-                <div id="mtab-members" onclick="switchMemberTab(this,'panel-members')" style="padding:8px 20px;background:var(--accent);color:var(--on-accent);border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;">成员</div>
-                <div id="mtab-wx" onclick="switchMemberTab(this,'panel-wx')" style="padding:8px 20px;background:var(--surface);color:var(--text-2);border-radius:8px;font-size:13px;cursor:pointer;">员工微信绑定</div>
-            </div>
-            <!-- 成员面板 -->
-            <div id="panel-members">
-            <!-- 顶部操作栏 -->
-            <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
-                <div>
-                    <div style="font-size:14px;color:var(--text-3);">当前团队：<span id="teamName" style="font-weight:600;color:var(--text);">—</span></div>
-                    <div id="memberCountWrap" style="font-size:12px;color:var(--text-3);margin-top:4px;">共 <span id="memberCount" style="color:var(--text);font-weight:600;">—</span> 名成员</div>
+            <h1 class="mm-hero-t">成员管理 · 谁在帮门店干活</h1>
+            <p class="mm-hero-d">这里管的是本店员工账号：加人、改角色、停用/启用，以及让员工用个人微信给顾客开单。员工用微信发消息下单前，必须先完成下面的「员工微信绑定」。</p>
+        </div>
+        <div class="mm-hero-ops">
+            <button type="button" class="mm-btn primary" data-act="invite">＋ 添加成员</button>
+            <button type="button" class="mm-btn" data-act="refresh">刷新</button>
+        </div>
+    </div>
+
+    <div class="mm-status" id="mmStatus" role="status" aria-live="polite">正在读取门店成员…</div>
+
+    <div class="mm-kpis" id="mmKpis"></div>
+
+    <div class="mm-todo" id="mmTodo" style="display:none;"></div>
+
+    <div class="mm-tabs" role="tablist" aria-label="成员管理视图">
+        <button type="button" class="mm-tab on" role="tab" aria-selected="true" data-act="tab" data-v="members">团队成员 <span id="mmTabCntMembers"></span></button>
+        <button type="button" class="mm-tab" role="tab" aria-selected="false" data-act="tab" data-v="wx">员工微信绑定 <span id="mmTabCntWx"></span></button>
+    </div>
+
+    <!-- 视图 1：团队成员 -->
+    <div id="mmPaneMembers">
+        <div class="mm-main">
+            <div class="mm-panel">
+                <div class="mm-panel-h">
+                    <div class="mm-panel-t">团队成员 <span class="mm-panel-s" id="mmStoreName"></span></div>
+                    <button type="button" class="mm-btn sm" data-act="invite">＋ 添加成员</button>
                 </div>
-                <button onclick="openModal('inviteModal')" style="padding:10px 20px;background:var(--accent);color:var(--on-accent);border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">
-                    + 邀请成员
-                </button>
+                <div class="mm-chips" id="mmMemberChips"></div>
+                <div class="mm-cards" id="mmMemberCards"></div>
             </div>
-            <!-- 成员列表 -->
-            <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
-                <table style="width:100%;font-size:14px;border-collapse:collapse;">
-                    <thead>
-                        <tr style="border-bottom:1px solid var(--border);">
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">成员</th>
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">手机号</th>
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">角色</th>
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">状态</th>
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">加入时间</th>
-                            <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">操作</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr><td colspan="6" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载成员数据…</td></tr>
-                    </tbody>
-                </table>
+            <div class="mm-detail">
+                <div class="mm-panel" id="mmMemberDetail"></div>
             </div>
-            <!-- 角色说明 -->
-            <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-top:16px;">
-                <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:12px;">角色权限说明</div>
-                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
-                    <div style="padding:16px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;">
-                        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">创建人</div>
-                        <div style="font-size:12px;color:var(--text-3);">拥有全部权限，可管理团队和Billing</div>
-                    </div>
-                    <div style="padding:16px;background:#fef3c7;border-radius:8px;border-left:3px solid #d97706;">
-                        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">管理员</div>
-                        <div style="font-size:12px;color:var(--text-3);">可管理成员、配置、自动化任务</div>
-                    </div>
-                    <div style="padding:16px;background:#dbeafe;border-radius:8px;border-left:3px solid #2563eb;">
-                        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">编辑</div>
-                        <div style="font-size:12px;color:var(--text-3);">可使用创作、监测功能，不能管理配置</div>
-                    </div>
-                    <div style="padding:16px;background:var(--surface-2);border-radius:8px;border-left:3px solid #71717a;">
-                        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px;">访客</div>
-                        <div style="font-size:12px;color:var(--text-3);">只读权限，可查看不能编辑</div>
-                    </div>
+        </div>
+        <div class="mm-panel" style="margin-top:14px;">
+            <div class="mm-panel-h"><div class="mm-panel-t">角色能干什么</div><span class="mm-panel-s">以本店实际角色为准</span></div>
+            <div class="mm-panel-b"><div class="mm-roles" id="mmRoles"></div></div>
+        </div>
+    </div>
+
+    <!-- 视图 2：员工微信绑定 -->
+    <div id="mmPaneWx" style="display:none;">
+        <div class="mm-main">
+            <div>
+                <div class="mm-panel" style="margin-bottom:14px;">
+                    <div class="mm-panel-h"><div class="mm-panel-t">公众号配置 <span class="mm-panel-s">员工微信下单的通道</span></div><span id="mmWxBadge" class="mm-badge warn">读取中</span></div>
+                    <div class="mm-panel-b" id="mmWxConfig"></div>
                 </div>
-            </div>
-            </div>
-            <!-- 微信绑定面板 -->
-            <div id="panel-wx" style="display:none;">
-                <!-- 公众号配置状态 -->
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                        <div>
-                            <div id="wxTitle" style="font-size:14px;font-weight:600;color:var(--text);">公众号配置</div>
-                            <div style="font-size:12px;color:var(--text-3);margin-top:2px;">AppID: <span id="wxAppId">—</span></div>
+                <div class="mm-panel" style="margin-bottom:14px;">
+                    <div class="mm-panel-h"><div class="mm-panel-t">员工怎么绑微信</div><span class="mm-panel-s">照着做 3 步就好</span></div>
+                    <div class="mm-panel-b">
+                        <div class="mm-steps">
+                            <div class="mm-step"><span class="mm-step-n">1</span><span>员工用个人微信关注门店公众号（<b id="mmWxName">—</b>）</span></div>
+                            <div class="mm-step"><span class="mm-step-n">2</span><span>在公众号聊天窗口发送 <code>绑定 手机号</code>（手机号 = 本页成员列表里登记的手机号）</span></div>
+                            <div class="mm-step"><span class="mm-step-n">3</span><span>绑定成功后直接发消息即可让 AI 下单，例如 <code>顾客张三，镜架暴龙B3001，镜片依视路1.56，实收680元</code>；信息齐全后自动生成订单，并推送微信收款码给员工展示给顾客扫码</span></div>
+                            <div class="mm-step"><span class="mm-step-n">4</span><span>随时发送 <code>解绑</code> 或在本页下方点「解绑」即可解除，绑定历史会保留</span></div>
                         </div>
-                        <span id="wxBadge" class="badge">读取中</span>
-                    </div>
-                    <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:12px;font-size:12px;color:var(--text-3);line-height:1.8;">
-                        公众号后台 → 设置与开发 → 服务器配置 中填写：<br>
-                        URL：<code id="wxCallback" style="color:var(--accent-text);">—</code><br>
-                        Token：<code id="wxToken" style="color:var(--accent-text);">—</code>（与 AppID 相同，用于验签）<br>
-                        消息加解密方式：明文模式
                     </div>
                 </div>
-                <!-- 员工微信绑定步骤 -->
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;">
-                    <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:12px;">📱 员工微信绑定步骤</div>
-                    <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--text-2);">
-                        <div><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">1</span>员工用个人微信关注门店公众号（<span id="wxFollowName">—</span>）</div>
-                        <div><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">2</span>关注后，在公众号聊天窗口发送：<code style="color:var(--accent-text);">绑定 手机号</code>（手机号 = 员工在后台登记的手机号）</div>
-                        <div><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">3</span>绑定成功后，直接发消息即可让 AI 下单：<code style="color:var(--text-3);">顾客张三，镜架暴龙B3001，镜片依视路1.56，实收680元</code></div>
-                        <div><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">4</span>信息齐全后自动生成订单，并把微信收款码图片推送给员工，展示给顾客扫码支付</div>
-                        <div><span style="width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:8px;">5</span>发送「解绑」或在下方列表点击解绑，可随时解除绑定</div>
-                    </div>
-                </div>
-                <!-- 已绑定员工列表 -->
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                        <div style="font-size:14px;font-weight:600;color:var(--text);">👥 已绑定员工</div>
-                        <button onclick="showToast('绑定列表已从服务器刷新')" style="padding:6px 14px;background:var(--surface-2);color:var(--text-2);border:none;border-radius:6px;font-size:12px;cursor:pointer;">🔄 刷新</button>
-                    </div>
-                    <table style="width:100%;font-size:14px;border-collapse:collapse;">
-                        <thead>
-                            <tr style="border-bottom:1px solid var(--border);">
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">员工</th>
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">手机号</th>
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">微信(openid)</th>
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">状态</th>
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">绑定时间</th>
-                                <th style="text-align:left;padding:12px 0;color:var(--text-3);font-weight:500;">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr><td colspan="6" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">正在加载绑定数据…</td></tr>
-                        </tbody>
-                    </table>
-                    <div style="padding:12px;background:var(--surface-2);border-radius:8px;font-size:12px;color:var(--text-3);margin-top:12px;">
-                        员工关注门店公众号后，在公众号聊天窗口发送「绑定 手机号」即可完成绑定；发送「解绑」可解除绑定。
-                    </div>
+                <div class="mm-panel">
+                    <div class="mm-panel-h"><div class="mm-panel-t">已绑定员工</div><button type="button" class="mm-btn sm" data-act="refresh">刷新</button></div>
+                    <div class="mm-cards" id="mmBindCards"></div>
                 </div>
             </div>
+            <div class="mm-detail"><div class="mm-panel" id="mmWxDetail"></div></div>
         </div>
     </div>
 </div>
-
-<!-- 邀请成员弹窗 -->
-<div id="inviteModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
-    <div style="background:var(--surface);border-radius:16px;width:440px;">
-        <div style="padding:20px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-size:18px;font-weight:600;color:var(--text);">邀请成员</div>
-            <button onclick="closeModal('inviteModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:var(--text-3);line-height:1;">×</button>
-        </div>
-        <div style="padding:20px 24px;">
-            <div style="margin-bottom:16px;">
-                <label style="display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px;">手机号码 *</label>
-                <input type="tel" placeholder="请输入被邀请人手机号" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px;">成员名称</label>
-                <input type="text" placeholder="请输入成员名称" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px;">角色权限</label>
-                <select style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:var(--surface);">
-                    <option value="editor">编辑（可使用创作功能）</option>
-                    <option value="admin">管理员（可管理配置）</option>
-                    <option value="viewer">访客（只读权限）</option>
-                </select>
-            </div>
-            <div style="padding:12px;background:var(--surface-2);border-radius:8px;font-size:12px;color:var(--text-3);">
-                邀请链接将通过短信发送，被邀请人需验证手机号后才能加入团队
-            </div>
-        </div>
-        <div style="padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;">
-            <button onclick="closeModal('inviteModal')" style="padding:10px 20px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
-            <button onclick="showToast('邀请已发送！');closeModal('inviteModal');" style="padding:10px 20px;border:none;background:var(--accent);color:var(--on-accent);border-radius:8px;font-size:14px;cursor:pointer;">发送邀请</button>
-        </div>
+<div class="mm-mask" id="mmMask" onclick="if(event.target===this)mmCloseModal()">
+    <div class="mm-modal" role="dialog" aria-modal="true" aria-labelledby="mmModalTitle">
+        <div class="mm-modal-h"><span id="mmModalTitle"></span><button type="button" class="mm-btn sm" data-act="close" aria-label="关闭">×</button></div>
+        <div class="mm-modal-b" id="mmModalBody"></div>
+        <div class="mm-modal-f" id="mmModalFoot"></div>
     </div>
 </div>
-
-<!-- 编辑成员弹窗 -->
-<div id="editMemberModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
-    <div style="background:var(--surface);border-radius:16px;width:440px;">
-        <div style="padding:20px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-size:18px;font-weight:600;color:var(--text);">编辑成员</div>
-            <button onclick="closeModal('editMemberModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:var(--text-3);line-height:1;">×</button>
-        </div>
-        <div style="padding:20px 24px;">
-            <div style="margin-bottom:16px;">
-                <label style="display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px;">成员名称</label>
-                <input type="text" value="" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;box-sizing:border-box;">
-            </div>
-            <div style="margin-bottom:16px;">
-                <label style="display:block;font-size:13px;font-weight:500;color:var(--text-2);margin-bottom:6px;">角色权限</label>
-                <select style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:var(--surface);">
-                    <option value="admin" selected>管理员</option>
-                    <option value="editor">编辑</option>
-                    <option value="viewer">访客</option>
-                </select>
-            </div>
-        </div>
-        <div style="padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;">
-            <button onclick="closeModal('editMemberModal')" style="padding:10px 20px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
-            <button onclick="showToast('保存成功！');closeModal('editMemberModal');" style="padding:10px 20px;border:none;background:var(--accent);color:var(--on-accent);border-radius:8px;font-size:14px;cursor:pointer;">保存</button>
-        </div>
     </div>
 </div>
-
-
-<script>
-function showToast(msg) {
-    let t = document.getElementById('globalToast');
-    if(!t) {
-        t = document.createElement('div');
-        t.id = 'globalToast';
-        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
-        document.body.appendChild(t);
-    }
-    t.innerText = msg;
-    t.style.opacity = '1';
-    setTimeout(() => { t.style.opacity = '0'; }, 2200);
-}
-
-function openModal(id) { document.getElementById(id).style.display = 'flex'; }
-function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-
-function switchMemberTab(el, panelId) {
-    var tabs = ['mtab-members', 'mtab-wx'];
-    var panels = ['panel-members', 'panel-wx'];
-    for (var i = 0; i < tabs.length; i++) {
-        var t = document.getElementById(tabs[i]);
-        var p = document.getElementById(panels[i]);
-        if (panels[i] === panelId) {
-            t.style.background = 'var(--accent)';
-            t.style.color = 'var(--on-accent)';
-            t.style.fontWeight = '500';
-            p.style.display = 'block';
-        } else {
-            t.style.background = 'var(--surface)';
-            t.style.color = 'var(--text-2)';
-            t.style.fontWeight = '400';
-            p.style.display = 'none';
-        }
-    }
-}
-</script>
-<!-- AI_CENTER_TOGGLE_START -->
 <script>
 (function () {
+  'use strict';
   var API = '/merchant/api/ai/member';
-  var D = null, EDIT_ID = null;
+  var MM = { d: null, tab: 'members', view: 'all', sel: null, selBind: null, busy: false };
 
-  function $(s, r) { return (r || document).querySelector(s); }
-  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function el(id) { return document.getElementById(id); }
+  function set(id, html) { var n = el(id); if (n) n.innerHTML = html; }
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function toast(msg) { if (window.showToast) window.showToast(msg); }
-  function modal(id, show) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.style.display = show ? 'flex' : 'none';
-  }
-  function txt(id, text) {
-    var f = document.getElementById(id);
-    if (!f) return;
-    f.textContent = text;
-    f.className = (text.indexOf('失败') >= 0 || text.indexOf('错误') >= 0) ? 'demo' : 'real';
-  }
-  /** 按可见文字定位按钮（原版按钮没有 id，只能这样定位，避免改动原版 HTML） */
-  function btnIn(rootId, text) {
-    var root = document.getElementById(rootId);
-    if (!root) return null;
-    var bs = root.getElementsByTagName('button');
-    for (var i = 0; i < bs.length; i++) {
-      if ((bs[i].textContent || '').trim() === text) return bs[i];
-    }
-    return null;
+  var ROLE_DESC = {
+    OWNER: '店主：门店最高权限，可管理全部成员与配置',
+    STORE_ADMIN: '门店管理员：可管理成员、配置与自动化任务',
+    MANAGER: '店长：可带团队、看经营数据、处理订单',
+    OPTICIAN: '验光师：可查看验光与订单相关业务',
+    GUIDE: '导购：可使用微信开单、查看自己的业绩',
+    STAFF: '员工：按门店分配的基础业务权限'
+  };
+
+  /* ========================= 状态条 ========================= */
+  function status(msg, kind) {
+    var n = el('mmStatus');
+    if (!n) return;
+    n.className = 'mm-status' + (kind ? ' ' + kind : '');
+    n.innerHTML = '<i class="fas fa-circle-info"></i><span>' + esc(msg) + '</span>';
   }
 
-  function post(path, params) {
+  /* ========================= 弹窗 ========================= */
+  function modal(title, bodyHtml, footHtml) {
+    set('mmModalTitle', title);
+    set('mmModalBody', bodyHtml);
+    set('mmModalFoot', footHtml);
+    el('mmMask').classList.add('show');
+    var f = el('mmModalFoot').querySelector('button.primary');
+    if (f) setTimeout(function () { f.focus(); }, 30);
+  }
+  function mmCloseModal() { el('mmMask').classList.remove('show'); }
+
+  /* ========================= 请求 ========================= */
+  function get(url, cb) {
+    fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { cb(j); })
+      .catch(function (e) { cb({ success: false, error: String(e) }); });
+  }
+  function post(path, params, okMsg, cb) {
+    if (MM.busy) return;
+    MM.busy = true;
     var body = new URLSearchParams();
-    for (var k in params) { if (Object.prototype.hasOwnProperty.call(params, k)) body.append(k, params[k]); }
-    return fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    for (var k in params) if (Object.prototype.hasOwnProperty.call(params, k)) body.append(k, params[k]);
+    fetch(API + path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
       body: body.toString()
-    }).then(function (r) { return r.json(); }).catch(function (e) {
-      return { success: false, error: String(e) };
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      MM.busy = false;
+      if (j && j.success !== false) {
+        status(okMsg || (j.message || '操作成功'), 'ok');
+        mmCloseModal();
+        load(okMsg || (j.message || '操作成功'), true);
+        if (cb) cb(j);
+      } else {
+        status('操作失败：' + ((j && (j.error || j.message)) || '未知错误'), 'err');
+        if (cb) cb(j);
+      }
+    }).catch(function (e) {
+      MM.busy = false;
+      status('网络异常：' + e, 'err');
     });
   }
 
-  function findMember(id) {
-    if (!D || !D.members) return null;
-    for (var i = 0; i < D.members.length; i++) {
-      if (String(D.members[i].id) === String(id)) return D.members[i];
-    }
+  /* ========================= 渲染 ========================= */
+  function memberById(id) {
+    var list = (MM.d && MM.d.members) || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
     return null;
   }
+  function bindById(id) {
+    var list = (MM.d && MM.d.bindings) || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+  function realRoles() {
+    return (MM.d && MM.d.roles && MM.d.roles.length) ? MM.d.roles : [];
+  }
+  function roleOptions(sel) {
+    var rs = realRoles(), h = '';
+    for (var i = 0; i < rs.length; i++) {
+      h += '<option value="' + esc(rs[i].code) + '"' + (String(sel) === String(rs[i].code) ? ' selected' : '') + '>' + esc(rs[i].name) + '</option>';
+    }
+    return h;
+  }
 
-  /* ---------- 渲染 ---------- */
+  function renderKpis() {
+    var d = MM.d || {}, st = d.stats || {}, wx = d.wx || {};
+    var ms = d.members || [], off = 0, unbound = 0;
+    for (var i = 0; i < ms.length; i++) {
+      if (!ms[i].active) off++;
+      if (ms[i].phone === '—' || !ms[i].phone) unbound++;
+    }
+    var c = [
+      { n: st.total || 0, t: '团队成员', s: '本店全部账号', k: 'var(--mm-a)', v: 'all' },
+      { n: st.active || 0, t: '在职可用', s: (off ? off + ' 人已停用' : '全部可登录'), k: 'var(--success, #17a673)', v: 'active' },
+      { n: st.bound || 0, t: '已绑微信', s: '能用微信给顾客开单', k: 'var(--info, #3b82c4)', v: 'wx' },
+      { n: wx.configured ? '已配' : '未配', t: '门店公众号', s: wx.name || '员工微信下单的通道', k: wx.configured ? 'var(--success, #17a673)' : 'var(--warning, #e8a33d)', v: 'config' }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="mm-kpi" style="--kc:' + c[j].k + '" data-act="kpi" data-v="' + c[j].v + '">'
+        + '<div class="mm-kpi-n">' + esc(c[j].n) + '</div>'
+        + '<div class="mm-kpi-t">' + esc(c[j].t) + '</div>'
+        + '<div class="mm-kpi-s">' + esc(c[j].s) + '</div></button>';
+    }
+    set('mmKpis', h);
+  }
 
-  function renderMembers(list) {
-    var tb = $('#panel-members tbody');
-    if (!tb) return;
-    if (!list || !list.length) {
-      tb.innerHTML = '<tr><td colspan="6" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">'
-        + '本门店暂无成员</td></tr>';
+  function renderTodo() {
+    var d = MM.d || {}, st = d.stats || {}, wx = d.wx || {};
+    var items = [];
+    if (!wx.configured) {
+      items.push({ t: '门店公众号还没配置', s: '不配置的话，员工发「绑定 手机号」不会成功，也就没法用微信给顾客开单。', b: '看配置方法', v: 'config' });
+    }
+    if (!st.bound) {
+      items.push({ t: '还没有员工绑定微信', s: '员工关注公众号后发「绑定 手机号」即可。绑定后直接发消息就能让 AI 生成订单并推收款码。', b: '去绑定步骤', v: 'wx' });
+    }
+    var ms = d.members || [], noPhone = 0, off = 0;
+    for (var i = 0; i < ms.length; i++) {
+      if (!ms[i].phone || ms[i].phone === '—') noPhone++;
+      if (!ms[i].active) off++;
+    }
+    if (noPhone) {
+      items.push({ t: noPhone + ' 位成员没登记手机号', s: '没手机号就没法通过公众号「绑定 手机号」完成微信绑定，建议点成员卡补齐。', b: '去看成员', v: 'members' });
+    }
+    if (off) {
+      items.push({ t: off + ' 位成员已停用', s: '停用成员无法登录后台，记录保留、随时可重新启用。', b: '看已停用', v: 'off' });
+    }
+    if (!items.length) {
+      set('mmTodo', ''); el('mmTodo').style.display = 'none'; return;
+    }
+    el('mmTodo').style.display = '';
+    var h = '<div class="mm-todo-h"><i class="fas fa-list-check"></i>待你处理 ' + items.length + ' 件</div>';
+    for (var j = 0; j < items.length; j++) {
+      h += '<div class="mm-todo-i"><div class="mm-todo-tx"><div class="mm-todo-t">' + esc(items[j].t) + '</div>'
+        + '<div class="mm-todo-s">' + esc(items[j].s) + '</div></div>'
+        + '<button type="button" class="mm-btn sm" data-act="todo" data-v="' + items[j].v + '">' + esc(items[j].b) + '</button></div>';
+    }
+    set('mmTodo', h);
+  }
+
+  function renderMemberChips() {
+    var ms = (MM.d && MM.d.members) || [], active = 0, off = 0, bound = 0;
+    for (var i = 0; i < ms.length; i++) { if (ms[i].active) active++; else off++; if (ms[i].wxBound) bound++; }
+    var c = [
+      { v: 'all', t: '全部 ' + ms.length },
+      { v: 'active', t: '在职 ' + active },
+      { v: 'wx', t: '已绑微信 ' + bound },
+      { v: 'off', t: '已停用 ' + off }
+    ];
+    var h = '';
+    for (var j = 0; j < c.length; j++) {
+      h += '<button type="button" class="mm-chip' + (MM.view === c[j].v ? ' on' : '') + '" aria-pressed="' + (MM.view === c[j].v) + '" data-act="view" data-v="' + c[j].v + '">' + esc(c[j].t) + '</button>';
+    }
+    set('mmMemberChips', h);
+  }
+
+  function renderMembers() {
+    var ms = (MM.d && MM.d.members) || [];
+    if (!MM.sel && ms.length) MM.sel = ms[0].id;
+    var list = [];
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (MM.view === 'active' && !m.active) continue;
+      if (MM.view === 'off' && m.active) continue;
+      if (MM.view === 'wx' && !m.wxBound) continue;
+      list.push(m);
+    }
+    if (!list.length) {
+      set('mmMemberCards', '<div class="mm-empty"><b>这个筛选下没有成员</b>换个条件看看，或点「添加成员」加人。</div>');
       return;
     }
-    var html = '';
-    for (var i = 0; i < list.length; i++) {
-      var m = list[i];
-      var color = m.active ? '#2563eb' : '#d4d4d8';
-      html += '<tr style="border-bottom:1px solid #f4f4f5;">'
-        + '<td style="padding:16px 0;"><div style="display:flex;align-items:center;gap:12px;">'
-        + '<div style="width:40px;height:40px;background:' + color + ';border-radius:50%;display:flex;'
-        + 'align-items:center;justify-content:center;color:#fff;font-weight:600;">' + esc((m.name || '?').charAt(0)) + '</div>'
-        + '<div><div style="font-weight:500;color:var(--text);">' + esc(m.name) + '</div>'
-        + '<div style="font-size:12px;color:var(--text-3);">' + esc(m.role) + (m.wxBound ? ' · 微信已绑定' : '') + '</div></div></div></td>'
-        + '<td style="padding:16px 0;color:var(--text-2);">' + esc(m.phone) + '</td>'
-        + '<td style="padding:16px 0;"><span class="badge" style="background:var(--surface-2);color:var(--text-2);'
-        + 'border:1px solid var(--border);">' + esc(m.role) + '</span></td>'
-        + '<td style="padding:16px 0;">' + (m.active
-            ? '<span class="badge badge-success">正常</span>'
-            : '<span class="badge badge-warning">已停用</span>') + '</td>'
-        + '<td style="padding:16px 0;color:var(--text-3);">' + esc(m.joined) + '</td>'
-        + '<td style="padding:16px 0;">'
-        + '<button data-act="edit" data-id="' + m.id + '" style="padding:4px 12px;background:var(--surface-2);color:var(--text-2);'
-        + 'border:none;border-radius:6px;font-size:12px;cursor:pointer;margin-right:4px;">编辑</button>'
-        + '<button data-act="toggle" data-id="' + m.id + '" style="padding:4px 12px;background:'
-        + (m.active ? '#fef2f2;color:#ef4444' : '#dcfce7;color:#16a34a')
-        + ';border:none;border-radius:6px;font-size:12px;cursor:pointer;">' + (m.active ? '停用' : '启用') + '</button>'
-        + '</td></tr>';
+    var h = '';
+    for (var k = 0; k < list.length; k++) {
+      var x = list[k];
+      var ch = String(x.name || x.username || '?').charAt(0);
+      var meta = '<span class="mm-badge accent">' + esc(x.role || '员工') + '</span>'
+        + (x.active ? '<span class="mm-badge run">在职</span>' : '<span class="mm-badge pause">已停用</span>')
+        + (x.wxBound ? '<span class="mm-badge run">微信已绑</span>' : '<span style="color:var(--text-3);">微信未绑</span>')
+        + '<span>' + esc(x.phone || '未登记手机号') + '</span>'
+        + '<span>加入 ' + esc(x.joined || '—') + '</span>';
+      h += '<div class="mm-card' + (String(MM.sel) === String(x.id) ? ' on' : '') + (x.active ? '' : ' off') + '" role="button" tabindex="0" aria-pressed="' + (String(MM.sel) === String(x.id)) + '" data-act="pick" data-id="' + x.id + '">'
+        + '<div class="mm-card-h"><div class="mm-avatar">' + esc(ch) + '</div><div style="flex:1;min-width:0;">'
+        + '<div class="mm-card-n">' + esc(x.name) + '</div>'
+        + '<div class="mm-card-m">' + meta + '</div></div></div>'
+        + '<div class="mm-card-ops">'
+        + '<button type="button" class="mm-btn sm" data-act="edit" data-id="' + x.id + '">改资料 / 角色</button>'
+        + '<button type="button" class="mm-btn sm ' + (x.active ? 'danger' : '') + '" data-act="toggle" data-id="' + x.id + '">' + (x.active ? '停用' : '启用') + '</button>'
+        + '</div></div>';
     }
-    tb.innerHTML = html;
-    $$('button[data-act]', tb).forEach(function (b) {
-      b.onclick = function () {
-        var id = b.getAttribute('data-id');
-        if (b.getAttribute('data-act') === 'edit') openEdit(id);
-        else toggleMember(id);
-      };
-    });
+    set('mmMemberCards', h);
+    renderMemberDetail();
   }
 
-  function renderBinds(list) {
-    var tb = $('#panel-wx tbody');
-    if (!tb) return;
-    if (!list || !list.length) {
-      tb.innerHTML = '<tr><td colspan="6" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">'
-        + '暂无微信绑定记录<br><span style="font-size:12px;">员工在公众号发送「绑定 手机号」后会自动出现在这里</span></td></tr>';
+  function renderMemberDetail() {
+    var m = memberById(MM.sel);
+    if (!m) {
+      set('mmMemberDetail', '<div class="mm-panel-h"><div class="mm-panel-t">成员详情</div></div><div class="mm-empty">点左侧任意成员查看资料</div>');
       return;
     }
-    var html = '';
-    for (var i = 0; i < list.length; i++) {
-      var b = list[i];
-      html += '<tr style="border-bottom:1px solid #f4f4f5;">'
-        + '<td style="padding:14px 0;font-weight:500;color:var(--text);">' + esc(b.name) + '</td>'
-        + '<td style="padding:14px 0;color:var(--text-2);">' + esc(b.phone) + '</td>'
-        + '<td style="padding:14px 0;color:var(--text-3);font-size:12px;">' + esc(b.openid) + '</td>'
-        + '<td style="padding:14px 0;">' + (b.on
-            ? '<span class="badge badge-success">已绑定</span>'
-            : '<span class="badge" style="background:var(--surface-2);color:var(--text-3);">已解绑</span>') + '</td>'
-        + '<td style="padding:14px 0;color:var(--text-3);">' + esc(b.bindAt) + '</td>'
-        + '<td style="padding:14px 0;">' + (b.on
-            ? '<button data-act="unbind" data-id="' + b.id + '" style="padding:4px 12px;background:#fef2f2;'
-              + 'color:#ef4444;border:none;border-radius:6px;font-size:12px;cursor:pointer;">解绑</button>'
-            : '<span style="font-size:12px;color:var(--text-3);">—</span>') + '</td></tr>';
+    var h = '<div class="mm-panel-h"><div class="mm-panel-t">' + esc(m.name) + '</div>'
+      + (m.active ? '<span class="mm-badge run">在职</span>' : '<span class="mm-badge pause">已停用</span>') + '</div><div class="mm-panel-b">'
+      + '<dl class="mm-d-kv">'
+      + '<dt>登录账号</dt><dd>' + esc(m.username || '—') + '</dd>'
+      + '<dt>角色</dt><dd>' + esc(m.role || '—') + ' <span style="color:var(--text-3);font-size:11px;">(' + esc(m.roleCode || '—') + ')</span></dd>'
+      + '<dt>手机号</dt><dd>' + esc(m.phone || '未登记') + '</dd>'
+      + '<dt>加入时间</dt><dd>' + esc(m.joined || '—') + '</dd>'
+      + '<dt>微信绑定</dt><dd>' + (m.wxBound ? ('已绑定 · ' + esc(m.openid || '')) : '未绑定') + '</dd>'
+      + '</dl>'
+      + '<div class="mm-d-sec"><div class="mm-d-sec-t">这个角色能做什么</div>'
+      + '<div class="mm-d-note">' + esc(ROLE_DESC[m.roleCode] || '按门店分配的业务权限，可在角色说明里查看。') + '</div></div>'
+      + (m.wxBound ? '' : '<div class="mm-d-sec"><div class="mm-d-note warn">这位成员还没绑微信。请让本人在公众号发送「绑定 ' + esc(m.phone && m.phone !== '—' ? m.phone : '手机号') + '」，绑定后就能用微信直接开单。</div></div>')
+      + '<div class="mm-d-ops">'
+      + '<button type="button" class="mm-btn primary sm" data-act="edit" data-id="' + m.id + '">改资料 / 角色</button>'
+      + '<button type="button" class="mm-btn sm ' + (m.active ? 'danger' : '') + '" data-act="toggle" data-id="' + m.id + '">' + (m.active ? '停用账号' : '重新启用') + '</button>'
+      + '</div></div>';
+    set('mmMemberDetail', h);
+  }
+
+  function renderRoles() {
+    var rs = realRoles(), h = '';
+    if (!rs.length) { set('mmRoles', '<div class="mm-empty">暂无角色信息</div>'); return; }
+    for (var i = 0; i < rs.length; i++) {
+      h += '<div class="mm-role"><div class="mm-role-t"><span>' + esc(rs[i].name) + '</span><span class="mm-badge accent">' + esc(rs[i].count || 0) + ' 人</span></div>'
+        + '<div class="mm-role-d">' + esc(ROLE_DESC[rs[i].code] || '门店业务角色') + '</div></div>';
     }
-    tb.innerHTML = html;
-    $$('button[data-act="unbind"]', tb).forEach(function (b) {
-      b.onclick = function () { unbind(b.getAttribute('data-id')); };
-    });
+    set('mmRoles', h);
   }
 
-  function renderStats(st) {
-    if (!st) return;
-    var n = document.getElementById('memberCount');
-    if (n) n.textContent = st.total;
-    var w = document.getElementById('memberCountWrap');
-    if (!w) return;
-    var sp = w.querySelector('.mstat');
-    if (!sp) {
-      sp = document.createElement('span');
-      sp.className = 'mstat';
-      sp.style.cssText = 'margin-left:6px;font-weight:400';
-      w.appendChild(sp);
+  function renderWx() {
+    var d = MM.d || {}, wx = d.wx || {}, bs = d.bindings || [];
+    var badge = el('mmWxBadge');
+    badge.className = 'mm-badge ' + (wx.configured ? 'run' : 'warn');
+    badge.textContent = wx.configured ? ((wx.status === 'ACTIVE') ? '已启用' : '已配置') : '未配置';
+    el('mmWxName').textContent = wx.name || (d.storeName || '门店公众号');
+    set('mmWxConfig', wx.configured
+      ? '<dl class="mm-d-kv">'
+        + '<dt>公众号名称</dt><dd>' + esc(wx.name || '—') + '</dd>'
+        + '<dt>AppID</dt><dd><span class="mm-code">' + esc(wx.appId || '—') + '</span></dd>'
+        + '<dt>回调地址</dt><dd><span class="mm-code">' + esc(wx.callbackUrl || '—') + '</span></dd>'
+        + '<dt>验签 Token</dt><dd><span class="mm-code">' + esc(wx.token || wx.appId || '—') + '</span>（与 AppID 相同）</dd>'
+        + '</dl><div class="mm-d-sec"><div class="mm-d-note">在公众号后台「设置与开发 → 服务器配置」里按上面填写，消息加解密方式选明文模式，保存后员工关注并发消息即可触发绑定。</div></div>'
+      : '<div class="mm-d-note warn">公众号尚未配置，员工微信绑定与微信开单都不可用。请先在公众号后台配置服务器地址，并写入门店配置。</div>');
+    set('mmTabCntMembers', '(' + ((d.members || []).length) + ')');
+    set('mmTabCntWx', '(' + bs.filter(function (b) { return b.on; }).length + ')');
+
+    if (!bs.length) {
+      set('mmBindCards', '<div class="mm-empty"><b>还没有员工绑定微信</b>让员工关注公众号、发送「绑定 手机号」后，记录会出现在这里。</div>');
+      set('mmWxDetail', '<div class="mm-panel-h"><div class="mm-panel-t">绑定详情</div></div><div class="mm-empty">选一条绑定记录查看详情</div>');
+      return;
     }
-    sp.textContent = '· 在职 ' + st.active + ' · 已绑微信 ' + st.bound;
-  }
-
-  /* ---------- 动作 ---------- */
-
-  function openEdit(id) {
-    var m = findMember(id);
-    if (!m) return;
-    EDIT_ID = id;
-    var root = document.getElementById('editMemberModal');
-    if (root) {
-      var inp = root.getElementsByTagName('input')[0];
-      if (inp) inp.value = m.name || '';
-      var sel = root.getElementsByTagName('select')[0];
-      if (sel) sel.value = m.roleCode || '';
+    if (!MM.selBind) MM.selBind = bs[0].id;
+    var h = '';
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i];
+      h += '<div class="mm-card' + (String(MM.selBind) === String(b.id) ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' + (String(MM.selBind) === String(b.id)) + '" data-act="pickbind" data-id="' + b.id + '">'
+        + '<div class="mm-card-h"><div class="mm-avatar">' + esc(String(b.name || '?').charAt(0)) + '</div><div style="flex:1;min-width:0;">'
+        + '<div class="mm-card-n">' + esc(b.name) + '</div>'
+        + '<div class="mm-card-m">' + (b.on ? '<span class="mm-badge run">已绑定</span>' : '<span class="mm-badge pause">已解绑</span>')
+        + '<span>' + esc(b.phone || '—') + '</span><span>绑定 ' + esc(b.bindAt || '—') + '</span></div></div></div>'
+        + (b.on ? '<div class="mm-card-ops"><button type="button" class="mm-btn sm danger" data-act="unbind" data-id="' + b.id + '">解绑</button></div>' : '')
+        + '</div>';
     }
-    modal('editMemberModal', true);
+    set('mmBindCards', h);
+    renderWxDetail();
   }
 
-  function saveEdit() {
-    if (!EDIT_ID) { modal('editMemberModal', false); return; }
-    var root = document.getElementById('editMemberModal');
-    var name = '', role = '';
-    if (root) {
-      var inp = root.getElementsByTagName('input')[0];
-      var sel = root.getElementsByTagName('select')[0];
-      if (inp) name = inp.value;
-      if (sel) role = sel.value;
+  function renderWxDetail() {
+    var b = bindById(MM.selBind);
+    if (!b) {
+      set('mmWxDetail', '<div class="mm-panel-h"><div class="mm-panel-t">绑定详情</div></div><div class="mm-empty">选一条绑定记录查看详情</div>');
+      return;
     }
-    if (!name.trim()) { toast('请填写成员名称'); return; }
-    post(API + '/save', { id: EDIT_ID, realName: name, role: role }).then(function (j) {
-      if (j && j.success) { toast(j.message || '已保存'); modal('editMemberModal', false); load(); }
-      else toast('保存失败：' + ((j && j.error) || '未知错误'));
-    });
+    var h = '<div class="mm-panel-h"><div class="mm-panel-t">' + esc(b.name) + '</div>'
+      + (b.on ? '<span class="mm-badge run">已绑定</span>' : '<span class="mm-badge pause">已解绑</span>') + '</div><div class="mm-panel-b">'
+      + '<dl class="mm-d-kv"><dt>手机号</dt><dd>' + esc(b.phone || '—') + '</dd>'
+      + '<dt>微信 openid</dt><dd><span class="mm-code">' + esc(b.openid || '—') + '</span></dd>'
+      + '<dt>绑定时间</dt><dd>' + esc(b.bindAt || '—') + '</dd></dl>'
+      + '<div class="mm-d-sec"><div class="mm-d-note">' + (b.on
+        ? '绑定有效。员工在公众号发消息即可让 AI 生成订单，并把收款码推给员工展示给顾客。'
+        : '已解除绑定。员工重新发送「绑定 手机号」即可再次绑定。') + '</div></div>'
+      + (b.on ? '<div class="mm-d-ops"><button type="button" class="mm-btn sm danger" data-act="unbind" data-id="' + b.id + '">解除绑定</button></div>' : '')
+      + '</div>';
+    set('mmWxDetail', h);
   }
 
-  function toggleMember(id) {
-    var m = findMember(id);
-    if (!m) return;
-    var on = !m.active;
-    if (!on && !confirm('停用「' + m.name + '」？\n\n停用后该成员无法登录后台。'
-      + '记录会保留，可随时重新启用（不做物理删除，避免丢失历史归属）。')) return;
-    post(API + '/status', { id: id, enable: on ? 'true' : 'false' }).then(function (j) {
-      if (j && j.success) { toast(j.message || '已更新'); load(); }
-      else toast('操作失败：' + ((j && j.error) || '未知错误'));
-    });
+  function renderAll() {
+    renderKpis(); renderTodo(); renderMemberChips(); renderMembers();
+    renderRoles(); renderWx();
+    var st = (MM.d && MM.d.stats) || {};
+    set('mmStoreName', MM.d && MM.d.storeName ? ('· ' + MM.d.storeName) : '');
+    status('数据已更新 · ' + (MM.d && MM.d.storeName ? '门店「' + MM.d.storeName + '」· ' : '')
+      + '共 ' + (st.total || 0) + ' 位成员、' + (st.bound || 0) + ' 人已绑微信 · 更新于 ' + ((MM.d && MM.d.generatedAt) || '刚刚'), 'ok');
   }
 
-  function unbind(id) {
-    if (!confirm('解除该员工的微信绑定？\n\n解绑后需要重新发送「绑定 手机号」才能恢复。')) return;
-    post(API + '/wx/unbind', { id: id }).then(function (j) {
-      if (j && j.success) { toast(j.message || '已解绑'); load(); }
-      else toast('解绑失败：' + ((j && j.error) || '未知错误'));
-    });
+  function switchTab(v) {
+    MM.tab = v;
+    var pa = el('mmPaneMembers'), pw = el('mmPaneWx');
+    if (pa) pa.style.display = (v === 'members') ? '' : 'none';
+    if (pw) pw.style.display = (v === 'wx') ? '' : 'none';
+    var ts = document.querySelectorAll('[data-act="tab"]');
+    for (var i = 0; i < ts.length; i++) {
+      var on = ts[i].getAttribute('data-v') === v;
+      ts[i].classList.toggle('on', on);
+      ts[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
   }
 
-  function invite() {
-    var root = document.getElementById('inviteModal');
-    if (!root) return;
-    var ins = root.getElementsByTagName('input');
-    var sel = root.getElementsByTagName('select')[0];
-    var phone = ins[0] ? ins[0].value.trim() : '';
-    var name = ins[1] ? ins[1].value.trim() : '';
-    var role = sel ? sel.value : 'GUIDE';
-    if (!phone) { toast('请填写手机号'); return; }
-    if (!/^1[3-9]\d{9}$/.test(phone)) { toast('手机号格式不正确'); return; }
-    post(API + '/save', { username: phone, phone: phone, realName: name || phone, role: role })
-      .then(function (j) {
+  /* ========================= 操作弹窗 ========================= */
+  function openInvite() {
+    modal('添加团队成员',
+      '<h4>这个人是谁</h4>'
+      + '<div class="mm-field-row">'
+      + '<div class="mm-field"><label for="fName">姓名 <i>方便认人</i></label><input id="fName" type="text" placeholder="例如：陈导购"></div>'
+      + '<div class="mm-field"><label for="fPhone">手机号 <i>也是登录账号</i></label><input id="fPhone" type="tel" placeholder="11 位手机号"></div></div>'
+      + '<div class="mm-field"><label for="fRole">角色 <i>决定能干什么</i></label><select id="fRole">' + roleOptions('GUIDE') + '</select></div>'
+      + '<div class="mm-field"><label for="fPwd">初始密码 <i>留空默认 123456</i></label><input id="fPwd" type="text" placeholder="123456"></div>'
+      + '<div class="mm-warn">系统暂未接短信通道：创建后不会自动发短信，请把登录账号和初始密码手动告诉本人；对方首次登录会被要求改密码。</div>',
+      '<button type="button" class="mm-btn" data-act="close">取消</button>'
+      + '<button type="button" class="mm-btn primary" data-act="do-invite">创建成员</button>');
+    setTimeout(function () { var n = el('fName'); if (n) n.focus(); }, 40);
+  }
+  function doInvite() {
+    var name = (el('fName').value || '').trim();
+    var phone = (el('fPhone').value || '').trim();
+    var role = el('fRole').value;
+    var pwd = (el('fPwd').value || '').trim();
+    if (!/^1[3-9]\d{9}$/.test(phone)) { status('请填写正确的 11 位手机号', 'err'); return; }
+    post('/save', { username: phone, phone: phone, realName: name || phone, role: role, password: pwd },
+      '成员已创建', function (j) {
         if (j && j.success) {
-          modal('inviteModal', false);
-          alert('成员已创建\n\n登录账号：' + phone + '\n初始密码：' + (j.initPassword || '123456')
-            + '\n\n请告知本人尽快登录并修改密码（首次登录会强制修改）。');
-          load();
-        } else {
-          toast('创建失败：' + ((j && j.error) || '未知错误'));
+          modal('成员已创建，请把账号告诉本人',
+            '<div>登录账号：<span class="mm-code">' + esc(phone) + '</span></div>'
+            + '<div style="margin-top:6px;">初始密码：<span class="mm-code">' + esc(j.initPassword || pwd || '123456') + '</span></div>'
+            + '<div class="mm-warn">首次登录会强制要求修改密码。系统未接短信通道，请手动告知本人。</div>',
+            '<button type="button" class="mm-btn primary" data-act="close">知道了</button>');
         }
       });
   }
 
-  /** 真实角色枚举写回弹窗下拉（原版 option 是 editor/admin/viewer，与库内真实枚举不符） */
-  function fillRoles() {
-    /* 注意：这里不能写成「紧挨着的两个左中括号」开头的数组字面量 —— 那种写法会被 Thymeleaf 当内联表达式，把整段脚本吞掉（2026-10-11 线上实锤） */
-    var map = [];
-    map.push(['GUIDE', '导购']);
-    map.push(['OPTICIAN', '验光师']);
-    map.push(['MANAGER', '店长']);
-    map.push(['STORE_ADMIN', '门店管理员']);
-    if (D && D.roles && D.roles.length) {
-      var real = [];
-      for (var i = 0; i < D.roles.length; i++) real.push([D.roles[i].code, D.roles[i].name]);
-      map = real;
-    }
-    ['editMemberModal', 'inviteModal'].forEach(function (id) {
-      var root = document.getElementById(id);
-      if (!root) return;
-      var sel = root.getElementsByTagName('select')[0];
-      if (!sel) return;
-      sel.innerHTML = '';
-      for (var i = 0; i < map.length; i++) {
-        var o = document.createElement('option');
-        o.value = map[i][0];
-        o.textContent = map[i][1];
-        sel.appendChild(o);
-      }
-    });
+  function openEdit(id) {
+    var m = memberById(id);
+    if (!m) return;
+    modal('修改「' + m.name + '」的资料',
+      '<div class="mm-field"><label for="eName">姓名</label><input id="eName" type="text" value="' + esc(m.name) + '"></div>'
+      + '<div class="mm-field"><label for="ePhone">手机号 <i>需与微信绑定一致</i></label><input id="ePhone" type="tel" value="' + esc(m.phone && m.phone !== '—' ? m.phone : '') + '"></div>'
+      + '<div class="mm-field"><label for="eRole">角色</label><select id="eRole">' + roleOptions(m.roleCode) + '</select></div>'
+      + '<div class="mm-note mm-d-note">登录账号 ' + esc(m.username || '—') + ' 不会改动；改角色后对方重新登录即生效。</div>',
+      '<button type="button" class="mm-btn" data-act="close">取消</button>'
+      + '<button type="button" class="mm-btn primary" data-act="do-edit" data-id="' + m.id + '">保存修改</button>');
+    setTimeout(function () { var n = el('eName'); if (n) n.focus(); }, 40);
+  }
+  function doEdit(id) {
+    var name = (el('eName').value || '').trim();
+    var phone = (el('ePhone').value || '').trim();
+    var role = el('eRole').value;
+    if (!name) { status('请填写成员姓名', 'err'); return; }
+    post('/save', { id: id, realName: name, phone: phone, role: role }, '成员资料已保存');
   }
 
-  /** 原版文案是按「短信邀请 / 不可撤销」写的，与真实实现不符，必须改成实话 */
-  function fixCopy() {
-    // 顶部「共 N 名成员」原版写死 3，改成真实人数
-    if (D && D.stats) {
-      var ds = document.getElementsByTagName('div');
-      for (var k = 0; k < ds.length; k++) {
-        if ((ds[k].textContent || '').indexOf('名成员') >= 0
-            && ds[k].getElementsByTagName('span').length === 1) {
-          ds[k].getElementsByTagName('span')[0].textContent = D.stats.total;
-          break;
-        }
-      }
-    }
-    /* 团队名：原版写死「LensCabin 眼镜视光中心」，与门店实际名称不符，用后端 storeName */
-    var tn = document.getElementById('teamName');
-    if (tn) tn.textContent = (D && D.storeName) ? D.storeName : '—';
-
-    /* 公众号配置：原版写死的 AppID 是假值（库里并不存在），
-       改为后端读 lc_store_wechat_config 的真实值；未配置时明确显示未配置 */
-    var wx = (D && D.wx) ? D.wx : {};
-    var wt = document.getElementById('wxTitle'), wa = document.getElementById('wxAppId'),
-        wb = document.getElementById('wxBadge'), wc = document.getElementById('wxCallback'),
-        wk = document.getElementById('wxToken'), wf = document.getElementById('wxFollowName');
-    if (wx.configured) {
-      if (wt) wt.textContent = '公众号已配置' + (wx.name ? '（' + wx.name + '）' : '');
-      if (wa) wa.textContent = wx.appId;
-      if (wb) {
-        wb.className = 'badge badge-success';
-        wb.textContent = (wx.status === 'ACTIVE') ? '已启用' : (wx.status || '已配置');
-      }
-      if (wc) wc.textContent = wx.callbackUrl || '—';
-      if (wk) wk.textContent = wx.token || wx.appId;
-      if (wf) wf.textContent = wx.name || (D.storeName || '门店公众号');
-    } else {
-      if (wt) wt.textContent = '公众号未配置';
-      if (wa) wa.textContent = '未配置';
-      if (wb) { wb.className = 'badge badge-warning'; wb.textContent = '未配置'; }
-      if (wc) wc.textContent = '—';
-      if (wk) wk.textContent = '—';
-      if (wf) wf.textContent = D.storeName || '门店公众号';
-    }
-    var root = document.getElementById('inviteModal');
-    if (root) {
-      for (var i = 0; i < root.getElementsByTagName('div').length; i++) {
-        var d = root.getElementsByTagName('div')[i];
-        if ((d.textContent || '').indexOf('短信') >= 0 && d.children.length === 0) {
-          d.textContent = '将直接创建成员账号并生成初始密码（系统未接短信通道，请手动告知本人）';
-          break;
-        }
-      }
-    }
-    // 原版编辑弹窗预填了一个并不存在的演示成员名，不清掉会让人以为还能编辑它
-    var em = document.getElementById('editMemberModal');
-    if (em) {
-      var ei = em.getElementsByTagName('input')[0];
-      if (ei) ei.value = '';
-    }
+  function openToggle(id) {
+    var m = memberById(id);
+    if (!m) return;
+    var on = !m.active;
+    modal(on ? '重新启用「' + m.name + '」' : '停用「' + m.name + '」',
+      '<div>' + (on
+        ? '启用后，这位成员可以重新登录后台并继续处理业务。'
+        : '停用后，这位成员将无法登录后台，但历史订单与资料都会保留，随时可以重新启用。') + '</div>'
+      + (on ? '' : '<div class="mm-warn">不做物理删除，避免丢失历史归属。如果只是想改权限，点「改资料 / 角色」即可。</div>'),
+      '<button type="button" class="mm-btn" data-act="close">取消</button>'
+      + '<button type="button" class="mm-btn primary" data-act="do-toggle" data-id="' + m.id + '" data-on="' + on + '">' + (on ? '确认启用' : '确认停用') + '</button>');
+  }
+  function doToggle(id, on) {
+    post('/status', { id: id, enable: on ? 'true' : 'false' }, on ? '成员已启用' : '成员已停用（记录保留）');
   }
 
-  function bindPageButtons() {
-    // 「邀请成员」主按钮（不在任何弹窗内）
-    $$('button').forEach(function (b) {
-      var t = (b.textContent || '').trim();
-      if (t.indexOf('邀请') >= 0 && t.indexOf('发送') < 0 && !b.closest('#inviteModal')) {
-        b.onclick = function () { modal('inviteModal', true); };
-      }
-      if (t.indexOf('刷新') >= 0) b.onclick = function () { load(); };
-    });
-    var se = btnIn('editMemberModal', '保存');
-    if (se) se.onclick = saveEdit;
-    var si = btnIn('inviteModal', '发送邀请');
-    if (si) { si.textContent = '创建成员'; si.onclick = invite; }
+  function openUnbind(id) {
+    var b = bindById(id);
+    if (!b) return;
+    modal('解除「' + b.name + '」的微信绑定',
+      '<div>解绑后，这位员工不能再通过公众号发消息让 AI 开单。</div>'
+      + '<div class="mm-warn">需要恢复时，让本人在公众号重新发送「绑定 手机号」即可；绑定历史会保留。</div>',
+      '<button type="button" class="mm-btn" data-act="close">取消</button>'
+      + '<button type="button" class="mm-btn primary" data-act="do-unbind" data-id="' + b.id + '">确认解绑</button>');
   }
+  function doUnbind(id) { post('/wx/unbind', { id: id }, '已解除微信绑定'); }
 
-  /* ---------- 载入 ---------- */
+  /* ========================= 事件委托（含键盘可达） ========================= */
+  document.addEventListener('click', function (e) {
+    var n = e.target.closest('[data-act]');
+    if (!n) return;
+    var a = n.getAttribute('data-act'), id = n.getAttribute('data-id'), v = n.getAttribute('data-v');
+    if (a === 'close') { mmCloseModal(); return; }
+    if (a === 'refresh') { load('已刷新成员数据'); return; }
+    if (a === 'invite') { openInvite(); return; }
+    if (a === 'do-invite') { doInvite(); return; }
+    if (a === 'edit') { openEdit(id); return; }
+    if (a === 'do-edit') { doEdit(id); return; }
+    if (a === 'toggle') { openToggle(id); return; }
+    if (a === 'do-toggle') { doToggle(id, n.getAttribute('data-on') === 'true'); return; }
+    if (a === 'unbind') { openUnbind(id); return; }
+    if (a === 'do-unbind') { doUnbind(id); return; }
+    if (a === 'tab') { switchTab(v); return; }
+    if (a === 'view') { MM.view = v; renderMemberChips(); renderMembers(); return; }
+    if (a === 'pick') { MM.sel = id; renderMembers(); n.classList.add('mm-flash'); return; }
+    if (a === 'pickbind') { MM.selBind = id; renderWx(); return; }
+    if (a === 'kpi' || a === 'todo') {
+      if (v === 'wx' || v === 'config') { switchTab('wx'); }
+      else { switchTab('members'); if (v !== 'all') { MM.view = v; renderMemberChips(); renderMembers(); } }
+      var root = el('mmRoot'); if (root) root.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { mmCloseModal(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) {
+      e.preventDefault(); e.target.click();
+    }
+  });
 
-  function load() {
-    fetch(API).then(function (r) { return r.json(); }).then(function (j) {
+  /* ========================= 载入 ========================= */
+  function load(msg, keepFlash) {
+    get(API, function (j) {
       if (!j || !j.success) {
-        toast('成员数据加载失败：' + ((j && j.error) || '接口异常'));
+        status('成员数据加载失败：' + ((j && j.error) || '接口异常'), 'err');
         return;
       }
-      D = j;
-      fillRoles();
-      fixCopy();
-      renderMembers(j.members);
-      renderBinds(j.bindings);
-      renderStats(j.stats);
-      bindPageButtons();
-      /* 深链直达：?tab=wx 时自动切到「员工微信绑定」Tab（原独立页 wx-binding 深链收敛到此） */
-      try {
-        if (new URLSearchParams(location.search).get('tab') === 'wx') {
-          var wxTab = document.getElementById('mtab-wx');
-          if (wxTab) switchMemberTab(wxTab, 'panel-wx');
-        }
-      } catch (ignore) {}
-    }).catch(function (e) {
-      toast('请求失败：' + e);
+      MM.d = j;
+      renderAll();
+      if (msg && !keepFlash) status(msg, 'ok');
     });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
-  else load();
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      if (new URLSearchParams(location.search).get('tab') === 'wx') switchTab('wx');
+    } catch (ignore) {}
+    load();
+  });
 })();
 </script>
-<!-- AI_CENTER_TOGGLE_END -->
 </body>
 </html>

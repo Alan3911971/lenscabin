@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-16 16:40",
+  "updated_at": "2026-12-24 19:40",
   "hermes_wake": true,
   "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -3829,22 +3829,23 @@
     },
     {
       "id": "LC-APP-PROC-FACTORY-1201",
-      "title": "加工台业务模型纠偏：本店自加工 → 加工厂作业台（前端语义已改，工厂端账号与商家绑定待建）",
+      "title": "加工台业务模型纠偏：本店自加工 → 加工厂作业台（前端语义 + 工厂端账号/商家绑定均已上线；剩备料拍照与门店多厂选厂）",
       "status": "in_progress",
       "priority": "P0",
       "owner": "doubao-mainagent",
       "created_at": "2026-12-01 10:52",
-      "updated": "2026-12-01 11:22",
+      "updated": "2026-12-23 21:50",
       "progress": 90,
       "tags": [
         "加工台",
         "外发加工厂",
         "业务模型",
         "绑定商家",
-        "待建后端"
+        "后端已上线",
+        "面板滞后已纠正"
       ],
       "summary": "用户口径（2026-12-01）：「这个加工台是独立的，是拿到外面加工的，这个加工是给加工厂使用的，加工台可以绑定商家进来」+「但是数据是通的」。已确认的三条：① 加工厂账号登录；② 一家工厂可绑多个商家；③ 门店端保留加工台但只读。据此把页面里反向外叙述全部清掉：标题「本店加工台」→「加工厂作业台」；说明「本店自己加工，没有工厂推送…分配给店里的加工师傅」→「加工单从门店开单那边过来…工厂接单、报工、交付，门店只看得到进度」；三格「加工师傅在岗/外包中」→「在岗师傅/外发在厂」；卡片「（外包）/（本店加工）」→「（外协）」、「未分配加工人」→「未分配师傅」；空态与分配弹窗同步；外包开关「送到外面磨」→「转给外协厂」（整单本来就外发，这一层只能是二次外协）。 2026-12-01 追加：按用户给的六段真实流程重排整页——待送厂 PENDING → 已送厂 SENT(30) → 工厂接单 ACCEPTED(40) → 加工中 PROCESSING → 待取镜 READY → 取件码核销。后端 PROCESSING_STATUS_PROGRESS 加 SENT/ACCEPTED 两档；app.js 加 completeOrder（复用 /orders/{id}/complete，带取件码校验）；卡片显示 6 位取件码；筛选条与四步进度条改成五段。 2026-12-01 11:38 已上线：加工台按六段流程重排——待送厂 PENDING(20) → 已送厂 SENT(30) → 工厂接单 ACCEPTED(40) → 加工中 PROCESSING(50) → 待取镜 READY(100) → 取件码核销 COMPLETED。后端两处 PROCESSING_STATUS_PROGRESS 与 counts 统计数组同步扩到 7 档；app.js 加 completeOrder。 11:22 加工厂独立端已上线，门店端同步收成只读（接单/加工/完工只给工厂端点）。",
-      "next": "备料拍照无落点（要 DDL）；工厂后台的加工厂与绑定维护界面未建；门店多厂时还没有选厂入口（当前送默认厂）。",
+      "next": "备料拍照无落点（要 DDL）；门店多厂时还没有选厂入口（当前送默认厂）。工厂端账号与商家绑定维护已由 LC-APP-FACTORY-PORTAL-1201 闭环（/merchant/factory/login、/merchant/proc-factories），勿重复排查。",
       "evidence": [
         "上线：/www/wwwroot/lenscabin.com/storeapp/processing.html，本地/远端 md5 dc372d061d83f9c03b7b382e43415618",
         "验收：bench 文案已无「本店自己加工」，三格显示 4 加工中 / 6 在岗师傅 / 0 外发在厂，20 张卡正常渲染",
@@ -3863,6 +3864,11 @@
         "回滚点：/opt/lenscabin/mod-merchant.jar.bak-20261201-*-procflow(1/2/3)、storeapp/processing.html.bak-*-procflow、storeapp/app.js.bak-*-completeorder"
       ],
       "notes": [
+        {
+          "at": "2026-12-23 21:50",
+          "by": "workbuddy-agent",
+          "msg": "按交接说明_20261223_2100 §7.5 纠正面板滞后并实证：相邻条目 LC-APP-FACTORY-PORTAL-1201（加工厂独立端：账号登录+绑定门店+作业台）已 done/100%；源码已见 FactoryPortalController / FactoryJobController / FactoryAuthInterceptor / factory/login.html / MerchantProcFactoryController / proc-factories.html；共享记忆 [2026-12-01 加工厂独立端上线] 与「后台加工厂绑定页」两节均有上线记录。故本条标题中的「工厂端账号与商家绑定待建」与 next 中的「绑定维护界面未建」均过期，已更正；本条保持 in_progress 仅因备料拍照（需 DDL）与门店多厂选厂入口两项未做。"
+        },
         {
           "at": "2026-12-01 10:52",
           "by": "doubao-mainagent",
@@ -4350,6 +4356,115 @@
         "[2026-12-16 15:31 生产真实验收] 用生产 secret 构造签名 token（site_{userId}_{ts}_{HMAC-SHA256(secret,userId.ts)[:32]}）以真实知遇会员提交：返回「你的工厂店已开通」status=OPENED / storeCode=867 / username=867 / password=null；库内 store(factory=1,SUPPLY,C,ACTIVE) + OWNER 账号(BCrypt) + 积分 50(GIFT) + 小程序码 87KB；重复提交不重复建店；验证数据已清理，生产精确回到基线（门店4/申请1/店主1/编号 865,666）。",
         "[2026-12-16 16:38] 补交 9 个长期漏版本控制的文件（含本次直接依赖 StoreApply.java / StoreApplyRepository.java），否则 clone 或 cherry-pick 会缺类。坑 2026-12-16-16:38。",
         "[2026-12-16 16:40] 入口澄清：SaaS 后台正确入口是 https://saas.lenscabin.com/admin/login（独立域 nginx location / → 8089，app context-path=/admin）；lenscabin.com/admin/* 404 是既有配置（该域无 /admin/ location），非缺陷。已知噪音：merchant 启动的 logback ThrowableProxy NoClassDefFoundError，30 天内每次重启必现，不影响运行。"
+      ]
+    },
+    {
+      "id": "LC-V9-DESIGN-1223",
+      "title": "商家后台 v9 统一设计层：14 个页面重设计并全部上线",
+      "summary": "范围：内容监测(.mn-)/自动化任务(.at-)/内容分发(.ds-)/成员管理(.mm-)/GEO巡检(.gi-)/Agent营销管理(.am-,新建页+新路由)/工厂店配置(.fc-)/工厂店模板(.st-)/页面装修(.dc-)/图片空间(.md-)/营销概览(.mk-)/秒杀活动(.fs-)/拼团活动(.gb-)。统一规范：母版三件套(styledHead+sidebar+header(~{页面名}))、两字母私有CSS前缀、四格概览+「待你处理」自动生成+卡片列表+右侧sticky详情、全AJAX+自绘弹窗+常驻状态条、0处原生alert/confirm/prompt/location.reload、无障碍全套(aria-pressed/role=tab/role=dialog/Esc/Enter-Space/focus-visible/prefers-reduced-motion)。分页发版TS：20261222_214643 / 20261222_230002 / 20261223_000205 / 20261223_011729 / 20261223_091546 / 20261223_094436 / 20261223_121514 / 20261223_152836 / 20261223_163519 / 20261223_202815。最终状态：14 页全部上线，母版侧栏统一，模板异常 0 条。",
+      "status": "done",
+      "priority": "P1",
+      "progress": 100,
+      "owner": "pixelui-designer",
+      "tags": [
+        "v9统一设计",
+        "商家后台",
+        "页面重设计",
+        "已发版",
+        "2026-12-23"
+      ],
+      "next_step": "无。后续新增商家后台页面一律沿用 §3.1 的 v9 统一规范（两字母私有前缀）。",
+      "notes": [
+        "[2026-12-23 21:00] 已完成并全部上线；本地 jar 8472bd93e3f08af9… 与线上 /opt/lenscabin/mod-merchant.jar 逐位一致，lenscabin-merchant active/NRestarts=0。"
+      ]
+    },
+    {
+      "id": "LC-CUST-ACT-1223",
+      "title": "打通「后台配置 → 顾客首页」活动曝光链路（秒杀/拼团）",
+      "summary": "问题：后台能建秒杀(lc_flash_sale)/拼团(lc_group_buy)，但此前**任何顾客端接口都不读这两张表**，活动从未对外曝光（PC首页HTML里「秒杀」「拼团」出现0次；小程序首页接口只返回轮播图/品牌墙/模块开关）。改动：新增 mod-site-api 的 StoreActivityService(PC与小程序共用同一份口径) + GET /api/v1/store/activities；/api/v1/store/decoration 补 flashSales/groupBuys/activityTotal（原有字段一个未动）；PC官网 index.html 插入「限时活动」区块(hero之后、风格选购之前，无活动整块hidden，单活动自动切横向大横幅)。口径：status=ACTIVE 且命中时间窗(start/end空即不限时)；商品关联优先用自带product_id，为空则按活动名匹配商品表一次，匹配不上照常返回活动(只是无跳转目标与主图)。已发版：site-api DEPLOY_TS=20261223_125837 与 20261223_154054，SHA 7a75d936a9bc573b… 与本地逐位一致。新立规矩 264-267 与坑 2026-12-23-12:05/13:10/15:35/16:20。",
+      "status": "done",
+      "priority": "P0",
+      "progress": 100,
+      "owner": "pixelui-designer",
+      "tags": [
+        "顾客端",
+        "秒杀",
+        "拼团",
+        "活动曝光",
+        "PC官网",
+        "小程序",
+        "已发版",
+        "2026-12-23"
+      ],
+      "next_step": "无。遗留两项需另行确认：①小程序前端代码不在本机，需小程序侧同步加活动位渲染（数据接口已就绪）；②后台v9表单已补「关联商品下拉 + 起止时间」，配上后接口返回 linkable=true / hasDeadline=true。",
+      "notes": [
+        "[2026-12-23 21:00] 已上线并端到端验证：PC首页活动位 CTA 从不可点的「活动进行中」变为可点的「立即抢购」，显示真实商品图与截止时间。"
+      ]
+    },
+    {
+      "id": "LC-SHOP-TPL-1223",
+      "title": "工厂店模板：建两套「在用」模板（PC首页/小程序首页）",
+      "summary": "按用户确认走「建好并启用」路线：写入 lc_shop_template 两条 status=ACTIVE —— 「PC 官网首页 · 当前线上版」(HOME, 123,839 字节, 取自线上 index.html 完整HTML) + 「小程序首页 · 当前线上版」(MINI, 12,508 字节, 按小程序首页真实模块顺序重建)。★ 重要边界：lc_shop_template 表**至今没有任何顾客端代码读取它**（仅 admin 设计器与后台统计在用），「在用」只代表已配置好、可随时启用，**不代表它接管了线上渲染**（规矩 267）。★ 数据库变更：html_content 由 TEXT(65535 字节) 改为 MEDIUMTEXT —— 否则 132KB 模板会被静默截断。★ 接口拆分：/api/list 只返回摘要(实测 528 字节) + /api/detail/{id} 按需返回全文，避免 123KB 全文拖慢首屏。",
+      "status": "done",
+      "priority": "P2",
+      "progress": 100,
+      "owner": "pixelui-designer",
+      "tags": [
+        "工厂店模板",
+        "PC官网",
+        "小程序",
+        "MEDIUMTEXT",
+        "2026-12-23"
+      ],
+      "next_step": "待用户确认：是否要把模板真正接入顾客端渲染链路（PC静态站 + 小程序两端改造，改动量不小）。另：lc_flash_sale id=1 的 product_id=6 与起止时间是**端到端验证用的演示数据**，需不需要保留/改回请用户定。",
+      "notes": [
+        "[2026-12-23 21:00] 两条模板已入库并在线上「工厂店模板」页显示「在用」；已同步 ALTER TABLE lc_shop_template MODIFY COLUMN html_content MEDIUMTEXT。"
+      ]
+    },
+    {
+      "id": "LC-SHOP-TPL-RENDER-1223",
+      "title": "工厂店模板接管顾客端渲染（待用户确认是否要做）",
+      "summary": "若要让「工厂店模板」真正生效，需要改造两端渲染链路：① PC 静态站 index.html 改为按模板表渲染（当前是固定静态文件 + 活动区块）；② 小程序首页接口按 template_type 决定用 MINI 模板还是现有接口字段。改动量不小，且会牵动已稳定的首页视觉。★ 动手前必须先跟用户确认要不要做，不要自行开工。",
+      "status": "pending",
+      "priority": "P2",
+      "progress": 0,
+      "owner": "workbuddy-agent",
+      "tags": [
+        "工厂店模板",
+        "顾客端渲染",
+        "待用户确认",
+        "勿擅自开工"
+      ],
+      "next_step": "等用户明确指示。未获指示前不要改动两端渲染链路。",
+      "notes": [
+        "[2026-12-23 21:00] 交接时明确标注此项，防止下一位误判「模板没生效是 bug」而重复排查。"
+      ]
+    },
+    {
+      "id": "LC-SHOP-TPL-MERGE-1224",
+      "title": "图片空间 + 页面装修并入工厂店模板（页内三 Tab，单入口拖拽设计）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-24",
+      "updated": "2026-12-24 19:40",
+      "progress": "100",
+      "tags": [
+        "工厂店模板",
+        "页面装修",
+        "图片空间",
+        "三Tab",
+        "stx-",
+        "静态预览",
+        "仅源码未部署",
+        "2026-12-24"
+      ],
+      "summary": "按老板口径「把图片空间和页面装修合并到工厂店模板里面」，把三个后台能力收敛到 /merchant/shop-templates 单页：shop-templates.html 1081→2969 行 / 175,448B，新增 .stx- 前缀 Tab 条与 stxPaneTpl / stxPaneDecor / stxPaneMedia 三个 pane，把 decorations.html、media.html 的私有 CSS、主 DOM、自绘弹窗与上传框全量搬入，三套 JS 各 IIFE 并列；layout.html 的 mch-decor 分组收敛为「工厂店模板（含页面装修 / 图片空间）」+「工厂店配置」。原有 14 个真实线上首页区块拖拽、composeHomeHtml() 保存段/渲染副本分离全部保留。role=tablist/tab/tabpanel + aria-selected + 方向键 + URL hash #decor/#media。本次为 UI 归并，未新建/修改任何后端接口与表。",
+      "next_step": "下一轮第一件事：等用户明确授权后再编译部署 merchant（规矩 292，唯一触发=用户正式通知）。若要让 PC 首页真正被拖拽结果接管，需单独确认启动 LC-SHOP-TPL-RENDER-1223（标注「勿擅自开工」）。小程序上传提审仍是既有待办。",
+      "notes": [
+        "[2026-12-24 19:40] 静态预览已验：Y://工厂店模板_三项合并_静态预览.html（312,363B）三 Tab 截图无空白、hash/标题/pane 显隐正确；4 段 <script> node --check 全过、剥脚本后 CSS 474/474、普通 script 内 [[ 风险 0、st-root 1 处 / stx-pane 3 处 / 尾部 </html> 完整。",
+        "[2026-12-24 19:40] 踩坑 2026-12-24-02/03/04：漏搬弹窗导致 TypeError、插入后重算坐标致 pane 越界与根 </div> 被吞、CSS 校验器误吞 JS 字符串报 485/482 假不平衡。",
+        "[2026-12-24 19:40] ★ 边界：只改源码，未编译未部署；lc_shop_template.html_content 仍无顾客端消费方，打开线上首页不会随装修变化（HTTP 200 / 约 99.5KB / 顺序未变是真实结论，非失败）。"
       ]
     }
   ]

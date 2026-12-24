@@ -15,7 +15,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -108,6 +111,40 @@ public class MerchantTransferController {
         if ("outbound".equals(direction)) pageTitle = "总仓出库";
         if ("inbound".equals(direction)) pageTitle = "待确认入库";
 
+        // 商家后台：按目标门店汇总已确认调拨单的结算台账（全量口径，不受筛选影响）
+        List<Map<String, Object>> storeSettlements = new ArrayList<>();
+        BigDecimal pendingSettlementTotal = BigDecimal.ZERO;
+        BigDecimal settledTotal = BigDecimal.ZERO;
+        if (factoryAdmin) {
+            Map<Long, Map<String, Object>> grouped = new LinkedHashMap<>();
+            for (TransferOrder o : all) {
+                if (!"CONFIRMED".equals(o.getStatus())) continue;
+                Long sid = o.getToStoreId();
+                Map<String, Object> row = grouped.get(sid);
+                if (row == null) {
+                    row = new LinkedHashMap<>();
+                    row.put("storeId", sid);
+                    row.put("storeName", o.getToStoreName() != null ? o.getToStoreName() : ("门店" + sid));
+                    row.put("orderCount", 0);
+                    row.put("totalAmount", BigDecimal.ZERO);
+                    row.put("settledAmount", BigDecimal.ZERO);
+                    grouped.put(sid, row);
+                }
+                BigDecimal t = o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal p = o.getSettledAmount() != null ? o.getSettledAmount() : BigDecimal.ZERO;
+                if ("SETTLED".equals(o.getSettlementStatus())) p = t;
+                row.put("orderCount", (Integer) row.get("orderCount") + 1);
+                row.put("totalAmount", ((BigDecimal) row.get("totalAmount")).add(t));
+                row.put("settledAmount", ((BigDecimal) row.get("settledAmount")).add(p));
+                settledTotal = settledTotal.add(p);
+                pendingSettlementTotal = pendingSettlementTotal.add(t.subtract(p));
+            }
+            storeSettlements.addAll(grouped.values());
+        }
+        model.addAttribute("storeSettlements", storeSettlements);
+        model.addAttribute("pendingSettlementTotal", pendingSettlementTotal);
+        model.addAttribute("settledTotal", settledTotal);
+
         model.addAttribute("orders", all);
         model.addAttribute("status", status);
         model.addAttribute("direction", direction);
@@ -193,6 +230,31 @@ public class MerchantTransferController {
             ra.addFlashAttribute("error", "确认入库失败: " + e.getMessage());
         }
         return "redirect:/merchant/inventory/transfers?direction=inbound";
+    }
+
+    /** 商家线下收到款后点「完成结算」 */
+    @PostMapping("/settle/{id}")
+    public String settle(@PathVariable Long id,
+                         @RequestParam(required = false) String amount,
+                         @RequestParam(required = false) String payMethod,
+                         @RequestParam(required = false) String remark,
+                         RedirectAttributes ra) {
+        if (!isFactoryAdmin()) {
+            ra.addFlashAttribute("error", "只有商家后台可以完成结算");
+            return "redirect:/merchant/inventory/transfers?direction=inbound";
+        }
+        try {
+            BigDecimal amt = new BigDecimal(amount == null ? "" : amount.trim());
+            TransferOrder order = transferService.completeSettlement(
+                    id, amt, payMethod, remark, MerchantSessionUtils.currentUsername());
+            String way = payMethod != null && !payMethod.trim().isEmpty() ? payMethod : "线下收款";
+            ra.addFlashAttribute("success", "已完成结算，单号: " + order.getTransferNo()
+                    + "，本次 ¥" + amt + "（" + way + "）");
+        } catch (Exception e) {
+            log.error("完成结算失败", e);
+            ra.addFlashAttribute("error", "完成结算失败: " + e.getMessage());
+        }
+        return "redirect:/merchant/inventory/transfers?direction=outbound";
     }
 
     /** 取消调拨单 */

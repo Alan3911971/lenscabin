@@ -140,6 +140,38 @@ public class DraftService {
     }
 
     /**
+     * 预开单草稿列表（2026-12-21 工作台闭环新增）。
+     *
+     * <p>开单辅助 Agent 的产出落在 ai_sales_agent_order_draft，不在 getDraftList 的四类草稿里
+     * （草稿箱页只处理商品/仓库/退款/Bug 四类）。工作台「待你处理」需要把店长该看的草稿一次列全，
+     * 所以单独给出这张表的查询；真正转正式单仍走开单页（店员端确认 + 生成付款码），这里只读提示。
+     */
+    public List<Map<String, Object>> getSalesOrderDrafts(Long storeId, String status) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (salesOrderDraftRepo == null || storeId == null) return out;
+        List<AiSalesAgentOrderDraft> list = status != null
+                ? salesOrderDraftRepo.findByStoreIdAndDraftStatusOrderByIdDesc(storeId, status)
+                : salesOrderDraftRepo.findByStoreIdOrderByIdDesc(storeId);
+        for (AiSalesAgentOrderDraft draft : list) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", draft.getId());
+            item.put("draftType", "SALES_ORDER");
+            item.put("draftTypeName", "预开单");
+            String who = draft.getCustomerName() == null || draft.getCustomerName().trim().isEmpty()
+                    ? "散客" : draft.getCustomerName().trim();
+            item.put("title", "预开单草稿 #" + draft.getId() + " · " + who);
+            item.put("summary", "合计 ¥" + (draft.getTotalAmount() == null ? "0" : draft.getTotalAmount())
+                    + " · 确认后生成付款码");
+            item.put("status", draft.getDraftStatus());
+            item.put("statusName", formatOrderStatus(draft.getDraftStatus()));
+            item.put("createdAt", draft.getCreatedAt() != null ? draft.getCreatedAt().format(DT_FORMAT) : "");
+            item.put("createdBy", draft.getCreatedBy());
+            out.add(item);
+        }
+        return out;
+    }
+
+    /**
      * 查询草稿详情
      */
     public Map<String, Object> getDraftDetail(String draftType, Long draftId) {
@@ -310,6 +342,19 @@ public class DraftService {
             case "FIXED": return "已修复";
             case "VERIFIED": return "已验证";
             case "CLOSED": return "已关闭";
+            default: return status;
+        }
+    }
+
+    /** 预开单草稿状态：CONFIRMED 不等于 APPLIED —— 确认后还要收款才算完 */
+    private String formatOrderStatus(String status) {
+        if (status == null) return "未知";
+        switch (status) {
+            case "PENDING": return "待确认";
+            case "CONFIRMED": return "已确认待支付";
+            case "PAID": return "已支付";
+            case "REJECTED": return "已驳回";
+            case "CANCELLED": return "已取消";
             default: return status;
         }
     }

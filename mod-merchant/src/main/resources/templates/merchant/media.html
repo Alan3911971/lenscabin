@@ -1,32 +1,685 @@
-﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
-<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2 pv2-form">
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>图片空间 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       图片空间 v9 · 私有样式（.md- 前缀，不污染全站）
+       设计目标：像相册一样管理素材，能看图、能搜索、能直接拿地址去装修
+       ========================================================================= */
+    .md-root {
+      --md-a: var(--accent, #0E7A6B);
+      --md-a-soft: var(--accent-dim, #e7f4f1);
+      --md-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .md-root *, .md-root *::before, .md-root *::after { box-sizing: border-box; }
 
-    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
-    <div class="pv2-head">
-      <div class="pv2-head-titles">
-        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
-      </div>
+    /* ---- 顶部说明条 ---- */
+    .md-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .md-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .md-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 780px; }
+    .md-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .md-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .md-btn:hover { border-color: var(--md-a); color: var(--md-a-text); }
+    .md-btn.primary { background: var(--md-a); border-color: var(--md-a); color: #fff; font-weight: 600; }
+    .md-btn.primary:hover { opacity: .92; color: #fff; }
+    .md-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .md-btn.ghost { background: transparent; border-color: transparent; color: var(--text-3); padding: 4px 7px; }
+    .md-btn.ghost:hover { color: var(--md-a-text); background: var(--md-a-soft); border-color: transparent; }
+    .md-btn:focus-visible { outline: 2px solid var(--md-a); outline-offset: 2px; }
+    .md-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    /* ---- 常驻状态条 ---- */
+    .md-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .md-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .md-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .md-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .md-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    /* ---- 四格概览 ---- */
+    .md-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .md-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .md-kpi:hover { transform: translateY(-2px); border-color: var(--md-a); }
+    .md-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .md-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .md-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .md-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .md-kpi:focus-visible { outline: 2px solid var(--md-a); outline-offset: 2px; }
+
+    /* ---- 待办条 ---- */
+    .md-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .md-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .md-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .md-todo-i:first-of-type { border-top: none; }
+    .md-todo-tx { flex: 1; min-width: 220px; }
+    .md-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .md-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 主体两栏 ---- */
+    .md-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+    .md-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .md-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .md-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .md-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+    /* ---- 工具条 ---- */
+    .md-tools { display: flex; gap: 8px; align-items: center; padding: 12px 16px 10px; flex-wrap: wrap; }
+    .md-search { position: relative; flex: 1; min-width: 180px; }
+    .md-search input {
+      width: 100%; padding: 8px 11px 8px 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-family: inherit;
+    }
+    .md-search input:focus { outline: none; border-color: var(--md-a); }
+    .md-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 12px; }
+    .md-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .md-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .md-chip:hover { color: var(--md-a-text); border-color: var(--md-a); }
+    .md-chip.on { background: var(--md-a); border-color: var(--md-a); color: #fff; font-weight: 600; }
+    .md-chip:focus-visible { outline: 2px solid var(--md-a); outline-offset: 2px; }
+
+    /* ---- 素材网格 ---- */
+    .md-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+      gap: 12px; padding: 4px 16px 16px;
+    }
+    .md-item {
+      border: 1px solid var(--border); border-radius: 11px; overflow: hidden;
+      background: var(--surface); cursor: pointer; transition: .15s; display: flex; flex-direction: column;
+    }
+    .md-item:hover { border-color: var(--md-a); transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.07); }
+    .md-item.on { border-color: var(--md-a); box-shadow: inset 0 0 0 1px var(--md-a); }
+    .md-item-img {
+      aspect-ratio: 4 / 3; background: var(--surface-2); position: relative;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .md-item-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .md-item-ph {
+      width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 5px; font-size: 11px; color: var(--text-3); text-align: center; padding: 8px;
+    }
+    .md-item-ph i { font-size: 22px; opacity: .6; }
+    .md-item-badge {
+      position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 600; background: rgba(12,24,20,.68); color: #fff;
+    }
+    .md-item-badge.video { background: rgba(178,50,50,.85); }
+    .md-item-meta { padding: 9px 10px 11px; }
+    .md-item-n { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .md-item-d { font-size: 11px; color: var(--text-3); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ---- 空态 ---- */
+    .md-empty { padding: 26px 16px 24px; text-align: center; }
+    .md-empty-ico {
+      width: 54px; height: 54px; border-radius: 15px; margin: 0 auto 12px;
+      background: var(--md-a-soft); color: var(--md-a-text);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .md-empty-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .md-empty-d { font-size: 12.5px; color: var(--text-3); line-height: 1.75; margin: 6px auto 16px; max-width: 460px; }
+    .md-drop {
+      border: 1px dashed var(--border); border-radius: 11px; padding: 20px; margin: 0 auto 14px;
+      max-width: 460px; background: var(--surface-2); cursor: pointer; transition: .15s;
+    }
+    .md-drop:hover, .md-drop.over { border-color: var(--md-a); background: var(--md-a-soft); }
+    .md-drop:focus-visible { outline: 2px solid var(--md-a); outline-offset: 2px; }
+    .md-drop-i { font-size: 22px; color: var(--md-a-text); margin-bottom: 8px; }
+    .md-drop-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .md-drop-d { font-size: 11.5px; color: var(--text-3); margin-top: 4px; line-height: 1.6; }
+
+    /* ---- 右侧详情 ---- */
+    .md-detail { position: sticky; top: 76px; }
+    .md-d-body { padding: 14px 16px; }
+    .md-preview {
+      width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--surface-2); margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .md-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .md-preview video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+    .md-kv { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px 10px; font-size: 12px; margin-bottom: 13px; }
+    .md-kv-k { color: var(--text-3); }
+    .md-kv-v { color: var(--text); font-weight: 500; word-break: break-all; }
+    .md-code {
+      max-height: 130px; overflow: auto; margin: 0 0 12px; padding: 9px 11px;
+      font: 11.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; white-space: pre-wrap; word-break: break-all;
+    }
+    .md-ops { display: flex; gap: 8px; flex-wrap: wrap; }
+    .md-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.75; background: var(--surface-2); color: var(--text-2); }
+    .md-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .md-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+
+    /* ---- 弹窗 ---- */
+    .md-mask {
+      position: fixed; inset: 0; z-index: 1200; display: none;
+      background: rgba(12, 24, 20, .48); align-items: center; justify-content: center; padding: 18px;
+    }
+    .md-mask.show { display: flex; }
+    .md-dlg {
+      width: 500px; max-width: calc(100vw - 36px); max-height: 88vh; overflow-x: hidden; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.22);
+    }
+    .md-dlg-h {
+      padding: 15px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .md-dlg-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .md-dlg-b { padding: 16px 18px; }
+    .md-dlg-txt { font-size: 13px; color: var(--text-2); line-height: 1.75; }
+    .md-dlg-txt strong { color: var(--text); }
+    .md-dlg-f {
+      width: 100%; box-sizing: border-box; padding: 13px 18px; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--surface);
+    }
+    .md-dlg-f .md-btn { width: 100%; white-space: nowrap; }
+    .md-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+    .md-input, .md-select {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit;
+    }
+    .md-input:focus, .md-select:focus { outline: none; border-color: var(--md-a); }
+    .md-field { margin-bottom: 14px; }
+    .md-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.6; margin-top: 5px; }
+    .md-up-list { margin-top: 8px; font-size: 12px; color: var(--text-2); }
+    .md-up-item { padding: 4px 0; }
+
+    @media (max-width: 1180px) {
+      .md-main { grid-template-columns: 1fr; }
+      .md-detail { position: static; }
+      .md-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .md-root { padding: 14px 12px 30px; }
+      .md-grid { grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .md-root *, .md-root *::before, .md-root *::after { transition: none !important; animation: none !important; }
+    }
+    </style>
+</head>
+<body>
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(~{'图片空间'})}"></div>
+<div class="merchant-content">
+
+<div class="md-root" id="mdRoot">
+  <div class="md-hero">
+    <div>
+      <h1 class="md-hero-t">图片空间 · 门店素材库</h1>
+      <p class="md-hero-d">把门店要用的图片、视频存在这儿。装修首页、传小程序都在这里找；点素材能看大图、复制地址，直接拿去用。</p>
     </div>
+    <div class="md-hero-ops">
+      <button type="button" class="md-btn primary" id="mdUploadBtn"><i class="fas fa-cloud-arrow-up"></i> 上传素材</button>
+      <button type="button" class="md-btn" id="mdAddBtn"><i class="fas fa-link"></i> 按地址添加</button>
+    </div>
+  </div>
 
-<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
-<div class="page-header"><div><h4>图片空间</h4><div class="page-desc">门店图片/视频素材库</div></div></div>
-<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>添加素材</h6></div><div class="card-body">
-<form method="post" th:action="@{/merchant/media/save}" class="row g-3 align-items-end">
-<div class="col-md-3"><label class="form-label small">素材名称</label><input type="text" name="name" class="form-control form-control-sm" required></div>
-<div class="col-md-2"><label class="form-label small">类型</label><select name="mediaType" class="form-select form-select-sm"><option value="IMAGE">图片</option><option value="VIDEO">视频</option></select></div>
-<div class="col-md-5"><label class="form-label small">URL</label><input type="text" name="url" class="form-control form-control-sm"></div>
-<div class="col-md-2"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 添加</button></div>
-</form></div></div>
-<div class="row g-3" th:if="${!#lists.isEmpty(media)}">
-<div class="col-md-3 col-6" th:each="m : ${media}">
-<div class="card border-0 shadow-sm h-100"><div class="card-body text-center">
-<div class="display-6 mb-2" th:classappend="${m.mediaType == 'VIDEO' ? 'text-danger' : 'text-primary'}"><i th:class="${m.mediaType == 'VIDEO' ? 'fas fa-video' : 'fas fa-image'}"></i></div>
-<div class="small fw-bold" th:text="${m.name}">-</div>
-<div class="small text-muted text-truncate" th:text="${m.url ?: '-'}">-</div>
-</div></div></div>
+  <div class="md-status busy" id="mdStatus" role="status" aria-live="polite"><i class="fas fa-spinner fa-spin"></i> 正在读取素材库…</div>
+
+  <div class="md-kpis" id="mdKpis" aria-label="素材概览"></div>
+  <div class="md-todo" id="mdTodo"></div>
+
+  <div class="md-main">
+    <section class="md-panel" aria-label="素材列表">
+      <div class="md-panel-h">
+        <div class="md-panel-t"><i class="fas fa-photo-film"></i> 全部素材 <span class="md-panel-s" id="mdCount"></span></div>
+        <span class="md-panel-s">点素材看详情与地址</span>
+      </div>
+      <div class="md-tools">
+        <div class="md-search">
+          <i class="fas fa-search"></i>
+          <input type="search" id="mdSearch" placeholder="按名称搜索素材…" aria-label="按名称搜索素材">
+        </div>
+        <div class="md-chips" id="mdChips" role="tablist" aria-label="按类型筛选"></div>
+      </div>
+      <div class="md-grid" id="mdGrid"></div>
+    </section>
+
+    <aside class="md-panel md-detail" id="mdDetail" aria-label="素材详情"></aside>
+  </div>
 </div>
-<div class="text-center text-muted py-5" th:unless="${!#lists.isEmpty(media)}">暂无素材，请添加</div></div></div>
+
+<!-- 上传 / 添加素材弹窗 -->
+<div class="md-mask" id="mdFormMask" role="dialog" aria-modal="true" aria-labelledby="mdFormTitle">
+  <div class="md-dlg">
+    <div class="md-dlg-h">
+      <div class="md-dlg-t" id="mdFormTitle">上传素材</div>
+      <button type="button" class="md-btn ghost" id="mdFormClose" aria-label="关闭"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="md-dlg-b">
+      <div class="md-field">
+        <label class="md-label" for="mdFName">素材名称 <span style="font-weight:400;color:var(--text-3)">必填</span></label>
+        <input class="md-input" type="text" id="mdFName" maxlength="200" placeholder="例如：秋季新款主图">
+      </div>
+      <div class="md-field">
+        <label class="md-label" for="mdFType">素材类型</label>
+        <select class="md-select" id="mdFType">
+          <option value="IMAGE">图片</option>
+          <option value="VIDEO">视频</option>
+        </select>
+      </div>
+      <div class="md-field">
+        <label class="md-label" for="mdFUrl">图片 / 视频地址</label>
+        <input class="md-input" type="text" id="mdFUrl" placeholder="https://lenscabin.com/uploads/20261223/xxxx.jpg">
+        <div class="md-hint">上传后会自动填好这里；也可以直接粘贴已有的网络地址。</div>
+      </div>
+      <div class="md-drop" id="mdDrop" tabindex="0" role="button" aria-label="选择或拖入素材文件">
+        <div class="md-drop-i"><i class="fas fa-cloud-arrow-up"></i></div>
+        <div class="md-drop-t">点这里选文件，或直接拖进来</div>
+        <div class="md-drop-d">图片单个不超过 5MB；上传后地址会写进上面的输入框</div>
+      </div>
+      <div class="md-up-list" id="mdUpList"></div>
+    </div>
+    <div class="md-dlg-f">
+      <button type="button" class="md-btn primary" id="mdFormSave" style="background:#0E7A6B;border-color:#0E7A6B;color:#fff;font-weight:600">保存素材</button>
+      <button type="button" class="md-btn" id="mdFormCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="md-mask" id="mdConfirmMask" role="dialog" aria-modal="true" aria-labelledby="mdConfirmTitle">
+  <div class="md-dlg">
+    <div class="md-dlg-h">
+      <div class="md-dlg-t" id="mdConfirmTitle">确认操作</div>
+      <button type="button" class="md-btn ghost" id="mdConfirmClose" aria-label="关闭"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="md-dlg-b"><div class="md-dlg-txt" id="mdConfirmTxt"></div></div>
+    <div class="md-dlg-f">
+      <button type="button" class="md-btn primary" id="mdConfirmOk" style="background:#0E7A6B;border-color:#0E7A6B;color:#fff;font-weight:600">确认</button>
+      <button type="button" class="md-btn" id="mdConfirmCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="mdFileInput" accept="image/*,video/*" style="display:none">
+
+</div>
+</div>
+<script>
+(function () {
+  var MD = { items: [], stats: {}, filter: 'ALL', keyword: '', sel: null, confirmFn: null, lastFocus: null, uploaded: [] };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function isVideo(m) { return 'VIDEO' === String(m.mediaType || '').toUpperCase(); }
+  function setStatus(msg, kind) {
+    var n = el('mdStatus');
+    if (!n) return;
+    n.className = 'md-status' + (kind ? ' ' + kind : '');
+    var ico = kind === 'err' ? 'fa-exclamation-circle' : kind === 'ok' ? 'fa-check-circle'
+      : kind === 'warn' ? 'fa-info-circle' : 'fa-spinner fa-spin';
+    n.innerHTML = '<i class="fas ' + ico + '"></i> ' + esc(msg);
+  }
+  function api(path, opts) {
+    var o = Object.assign({ headers: { 'X-Requested-With': 'XMLHttpRequest' } }, opts || {});
+    return fetch(path, o).then(function (r) {
+      return r.json().catch(function () { return { success: false, message: '服务返回异常，请稍后重试' }; })
+        .then(function (j) {
+          if (!r.ok || j.success === false) throw new Error(j.message || '操作失败，请稍后重试');
+          return j;
+        });
+    });
+  }
+
+  function load(keepSel) {
+    setStatus('正在读取素材库…', 'busy');
+    return api('/merchant/media/api/list').then(function (d) {
+      MD.items = Array.isArray(d.media) ? d.media : [];
+      MD.stats = d.stats || {};
+      if (keepSel !== undefined) MD.sel = keepSel;
+      else if (MD.sel && !MD.items.some(function (m) { return String(m.id) === String(MD.sel); })) MD.sel = null;
+      renderAll();
+      setStatus('素材库已更新 · 共 ' + MD.items.length + ' 个素材 · 图片 ' + (MD.stats.images || 0) + ' 个', 'ok');
+    }).catch(function (e) {
+      setStatus(e.message || '读取素材失败', 'err');
+    });
+  }
+  function renderAll() { renderKpis(); renderTodo(); renderChips(); renderGrid(); renderDetail(); }
+
+  function renderKpis() {
+    var s = MD.stats || {};
+    var noUrl = MD.items.filter(function (m) { return !String(m.url || '').trim(); }).length;
+    var arr = [
+      { n: s.total || 0, t: '素材总数', s: '本店已上传的全部素材', k: 'var(--md-a)', f: 'ALL' },
+      { n: s.images || 0, t: '图片', s: '可用于装修与小程序', k: 'var(--success-text, #0f8259)', f: 'IMAGE' },
+      { n: s.videos || 0, t: '视频', s: '视频类素材', k: 'var(--info-text, #2b6ca8)', f: 'VIDEO' },
+      { n: noUrl, t: '缺地址', s: '没有地址的素材用不了', k: noUrl ? 'var(--warning-text, #a66d12)' : 'var(--text-3)', f: 'ALL' }
+    ];
+    el('mdKpis').innerHTML = arr.map(function (c) {
+      return '<button type="button" class="md-kpi" style="--kc:' + c.k + '" data-filter="' + c.f + '" aria-pressed="' + (MD.filter === c.f ? 'true' : 'false') + '">' +
+        '<div class="md-kpi-n">' + esc(c.n) + '</div><div class="md-kpi-t">' + esc(c.t) + '</div><div class="md-kpi-s">' + esc(c.s) + '</div></button>';
+    }).join('');
+    el('mdKpis').querySelectorAll('.md-kpi').forEach(function (b) {
+      b.addEventListener('click', function () { MD.filter = b.getAttribute('data-filter'); renderAll(); });
+    });
+  }
+
+  function renderTodo() {
+    var rows = [];
+    var noUrl = MD.items.filter(function (m) { return !String(m.url || '').trim(); });
+    if (!MD.items.length) {
+      rows.push({ t: '素材库还是空的', s: '上传第一张门店图，装修首页、传小程序时就能直接在这里挑。', act: '上传素材', fn: function () { openForm(); } });
+    }
+    if (noUrl.length) {
+      rows.push({ t: noUrl.length + ' 个素材没有地址', s: '这类素材在装修页用不了，补上地址后才能使用。', act: '去补地址', fn: function () { MD.sel = String(noUrl[0].id); renderAll(); openForm(noUrl[0].id); } });
+    }
+    var h = '<div class="md-todo-h"><i class="fas fa-clipboard-check"></i> 待你处理</div>';
+    if (!rows.length) {
+      h += '<div class="md-todo-i"><div class="md-todo-tx"><div class="md-todo-t">都处理好了</div>' +
+        '<div class="md-todo-s">当前 ' + MD.items.length + ' 个素材（图片 ' + (MD.stats.images || 0) + ' 个、视频 ' + (MD.stats.videos || 0) + ' 个），地址齐全可直接使用。</div></div></div>';
+    } else {
+      rows.forEach(function (r, i) {
+        h += '<div class="md-todo-i"><div class="md-todo-tx"><div class="md-todo-t">' + esc(r.t) + '</div>' +
+          '<div class="md-todo-s">' + esc(r.s) + '</div></div><button type="button" class="md-btn sm" data-todo="' + i + '">' + esc(r.act) + '</button></div>';
+      });
+    }
+    el('mdTodo').innerHTML = h;
+    el('mdTodo').querySelectorAll('[data-todo]').forEach(function (b) {
+      b.addEventListener('click', function () { rows[Number(b.getAttribute('data-todo'))].fn(); });
+    });
+  }
+
+  function renderChips() {
+    var c = [
+      { v: 'ALL', t: '全部 ' + MD.items.length },
+      { v: 'IMAGE', t: '图片 ' + MD.items.filter(function (x) { return !isVideo(x); }).length },
+      { v: 'VIDEO', t: '视频 ' + MD.items.filter(isVideo).length }
+    ];
+    el('mdChips').innerHTML = c.map(function (x) {
+      return '<button type="button" class="md-chip' + (MD.filter === x.v ? ' on' : '') + '" role="tab" aria-selected="' + (MD.filter === x.v ? 'true' : 'false') + '" data-f="' + x.v + '">' + esc(x.t) + '</button>';
+    }).join('');
+    el('mdChips').querySelectorAll('[data-f]').forEach(function (b) {
+      b.addEventListener('click', function () { MD.filter = b.getAttribute('data-f'); renderAll(); });
+    });
+  }
+
+  function visible() {
+    var kw = MD.keyword.trim().toLowerCase();
+    return MD.items.filter(function (m) {
+      if (MD.filter === 'IMAGE' && isVideo(m)) return false;
+      if (MD.filter === 'VIDEO' && !isVideo(m)) return false;
+      if (kw && String(m.name || '').toLowerCase().indexOf(kw) < 0
+        && String(m.url || '').toLowerCase().indexOf(kw) < 0) return false;
+      return true;
+    });
+  }
+
+  function renderGrid() {
+    var list = visible();
+    el('mdCount').textContent = '· ' + list.length + ' 个';
+    if (!list.length) {
+      if (!MD.items.length) {
+        el('mdGrid').innerHTML = '<div class="md-empty" style="grid-column:1/-1"><div class="md-empty-ico"><i class="fas fa-photo-film"></i></div>' +
+          '<div class="md-empty-t">素材库还是空的</div>' +
+          '<div class="md-empty-d">上传门店要用的图片或视频，之后装修首页、传小程序都从这里挑，不用再到处找文件。</div>' +
+          '<div class="md-drop" id="mdDropEmpty" tabindex="0" role="button"><div class="md-drop-i"><i class="fas fa-cloud-arrow-up"></i></div>' +
+          '<div class="md-drop-t">点这里选文件，或直接拖进来</div><div class="md-drop-d">图片单个不超过 5MB</div></div>' +
+          '<button type="button" class="md-btn primary" id="mdEmptyUpload"><i class="fas fa-cloud-arrow-up"></i> 上传素材</button></div>';
+        el('mdEmptyUpload').addEventListener('click', function () { openForm(); });
+        bindDrop(el('mdDropEmpty'));
+      } else {
+        el('mdGrid').innerHTML = '<div class="md-empty" style="grid-column:1/-1"><div class="md-empty-ico"><i class="fas fa-filter"></i></div>' +
+          '<div class="md-empty-t">没有符合条件的素材</div>' +
+          '<div class="md-empty-d">换个筛选条件或清空搜索词再看看。</div>' +
+          '<button type="button" class="md-btn" id="mdClearFilter">清空筛选与搜索</button></div>';
+        el('mdClearFilter').addEventListener('click', function () {
+          MD.filter = 'ALL'; MD.keyword = ''; el('mdSearch').value = ''; renderAll();
+        });
+      }
+      return;
+    }
+    el('mdGrid').innerHTML = list.map(function (m) {
+      var url = String(m.url || '').trim();
+      var media = url
+        ? (isVideo(m)
+          ? '<video src="' + esc(url) + '" controls preload="metadata"></video>'
+          : '<img src="' + esc(url) + '" alt="' + esc(m.name) + '" loading="lazy" onerror="this.parentNode.innerHTML=\'<div class=\\\'md-item-ph\\\'><i class=\\\'fas fa-image\\\'></i><span>图片加载失败</span></div>\'">')
+        : '<div class="md-item-ph"><i class="fas fa-link-slash"></i><span>没有地址</span></div>';
+      return '<div class="md-item' + (String(m.id) === String(MD.sel) ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' +
+        (String(m.id) === String(MD.sel) ? 'true' : 'false') + '" data-id="' + esc(m.id) + '">' +
+        '<div class="md-item-img">' + media +
+        '<span class="md-item-badge' + (isVideo(m) ? ' video' : '') + '">' + (isVideo(m) ? '视频' : '图片') + '</span></div>' +
+        '<div class="md-item-meta"><div class="md-item-n">' + esc(m.name) + '</div>' +
+        '<div class="md-item-d">' + esc(m.createdAt || '时间未记录') + '</div></div></div>';
+    }).join('');
+    el('mdGrid').querySelectorAll('[data-id]').forEach(function (card) {
+      function pick() { MD.sel = card.getAttribute('data-id'); renderGrid(); renderDetail(); }
+      card.addEventListener('click', pick);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+    });
+  }
+
+  function renderDetail() {
+    var box = el('mdDetail');
+    var m = MD.items.filter(function (x) { return String(x.id) === String(MD.sel); })[0];
+    if (!m) {
+      box.innerHTML = '<div class="md-panel-h"><div class="md-panel-t"><i class="fas fa-lightbulb"></i> 怎么用</div></div>' +
+        '<div class="md-d-body"><div class="md-note">上传素材后，点左侧任意一张就能在这里看大图、复制地址。地址可以直接填到「页面装修」的轮播图和分享封面里。</div>' +
+        '<ol class="md-steps" style="margin:12px 0 0;padding-left:20px;font-size:12px;color:var(--text-2);line-height:1.9">' +
+        '<li>点「上传素材」选文件，或拖进来</li><li>给它起个名字，保存后自动入库</li>' +
+        '<li>复制地址，去「页面装修」里用</li></ol>' +
+        '<div class="md-note warn" style="margin-top:12px">素材地址必须是 <b>https:// 开头</b>的网络地址，本地文件路径在小程序里打不开。</div></div>';
+      return;
+    }
+    var url = String(m.url || '').trim();
+    var preview = url
+      ? (isVideo(m)
+        ? '<video src="' + esc(url) + '" controls preload="metadata"></video>'
+        : '<img src="' + esc(url) + '" alt="' + esc(m.name) + '" onerror="this.parentNode.innerHTML=\'<div class=\\\'md-item-ph\\\' style=\\\'height:auto\\\'><i class=\\\'fas fa-image\\\'></i><span>图片加载失败，请检查地址</span></div>\'">')
+      : '<div class="md-note warn" style="width:100%">这个素材没有地址，在装修页用不了。点「编辑素材」补上。</div>';
+    box.innerHTML = '<div class="md-panel-h"><div class="md-panel-t"><i class="fas fa-image"></i> 素材详情</div>' +
+      '<span class="md-panel-s">' + (isVideo(m) ? '视频' : '图片') + '</span></div>' +
+      '<div class="md-d-body"><div class="md-preview">' + preview + '</div>' +
+      '<div class="md-kv"><div class="md-kv-k">名称</div><div class="md-kv-v">' + esc(m.name) + '</div>' +
+      '<div class="md-kv-k">类型</div><div class="md-kv-v">' + (isVideo(m) ? '视频' : '图片') + '</div>' +
+      '<div class="md-kv-k">加入时间</div><div class="md-kv-v">' + esc(m.createdAt || '未记录') + '</div></div>' +
+      (url ? '<pre class="md-code">' + esc(url) + '</pre>' : '') +
+      '<div class="md-ops">' +
+      (url ? '<button type="button" class="md-btn primary" id="mdCopyBtn"><i class="fas fa-copy"></i> 复制地址</button>' : '') +
+      '<button type="button" class="md-btn" id="mdEditBtn"><i class="fas fa-edit"></i> 编辑素材</button>' +
+      '<button type="button" class="md-btn" id="mdDelBtn"><i class="fas fa-trash"></i> 删除</button></div></div>';
+    if (el('mdCopyBtn')) {
+      el('mdCopyBtn').addEventListener('click', function () {
+        var done = function () { setStatus('地址已复制，可直接粘贴到装修页', 'ok'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url, done); });
+        } else { fallbackCopy(url, done); }
+      });
+    }
+    el('mdEditBtn').addEventListener('click', function () { openForm(m.id); });
+    el('mdDelBtn').addEventListener('click', function () {
+      openConfirm('删除这个素材？', '素材「<strong>' + esc(m.name) + '</strong>」会从素材库移除。已经用到这个地址的装修内容需要自己换图。', function () {
+        api('/merchant/media/delete/' + encodeURIComponent(m.id), { method: 'POST' }).then(function (d) {
+          MD.sel = null;
+          setStatus(d.message || '素材已删除', 'ok');
+          return load();
+        }).catch(function (e) { setStatus(e.message || '删除失败', 'err'); });
+      });
+    });
+  }
+  function fallbackCopy(text, cb) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); cb(); } catch (e) { setStatus('复制失败，请手动选中地址复制', 'warn'); }
+    document.body.removeChild(ta);
+  }
+
+  function openForm(id) {
+    var m = id ? MD.items.filter(function (x) { return String(x.id) === String(id); })[0] : null;
+    el('mdFormTitle').textContent = m ? '编辑素材' : '上传素材';
+    el('mdFName').value = m ? (m.name || '') : '';
+    el('mdFType').value = m ? (m.mediaType || 'IMAGE') : 'IMAGE';
+    el('mdFUrl').value = m ? (m.url || '') : '';
+    MD.uploaded = [];
+    renderUpList();
+    MD.lastFocus = document.activeElement;
+    el('mdFormMask').classList.add('show');
+    setTimeout(function () { el('mdFName').focus(); }, 0);
+  }
+  function closeForm() {
+    el('mdFormMask').classList.remove('show');
+    if (MD.lastFocus && MD.lastFocus.focus) MD.lastFocus.focus();
+  }
+  function renderUpList() {
+    if (!MD.uploaded.length) { el('mdUpList').innerHTML = ''; return; }
+    el('mdUpList').innerHTML = '本次上传：<br>' + MD.uploaded.map(function (u) {
+      return '<div class="md-up-item"><i class="fas fa-check" style="color:var(--success-text, #0f8259)"></i> ' + esc(u) + '</div>';
+    }).join('');
+  }
+
+  function openConfirm(title, txt, fn) {
+    el('mdConfirmTitle').textContent = title;
+    el('mdConfirmTxt').innerHTML = txt;
+    MD.confirmFn = fn;
+    MD.lastFocus = document.activeElement;
+    el('mdConfirmMask').classList.add('show');
+  }
+  function closeConfirm() {
+    el('mdConfirmMask').classList.remove('show');
+    MD.confirmFn = null;
+    if (MD.lastFocus && MD.lastFocus.focus) MD.lastFocus.focus();
+  }
+
+  function bindDrop(drop) {
+    if (!drop) return;
+    var input = el('mdFileInput');
+    drop.addEventListener('click', function () { input.click(); });
+    drop.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
+    drop.addEventListener('drop', function (e) {
+      e.preventDefault(); drop.classList.remove('over');
+      var fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs.length) uploadFiles(Array.prototype.slice.call(fs));
+    });
+  }
+
+  function uploadFiles(files) {
+    var fd = new FormData();
+    var ok = 0;
+    files.forEach(function (f) {
+      if (f.size > 20 * 1024 * 1024) { setStatus('「' + f.name + '」超过 20MB，已跳过', 'warn'); return; }
+      fd.append('files', f);
+      ok++;
+    });
+    if (!ok) return;
+    setStatus('正在上传 ' + ok + ' 个文件…', 'busy');
+    fetch('/merchant/media/upload', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.success && d.urls && d.urls.length) {
+          MD.uploaded = MD.uploaded.concat(d.urls.map(function (u) {
+            return u.indexOf('http') === 0 ? u : ('https://lenscabin.com' + u);
+          }));
+          el('mdFUrl').value = MD.uploaded[MD.uploaded.length - 1];
+          if (!el('mdFName').value) {
+            var nm = files[0].name.replace(/\.[^.]+$/, '');
+            el('mdFName').value = nm;
+          }
+          if (/video/i.test(files[0].type)) el('mdFType').value = 'VIDEO';
+          renderUpList();
+          setStatus('已上传 ' + d.urls.length + ' 个文件，保存后入库', 'ok');
+        } else {
+          setStatus('上传失败：' + ((d && d.message) || '未知错误'), 'err');
+        }
+      })
+      .catch(function (e) { setStatus('上传失败：' + e, 'err'); });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    el('mdUploadBtn').addEventListener('click', function () { openForm(); });
+    el('mdAddBtn').addEventListener('click', function () { openForm(); });
+    el('mdFormClose').addEventListener('click', closeForm);
+    el('mdFormCancel').addEventListener('click', closeForm);
+    el('mdConfirmClose').addEventListener('click', closeConfirm);
+    el('mdConfirmCancel').addEventListener('click', closeConfirm);
+    el('mdConfirmOk').addEventListener('click', function () {
+      var fn = MD.confirmFn;
+      closeConfirm();
+      if (fn) fn();
+    });
+    el('mdSearch').addEventListener('input', function () { MD.keyword = this.value; renderGrid(); });
+    bindDrop(el('mdDrop'));
+    el('mdFileInput').addEventListener('change', function () {
+      var fs = this.files ? Array.prototype.slice.call(this.files) : [];
+      if (fs.length) uploadFiles(fs);
+      this.value = '';
+    });
+    el('mdFormSave').addEventListener('click', function () {
+      var name = el('mdFName').value.trim();
+      var url = el('mdFUrl').value.trim();
+      if (!name) { el('mdFName').focus(); setStatus('请填写素材名称', 'warn'); return; }
+      if (!url) { el('mdFUrl').focus(); setStatus('请填写或上传素材地址', 'warn'); return; }
+      var btn = el('mdFormSave');
+      btn.disabled = true;
+      setStatus('正在保存素材…', 'busy');
+      var fd = new FormData();
+      if (MD.sel && el('mdFormTitle').textContent === '编辑素材') fd.append('id', MD.sel);
+      fd.append('name', name);
+      fd.append('url', url);
+      fd.append('mediaType', el('mdFType').value);
+      api('/merchant/media/save', { method: 'POST', body: fd }).then(function (d) {
+        closeForm();
+        setStatus(d.message || '素材已保存', 'ok');
+        return load(d.id ? String(d.id) : undefined);
+      }).catch(function (e) {
+        setStatus(e.message || '保存失败', 'err');
+      }).then(function () { btn.disabled = false; });
+    });
+    [el('mdFormMask'), el('mdConfirmMask')].forEach(function (m) {
+      m.addEventListener('click', function (e) {
+        if (e.target !== m) return;
+        if (m.id === 'mdFormMask') closeForm(); else closeConfirm();
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (el('mdFormMask').classList.contains('show')) closeForm();
+      else if (el('mdConfirmMask').classList.contains('show')) closeConfirm();
+    });
+    load();
+  });
+})();
+</script>
 <div th:replace="~{layout :: scripts}"></div>
-</body></html>
+</body>
+</html>

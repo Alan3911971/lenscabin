@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.Map;
  *
  *   GET  /merchant/api/ai/employee/profiles        有哪些数字员工可用
  *   POST /merchant/api/ai/employee/run             下达任务 {agentCode, goal}
+ *   GET  /merchant/api/ai/employee/tasks           最近任务（闭环记录：状态/产出/待确认）
  *   GET  /merchant/api/ai/employee/task/{id}       轮询任务结果与执行轨迹
  *
  * 为什么要单独建这个而不是改 MerchantAiMarketingController：
@@ -166,6 +169,100 @@ public class MerchantDigitalEmployeeController {
         }
     }
 
+    private static final DateTimeFormatter TASK_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+
+    /** 待确认项（从任务 outputContent 的 pending 数组里取）：执行态按「真正回写过的 executed」为准，前端不猜。 */
+    private List<Map<String, Object>> pendingOf(JsonNode node) {
+        List<Map<String, Object>> pending = new ArrayList<>();
+        JsonNode arr = node == null ? null : node.path("pending");
+        if (arr == null || !arr.isArray()) return pending;
+        int i = 0;
+        for (JsonNode p : arr) {
+            Map<String, Object> pm = new LinkedHashMap<>();
+            pm.put("index", i++);
+            pm.put("tool", p.path("tool").asText());
+            pm.put("confirmText", p.path("confirmText").asText());
+            try {
+                pm.put("args", json.convertValue(p.path("args"), Map.class));
+            } catch (Exception ignore) {
+                pm.put("args", null);
+            }
+            pm.put("executed", p.path("executed").asBoolean(false));
+            if (p.has("receipt")) pm.put("receipt", p.path("receipt").asText());
+            if (p.has("executedAt")) pm.put("executedAt", p.path("executedAt").asText());
+            pending.add(pm);
+        }
+        return pending;
+    }
+
+    /**
+     * 最近任务（2026-12-21 闭环改造新增）。
+     *
+     * <p>为什么要这个接口：原工作台只有「当前这一单」的内存态，刷新就丢，失败任务也没法回看/重办。
+     * 这里按门店读 lc_agent_task 的父任务行（parent_id 为空、引擎岗位、排除自动化定义行），
+     * 连同 outputContent 里的 pending 执行态一起回传，工作台才能把「待你确认 → 确认执行 → 已闭环」串起来。
+     */
+    @GetMapping("/tasks")
+    @ResponseBody
+    public Map<String, Object> tasks(@RequestParam(defaultValue = "15") int limit, HttpSession session) {
+        try {
+            Long sid = storeId(session);
+            int lim = Math.max(1, Math.min(limit, 30));
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (AgentTask t : agentTaskRepo.findByStoreIdOrderByCreatedAtDesc(sid)) {
+                if (t.getParentId() != null) continue;                     // 子任务属于派单明细，只在父任务下钻里看
+                String st = t.getStatus() == null ? "" : t.getStatus().toUpperCase();
+                if ("SCHEDULED".equals(st) || "PAUSED".equals(st) || "RUNNING".equals(st)) continue; // 自动化定义行
+                if (DigitalEmployeeService.Profile.of(t.getAgentType()) == null) continue;          // 内容/GEO 等非引擎岗不在本页历史里
+
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("taskId", t.getId());
+                m.put("agentType", t.getAgentType());
+                m.put("goal", t.getInputContent() == null ? "" : t.getInputContent());
+                m.put("title", t.getTitle() == null ? "" : t.getTitle());
+                m.put("status", t.getStatus());
+                m.put("tokens", t.getTokensUsed());
+                m.put("error", t.getErrorMessage());
+                m.put("createdAt", t.getCreatedAt() == null ? "" : t.getCreatedAt().format(TASK_TIME));
+                m.put("completedAt", t.getCompletedAt() == null ? "" : t.getCompletedAt().format(TASK_TIME));
+
+                List<Map<String, Object>> pending = new ArrayList<>();
+                boolean delivered = false;
+                long elapsedMs = 0;
+                String out = t.getOutputContent();
+                if (out != null && !out.isEmpty()) {
+                    try {
+                        JsonNode node = json.readTree(out);
+                        if (node.has("delivered")) delivered = node.get("delivered").asBoolean();
+                        if (node.has("elapsedMs")) elapsedMs = node.get("elapsedMs").asLong();
+                        pending = pendingOf(node);
+                    } catch (Exception ignore) {
+                        // outputContent 不是 JSON（旧任务/纯文本结论）：按无待确认项处理，不拖垮列表
+                    }
+                }
+                int open = 0;
+                for (Map<String, Object> p : pending) if (!Boolean.TRUE.equals(p.get("executed"))) open++;
+                m.put("delivered", delivered);
+                m.put("elapsedMs", elapsedMs);
+                m.put("pending", pending);
+                m.put("pendingOpen", open);
+                list.add(m);
+                if (list.size() >= lim) break;
+            }
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("success", true);
+            r.put("tasks", list);
+            r.put("count", list.size());
+            r.put("generatedAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+            return r;
+        } catch (IllegalStateException e) {
+            return fail(e.getMessage());
+        } catch (Exception e) {
+            log.error("[数字员工] 最近任务读取失败", e);
+            return fail("最近任务读取失败：" + e.getMessage());
+        }
+    }
+
     /** 轮询任务。返回结构与 /api/ai/marketing/task/{id} 保持一致，前端可复用同一套渲染。 */
     @GetMapping("/task/{id}")
     @ResponseBody
@@ -181,6 +278,7 @@ public class MerchantDigitalEmployeeController {
         m.put("agentType", t.getAgentType());
         m.put("status", t.getStatus());
         m.put("title", t.getTitle());
+        m.put("goal", t.getInputContent() == null ? "" : t.getInputContent());
         m.put("tokens", t.getTokensUsed());
         m.put("error", t.getErrorMessage());
         m.put("startedAt", t.getStartedAt() == null ? null : String.valueOf(t.getStartedAt()));
@@ -213,21 +311,7 @@ public class MerchantDigitalEmployeeController {
                     }
                     m.put("children", children);
                 }
-                List<Map<String, Object>> pending = new ArrayList<>();
-                JsonNode arr = node.path("pending");
-                if (arr.isArray()) {
-                    int i = 0;
-                    for (JsonNode p : arr) {
-                        Map<String, Object> pm = new LinkedHashMap<>();
-                        pm.put("index", i++);
-                        pm.put("tool", p.path("tool").asText());
-                        pm.put("confirmText", p.path("confirmText").asText());
-                        pm.put("args", json.convertValue(p.path("args"), Map.class));
-                        pm.put("executed", false);
-                        pending.add(pm);
-                    }
-                }
-                m.put("pending", pending);
+                m.put("pending", pendingOf(node));
             } catch (Exception e) {
                 m.put("answer", out);
             }

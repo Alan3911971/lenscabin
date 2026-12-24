@@ -29,4 +29,11 @@ public class MerchantAiPageController {
         model.addAttribute("pageTitle", "放行台 - AI 工作台");
         return "ai/release";
     }
+
+    /** Agent 营销管理独立工作台（v9 从流水线 marketing 页签拆出，复用同一套营销接口） */
+    @GetMapping("/marketing")
+    public String marketing(Model model) {
+        model.addAttribute("pageTitle", "Agent 营销管理 - AI 工作台");
+        return "ai/marketing";
+    }
 }

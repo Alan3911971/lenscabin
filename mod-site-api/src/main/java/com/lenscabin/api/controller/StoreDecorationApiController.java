@@ -2,6 +2,7 @@ package com.lenscabin.api.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.api.service.StoreActivityService;
 import com.lenscabin.common.entity.StoreDecoration;
 import com.lenscabin.common.repository.StoreDecorationRepository;
 import org.springframework.web.bind.annotation.*;
@@ -16,10 +17,13 @@ import java.util.*;
 public class StoreDecorationApiController {
 
     private final StoreDecorationRepository decorationRepo;
+    private final StoreActivityService activityService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public StoreDecorationApiController(StoreDecorationRepository decorationRepo) {
+    public StoreDecorationApiController(StoreDecorationRepository decorationRepo,
+                                        StoreActivityService activityService) {
         this.decorationRepo = decorationRepo;
+        this.activityService = activityService;
     }
 
     /**
@@ -120,6 +124,25 @@ public class StoreDecorationApiController {
         // 小程序分享封面（与 /store/share-config 同源，一次请求即可拿到）
         boolean coverEnabled = layoutCfg == null || layoutCfg.path("shareCoverEnabled").asBoolean(true);
         resp.put("shareCover", coverEnabled && layoutCfg != null ? layoutCfg.path("shareCover").asText("") : "");
+
+        // 拖拽首页组件：与商家后台「页面装修」共用同一份 layoutConfig.blocks
+        resp.put("blocks", layoutCfg != null && layoutCfg.path("blocks").isArray()
+                ? objectMapper.convertValue(layoutCfg.get("blocks"), List.class) : new ArrayList<>());
+
+        // ★ 营销活动（秒杀 / 拼团）：后台「营销活动」分组里配的活动，此前没有任何顾客端接口读取，
+        //   导致小程序首页完全看不到活动。这里补上，与 PC 官网首页共用 StoreActivityService 同一口径。
+        //   没有活动时是空数组，前端不渲染该区块即可，不影响首页其他内容。
+        try {
+            List<Map<String, Object>> flash = activityService.flashSales(storeId);
+            List<Map<String, Object>> group = activityService.groupBuys(storeId);
+            resp.put("flashSales", flash);
+            resp.put("groupBuys", group);
+            resp.put("activityTotal", flash.size() + group.size());
+        } catch (Exception e) {
+            resp.put("flashSales", new ArrayList<>());
+            resp.put("groupBuys", new ArrayList<>());
+            resp.put("activityTotal", 0);
+        }
         return resp;
     }
 

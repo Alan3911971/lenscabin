@@ -50,31 +50,37 @@ public class PlatformShopController {
         this.productRepo = productRepo;
     }
 
-    /** 平台清单：编码、名称、图标、主题色、入驻入口、商家后台、发布方式 */
+    /** 平台清单：编码、名称、图标、主题色、一句话定位、入驻入口、商家后台、发布方式 */
     private List<Map<String, Object>> platformCatalog() {
         List<Map<String, Object>> list = new ArrayList<>();
-        list.add(platform("TAOBAO", "淘宝", "fa-brands fa-taobao", "#ff5000",
+        list.add(platform("TAOBAO", "淘宝", "fa-solid fa-bag-shopping", "#ff5000",
+                "综合货架电商 · 搜索流量与店铺沉淀",
                 "https://ishop.taobao.com/", "https://myseller.taobao.com/",
                 "卖家中心 → 宝贝管理 → 批量发布"));
         list.add(platform("JD", "京东", "fa-solid fa-dog", "#e1251b",
+                "品质与品牌心智 · 客单价偏高",
                 "https://shop.jd.com/", "https://shop.jd.com/",
                 "商家后台 → 商品管理 → 批量导入"));
         list.add(platform("PDD", "拼多多", "fa-solid fa-basket-shopping", "#e02e24",
+                "性价比走量 · 社交裂变入口",
                 "https://mms.pinduoduo.com/", "https://mms.pinduoduo.com/",
                 "商家后台 → 商品管理 → 批量发布"));
         list.add(platform("DOUYIN", "抖音小店", "fa-brands fa-tiktok", "#161823",
+                "内容带货 · 与抖音小程序同一生态",
                 "https://fxg.jinritemai.com/", "https://fxg.jinritemai.com/",
                 "抖店后台 → 商品 → 批量发布"));
         return list;
     }
 
     private Map<String, Object> platform(String code, String name, String icon, String color,
+                                         String tagline,
                                          String entryUrl, String sellerUrl, String publishHint) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("code", code);
         m.put("name", name);
         m.put("icon", icon);
         m.put("color", color);
+        m.put("tagline", tagline);
         m.put("entryUrl", entryUrl);
         m.put("sellerUrl", sellerUrl);
         m.put("publishHint", publishHint);

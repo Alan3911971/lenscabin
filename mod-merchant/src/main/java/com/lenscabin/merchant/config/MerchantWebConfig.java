@@ -124,6 +124,27 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
             response.sendRedirect("/merchant/board/fullscreen");
             return false;
         }
+        // 已迁移路由 → 导到新位置（2026-12-21 门店业绩排行彻底并入大屏「门店组织」tab）
+        // 独立页已删除；按角色送到对应大屏（厂商管理员 → 商家数据大屏；门店账号 → 本店运营大屏），
+        // 带 ?tab=guide&focus=ranking，大屏打开后自动切到「门店组织」并滚动高亮排行面板。
+        // 一线角色（STAFF/OPTICIAN/GUIDE）不在此放行，交由下方角色隔离继续拦截。
+        if (uri.equals("/merchant/store-ranking")
+                && request.getSession().getAttribute("merchantUser") != null) {
+            Object rkObj = request.getSession().getAttribute("merchantRole");
+            String rk = rkObj != null ? rkObj.toString() : "";
+            if ("FACTORY_ADMIN".equals(rk) || "OWNER".equals(rk)
+                    || "MANAGER".equals(rk) || "STORE_ADMIN".equals(rk)) {
+                Object sidObj = request.getSession().getAttribute("storeId");
+                String base;
+                if ("FACTORY_ADMIN".equals(rk) || sidObj == null) {
+                    base = "/merchant/board/fullscreen";
+                } else {
+                    base = "/merchant/stores/" + sidObj + "/fullscreen";
+                }
+                response.sendRedirect(base + "?tab=guide&focus=ranking");
+                return false;
+            }
+        }
         Object user = request.getSession().getAttribute("merchantUser");
         if (user == null) {
             // 接口请求不能 302 到登录页：前端 fetch 会拿到登录页 HTML，

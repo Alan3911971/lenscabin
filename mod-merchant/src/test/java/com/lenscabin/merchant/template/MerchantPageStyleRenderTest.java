@@ -55,7 +55,7 @@ class MerchantPageStyleRenderTest {
         PAGES.put("merchant/decorations.html", ".dc-");
         PAGES.put("merchant/guide-orders.html", ".ai-draft");
         PAGES.put("merchant/inventory-overview.html", ".aib-");
-        PAGES.put("merchant/platform-shop.html", ".ps-");
+        PAGES.put("merchant/platform-shop.html", ".mps-");
         PAGES.put("merchant/processing.html", ".progress");
     }
 

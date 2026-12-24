@@ -1,261 +1,350 @@
 <!DOCTYPE html>
-<!--
-  列表页标准块（2026-12-17）本轮跳过：本页是「营销概览」看板页，不是列表页。
-  页内 6 张卡片是带跳转链接的业务入口（秒杀/拼团/拼团实例/优惠券/首单优惠），并非列表统计口径；
-  若替换成标准指标卡会丢失入口跳转，若并列添加又会同屏两套统计口径，故按规范加注释说明后跳过。
--->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
-  <title th:text="|${pageTitle} - LensCabin|">营销概览</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>营销概览 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       营销概览 v9 · 私有样式（.mk- 前缀，不污染全站）
+       设计目标：一眼看清各营销活动跑得怎么样、哪些需要处理，点一下就能进对应页面
+       ========================================================================= */
+    .mk-root {
+      --mk-a: var(--accent, #0E7A6B);
+      --mk-a-soft: var(--accent-dim, #e7f4f1);
+      --mk-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .mk-root *, .mk-root *::before, .mk-root *::after { box-sizing: border-box; }
+
+    .mk-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .mk-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .mk-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 800px; }
+    .mk-hero-d b { color: var(--text); font-weight: 600; }
+    .mk-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .mk-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4; text-decoration: none;
+    }
+    .mk-btn:hover { border-color: var(--mk-a); color: var(--mk-a-text); }
+    .mk-btn.primary { background: var(--mk-a); border-color: var(--mk-a); color: #fff; font-weight: 600; }
+    .mk-btn.primary:hover { opacity: .92; color: #fff; }
+    .mk-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .mk-btn:focus-visible { outline: 2px solid var(--mk-a); outline-offset: 2px; }
+
+    .mk-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .mk-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; position: relative; overflow: hidden;
+    }
+    .mk-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .mk-kpi-n { font-size: 25px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.15; }
+    .mk-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .mk-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+
+    .mk-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .mk-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .mk-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .mk-todo-i:first-of-type { border-top: none; }
+    .mk-todo-tx { flex: 1; min-width: 240px; }
+    .mk-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .mk-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 活动入口卡 ---- */
+    .mk-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .mk-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .mk-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .mk-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+    .mk-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; padding: 14px 16px 16px; }
+    .mk-entry {
+      border: 1px solid var(--border); border-radius: 11px; padding: 14px 15px;
+      background: var(--surface); text-decoration: none; display: block; transition: .15s; position: relative;
+    }
+    .mk-entry:hover { border-color: var(--mk-a); transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+    .mk-entry:focus-visible { outline: 2px solid var(--mk-a); outline-offset: 2px; }
+    .mk-entry-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+    .mk-entry-t { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .mk-entry-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .mk-entry-d { font-size: 11.5px; color: var(--text-3); margin-top: 5px; line-height: 1.6; }
+    .mk-entry-go { font-size: 11px; color: var(--mk-a-text); margin-top: 9px; display: flex; align-items: center; gap: 4px; }
+
+    /* ---- 状态分布 ---- */
+    .mk-dist { padding: 14px 16px; }
+    .mk-dist-i { margin-bottom: 11px; }
+    .mk-dist-i:last-child { margin-bottom: 0; }
+    .mk-dist-h { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
+    .mk-dist-h b { color: var(--text); font-weight: 600; }
+    .mk-bar { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+    .mk-bar i { display: block; height: 100%; border-radius: 99px; background: var(--bc, var(--mk-a)); }
+
+    /* ---- 近期活动列表 ---- */
+    .mk-list { padding: 4px 16px 16px; display: grid; gap: 8px; }
+    .mk-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 9px; transition: .15s;
+    }
+    .mk-row:hover { border-color: var(--mk-a); background: var(--mk-a-soft); }
+    .mk-row-tx { flex: 1; min-width: 0; }
+    .mk-row-n { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mk-row-d { font-size: 11.5px; color: var(--text-3); margin-top: 3px; }
+    .mk-row-v { font-size: 16px; font-weight: 700; color: var(--kc, var(--text)); flex-shrink: 0; }
+    .mk-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; flex-shrink: 0; }
+    .mk-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .mk-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .mk-badge.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .mk-badge.info { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); }
+    .mk-empty { padding: 20px 16px; text-align: center; font-size: 12.5px; color: var(--text-3); line-height: 1.7; }
+    .mk-empty a { color: var(--mk-a-text); }
+
+    .mk-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .mk-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+
+    @media (max-width: 1180px) {
+      .mk-grid3 { grid-template-columns: 1fr; }
+      .mk-grid2 { grid-template-columns: 1fr; }
+      .mk-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .mk-root { padding: 14px 12px 30px; }
+      .mk-kpis { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mk-root *, .mk-root *::before, .mk-root *::after { transition: none !important; animation: none !important; }
+    }
+    </style>
 </head>
 <body>
-<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-  <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2">
-    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
-    <div class="pv2-head">
-      <div class="pv2-head-titles">
-        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
-      </div>
+<div th:replace="~{layout :: header(~{'营销概览'})}"></div>
+<div class="merchant-content">
+
+<div class="mk-root" id="mkRoot">
+  <div class="mk-hero">
+    <div>
+      <h1 class="mk-hero-t">营销概览 · 各活动跑得怎么样</h1>
+      <p class="mk-hero-d">秒杀、拼团、优惠券、首单优惠都在这里。生效中的活动会出现在 <b>PC 官网首页</b> 和 <b>小程序首页</b>；草稿只有你能看到。点任意卡片直接进对应页面。</p>
     </div>
-
-    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
-    <div th:if="${error != null}" class="alert alert-danger py-2" th:text="${error}"></div>
-
-    <!-- 统计卡片 -->
-    <div class="row g-3 mb-3">
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/flash-sales}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">秒杀活动</div><div class="fs-4 fw-bold text-danger" th:text="${flashTotal}">0</div></div>
-                <i class="fas fa-bolt fa-2x text-danger opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">进行中 <span class="badge bg-danger" th:text="${flashActive}">0</span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/flash-sales}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">秒杀已售</div><div class="fs-4 fw-bold text-danger" th:text="${flashSold}">0</div></div>
-                <i class="fas fa-shopping-cart fa-2x text-danger opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">GMV <span class="fw-bold">¥<span th:text="${flashGmv}">0</span></span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/group-buys}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">拼团活动</div><div class="fs-4 fw-bold text-success" th:text="${groupTotal}">0</div></div>
-                <i class="fas fa-layer-group fa-2x text-success opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">进行中 <span class="badge bg-success" th:text="${groupActive}">0</span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/group-instances}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">拼团成团</div><div class="fs-4 fw-bold text-success" th:text="${groupFormed}">0</div></div>
-                <i class="fas fa-users fa-2x text-success opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">累计订单 <span th:text="${groupOrders}">0</span> · GMV ¥<span th:text="${groupGmv}">0</span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/group-instances}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">进行中拼团</div><div class="fs-4 fw-bold text-primary" th:text="${instancePending}">0</div></div>
-                <i class="fas fa-hourglass-half fa-2x text-primary opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">已成团 <span th:text="${instanceFull}">0</span> · 已完成 <span th:text="${instanceCompleted}">0</span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/coupons}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">优惠券</div><div class="fs-4 fw-bold text-warning" th:text="${couponTotal}">0</div></div>
-                <i class="fas fa-ticket-alt fa-2x text-warning opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">发放 <span th:text="${couponIssued}">0</span> · 核销 <span th:text="${couponUsed}">0</span></div>
-            </div>
-          </div>
-        </a>
-      </div>
-      <div class="col-md-4 col-xl-2">
-        <a th:href="@{/merchant/marketing/first-order}" class="text-decoration-none">
-          <div class="card border-0 shadow-sm h-100">
-            <div class="card-body py-3">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><div class="text-muted small">首单优惠</div>
-                  <div class="fs-4 fw-bold text-primary">
-                    <span th:if="${firstOrderRate != null}" th:text="${#numbers.formatDecimal(firstOrderRate.multiply(10), 1, 1)}">8.0</span> 折
-                  </div>
-                </div>
-                <i class="fas fa-gift fa-2x text-primary opacity-50"></i>
-              </div>
-              <div class="small text-muted mt-1">
-                <span th:if="${firstOrderActive}" class="badge bg-success">生效中</span>
-                <span th:unless="${firstOrderActive}" class="badge bg-secondary">未生效</span>
-              </div>
-            </div>
-          </div>
-        </a>
-      </div>
-    </div>
-
-    <!-- 状态分布 -->
-    <div class="row g-3 mb-3">
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold"><i class="fas fa-bolt me-2 text-danger"></i>秒杀状态分布</h6></div>
-          <div class="card-body py-3">
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>草稿</span><span th:text="${flashStatusMap['DRAFT']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-secondary" style="width:0%" th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['DRAFT'] * 100.0 / flashTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>生效中</span><span th:text="${flashStatusMap['ACTIVE']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-danger" style="width:0%" th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['ACTIVE'] * 100.0 / flashTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>已结束</span><span th:text="${flashStatusMap['ENDED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-info" style="width:0%" th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['ENDED'] * 100.0 / flashTotal) : 0} + '%'"></div></div></div>
-            <div><div class="d-flex justify-content-between small"><span>已取消</span><span th:text="${flashStatusMap['CANCELLED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-dark" style="width:0%" th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['CANCELLED'] * 100.0 / flashTotal) : 0} + '%'"></div></div></div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold"><i class="fas fa-layer-group me-2 text-success"></i>拼团状态分布</h6></div>
-          <div class="card-body py-3">
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>草稿</span><span th:text="${groupStatusMap['DRAFT']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-secondary" style="width:0%" th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['DRAFT'] * 100.0 / groupTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>生效中</span><span th:text="${groupStatusMap['ACTIVE']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-success" style="width:0%" th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['ACTIVE'] * 100.0 / groupTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>已结束</span><span th:text="${groupStatusMap['ENDED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-info" style="width:0%" th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['ENDED'] * 100.0 / groupTotal) : 0} + '%'"></div></div></div>
-            <div><div class="d-flex justify-content-between small"><span>已取消</span><span th:text="${groupStatusMap['CANCELLED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-dark" style="width:0%" th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['CANCELLED'] * 100.0 / groupTotal) : 0} + '%'"></div></div></div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold"><i class="fas fa-ticket-alt me-2 text-warning"></i>优惠券状态分布</h6></div>
-          <div class="card-body py-3">
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>草稿</span><span th:text="${couponStatusMap['DRAFT']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-secondary" style="width:0%" th:style="'width:' + ${couponTotal > 0 ? (couponStatusMap['DRAFT'] * 100.0 / couponTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>生效中</span><span th:text="${couponStatusMap['ACTIVE']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-warning" style="width:0%" th:style="'width:' + ${couponTotal > 0 ? (couponStatusMap['ACTIVE'] * 100.0 / couponTotal) : 0} + '%'"></div></div></div>
-            <div class="mb-2"><div class="d-flex justify-content-between small"><span>已结束</span><span th:text="${couponStatusMap['ENDED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-info" style="width:0%" th:style="'width:' + ${couponTotal > 0 ? (couponStatusMap['ENDED'] * 100.0 / couponTotal) : 0} + '%'"></div></div></div>
-            <div><div class="d-flex justify-content-between small"><span>已取消</span><span th:text="${couponStatusMap['CANCELLED']}">0</span></div>
-              <div class="progress" style="height:6px"><div class="progress-bar bg-dark" style="width:0%" th:style="'width:' + ${couponTotal > 0 ? (couponStatusMap['CANCELLED'] * 100.0 / couponTotal) : 0} + '%'"></div></div></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 近期活动 -->
-    <div class="row g-3">
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 small fw-bold"><i class="fas fa-bolt me-2 text-danger"></i>近期秒杀</h6>
-            <a th:href="@{/merchant/marketing/flash-sales}" class="small text-decoration-none">全部 <i class="fas fa-arrow-right"></i></a>
-          </div>
-          <div class="card-body p-0">
-            <table class="table table-sm table-hover mb-0 align-middle">
-              <thead class="table-light"><tr><th class="ps-3">商品</th><th>状态</th><th class="pe-3 text-end">已售</th></tr></thead>
-              <tbody>
-                <tr th:each="s : ${recentSales}" th:unless="${#lists.isEmpty(recentSales)}">
-                  <td class="ps-3">
-                    <div class="fw-bold small" th:text="${s.productName}">-</div>
-                    <div class="text-muted" style="font-size:12px" th:text="|${s.seckillPrice}元/${s.totalStock}件|">-</div>
-                  </td>
-                  <td><span class="badge bg-danger" th:if="${s.status == 'ACTIVE'}">生效中</span>
-                      <span class="badge bg-secondary" th:if="${s.status == 'DRAFT'}">草稿</span>
-                      <span class="badge bg-info" th:if="${s.status == 'ENDED'}">已结束</span>
-                      <span class="badge bg-dark" th:if="${s.status == 'CANCELLED'}">已取消</span></td>
-                  <td class="pe-3 text-end fw-bold text-danger" th:text="${s.soldStock}">0</td>
-                </tr>
-                <tr th:if="${#lists.isEmpty(recentSales)}"><td colspan="3" class="text-center text-muted py-4 small">暂无秒杀活动，<a th:href="@{/merchant/marketing/flash-sales}">去创建</a></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 small fw-bold"><i class="fas fa-layer-group me-2 text-success"></i>近期拼团</h6>
-            <a th:href="@{/merchant/marketing/group-buys}" class="small text-decoration-none">全部 <i class="fas fa-arrow-right"></i></a>
-          </div>
-          <div class="card-body p-0">
-            <table class="table table-sm table-hover mb-0 align-middle">
-              <thead class="table-light"><tr><th class="ps-3">商品</th><th>状态</th><th class="pe-3 text-end">成团</th></tr></thead>
-              <tbody>
-                <tr th:each="g : ${recentGroups}" th:unless="${#lists.isEmpty(recentGroups)}">
-                  <td class="ps-3">
-                    <div class="fw-bold small" th:text="${g.productName}">-</div>
-                    <div class="text-muted" style="font-size:12px" th:text="|${g.groupPrice}元/${g.groupSize}人团|">-</div>
-                  </td>
-                  <td><span class="badge bg-success" th:if="${g.status == 'ACTIVE'}">生效中</span>
-                      <span class="badge bg-secondary" th:if="${g.status == 'DRAFT'}">草稿</span>
-                      <span class="badge bg-info" th:if="${g.status == 'ENDED'}">已结束</span>
-                      <span class="badge bg-dark" th:if="${g.status == 'CANCELLED'}">已取消</span></td>
-                  <td class="pe-3 text-end fw-bold text-success" th:text="${g.formedGroups}">0</td>
-                </tr>
-                <tr th:if="${#lists.isEmpty(recentGroups)}"><td colspan="3" class="text-center text-muted py-4 small">暂无拼团活动，<a th:href="@{/merchant/marketing/group-buys}">去创建</a></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 small fw-bold"><i class="fas fa-hourglass-half me-2 text-primary"></i>进行中拼团</h6>
-            <a th:href="@{/merchant/marketing/group-instances}" class="small text-decoration-none">全部 <i class="fas fa-arrow-right"></i></a>
-          </div>
-          <div class="card-body p-0">
-            <table class="table table-sm table-hover mb-0 align-middle">
-              <thead class="table-light"><tr><th class="ps-3">团号</th><th>进度</th><th class="pe-3 text-end">操作</th></tr></thead>
-              <tbody>
-                <tr th:each="i : ${pendingTop}" th:unless="${#lists.isEmpty(pendingTop)}">
-                  <td class="ps-3"><span class="small" th:text="${i.groupNo}">-</span></td>
-                  <td><span class="badge bg-primary" th:text="|${i.currentCount}/${i.targetCount}人|">-</span></td>
-                  <td class="pe-3 text-end">
-                    <a th:href="@{/merchant/marketing/group-instances}" class="btn btn-sm btn-outline-primary">查看</a>
-                  </td>
-                </tr>
-                <tr th:if="${#lists.isEmpty(pendingTop)}"><td colspan="3" class="text-center text-muted py-4 small">暂无进行中的团</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+    <div class="mk-hero-ops">
+      <a class="mk-btn primary" th:href="@{/merchant/marketing/flash-sales}"><i class="fas fa-bolt"></i> 去建秒杀</a>
+      <a class="mk-btn" th:href="@{/merchant/marketing/group-buys}"><i class="fas fa-layer-group"></i> 去建拼团</a>
     </div>
   </div>
+
+  <div class="mk-todo" id="mkTodo"></div>
+
+  <div class="mk-kpis" id="mkKpis"></div>
+
+  <section class="mk-panel" aria-label="营销活动入口">
+    <div class="mk-panel-h">
+      <div class="mk-panel-t"><i class="fas fa-th-large"></i> 活动入口</div>
+      <span class="mk-panel-s">点卡片进入对应管理页</span>
+    </div>
+    <div class="mk-entries" id="mkEntries"></div>
+  </section>
+
+  <div class="mk-grid2">
+    <section class="mk-panel" aria-label="秒杀状态分布">
+      <div class="mk-panel-h">
+        <div class="mk-panel-t"><i class="fas fa-bolt"></i> 秒杀状态分布</div>
+        <span class="mk-panel-s">共 <span th:text="${flashTotal}">0</span> 个</span>
+      </div>
+      <div class="mk-dist">
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>生效中</span><b th:text="${flashStatusMap['ACTIVE']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['ACTIVE'] * 100.0 / flashTotal) : 0} + '%;--bc:var(--success-text,#0f8259)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>草稿</span><b th:text="${flashStatusMap['DRAFT']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['DRAFT'] * 100.0 / flashTotal) : 0} + '%;--bc:var(--text-3)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>已结束</span><b th:text="${flashStatusMap['ENDED']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['ENDED'] * 100.0 / flashTotal) : 0} + '%;--bc:var(--info-text,#2b6ca8)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>已取消</span><b th:text="${flashStatusMap['CANCELLED']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${flashTotal > 0 ? (flashStatusMap['CANCELLED'] * 100.0 / flashTotal) : 0} + '%;--bc:var(--danger-text,#b83232)'"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mk-panel" aria-label="拼团状态分布">
+      <div class="mk-panel-h">
+        <div class="mk-panel-t"><i class="fas fa-layer-group"></i> 拼团状态分布</div>
+        <span class="mk-panel-s">共 <span th:text="${groupTotal}">0</span> 个</span>
+      </div>
+      <div class="mk-dist">
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>生效中</span><b th:text="${groupStatusMap['ACTIVE']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['ACTIVE'] * 100.0 / groupTotal) : 0} + '%;--bc:var(--success-text,#0f8259)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>草稿</span><b th:text="${groupStatusMap['DRAFT']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['DRAFT'] * 100.0 / groupTotal) : 0} + '%;--bc:var(--text-3)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>已结束</span><b th:text="${groupStatusMap['ENDED']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['ENDED'] * 100.0 / groupTotal) : 0} + '%;--bc:var(--info-text,#2b6ca8)'"></i></div>
+        </div>
+        <div class="mk-dist-i">
+          <div class="mk-dist-h"><span>已取消</span><b th:text="${groupStatusMap['CANCELLED']}">0</b></div>
+          <div class="mk-bar"><i th:style="'width:' + ${groupTotal > 0 ? (groupStatusMap['CANCELLED'] * 100.0 / groupTotal) : 0} + '%;--bc:var(--danger-text,#b83232)'"></i></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="mk-grid3">
+    <section class="mk-panel" aria-label="近期秒杀">
+      <div class="mk-panel-h">
+        <div class="mk-panel-t"><i class="fas fa-bolt"></i> 近期秒杀</div>
+        <a class="mk-panel-s" th:href="@{/merchant/marketing/flash-sales}" style="text-decoration:none">全部 ›</a>
+      </div>
+      <div class="mk-list" id="mkRecentSales"></div>
+    </section>
+
+    <section class="mk-panel" aria-label="近期拼团">
+      <div class="mk-panel-h">
+        <div class="mk-panel-t"><i class="fas fa-layer-group"></i> 近期拼团</div>
+        <a class="mk-panel-s" th:href="@{/merchant/marketing/group-buys}" style="text-decoration:none">全部 ›</a>
+      </div>
+      <div class="mk-list" id="mkRecentGroups"></div>
+    </section>
+
+    <section class="mk-panel" aria-label="进行中拼团">
+      <div class="mk-panel-h">
+        <div class="mk-panel-t"><i class="fas fa-hourglass-half"></i> 进行中拼团</div>
+        <a class="mk-panel-s" th:href="@{/merchant/marketing/group-instances}" style="text-decoration:none">全部 ›</a>
+      </div>
+      <div class="mk-list" id="mkPending"></div>
+    </section>
+  </div>
 </div>
+
+</div>
+</div>
+<script th:inline="javascript">window.MK_DATA = /*[[${mkPayloadJson}]]*/ {};</script>
+<script th:inline="none">
+(function () {
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function badge(status) {
+    if (status === 'ACTIVE') return '<span class="mk-badge run">生效中</span>';
+    if (status === 'DRAFT') return '<span class="mk-badge pause">草稿</span>';
+    if (status === 'ENDED') return '<span class="mk-badge info">已结束</span>';
+    if (status === 'CANCELLED') return '<span class="mk-badge warn">已取消</span>';
+    return '<span class="mk-badge pause">' + esc(status || '未知') + '</span>';
+  }
+
+  var D = window.MK_DATA || {};
+
+  /* ---- 四格概览 ---- */
+  var KPI = [
+    { n: D.flashTotal, t: '秒杀活动', s: '生效中 ' + (D.flashActive || 0), k: 'var(--mk-a)', href: '/merchant/marketing/flash-sales' },
+    { n: D.groupTotal, t: '拼团活动', s: '生效中 ' + (D.groupActive || 0), k: 'var(--info-text,#2b6ca8)', href: '/merchant/marketing/group-buys' },
+    { n: D.couponTotal, t: '优惠券', s: '发放 ' + (D.couponIssued || 0) + ' · 核销 ' + (D.couponUsed || 0), k: 'var(--warning-text,#a66d12)', href: '/merchant/marketing/coupons' },
+    { n: D.instancePending, t: '进行中拼团', s: '已成团 ' + (D.instanceFull || 0) + ' · 已完成 ' + (D.instanceCompleted || 0), k: 'var(--success-text,#0f8259)', href: '/merchant/marketing/group-instances' }
+  ];
+  el('mkKpis').innerHTML = KPI.map(function (c) {
+    return '<a class="mk-kpi" style="--kc:' + c.k + ';text-decoration:none" href="' + c.href + '">' +
+      '<div class="mk-kpi-n">' + esc(c.n) + '</div><div class="mk-kpi-t">' + esc(c.t) + '</div>' +
+      '<div class="mk-kpi-s">' + esc(c.s) + '</div></a>';
+  }).join('');
+
+  /* ---- 活动入口卡 ---- */
+  var ENTRIES = [
+    { t: '秒杀活动', ico: 'fa-bolt', n: D.flashTotal, d: '已售 ' + (D.flashSold || 0) + ' 件 · GMV ¥' + (D.flashGmv || 0), href: '/merchant/marketing/flash-sales', k: 'var(--danger-text,#b83232)' },
+    { t: '拼团活动', ico: 'fa-layer-group', n: D.groupTotal, d: '已成团 ' + (D.groupFormed || 0) + ' 单 · GMV ¥' + (D.groupGmv || 0), href: '/merchant/marketing/group-buys', k: 'var(--success-text,#0f8259)' },
+    { t: '拼团管理', ico: 'fa-cog', n: D.instancePending, d: '进行中 ' + (D.instancePending || 0) + ' 团 · 已完成 ' + (D.instanceCompleted || 0), href: '/merchant/marketing/group-instances', k: 'var(--info-text,#2b6ca8)' },
+    { t: '优惠券', ico: 'fa-ticket-alt', n: D.couponTotal, d: '生效中 ' + (D.couponActive || 0) + ' · 核销 ' + (D.couponUsed || 0), href: '/merchant/marketing/coupons', k: 'var(--warning-text,#a66d12)' },
+    { t: '优惠券记录', ico: 'fa-receipt', n: D.recordUsed, d: '已核销 ' + (D.recordUsed || 0) + ' 张 · 可用 ' + (D.recordAvailable || 0), href: '/merchant/marketing/coupon-records', k: 'var(--text-3)' },
+    { t: '首单优惠', ico: 'fa-gift', n: D.firstOrderActive ? '生效中' : '未生效', d: D.firstOrderRate != null ? ('首单 ' + D.firstOrderRate + ' 折') : '首单折扣', href: '/merchant/marketing/first-order', k: 'var(--mk-a)' }
+  ];
+  el('mkEntries').innerHTML = ENTRIES.map(function (e) {
+    return '<a class="mk-entry" style="--kc:' + e.k + '" href="' + e.href + '">' +
+      '<div class="mk-entry-h"><div class="mk-entry-t"><i class="fas ' + e.ico + '"></i>' + esc(e.t) + '</div>' +
+      '<i class="fas fa-arrow-right" style="color:var(--mk-a-text);font-size:12px"></i></div>' +
+      '<div class="mk-entry-n">' + esc(e.n) + '</div>' +
+      '<div class="mk-entry-d">' + esc(e.d) + '</div></a>';
+  }).join('');
+
+  /* ---- 待你处理 ---- */
+  var rows = [];
+  if (!D.flashTotal && !D.groupTotal) {
+    rows.push({ t: '还没有任何营销活动', s: '建一个秒杀或拼团并关联商品，顾客在 PC 与小程序首页就能看到限时活动位。', act: '去建秒杀', href: '/merchant/marketing/flash-sales' });
+  }
+  var flashDraft = D.flashStatusMap ? (D.flashStatusMap.DRAFT || 0) : 0;
+  if (flashDraft) {
+    rows.push({ t: flashDraft + ' 个秒杀还是草稿', s: '草稿不会出现在顾客端，确认价格库存后改成「生效中」。', act: '查看草稿', href: '/merchant/marketing/flash-sales' });
+  }
+  var groupDraft = D.groupStatusMap ? (D.groupStatusMap.DRAFT || 0) : 0;
+  if (groupDraft) {
+    rows.push({ t: groupDraft + ' 个拼团还是草稿', s: '草稿不会出现在顾客端，确认团价与人数后改成「生效中」。', act: '查看草稿', href: '/merchant/marketing/group-buys' });
+  }
+  if (D.instancePending) {
+    rows.push({ t: D.instancePending + ' 个团还没成团', s: '快到成团时间还没凑齐人，可以在「拼团管理」里手动成团或解散。', act: '去处理', href: '/merchant/marketing/group-instances' });
+  }
+  if (!D.couponActive && D.couponTotal) {
+    rows.push({ t: '优惠券没有生效中的', s: '优惠券全部是草稿或已结束，顾客现在领不到。', act: '去处理', href: '/merchant/marketing/coupons' });
+  }
+  var h = '<div class="mk-todo-h"><i class="fas fa-clipboard-check"></i> 待你处理</div>';
+  if (!rows.length) {
+    h += '<div class="mk-todo-i"><div class="mk-todo-tx"><div class="mk-todo-t">都处理好了</div>' +
+      '<div class="mk-todo-s">各活动状态正常，没有需要跟进的草稿或待成团订单。</div></div></div>';
+  } else {
+    rows.forEach(function (r) {
+      h += '<div class="mk-todo-i"><div class="mk-todo-tx"><div class="mk-todo-t">' + esc(r.t) + '</div>' +
+        '<div class="mk-todo-s">' + esc(r.s) + '</div></div>' +
+        '<a class="mk-btn sm" href="' + r.href + '">' + esc(r.act) + '</a></div>';
+    });
+  }
+  el('mkTodo').innerHTML = h;
+
+  /* ---- 近期活动 ---- */
+  function row(name, desc, status, value, color) {
+    return '<div class="mk-row"><div class="mk-row-tx"><div class="mk-row-n">' + esc(name) + '</div>' +
+      '<div class="mk-row-d">' + esc(desc) + '</div></div>' +
+      '<div class="mk-row-v" style="--kc:' + (color || 'var(--text)') + '">' + esc(value) + '</div>' +
+      badge(status) + '</div>';
+  }
+  var sales = D.recentSales || [];
+  el('mkRecentSales').innerHTML = sales.length
+    ? sales.map(function (s) {
+        return row(s.productName, '¥' + s.seckillPrice + ' / 库存 ' + s.totalStock + ' 件', s.status, s.soldStock, 'var(--danger-text,#b83232)');
+      }).join('')
+    : '<div class="mk-empty">暂无秒杀活动，<a href="/merchant/marketing/flash-sales">去创建</a></div>';
+
+  var groups = D.recentGroups || [];
+  el('mkRecentGroups').innerHTML = groups.length
+    ? groups.map(function (g) {
+        return row(g.productName, '¥' + g.groupPrice + ' / ' + g.groupSize + ' 人团', g.status, g.formedGroups, 'var(--success-text,#0f8259)');
+      }).join('')
+    : '<div class="mk-empty">暂无拼团活动，<a href="/merchant/marketing/group-buys">去创建</a></div>';
+
+  var pending = D.pendingTop || [];
+  el('mkPending').innerHTML = pending.length
+    ? pending.map(function (i) {
+        return '<div class="mk-row"><div class="mk-row-tx"><div class="mk-row-n">' + esc(i.groupNo) + '</div>' +
+          '<div class="mk-row-d">已成 ' + i.currentCount + ' 人，目标 ' + i.targetCount + ' 人</div></div>' +
+          '<span class="mk-badge info">' + i.currentCount + '/' + i.targetCount + ' 人</span></div>';
+      }).join('')
+    : '<div class="mk-empty">暂无进行中的团</div>';
+})();
+</script>
+<div th:replace="~{layout :: scripts}"></div>
 </body>
 </html>

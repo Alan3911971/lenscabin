@@ -2,12 +2,16 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GroupBuy;
 import com.lenscabin.common.entity.GroupBuyInstance;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.repository.GroupBuyInstanceRepository;
 import com.lenscabin.common.repository.GroupBuyRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -30,14 +34,78 @@ public class MerchantMarketingGroupController {
 
     private final GroupBuyRepository groupRepo;
     private final GroupBuyInstanceRepository instanceRepo;
+    private final MerchantProductRepository productRepo;
     private final ObjectMapper objectMapper;
 
     public MerchantMarketingGroupController(GroupBuyRepository groupRepo,
                                            GroupBuyInstanceRepository instanceRepo,
+                                           MerchantProductRepository productRepo,
                                            ObjectMapper objectMapper) {
         this.groupRepo = groupRepo;
         this.instanceRepo = instanceRepo;
+        this.productRepo = productRepo;
         this.objectMapper = objectMapper;
+    }
+
+    /** 可关联的商品（顾客端活动位靠 productId 跳转商品详情；不关联就只能展示文案） */
+    private List<MerchantProduct> selectableProducts() {
+        try {
+            return productRepo.findByStatus("ACTIVE");
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private boolean isAjax(HttpServletRequest req) {
+        return "XMLHttpRequest".equals(req.getHeader("X-Requested-With"));
+    }
+
+    /** v9 工作台只读接口：返回本店拼团活动全量与概览统计 */
+    @GetMapping("/group-buys/api/list")
+    @ResponseBody
+    public Map<String, Object> groupListApi() {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<GroupBuy> all = storeId != null ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        long activeCount = all.stream().filter(g -> "ACTIVE".equals(g.getStatus())).count();
+        long formedGroups = all.stream().mapToLong(GroupBuy::getFormedGroups).sum();
+        long orderCount = all.stream().mapToLong(GroupBuy::getOrderCount).sum();
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (GroupBuy g : all) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", g.getId());
+            m.put("productId", g.getProductId());
+            m.put("productName", g.getProductName());
+            m.put("activityNo", g.getActivityNo());
+            m.put("originalPrice", g.getOriginalPrice());
+            m.put("groupPrice", g.getGroupPrice());
+            m.put("groupType", g.getGroupType());
+            m.put("groupSize", g.getGroupSize());
+            m.put("maxGroups", g.getMaxGroups());
+            m.put("formedGroups", g.getFormedGroups());
+            m.put("orderCount", g.getOrderCount());
+            m.put("saleAmount", g.getSaleAmount());
+            m.put("channel", g.getChannel());
+            m.put("activityType", g.getActivityType());
+            m.put("supportCustomLens", g.getSupportCustomLens());
+            m.put("startTime", g.getStartTime() == null ? null : g.getStartTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+            m.put("endTime", g.getEndTime() == null ? null : g.getEndTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+            m.put("status", g.getStatus());
+            m.put("remark", g.getRemark());
+            items.add(m);
+        }
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("total", all.size());
+        stats.put("active", activeCount);
+        stats.put("formedGroups", formedGroups);
+        stats.put("orderCount", orderCount);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("groups", items);
+        res.put("stats", stats);
+        return res;
     }
 
     @GetMapping("/group-buys")
@@ -81,13 +149,16 @@ public class MerchantMarketingGroupController {
         model.addAttribute("channel", channel);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 关联商品下拉：供 v9 表单选择，选中即写 productId，顾客端可跳商品详情
+        model.addAttribute("products", selectableProducts());
         model.addAttribute("pageTitle", "拼团活动");
         return "marketing/group-buys";
     }
 
     @PostMapping("/group-buys/save")
-    public String save(@RequestParam(required = false) Long id,
+    public Object save(@RequestParam(required = false) Long id,
                        @RequestParam String productName,
+                       @RequestParam(required = false) Long productId,
                        @RequestParam(required = false) BigDecimal originalPrice,
                        @RequestParam(required = false) BigDecimal groupPrice,
                        @RequestParam(defaultValue = "NORMAL") String groupType,
@@ -100,11 +171,21 @@ public class MerchantMarketingGroupController {
                        @RequestParam(required = false) String endTime,
                        @RequestParam(required = false) String status,
                        @RequestParam(required = false) String remark,
+                       HttpServletRequest req,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         GroupBuy g = id != null ? groupRepo.findById(id).orElse(new GroupBuy()) : new GroupBuy();
         g.setStoreId(storeId != null ? storeId : 0L);
         g.setProductName(productName);
+        // ★ 关联商品：选中后自动带出商品名为活动名，并写入 productId，
+        //   顾客端（PC / 小程序）活动位据此跳商品详情；未关联时只有文案。
+        g.setProductId(productId);
+        if (productId != null) {
+            productRepo.findById(productId).ifPresent(p -> {
+                g.setProductName(p.getName());
+                if (originalPrice == null && p.getRetailPrice() != null) g.setOriginalPrice(p.getRetailPrice());
+            });
+        }
         g.setOriginalPrice(originalPrice);
         g.setGroupPrice(groupPrice);
         g.setGroupType(groupType);
@@ -120,16 +201,32 @@ public class MerchantMarketingGroupController {
         if (status != null && !status.isEmpty()) g.setStatus(status);
         else if (g.getStatus() == null) g.setStatus("DRAFT");
         groupRepo.save(g);
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", "拼团活动已保存：" + g.getProductName());
+            res.put("id", g.getId());
+            return ResponseEntity.ok(res);
+        }
         ra.addFlashAttribute("success", "拼团活动已保存：" + productName);
         return "redirect:/merchant/marketing/group-buys";
     }
 
     @PostMapping("/group-buys/toggle/{id}")
-    public String toggle(@PathVariable Long id, RedirectAttributes ra) {
+    public Object toggle(@PathVariable Long id, HttpServletRequest req, RedirectAttributes ra) {
+        final String[] newStatus = new String[1];
         groupRepo.findById(id).ifPresent(g -> {
             g.setStatus("ACTIVE".equals(g.getStatus()) ? "DRAFT" : "ACTIVE");
             groupRepo.save(g);
+            newStatus[0] = g.getStatus();
         });
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", "拼团活动状态已切换");
+            res.put("status", newStatus[0]);
+            return ResponseEntity.ok(res);
+        }
         ra.addFlashAttribute("success", "拼团活动状态已切换");
         return "redirect:/merchant/marketing/group-buys";
     }
@@ -190,16 +287,25 @@ public class MerchantMarketingGroupController {
     }
 
     @PostMapping("/group-buys/delete/{id}")
-    public String delete(@PathVariable Long id, RedirectAttributes ra) {
+    public Object delete(@PathVariable Long id, HttpServletRequest req, RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
+        final boolean[] ok = {false};
+        final String[] name = {null};
         groupRepo.findById(id).ifPresent(g -> {
             if (storeId == null || storeId.equals(g.getStoreId())) {
+                name[0] = g.getProductName();
                 groupRepo.delete(g);
-                ra.addFlashAttribute("success", "拼团活动已删除：" + g.getProductName());
-            } else {
-                ra.addFlashAttribute("error", "无权删除该活动");
+                ok[0] = true;
             }
         });
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", ok[0]);
+            res.put("message", ok[0] ? ("拼团活动已删除：" + name[0]) : "无权删除该活动");
+            return ResponseEntity.ok(res);
+        }
+        if (ok[0]) ra.addFlashAttribute("success", "拼团活动已删除：" + name[0]);
+        else ra.addFlashAttribute("error", "无权删除该活动");
         return "redirect:/merchant/marketing/group-buys";
     }
 

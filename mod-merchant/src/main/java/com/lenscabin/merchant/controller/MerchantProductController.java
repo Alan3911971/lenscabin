@@ -349,6 +349,20 @@ public class MerchantProductController {
         result.put("weight", p.getWeight());
         result.put("barcode", p.getBarcode());
         result.put("seoKeywords", p.getSeoKeywords());
+        result.put("material", p.getMaterial());
+        result.put("specJson", p.getSpecJson());
+        result.put("video", p.getVideo());
+        // 2026-12-21：v3 页面录入项回填（此前未返回，编辑时这些控件会被重置）
+        result.put("isLimitBuy", p.getIsLimitBuy() != null && p.getIsLimitBuy());
+        result.put("limitNum", p.getLimitNum());
+        result.put("supportExpress", p.getSupportExpress() == null || p.getSupportExpress());
+        result.put("supportPickup", p.getSupportPickup() == null || p.getSupportPickup());
+        result.put("supportLocalDelivery", p.getSupportLocalDelivery() != null && p.getSupportLocalDelivery());
+        result.put("expressType", p.getExpressType() != null ? p.getExpressType() : "fixed");
+        result.put("fixedFreight", p.getFixedFreight());
+        result.put("detailContent", p.getDetailContent());
+        result.put("serviceTags", p.getServiceTags());
+        result.put("virtualSales", p.getVirtualSales() != null ? p.getVirtualSales() : 0);
         result.put("needProcessing", p.getNeedProcessing() != null ? p.getNeedProcessing() : true);
         // 开单页的试戴预填要靠这个字段决定是否套用整体折扣（guide-orders.html 的
         // applyTryonPrefill 会读它）。缺了它，限制打折的商品会被多算折扣 —— 金额直接算错。
@@ -384,7 +398,7 @@ public class MerchantProductController {
         model.addAttribute("categoryName", categoryName);
 
         String scopeName = "通用";
-        if ("store_only".equals(p.getGoodsScope())) scopeName = "仅店内";
+        if ("shop_only".equals(p.getGoodsScope())) scopeName = "仅店内";
         else if ("mall_only".equals(p.getGoodsScope())) scopeName = "仅商城";
         model.addAttribute("scopeName", scopeName);
 
@@ -615,7 +629,23 @@ public class MerchantProductController {
                                            @RequestParam(required = false) String goodsScope,
                                            @RequestParam(required = false) String mainImage,
                                            @RequestParam(required = false) String images,
-                                           @RequestParam(required = false) String recommendTags) {
+                                           @RequestParam(required = false) String recommendTags,
+                                           // 2026-12-21：补齐新增商品页已提供、但此前未绑定的字段（重量 / 关键词 / 折射率）
+                                           @RequestParam(required = false) BigDecimal weight,
+                                           @RequestParam(required = false) String keywords,
+                                           @RequestParam(required = false) String lensRefractiveIndex,
+                                           // 2026-12-21：v3 页面已有录入项、实体此前无列的字段，本次一并落地
+                                           @RequestParam(required = false) Boolean isLimitBuy,
+                                           @RequestParam(required = false) Integer limitNum,
+                                           @RequestParam(required = false) Boolean supportExpress,
+                                           @RequestParam(required = false) Boolean supportPickup,
+                                           @RequestParam(required = false) Boolean supportLocalDelivery,
+                                           @RequestParam(required = false) String expressType,
+                                           @RequestParam(required = false) BigDecimal fixedFreight,
+                                           @RequestParam(required = false) String detailContent,
+                                           @RequestParam(required = false) String serviceTags,
+                                           @RequestParam(required = false) Integer virtualSales,
+                                           @RequestParam(required = false) String video) {
         Map<String, Object> result = new HashMap<>();
         try {
             String actualType = productType != null ? productType : (type != null ? type : MerchantProduct.TYPE_OTHER);
@@ -641,13 +671,29 @@ public class MerchantProductController {
             p.setType(actualType);
             p.setName(name);
             p.setBrand(brand);
-            p.setMaterial(material);
+            // 2026-12-21：本页表单没有「材质 / 规格」录入项，未提交时不能把已有值冲成 null，
+            // 否则每次在新增/编辑页保存都会清空材质与 spec_json，PC 商城/小程序的材质筛选与形状展示随之失效。
+            if (material != null) p.setMaterial(material);
             p.setRetailPrice(actualRetailPrice);
             if (actualSettlePrice != null) p.setSupplyPrice(actualSettlePrice);
             p.setMarketPrice(actualMarketPrice);
             p.setStock(stock != null ? stock : 0);
             p.setDescription(description);
-            p.setSpecJson(specJson);
+            if (specJson != null) p.setSpecJson(specJson);
+            if (weight != null) p.setWeight(weight);
+            if (keywords != null) p.setSeoKeywords(keywords);
+            if (lensRefractiveIndex != null) p.setLensRefractiveIndex(lensRefractiveIndex);
+            if (isLimitBuy != null) p.setIsLimitBuy(isLimitBuy);
+            if (limitNum != null) p.setLimitNum(limitNum);
+            if (supportExpress != null) p.setSupportExpress(supportExpress);
+            if (supportPickup != null) p.setSupportPickup(supportPickup);
+            if (supportLocalDelivery != null) p.setSupportLocalDelivery(supportLocalDelivery);
+            if (expressType != null) p.setExpressType(expressType);
+            if (fixedFreight != null) p.setFixedFreight(fixedFreight);
+            if (detailContent != null) p.setDetailContent(detailContent);
+            if (serviceTags != null) p.setServiceTags(serviceTags);
+            if (virtualSales != null) p.setVirtualSales(virtualSales);
+            if (video != null) p.setVideo(video);
             p.setNeedProcessing(needProcessing != null ? needProcessing : true);
             if (status != null) p.setStatus(status);
             if (categoryId != null) p.setCategoryId(categoryId);

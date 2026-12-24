@@ -100,6 +100,9 @@
 .panel-title::before{content:'';width:3px;height:14px;background:var(--gold);border-radius:1px}
 .panel-extra{font-size:11px;color:var(--text-mute)}
 .panel-body{padding:12px 14px}
+.panel-link{font-size:11px;color:var(--accent-text);text-decoration:none;cursor:pointer}
+.panel-link:hover{text-decoration:underline}
+.panel.is-focus{box-shadow:0 0 0 2px var(--gold),0 0 0 6px var(--accent-dim);transition:box-shadow .25s}
 .chart-box{width:100%;height:260px}
 .chart-box-sm{width:100%;height:200px}
 .chart-box-lg{width:100%;height:320px}
@@ -294,7 +297,7 @@
       <div class="panel-body"><div class="chart-box" id="chartOrderType"></div></div>
     </div>
     <div class="panel">
-      <div class="panel-head"><div class="panel-title">门店业绩TOP10</div></div>
+      <div class="panel-head"><div class="panel-title">门店业绩TOP10</div><a class="panel-link" href="javascript:void(0)" onclick="openStoreRanking(true)">完整排行 →</a></div>
       <div class="panel-body">
         <ul class="rank-list" id="storeRank"></ul>
       </div>
@@ -671,9 +674,9 @@
       </div>
     </div>
   </div>
-  <!-- 门店业绩排行：2026-12-20 由独立页 /merchant/store-ranking 并入本 tab，
-       与独立页共用 MerchantStoreRankingService，两处口径永远一致 -->
-  <div class="panel">
+  <!-- 门店业绩排行：2026-12-20 由独立页 /merchant/store-ranking 并入本 tab；
+       2026-12-21 彻底合并：独立页与侧边栏入口已删除，仅保留本面板，旧链接 302 直达此处并高亮 -->
+  <div class="panel" id="storeRankingPanel">
     <div class="panel-head">
       <div class="panel-title">门店业绩排行</div>
       <div class="seg" id="storeRankSeg">
@@ -1156,6 +1159,35 @@ tabs.forEach(tab=>{
     setTimeout(()=>{window.dispatchEvent(new Event('resize'));},50);
   });
 });
+
+// ===== 门店业绩排行直达（2026-12-21 旧页 /merchant/store-ranking 彻底并入大屏） =====
+function openStoreRanking(flash){
+  const tab=document.querySelector('.tab[data-tab="guide"]');
+  if(tab&&!tab.classList.contains('active'))tab.click();
+  const p=document.getElementById('storeRankingPanel');
+  if(!p)return;
+  setTimeout(()=>{
+    try{p.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){p.scrollIntoView();}
+    if(flash!==false){
+      p.classList.add('is-focus');
+      setTimeout(()=>{p.classList.remove('is-focus');},2400);
+    }
+  },80);
+}
+// 深链：?tab=<tab>&focus=ranking 或 #storeRanking（旧链接重定向、大屏内快捷跳转共用）
+(function(){
+  try{
+    const q=location.search||'';
+    const mt=/[?&]tab=([a-z0-9_-]+)/i.exec(q);
+    if(mt){
+      const t=document.querySelector('.tab[data-tab="'+mt[1]+'"]');
+      if(t)t.click();
+    }
+    if(/[?&]focus=ranking\b/.test(q)||location.hash==='#storeRanking'){
+      openStoreRanking(true);
+    }
+  }catch(e){}
+})();
 
 // ===== 通用色板（运行时读主题 token；读不到回退青绿 v3 值） =====
 const _fsEl=document.querySelector('.fs-board');

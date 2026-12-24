@@ -57,7 +57,13 @@ public class MerchantGeoController {
 
     @GetMapping({"/merchant/ai/geo", "/merchant/ai/geo-overview"})
     public String pageOverview(HttpServletRequest req) {
-        return guard(req, "ai/geo-overview");
+        HttpSession s = req.getSession(false);
+        if (s == null || s.getAttribute("merchantUser") == null) {
+            return "redirect:/merchant/login";
+        }
+        // 2026-12-23：侧栏「GEO 巡检」已直达 v9 巡检工作台；旧总览路由一并重定向，
+        // 避免浏览器缓存的旧侧栏或历史书签继续落到旧的 geo-overview.html。
+        return "redirect:/merchant/ai/geo-inspect";
     }
 
     @GetMapping("/merchant/ai/geo-diagnose")

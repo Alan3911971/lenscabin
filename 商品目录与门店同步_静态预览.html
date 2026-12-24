@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商品目录与门店同步 · 静态预览</title>
+<style>
+:root{--bg:#f5f7f6;--surface:#fff;--surface2:#f8faf9;--border:#e4e9e6;--text:#1b2421;--text2:#5e6b65;--text3:#8b9791;--accent:#127a68;--accent-soft:#e8f5f1;--accent-dark:#0e6253;--warn:#b4691f;--warn-soft:#fdf2e4;--danger:#c9453b;--danger-soft:#fdeeed;--blue:#2b6ca8;--blue-soft:#eaf3fb;--shadow:0 2px 12px rgba(20,40,32,.05)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select{font:inherit}
+.top{background:linear-gradient(120deg,#102f28,#1b5a4d);color:#fff;padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.top h1{margin:0;font-size:19px;font-weight:700;letter-spacing:.3px}
+.top .sub{font-size:12px;opacity:.78;margin-top:3px}
+.tabs{display:flex;gap:8px}
+.tab{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+.tab.on{background:#fff;color:#124a3f;border-color:#fff}
+.flow{max-width:1320px;margin:16px auto 0;padding:12px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;font-size:13px;box-shadow:var(--shadow)}
+.flow .node{background:var(--accent-soft);color:var(--accent-dark);padding:6px 14px;border-radius:8px;font-weight:700}
+.flow .node.store{background:var(--blue-soft);color:var(--blue)}
+.flow .arrow{color:var(--accent);font-weight:700}
+.flow .no{background:var(--danger-soft);color:var(--danger);padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600}
+.wrap{max-width:1320px;margin:16px auto 40px;padding:0 20px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+.kpi .n{font-size:26px;font-weight:800;color:var(--accent-dark);line-height:1.2}
+.kpi .t{font-size:12px;color:var(--text2);margin-top:4px}
+.kpi .s{font-size:11px;color:var(--text3);margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px}
+.card-h{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card-h h2{margin:0;font-size:15px;font-weight:700}
+.card-h .desc{font-size:12px;color:var(--text3);margin-top:2px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 13px;border-radius:7px;cursor:pointer;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-dark)}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn.danger{color:var(--danger);border-color:#f0c9c5}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:6px;font-weight:700}
+.pill.plus{background:var(--accent-soft);color:var(--accent-dark)}
+.pill.minus{background:var(--warn-soft);color:var(--warn)}
+.pill.diff{background:var(--danger-soft);color:var(--danger)}
+.take-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #eef2f0;font-size:13px}
+.take-row.head{font-size:12px;color:var(--text2);font-weight:600;border-bottom:1px solid var(--border)}
+.take-row input{width:100%;padding:5px 8px}
+input[type=text],input[type=number],select{border:1px solid var(--border);border-radius:7px;padding:7px 10px;background:var(--surface);color:var(--text);outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--text2);font-weight:600;background:var(--surface2);padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid #eef2f0;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafcfb}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600}
+.tag.sync{background:var(--accent-soft);color:var(--accent-dark)}
+.tag.self{background:var(--warn-soft);color:var(--warn)}
+.tag.on{background:var(--accent-soft);color:var(--accent)}
+.tag.off{background:#eef0ef;color:var(--text3)}
+.tag.low{background:var(--danger-soft);color:var(--danger)}
+.prod{display:flex;align-items:center;gap:10px}
+.thumb{width:36px;height:36px;border-radius:7px;background:linear-gradient(135deg,#e8eee9,#d6e1da);display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 auto}
+.pname{font-weight:600}
+.pmeta{font-size:11px;color:var(--text3)}
+.money{font-weight:700;color:var(--text)}
+.muted{color:var(--text3)}
+.empty{padding:36px;text-align:center;color:var(--text3)}
+.switch{position:relative;width:38px;height:21px;display:inline-block;cursor:pointer}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:#d3dad6;border-radius:999px;transition:.2s}
+.slider:before{content:"";position:absolute;width:15px;height:15px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+.slider{background:var(--accent)}
+.switch input:checked+.slider:before{transform:translateX(17px)}
+.mask{position:fixed;inset:0;background:rgba(12,26,22,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.mask.show{display:flex}
+.modal{background:var(--surface);border-radius:14px;width:520px;max-width:100%;max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22)}
+.modal-h{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal-h h3{margin:0;font-size:16px}
+.modal-b{padding:18px 20px}
+.modal-f{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:5px}
+.field input,.field select{width:100%}
+.field .hint{font-size:11px;color:var(--text3);margin-top:4px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.log{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--text2);max-height:170px;overflow:auto;line-height:1.8}
+.toast{position:fixed;right:24px;bottom:24px;background:#123a31;color:#fff;padding:11px 18px;border-radius:9px;box-shadow:0 8px 26px rgba(0,0,0,.2);font-size:13px;display:none;z-index:80}
+.toast.show{display:block}
+.note{background:var(--blue-soft);color:#1f5688;border:1px solid #d3e5f5;border-radius:8px;padding:10px 14px;font-size:12px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div>
+    <h1>商品目录与门店同步 · 交互静态预览</h1>
+    <div class="sub">商家统一目录 → 门店目录单向同步；门店可独立上架，不回传商家 · 零依赖演示数据，不连生产库</div>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-view="merchant">商家后台 · 商品目录</button>
+    <button class="tab" data-view="store">门店后台 · 门店目录</button>
+  </div>
+</div>
+
+<div class="flow">
+  <span class="node">商家目录 lc_merchant_product</span>
+  <span class="arrow">── 入库 / 出库 / 默认全量同步 ──▶</span>
+  <span class="node store">门店目录 lc_store_product</span>
+  <span class="no">✕ 门店自建商品不回传商家</span>
+</div>
+
+<div class="wrap">
+  <!-- ============ 商家后台 ============ -->
+  <div id="viewMerchant">
+    <div class="kpis" id="mKpis"></div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>商家商品目录</h2><div class="desc">商家生产的眼镜在这里建档、入库、出库；默认全部同步到各门店，不用选门店</div></div>
+        <div class="tools">
+          <input type="text" id="mSearch" placeholder="搜索名称 / 货号 / 品牌" style="width:210px">
+          <select id="mType"><option value="">全部类型</option><option>镜架</option><option>镜片</option><option>太阳镜</option><option>儿童镜</option></select>
+          <button class="btn" id="mIn">+ 入库</button>
+          <button class="btn" id="mOut">+ 出库</button>
+          <button class="btn" id="mTake">+ 盘点</button>
+          <button class="btn primary" id="mAlloc">+ 配货出库</button>
+          <button class="btn primary" id="mNew">+ 新建商品</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>商品</th><th>类型 / 货号</th><th>供货价</th><th>建议零售价</th><th>商家总仓库存</th><th>已同步门店</th><th>状态</th><th style="width:250px">操作</th></tr></thead>
+        <tbody id="mBody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>进销存单据台账</h2><div class="desc">入库、出库、盘点三类单据统一留痕；配货出库发出即扣总仓，门店确认后自动入本店仓</div></div>
+        <div class="tools">
+          <button class="btn sm on" data-doctab="IN">入库单</button>
+          <button class="btn sm" data-doctab="OUT">出库单</button>
+          <button class="btn sm" data-doctab="TAKE">盘点单</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>单号</th><th>类型</th><th>商品明细</th><th>数量 / 盈亏</th><th>状态</th><th>时间</th></tr></thead>
+        <tbody id="docBody"></tbody>
+      </table>
+      <div style="padding:0 18px 16px"><div class="log" id="mLogs"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>配货出库与门店结算台账</h2><div class="desc">按供货价记门店应付货款；门店确认收货后计入待结算，商家线下收到款后点「完成结算」核销并留流水（仅台账登记，不自动动资金）</div></div>
+        <div class="tools">
+          <button class="btn sm on" data-stab="ORDERS">配货出库单</button>
+          <button class="btn sm" data-stab="STORE">门店结算汇总</button>
+          <button class="btn sm" data-stab="PAY">结算流水</button>
+        </div>
+      </div>
+      <table>
+        <thead id="settleHead"></thead>
+        <tbody id="settleBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ 门店后台 ============ -->
+  <div id="viewStore" hidden>
+    <div class="kpis" id="sKpis"></div>
+    <div class="note">当前门店：<b id="sName"></b> · 同步只复制商家商品档案与供货价，门店可自定零售价与上架状态；门店自建商品只存在本店目录，商家后台不可见。</div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>待确认收货 · 商家配货</h2><div class="desc">商家出库给本店的单据，确认后自动入库到本店仓库并生成门店入库流水；重复确认不会重复入库</div></div>
+        <div class="tools"><button class="btn primary sm" id="sConfirmAll">一键确认全部</button></div>
+      </div>
+      <table>
+        <thead><tr><th>配货单号</th><th>商品明细</th><th>数量</th><th>发出时间</th><th style="width:200px">状态 / 操作</th></tr></thead>
+        <tbody id="sPendingBody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>可同步的商家商品</h2><div class="desc">商家目录里还没同步到本店的商品，可单条或一键全部同步</div></div>
+        <div class="tools">
+          <select id="sStoreSel"></select>
+          <button class="btn primary" id="sSyncAll">一键同步全部</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>商品</th><th>类型 / 货号</th><th>供货价</th><th>建议零售价</th><th>商家库存</th><th style="width:120px">操作</th></tr></thead>
+        <tbody id="sAvailBody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <div><h2>本店商品目录</h2><div class="desc">同步来的商品与门店自建商品统一管理，独立上架/下架</div></div>
+        <div class="tools">
+          <input type="text" id="sSearch" placeholder="搜索本店商品" style="width:180px">
+          <button class="btn" id="sNew">+ 门店自建商品</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>商品</th><th>来源</th><th>门店零售价</th><th>本店库存</th><th>上架</th><th style="width:120px">操作</th></tr></thead>
+        <tbody id="sBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="modal">
+  <div class="modal-h"><h3 id="mdTitle"></h3><button class="btn sm" id="mdClose">×</button></div>
+  <div class="modal-b" id="mdBody"></div>
+  <div class="modal-f"><button class="btn" id="mdCancel">取消</button><button class="btn primary" id="mdOk">确定</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+var STORES = [
+  {id:1,name:'总店 · 镜舱旗舰店',code:'LC-001'},
+  {id:2,name:'城南店',code:'LC-002'},
+  {id:3,name:'万象城店',code:'LC-003'},
+  {id:4,name:'大学城店',code:'LC-004'}
+];
+var M = [
+  {id:1,name:'钛金属圆框镜架 T-01',type:'镜架',no:'FR-T01',brand:'LensCabin',supply:168,retail:398,stock:24,status:'ACTIVE',ic:'👓'},
+  {id:2,name:'TR90 轻盈方框 T-02',type:'镜架',no:'FR-T02',brand:'LensCabin',supply:128,retail:328,stock:36,status:'ACTIVE',ic:'👓'},
+  {id:3,name:'1.74 超薄防蓝光镜片',type:'镜片',no:'LN-174',brand:'ZEISS',supply:220,retail:498,stock:52,status:'ACTIVE',ic:'🔍'},
+  {id:4,name:'复古飞行员太阳镜 S-08',type:'太阳镜',no:'SG-S08',brand:'Ray-Ban',supply:260,retail:688,stock:12,status:'ACTIVE',ic:'🕶️'},
+  {id:5,name:'儿童防蓝光镜架 K-03',type:'儿童镜',no:'KD-K03',brand:'LensCabin',supply:98,retail:258,stock:8,status:'ACTIVE',ic:'🧒'},
+  {id:6,name:'渐进多焦点镜片 L-12',type:'镜片',no:'LN-PRO',brand:'HOYA',supply:340,retail:799,stock:0,status:'ACTIVE',ic:'🔍'}
+];
+// 门店目录：merchantId=null 表示门店自建，商家后台绝不显示
+var S = [
+  {id:101,storeId:1,merchantId:1,name:'钛金属圆框镜架 T-01',type:'镜架',no:'FR-T01',supply:168,sale:398,stock:6,shelf:'ON',ic:'👓'},
+  {id:102,storeId:1,merchantId:3,name:'1.74 超薄防蓝光镜片',type:'镜片',no:'LN-174',supply:220,sale:498,stock:10,shelf:'ON',ic:'🔍'},
+  {id:103,storeId:1,merchantId:null,name:'门店定制 · 手工板材框',type:'镜架',no:'S1-CUS-01',supply:0,sale:468,stock:2,shelf:'ON',ic:'✨'}
+];
+var LOGS = ['[初始] 商家目录建档 6 个商品，商家总仓已就绪'];
+var DOCS = [], ALLOCS = [], SETTLES = [], docTab = 'IN', settleTab = 'ORDERS';
+var curStore = 1, view = 'merchant', okFn = null;
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function money(n){return '¥' + Number(n||0).toFixed(0)}
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('show')},2400)}
+function syncedStores(mid){return STORES.filter(function(st){return S.some(function(x){return x.storeId===st.id && x.merchantId===mid})}).length}
+function log(t){LOGS.unshift('['+new Date().toTimeString().slice(0,8)+'] '+t);if(LOGS.length>30)LOGS.pop();renderLogs()}
+function renderLogs(){$('mLogs').innerHTML=LOGS.map(function(l){return '<div>'+esc(l)+'</div>'}).join('')}
+function docNo(prefix){return prefix+String(20261223).slice(2)+String(DOCS.length+1).padStart(4,'0')}
+function addDoc(type,detail,qtyText,status){
+  var prefix=type==='IN'?'RK':(type==='OUT'?'CK':'PD');
+  DOCS.unshift({no:docNo(prefix),type:type,detail:detail,qty:qtyText,status:status||'已完成',
+    time:new Date().toLocaleString('zh-CN',{hour12:false})});
+}
+function renderDocs(){
+  var list=DOCS.filter(function(d){return d.type===docTab});
+  document.querySelectorAll('[data-doctab]').forEach(function(b){b.classList.toggle('on',b.dataset.doctab===docTab)});
+  $('docBody').innerHTML=list.length?list.map(function(d){
+    var label=d.type==='IN'?'入库':(d.type==='OUT'?'出库':'盘点');
+    var cls=d.type==='IN'?'plus':(d.type==='OUT'?'minus':'diff');
+    return '<tr><td><b>'+esc(d.no)+'</b></td><td><span class="pill '+cls+'">'+label+'</span></td>'
+      +'<td>'+esc(d.detail)+'</td><td>'+esc(d.qty)+'</td>'
+      +'<td><span class="tag on">'+esc(d.status)+'</span></td><td class="muted">'+esc(d.time)+'</td></tr>';
+  }).join(''):'<tr><td colspan="6" class="empty">暂无'+(docTab==='IN'?'入库':(docTab==='OUT'?'出库':'盘点'))+'单据</td></tr>';
+}
+function openModal(title,body,fn,okText){$('mdTitle').textContent=title;$('mdBody').innerHTML=body;okFn=fn;$('mdOk').textContent=okText||'确定';$('mask').classList.add('show')}
+function closeModal(){$('mask').classList.remove('show');okFn=null}
+
+function renderMerchant(){
+  var q=($('mSearch').value||'').trim().toLowerCase(), tp=$('mType').value;
+  var list=M.filter(function(p){return (!q||(p.name+p.no+p.brand).toLowerCase().indexOf(q)>=0)&&(!tp||p.type===tp)});
+  $('mKpis').innerHTML=[
+    ['目录商品',M.length,'商家统一商品档案'],
+    ['商家总仓库存',M.reduce(function(a,p){return a+p.stock},0)+' 件','出入库实时变动'],
+    ['已同步门店',syncedAllCount()+' 店次','商家 → 门店单向'],
+    ['待结算货款',money(dueTotal()),'门店确认后计入 · 单据 '+DOCS.length+' 张']
+  ].map(function(k){return '<div class="kpi"><div class="n">'+k[1]+'</div><div class="t">'+k[2]+'</div><div class="s">'+k[3]+'</div></div>'}).join('');
+  $('mBody').innerHTML=list.length?list.map(function(p){
+    var ss=syncedStores(p.id);
+    return '<tr><td><div class="prod"><div class="thumb">'+p.ic+'</div><div><div class="pname">'+esc(p.name)+'</div><div class="pmeta">'+esc(p.brand)+'</div></div></div></td>'
+      +'<td>'+esc(p.type)+'<div class="pmeta">'+esc(p.no)+'</div></td>'
+      +'<td class="money">'+money(p.supply)+'</td><td class="money">'+money(p.retail)+'</td>'
+      +'<td>'+(p.stock<=5?'<span class="tag low">':'<b>')+p.stock+' 件'+(p.stock<=5?'</span>':'</b>')+'</td>'
+      +'<td>'+(ss?ss+' / '+STORES.length+' 家':'<span class="muted">未同步</span>')+'</td>'
+      +'<td><span class="tag '+(p.status==='ACTIVE'?'on':'off')+'">'+(p.status==='ACTIVE'?'启用':'停用')+'</span></td>'
+      +'<td><button class="btn sm" data-act="in" data-id="'+p.id+'">入库</button> '
+      +'<button class="btn sm" data-act="out" data-id="'+p.id+'">出库</button> '
+      +'<button class="btn sm primary" data-act="sync" data-id="'+p.id+'"'+(ss===STORES.length?' disabled':'')+'>'+(ss===STORES.length?'已同步全部门店':'同步全部门店')+'</button></td></tr>';
+  }).join(''):'<tr><td colspan="8" class="empty">没有匹配的商家商品</td></tr>';
+  $('mBody').querySelectorAll('[data-act]').forEach(function(b){
+    b.onclick=function(){var p=M.find(function(x){return x.id===Number(b.dataset.id)});
+      if(b.dataset.act==='in'||b.dataset.act==='out')openStock(p,b.dataset.act==='in');
+      else syncAllStores(p)};
+  });
+  renderDocs();
+  renderSettle();
+}
+function syncedAllCount(){return M.reduce(function(a,p){return a+syncedStores(p.id)},0)}
+function dueByStore(sid){
+  return ALLOCS.filter(function(a){return a.toStoreId===sid&&a.status==='CONFIRMED'})
+    .reduce(function(s,a){return s+(a.amount-(a.paid||0))},0);
+}
+function dueTotal(){return STORES.reduce(function(s,st){return s+dueByStore(st.id)},0)}
+
+function openStock(p,isIn){
+  openModal((isIn?'入库':'出库')+' · '+p.name,
+    '<div class="field"><label>当前商家总仓库存</label><input type="text" value="'+p.stock+' 件" disabled></div>'
+    +'<div class="field"><label>'+(isIn?'入库':'出库')+'数量</label><input type="number" id="stQty" min="1" value="10"><div class="hint">'+(isIn?'入库后商家总仓库存增加':'出库不能超过当前库存，也不影响已同步门店的独立库存')+'</div></div>'
+    +'<div class="field"><label>备注</label><input type="text" id="stMemo" placeholder="如：生产入库 / 门店进货出库"></div>',
+    function(){
+      var q=Number($('stQty').value);
+      if(!q||q<=0){toast('数量必须大于 0');return false}
+      if(!isIn && q>p.stock){toast('出库不能超过当前库存 '+p.stock+' 件');return false}
+      p.stock += isIn?q:-q;
+      docTab=isIn?'IN':'OUT';
+      addDoc(docTab,p.name,(isIn?'+':'-')+q+' 件','已完成');
+      log((isIn?'入库 +':'出库 -')+q+' 件 · '+p.name+'（'+(isIn?'商家总仓进货':'供货出库')+'）'+($('stMemo').value?' · '+$('stMemo').value:''));
+      toast((isIn?'入库':'出库')+'成功，当前库存 '+p.stock+' 件');renderMerchant();return true;
+    });
+}
+// 批量入库 / 出库单：一次录多个商品，统一生成一张单据
+function openBatchStock(isIn){
+  var rows=M.map(function(p){
+    return '<div class="take-row" data-pid="'+p.id+'"><div><b>'+esc(p.name)+'</b><div class="pmeta">'+esc(p.no)+'</div></div>'
+      +'<div class="muted">账面 '+p.stock+' 件</div>'
+      +'<div></div><div><input type="number" class="bqty" min="0" value="0" placeholder="数量"></div></div>';
+  }).join('');
+  openModal((isIn?'批量入库单':'批量出库单'),
+    '<div class="note">'+(isIn?'生产完成的眼镜按实际数量入商家总仓':'供货 / 损耗出库，不能超过当前账面库存')+'；留空或 0 的商品不处理。</div>'
+    +'<div class="take-row head"><div>商品</div><div>账面库存</div><div></div><div>'+(isIn?'入库数':'出库数')+'</div></div>'
+    +rows
+    +'<div class="field" style="margin-top:14px"><label>备注</label><input type="text" id="bMemo" placeholder="如：本批次生产入库 / 补货出库"></div>',
+    function(){
+      var changes=[],bad=null;
+      Array.prototype.forEach.call(document.querySelectorAll('#mdBody .take-row[data-pid]'),function(r){
+        var q=Number(r.querySelector('.bqty').value)||0;if(q<=0)return;
+        var p=M.find(function(x){return x.id===Number(r.dataset.pid)});
+        if(!isIn&&q>p.stock&&!bad)bad='「'+p.name+'」出库 '+q+' 件超过账面 '+p.stock+' 件';
+        changes.push({p:p,q:q});
+      });
+      if(bad){toast(bad);return false}
+      if(!changes.length){toast('请至少填写一个数量');return false}
+      changes.forEach(function(c){c.p.stock+=isIn?c.q:-c.q});
+      docTab=isIn?'IN':'OUT';
+      addDoc(docTab,changes.map(function(c){return c.p.name+' ×'+c.q}).join('；'),
+        changes.reduce(function(a,c){return a+c.q},0)+' 件','已完成');
+      log((isIn?'批量入库':'批量出库')+' '+changes.length+' 个商品，共 '+changes.reduce(function(a,c){return a+c.q},0)+' 件');
+      toast('单据已保存，总仓库存已更新');renderMerchant();return true;
+    });
+}
+// 盘点单：账面 vs 实盘，自动算盈亏并回写总仓库存
+function openStocktake(){
+  var rows=M.map(function(p){
+    return '<div class="take-row" data-pid="'+p.id+'"><div><b>'+esc(p.name)+'</b><div class="pmeta">'+esc(p.no)+'</div></div>'
+      +'<div class="muted">账面 '+p.stock+' 件</div>'
+      +'<div><input type="number" class="tactual" min="0" value="'+p.stock+'"></div>'
+      +'<div class="tdiff"></div></div>';
+  }).join('');
+  openModal('商家总仓盘点单',
+    '<div class="note">按实际清点数填写「实盘数量」，系统自动算盈亏并回写商家总仓库存；盘点只动商家总仓，不动已同步门店的本店库存。</div>'
+    +'<div class="take-row head"><div>商品</div><div>账面库存</div><div>实盘数量</div><div>盈亏</div></div>'
+    +rows
+    +'<div class="field" style="margin-top:14px"><label>盘点备注</label><input type="text" id="tMemo" placeholder="如：月末总仓盘点"></div>',
+    function(){
+      var diffs=[],plus=0,minus=0,bad=null;
+      Array.prototype.forEach.call(document.querySelectorAll('#mdBody .take-row[data-pid]'),function(r){
+        var p=M.find(function(x){return x.id===Number(r.dataset.pid)});
+        var actual=Number(r.querySelector('.tactual').value);
+        if(isNaN(actual)||actual<0){bad='「'+p.name+'」实盘数量不能为负';return}
+        var d=actual-p.stock;
+        if(d!==0){p.stock=actual;diffs.push(p.name+' '+(d>0?'+':'')+d);if(d>0)plus+=d;else minus-=d}
+      });
+      if(bad){toast(bad);return false}
+      docTab='TAKE';
+      addDoc('TAKE',diffs.length?diffs.join('；'):'全部账实相符',
+        '盘盈 +'+plus+' / 盘亏 -'+minus,'已完成');
+      log('总仓盘点完成：盘盈 '+plus+' 件，盘亏 '+minus+' 件');
+      toast('盘点单已保存，库存已按实盘校准');renderMerchant();return true;
+    });
+  Array.prototype.forEach.call(document.querySelectorAll('#mdBody .tactual'),function(inp){
+    inp.oninput=function(){
+      var r=inp.closest('.take-row'),p=M.find(function(x){return x.id===Number(r.dataset.pid)});
+      var d=(Number(inp.value)||0)-p.stock;
+      var cell=r.querySelector('.tdiff');
+      cell.innerHTML=d===0?'<span class="muted">0</span>':'<span class="pill '+(d>0?'plus':'diff')+'">'+(d>0?'+':'')+d+'</span>';
+    };
+  });
+}
+// 商家配货出库：发出即扣总仓，按门店生成待确认配货单；门店确认后才入本店仓
+function openAlloc(){
+  var opts=M.map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+'（总仓 '+p.stock+' 件）</option>'}).join('');
+  var rows=STORES.map(function(st){
+    return '<div class="take-row" data-sid="'+st.id+'"><div><b>'+esc(st.name)+'</b><div class="pmeta">'+esc(st.code)+'</div></div>'
+      +'<div></div><div></div><div><input type="number" class="aqty" min="0" value="0" placeholder="配货数"></div></div>';
+  }).join('');
+  openModal('配货出库 · 发往各门店',
+    '<div class="field"><label>配货商品</label><select id="alPid">'+opts+'</select></div>'
+    +'<div class="field"><label>一键给每家门店填同样数量</label><div style="display:flex;gap:8px"><input type="number" id="alSame" min="0" value="3"><button type="button" class="btn sm" id="alFill">填入各门店</button></div></div>'
+    +'<div class="take-row head"><div>目标门店</div><div></div><div></div><div>配货数量</div></div>'+rows
+    +'<div class="note">提交后立即扣减商家总仓，并按门店生成「待门店确认」配货单；门店后台点确认收货后，自动入库到本店仓库并留门店入库流水。</div>',
+    function(){
+      var p=M.find(function(x){return x.id===Number($('alPid').value)});
+      if(!p){toast('请选择配货商品');return false}
+      var picks=[],total=0,bad=null;
+      Array.prototype.forEach.call(document.querySelectorAll('#mdBody .take-row[data-sid]'),function(r){
+        var q=Number(r.querySelector('.aqty').value)||0;if(q<=0)return;
+        var st=STORES.find(function(s){return s.id===Number(r.dataset.sid)});
+        picks.push({st:st,q:q});total+=q;
+      });
+      if(!picks.length){toast('请至少给一家门店填写配货数量');return false}
+      if(total>p.stock){toast('配货总量 '+total+' 件超过商家总仓 '+p.stock+' 件');return false}
+      p.stock-=total;
+      picks.forEach(function(pk){
+        var no='PH'+String(20261223).slice(2)+String(ALLOCS.length+1).padStart(4,'0');
+        ALLOCS.unshift({no:no,toStoreId:pk.st.id,items:[{pid:p.id,qty:pk.q}],amount:pk.q*p.supply,paid:0,status:'PENDING',
+          time:new Date().toLocaleString('zh-CN',{hour12:false})});
+        docTab='OUT';
+        addDoc('OUT',p.name+' → '+pk.st.name+' ×'+pk.q,pk.q+' 件','待门店确认');
+        log('配货出库 '+no+'：「'+p.name+'」×'+pk.q+' 发往 '+pk.st.name+'，已扣商家总仓，待门店确认');
+      });
+      toast('已配货 '+picks.length+' 家门店，共 '+total+' 件，等待门店确认收货');renderMerchant();return true;
+    });
+  $('alFill').onclick=function(){
+    var n=Number($('alSame').value)||0;
+    Array.prototype.forEach.call(document.querySelectorAll('#mdBody .aqty'),function(inp){inp.value=n});
+  };
+}
+function renderPending(){
+  var list=ALLOCS.filter(function(a){return a.toStoreId===curStore});
+  $('sPendingBody').innerHTML=list.length?list.map(function(a){
+    var txt=a.items.map(function(it){var p=M.find(function(x){return x.id===it.pid});return (p?p.name:'商品')+' ×'+it.qty}).join('；');
+    var qty=a.items.reduce(function(s,it){return s+it.qty},0);
+    return '<tr><td><b>'+esc(a.no)+'</b></td><td>'+esc(txt)+'</td><td>'+qty+' 件 · '+money(a.amount||0)+'</td><td class="muted">'+esc(a.time)+'</td>'
+      +'<td>'+(a.status==='PENDING'?'<span class="tag low">待确认</span> <button class="btn sm primary" data-confirm="'+esc(a.no)+'">确认收货</button>'
+        :'<span class="tag on">已确认入库</span>')+'</td></tr>';
+  }).join(''):'<tr><td colspan="5" class="empty">当前门店暂无待确认的商家配货单</td></tr>';
+  $('sPendingBody').querySelectorAll('[data-confirm]').forEach(function(b){
+    b.onclick=function(){confirmAlloc(b.dataset.confirm)};
+  });
+}
+function confirmAlloc(no){
+  var a=ALLOCS.find(function(x){return x.no===no});
+  if(!a||a.status!=='PENDING'){toast('该配货单已确认，不会重复入库');return}
+  var detail=[],total=0;
+  a.items.forEach(function(it){
+    var p=M.find(function(x){return x.id===it.pid});if(!p)return;
+    var x=S.find(function(y){return y.storeId===a.toStoreId&&y.merchantId===p.id});
+    if(!x){addStoreProduct(a.toStoreId,p);x=S[S.length-1]}
+    x.stock+=it.qty;detail.push(p.name+' ×'+it.qty);total+=it.qty;
+  });
+  a.status='CONFIRMED';
+  docTab='IN';
+  addDoc('IN',detail.join('；'),'+'+total+' 件','门店已确认入库');
+  var sname=(STORES.find(function(s){return s.id===a.toStoreId})||{}).name||'门店';
+  log('门店「'+sname+'」确认配货单 '+a.no+'，'+total+' 件自动入库到本店仓库');
+  toast('已确认收货，'+total+' 件自动入库到本店仓库');renderStore();
+}
+function renderSettle(){
+  document.querySelectorAll('[data-stab]').forEach(function(b){b.classList.toggle('on',b.dataset.stab===settleTab)});
+  if(settleTab==='ORDERS'){
+    $('settleHead').innerHTML='<tr><th>配货单号</th><th>目标门店</th><th>商品明细</th><th>数量</th><th>供货金额</th><th>单据状态</th><th>已结算 / 待结算</th><th style="width:130px">操作</th></tr>';
+    $('settleBody').innerHTML=ALLOCS.length?ALLOCS.map(function(a){
+      var st=STORES.find(function(s){return s.id===a.toStoreId})||{};
+      var txt=a.items.map(function(it){var p=M.find(function(x){return x.id===it.pid});return (p?p.name:'商品')+' ×'+it.qty}).join('；');
+      var qty=a.items.reduce(function(s,it){return s+it.qty},0);
+      var paid=a.paid||0, due=a.amount-paid;
+      var stTag=a.status==='PENDING'?'<span class="tag low">待门店确认</span>':(due<=0?'<span class="tag on">已完成结算</span>':'<span class="tag sync">已确认待结算</span>');
+      var act=a.status==='PENDING'?'<span class="muted">待门店确认</span>'
+        :(due>0?'<button class="btn sm primary" data-pay="'+esc(a.no)+'">完成结算</button>':'<span class="tag on">已结清</span>');
+      return '<tr><td><b>'+esc(a.no)+'</b></td><td>'+esc(st.name||'')+'</td><td>'+esc(txt)+'</td><td>'+qty+' 件</td>'
+        +'<td class="money">'+money(a.amount)+'</td><td>'+stTag+'</td>'
+        +'<td>'+(a.status==='PENDING'?'<span class="muted">未确认，不计应收</span>':money(paid)+' / <b>'+money(due)+'</b>')+'</td>'
+        +'<td>'+act+'</td></tr>';
+    }).join(''):'<tr><td colspan="8" class="empty">暂无配货出库单，点上方「+ 配货出库」发货给门店</td></tr>';
+    $('settleBody').querySelectorAll('[data-pay]').forEach(function(b){
+      b.onclick=function(){
+        var a=ALLOCS.find(function(x){return x.no===b.dataset.pay});
+        if(a)openSettle(STORES.find(function(s){return s.id===a.toStoreId}),a.no);
+      };
+    });
+  }else if(settleTab==='STORE'){
+    $('settleHead').innerHTML='<tr><th>门店</th><th>已确认配货单</th><th>已确认货款</th><th>已结算</th><th>待结算</th><th>在途未确认</th><th style="width:130px">操作</th></tr>';
+    $('settleBody').innerHTML=STORES.map(function(st){
+      var conf=ALLOCS.filter(function(a){return a.toStoreId===st.id&&a.status==='CONFIRMED'});
+      var pend=ALLOCS.filter(function(a){return a.toStoreId===st.id&&a.status==='PENDING'});
+      var total=conf.reduce(function(s,a){return s+a.amount},0);
+      var paid=conf.reduce(function(s,a){return s+(a.paid||0)},0);
+      var due=total-paid;
+      var transit=pend.reduce(function(s,a){return s+a.amount},0);
+      return '<tr><td><b>'+esc(st.name)+'</b><div class="pmeta">'+esc(st.code)+'</div></td><td>'+conf.length+' 张</td>'
+        +'<td class="money">'+money(total)+'</td><td class="money">'+money(paid)+'</td>'
+        +'<td class="money">'+(due>0?'<b>'+money(due)+'</b>':'<span class="muted">'+money(0)+'</span>')+'</td>'
+        +'<td class="muted">'+money(transit)+(pend.length?'（'+pend.length+' 张）':'')+'</td>'
+        +'<td><button class="btn sm '+(due>0?'primary':'')+'" data-settle="'+st.id+'"'+(due>0?'':' disabled')+'>'+(due>0?'完成结算':'已全部结清')+'</button></td></tr>';
+    }).join('');
+    $('settleBody').querySelectorAll('[data-settle]').forEach(function(b){
+      b.onclick=function(){var st=STORES.find(function(s){return s.id===Number(b.dataset.settle)});openSettle(st)};
+    });
+  }else{
+    $('settleHead').innerHTML='<tr><th>结算单号</th><th>门店</th><th>结算金额</th><th>收款方式</th><th>核销配货单</th><th>备注</th><th>时间</th><th>状态</th></tr>';
+    $('settleBody').innerHTML=SETTLES.length?SETTLES.map(function(s){
+      var st=STORES.find(function(x){return x.id===s.storeId})||{};
+      return '<tr><td><b>'+esc(s.no)+'</b></td><td>'+esc(st.name||'')+'</td><td class="money">'+money(s.amount)+'</td>'
+        +'<td>'+esc(s.way||'—')+'</td><td>'+esc(s.nos)+'</td><td>'+esc(s.memo||'—')+'</td>'
+        +'<td class="muted">'+esc(s.time)+'</td><td><span class="tag on">已完成结算</span></td></tr>';
+    }).join(''):'<tr><td colspan="8" class="empty">暂无结算流水，商家线下收到款后在「门店结算汇总」或配货单上点「完成结算」</td></tr>';
+  }
+}
+function openSettle(st,onlyNo){
+  var targets=ALLOCS.filter(function(a){
+    return a.status==='CONFIRMED'&&(a.amount-(a.paid||0))>0&&(onlyNo?a.no===onlyNo:a.toStoreId===st.id);
+  });
+  var due=targets.reduce(function(s,a){return s+(a.amount-(a.paid||0))},0);
+  if(due<=0){toast('该范围暂无待结算货款');return}
+  openModal('完成结算 · '+st.name+(onlyNo?' · '+onlyNo:''),
+    '<div class="note">商家<b>线下已收到款</b>后点「确认完成结算」，系统按本次金额核销待结算配货单并留流水；仅台账登记，不自动扣款或改钱包。</div>'
+    +'<div class="field"><label>本次收到货款金额</label><input type="number" id="payAmt" min="1" max="'+due+'" value="'+due+'"></div>'
+    +'<div class="row2"><div class="field"><label>收款方式</label><select id="payWay"><option>对公转账</option><option>现金</option><option>微信</option><option>支付宝</option><option>其他</option></select></div>'
+    +'<div class="field"><label>结算备注</label><input type="text" id="payMemo" placeholder="如：12 月货款已到账"></div></div>',
+    function(){
+      var amt=Number($('payAmt').value)||0;
+      if(amt<=0||amt>due){toast('收款金额须在 1 ~ '+due+' 之间');return false}
+      var left=amt, nos=[];
+      targets.forEach(function(a){
+        if(left<=0)return;
+        var d=a.amount-(a.paid||0), use=Math.min(left,d);
+        a.paid=(a.paid||0)+use;left-=use;nos.push(a.no);
+      });
+      SETTLES.unshift({no:'JS'+String(20261223).slice(2)+String(SETTLES.length+1).padStart(4,'0'),
+        storeId:st.id,amount:amt,way:$('payWay').value,nos:nos.join('、'),memo:$('payMemo').value.trim(),
+        status:'已完成',time:new Date().toLocaleString('zh-CN',{hour12:false})});
+      settleTab='PAY';
+      log('门店「'+st.name+'」线下收款后完成结算 '+money(amt)+'（'+$('payWay').value+'），核销配货单 '+nos.join('、'));
+      toast('已完成结算 '+money(amt)+'，核销 '+nos.length+' 张配货单');renderMerchant();return true;
+    },'确认完成结算');
+}
+// 默认全部同步，不选门店；已同步的自动跳过，幂等不重复建行
+function syncAllStores(p){
+  var todo=STORES.filter(function(st){return !S.some(function(x){return x.storeId===st.id&&x.merchantId===p.id})});
+  if(!todo.length){toast('该商品已同步到全部门店');return}
+  todo.forEach(function(st){addStoreProduct(st.id,p)});
+  log('同步「'+p.name+'」到全部 '+todo.length+' 家门店（默认全量，已同步自动跳过，不回传）');
+  toast('已默认同步到 '+todo.length+' 家门店');renderMerchant();
+}
+function addStoreProduct(sid,p){
+  S.push({id:Date.now()+Math.floor(Math.random()*999),storeId:sid,merchantId:p.id,name:p.name,type:p.type,no:p.no,
+    supply:p.supply,sale:p.retail,stock:0,shelf:'OFF',ic:p.ic});
+}
+
+function renderStore(){
+  $('sName').textContent=(STORES.find(function(s){return s.id===curStore})||STORES[0]).name;
+  renderPending();
+  var my=S.filter(function(x){return x.storeId===curStore});
+  var avail=M.filter(function(p){return !my.some(function(x){return x.merchantId===p.id})});
+  var pending=ALLOCS.filter(function(a){return a.toStoreId===curStore&&a.status==='PENDING'}).length;
+  $('sKpis').innerHTML=[
+    ['本店目录商品',my.length,'同步 + 自建'],
+    ['已上架',my.filter(function(x){return x.shelf==='ON'}).length,'顾客端可见'],
+    ['门店自建',my.filter(function(x){return x.merchantId==null}).length,'商家后台不可见'],
+    ['待确认配货单',pending,'确认后自动入本店仓']
+  ].map(function(k){return '<div class="kpi"><div class="n">'+k[1]+'</div><div class="t">'+k[2]+'</div><div class="s">当前门店</div></div>'}).join('');
+  $('sAvailBody').innerHTML=avail.length?avail.map(function(p){
+    return '<tr><td><div class="prod"><div class="thumb">'+p.ic+'</div><div><div class="pname">'+esc(p.name)+'</div><div class="pmeta">'+esc(p.brand)+'</div></div></div></td>'
+      +'<td>'+esc(p.type)+'<div class="pmeta">'+esc(p.no)+'</div></td><td class="money">'+money(p.supply)+'</td>'
+      +'<td class="money">'+money(p.retail)+'</td><td>'+p.stock+' 件</td>'
+      +'<td><button class="btn sm primary" data-sync="'+p.id+'">同步到本店</button></td></tr>';
+  }).join(''):'<tr><td colspan="6" class="empty">商家目录商品已全部同步到本店</td></tr>';
+  $('sAvailBody').querySelectorAll('[data-sync]').forEach(function(b){
+    b.onclick=function(){var p=M.find(function(x){return x.id===Number(b.dataset.sync)});addStoreProduct(curStore,p);
+      log('门店「'+STORES.find(function(s){return s.id===curStore}).name+'」同步了 '+p.name);toast('已同步到本店目录，可自行改价上架');renderStore()};
+  });
+  var q=($('sSearch').value||'').trim().toLowerCase();
+  var list=my.filter(function(x){return !q||(x.name+x.no).toLowerCase().indexOf(q)>=0});
+  $('sBody').innerHTML=list.length?list.map(function(x){
+    var self=x.merchantId==null;
+    return '<tr><td><div class="prod"><div class="thumb">'+x.ic+'</div><div><div class="pname">'+esc(x.name)+'</div><div class="pmeta">'+esc(x.no)+'</div></div></div></td>'
+      +'<td><span class="tag '+(self?'self':'sync')+'">'+(self?'门店自建':'商家同步')+'</span></td>'
+      +'<td class="money">'+money(x.sale)+'</td><td>'+x.stock+' 件</td>'
+      +'<td><label class="switch"><input type="checkbox" data-shelf="'+x.id+'"'+(x.shelf==='ON'?' checked':'')+'><span class="slider"></span></label> '
+      +'<span class="tag '+(x.shelf==='ON'?'on':'off')+'">'+(x.shelf==='ON'?'已上架':'已下架')+'</span></td>'
+      +'<td>'+(self?'<button class="btn sm" data-edit="'+x.id+'">编辑</button>':'<span class="muted" style="font-size:12px">改价/库存</span> <button class="btn sm" data-edit="'+x.id+'">编辑</button>')+'</td></tr>';
+  }).join(''):'<tr><td colspan="6" class="empty">本店目录为空，先从上方同步商家商品或自建商品</td></tr>';
+  $('sBody').querySelectorAll('[data-shelf]').forEach(function(c){
+    c.onchange=function(){var x=my.find(function(y){return y.id===Number(c.dataset.shelf)});x.shelf=c.checked?'ON':'OFF';toast((c.checked?'已上架':'已下架')+' · '+x.name);renderStore()};
+  });
+  $('sBody').querySelectorAll('[data-edit]').forEach(function(b){
+    b.onclick=function(){var x=my.find(function(y){return y.id===Number(b.dataset.edit)});openEditStore(x)};
+  });
+}
+function openEditStore(x){
+  openModal('编辑本店商品 · '+x.name,
+    '<div class="row2"><div class="field"><label>门店零售价</label><input type="number" id="eSale" value="'+x.sale+'"></div>'
+    +'<div class="field"><label>本店库存</label><input type="number" id="eStock" value="'+x.stock+'"></div></div>'
+    +(x.merchantId==null?'<div class="field"><label>商品名称</label><input type="text" id="eName" value="'+esc(x.name)+'"></div>':'<div class="note">同步商品的名称与货号由商家目录维护，门店只改本店售价与库存，不影响商家。</div>'),
+    function(){
+      x.sale=Number($('eSale').value)||0;x.stock=Number($('eStock').value)||0;
+      if(x.merchantId==null)x.name=$('eName').value.trim()||x.name;
+      toast('本店商品已更新，商家后台不受影响');renderStore();return true;
+    });
+}
+function openNewStore(){
+  openModal('门店自建商品 · 只在本店可见',
+    '<div class="field"><label>商品名称</label><input type="text" id="nName" placeholder="如：门店定制 · 手工板材框"></div>'
+    +'<div class="row2"><div class="field"><label>类型</label><select id="nType"><option>镜架</option><option>镜片</option><option>太阳镜</option><option>儿童镜</option></select></div>'
+    +'<div class="field"><label>门店零售价</label><input type="number" id="nSale" value="299"></div></div>'
+    +'<div class="field"><label>本店库存</label><input type="number" id="nStock" value="1"></div>'
+    +'<div class="note">保存后只写入当前门店目录（来源=门店自建），不会写入商家商品目录，商家后台查不到。</div>',
+    function(){
+      var name=$('nName').value.trim();if(!name){toast('请填商品名称');return false}
+      S.push({id:Date.now(),storeId:curStore,merchantId:null,name:name,type:$('nType').value,
+        no:'S'+curStore+'-CUS-'+String(S.length+1).padStart(2,'0'),supply:0,sale:Number($('nSale').value)||0,
+        stock:Number($('nStock').value)||0,shelf:'ON',ic:'✨'});
+      toast('门店自建商品已上架，商家后台不可见');renderStore();return true;
+    });
+}
+function openNewMerchant(){
+  openModal('新建商家商品 · 写入商家目录',
+    '<div class="field"><label>商品名称</label><input type="text" id="mnName" placeholder="如：钛金属半框镜架 T-09"></div>'
+    +'<div class="row2"><div class="field"><label>类型</label><select id="mnType"><option>镜架</option><option>镜片</option><option>太阳镜</option><option>儿童镜</option></select></div>'
+    +'<div class="field"><label>货号</label><input type="text" id="mnNo" placeholder="自动或手填"></div></div>'
+    +'<div class="row2"><div class="field"><label>供货价（商家给门店）</label><input type="number" id="mnSupply" value="168"></div>'
+    +'<div class="field"><label>建议零售价</label><input type="number" id="mnRetail" value="398"></div></div>'
+    +'<div class="field"><label>首次入库数量</label><input type="number" id="mnStock" value="10"></div>'
+    +'<div class="note">保存后默认全部同步到各门店目录，不需要选门店；门店可自行改价与上架。</div>',
+    function(){
+      var name=$('mnName').value.trim();if(!name){toast('请填商品名称');return false}
+      var q=Number($('mnStock').value)||0;
+      var p={id:Date.now(),name:name,type:$('mnType').value,no:$('mnNo').value.trim()||('NEW-'+M.length),
+        brand:'LensCabin',supply:Number($('mnSupply').value)||0,retail:Number($('mnRetail').value)||0,
+        stock:q,status:'ACTIVE',ic:'👓'};
+      M.push(p);
+      log('新建商家商品「'+name+'」并入库 '+q+' 件');
+      syncAllStores(p);
+      toast('已写入商家目录并默认同步全部门店');renderMerchant();return true;
+    });
+}
+
+function switchView(v){
+  view=v;
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.view===v)});
+  $('viewMerchant').hidden=v!=='merchant';$('viewStore').hidden=v!=='store';
+  if(v==='merchant')renderMerchant();else renderStore();
+}
+document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){switchView(t.dataset.view)}});
+$('sStoreSel').innerHTML=STORES.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
+$('sStoreSel').onchange=function(){curStore=Number(this.value);renderStore()};
+$('mSearch').oninput=renderMerchant;$('mType').onchange=renderMerchant;$('sSearch').oninput=renderStore;
+$('mNew').onclick=openNewMerchant;$('sNew').onclick=openNewStore;
+$('mIn').onclick=function(){openBatchStock(true)};
+$('mOut').onclick=function(){openBatchStock(false)};
+$('mTake').onclick=openStocktake;
+$('mAlloc').onclick=openAlloc;
+$('sConfirmAll').onclick=function(){
+  var list=ALLOCS.filter(function(a){return a.toStoreId===curStore&&a.status==='PENDING'});
+  if(!list.length){toast('当前门店没有待确认的配货单');return}
+  list.slice().forEach(function(a){confirmAlloc(a.no)});
+};
+document.querySelectorAll('[data-doctab]').forEach(function(b){b.onclick=function(){docTab=b.dataset.doctab;renderDocs()}});
+document.querySelectorAll('[data-stab]').forEach(function(b){b.onclick=function(){settleTab=b.dataset.stab;renderSettle()}});
+$('sSyncAll').onclick=function(){
+  var my=S.filter(function(x){return x.storeId===curStore});
+  var avail=M.filter(function(p){return !my.some(function(x){return x.merchantId===p.id})});
+  if(!avail.length){toast('没有待同步的商家商品');return}
+  avail.forEach(function(p){addStoreProduct(curStore,p)});
+  log('门店「'+STORES.find(function(s){return s.id===curStore}).name+'」一键同步 '+avail.length+' 个商家商品');
+  toast('已同步 '+avail.length+' 个商品到本店目录');renderStore();
+};
+$('mdClose').onclick=closeModal;$('mdCancel').onclick=closeModal;
+$('mask').onclick=function(e){if(e.target===$('mask'))closeModal()};
+$('mdOk').onclick=function(){if(okFn&&okFn()!==false)closeModal()};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
+renderMerchant();renderLogs();
+</script>
+</body>
+</html>

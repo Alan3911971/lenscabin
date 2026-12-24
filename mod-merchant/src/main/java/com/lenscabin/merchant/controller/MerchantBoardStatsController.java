@@ -1069,8 +1069,8 @@ public class MerchantBoardStatsController {
             ranks.put("stockAlertDetail", stockAlert);
 
             // ---------- 门店业绩排行（完整表，2026-12-20 并入大屏） ----------
-            // 与独立页 /merchant/store-ranking 共用 MerchantStoreRankingService，两处口径永远一致。
-            // 独立页那套 SQL 原本内联在 Controller 里，这里若另写一份必然漂，故统一走共享服务。
+            // 2026-12-21 彻底合并：独立页 /merchant/store-ranking 与侧边栏入口已删除，
+            // 大屏「门店组织」tab 的排行面板是唯一入口，取数统一走 MerchantStoreRankingService。
             Map<String, Object> storeRankingFull = new LinkedHashMap<>();
             try {
                 MerchantStoreRankingService.Range rg = MerchantStoreRankingService.Range.of(range);

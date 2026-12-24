@@ -1,514 +1,880 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
-  <title th:text="|${pageTitle} - LensCabin|">秒杀活动</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+    <title>秒杀活动 - LensCabin 商家后台</title>
+    <style th:fragment="pageStyle">
+    /* =========================================================================
+       秒杀活动 v9 · 私有样式（.fs- 前缀，不污染全站）
+       设计目标：让店长一眼看清有几个秒杀、卖得怎么样、顾客端现在能不能看到
+       ========================================================================= */
+    .fs-root {
+      --fs-a: var(--accent, #0E7A6B);
+      --fs-a-soft: var(--accent-dim, #e7f4f1);
+      --fs-a-text: var(--accent-text, #0E7A6B);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .fs-root *, .fs-root *::before, .fs-root *::after { box-sizing: border-box; }
+
+    .fs-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .fs-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .fs-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 800px; }
+    .fs-hero-d b { color: var(--text); font-weight: 600; }
+    .fs-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .fs-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4; text-decoration: none;
+    }
+    .fs-btn:hover { border-color: var(--fs-a); color: var(--fs-a-text); }
+    .fs-btn.primary { background: var(--fs-a); border-color: var(--fs-a); color: #fff; font-weight: 600; }
+    .fs-btn.primary:hover { opacity: .92; color: #fff; }
+    .fs-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .fs-btn.ghost { background: transparent; border-color: transparent; color: var(--text-3); padding: 4px 7px; }
+    .fs-btn.ghost:hover { color: var(--fs-a-text); background: var(--fs-a-soft); border-color: transparent; }
+    .fs-btn:focus-visible { outline: 2px solid var(--fs-a); outline-offset: 2px; }
+    .fs-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    .fs-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .fs-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .fs-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .fs-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .fs-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    .fs-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .fs-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; position: relative; overflow: hidden; text-align: left;
+    }
+    .fs-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .fs-kpi-n { font-size: 25px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.15; }
+    .fs-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .fs-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+
+    .fs-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .fs-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .fs-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .fs-todo-i:first-of-type { border-top: none; }
+    .fs-todo-tx { flex: 1; min-width: 220px; }
+    .fs-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .fs-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    .fs-main { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; align-items: start; }
+    .fs-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .fs-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .fs-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .fs-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+    .fs-tools { display: flex; gap: 8px; align-items: center; padding: 12px 16px 10px; flex-wrap: wrap; }
+    .fs-search { position: relative; flex: 1; min-width: 170px; }
+    .fs-search input {
+      width: 100%; padding: 8px 11px 8px 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-family: inherit;
+    }
+    .fs-search input:focus { outline: none; border-color: var(--fs-a); }
+    .fs-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 12px; }
+    .fs-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .fs-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .fs-chip:hover { color: var(--fs-a-text); border-color: var(--fs-a); }
+    .fs-chip.on { background: var(--fs-a); border-color: var(--fs-a); color: #fff; font-weight: 600; }
+    .fs-chip:focus-visible { outline: 2px solid var(--fs-a); outline-offset: 2px; }
+
+    .fs-cards { display: grid; gap: 10px; padding: 4px 16px 16px; }
+    .fs-card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px;
+      background: var(--surface); cursor: pointer; transition: .15s;
+    }
+    .fs-card:hover { border-color: var(--fs-a); transform: translateY(-1px); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .fs-card.on { border-color: var(--fs-a); background: var(--fs-a-soft); box-shadow: inset 0 0 0 1px var(--fs-a); }
+    .fs-card-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .fs-card-p { font-size: 12.5px; color: var(--text-3); margin-top: 5px; display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+    .fs-card-m { font-size: 11.5px; color: var(--text-3); margin-top: 6px; display: flex; gap: 11px; flex-wrap: wrap; align-items: center; }
+    .fs-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; }
+    .fs-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .fs-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .fs-badge.accent { background: var(--fs-a-soft); color: var(--fs-a-text); }
+    .fs-badge.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .fs-badge.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); }
+
+    .fs-detail { position: sticky; top: 76px; }
+    .fs-d-body { padding: 14px 16px; }
+    .fs-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 10px; font-size: 12px; margin-bottom: 13px; }
+    .fs-kv-k { color: var(--text-3); }
+    .fs-kv-v { color: var(--text); font-weight: 500; word-break: break-all; }
+    .fs-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.75; background: var(--surface-2); color: var(--text-2); }
+    .fs-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .fs-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .fs-note b { color: var(--text); font-weight: 600; }
+    .fs-bar { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin: 4px 0 6px; }
+    .fs-bar i { display: block; height: 100%; background: var(--fs-a); border-radius: 99px; }
+    .fs-ops { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ---- 表单弹窗 ---- */
+    .fs-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+    .fs-input, .fs-select {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit;
+    }
+    .fs-input:focus, .fs-select:focus { outline: none; border-color: var(--fs-a); }
+    .fs-input.bad { border-color: var(--danger-text, #b83232); }
+    .fs-field { margin-bottom: 14px; }
+    .fs-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.6; margin-top: 5px; }
+    .fs-hint.err { color: var(--danger-text, #b83232); }
+    .fs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fs-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .fs-seg label { margin: 0; padding: 8px 18px; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; border-right: 1px solid var(--border); transition: background .15s, color .15s; }
+    .fs-seg label:last-child { border-right: 0; }
+    .fs-seg label.on { background: var(--fs-a); color: #fff; }
+    .fs-seg input { position: absolute; opacity: 0; pointer-events: none; }
+
+    /* ---- 活动预览卡（沿用旧版实时预览） ---- */
+    .fs-ticket { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .fs-ticket-hd { background: var(--fs-a); color: #fff; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; }
+    .fs-ticket-hd .fs-th-bolt { font-size: 18px; opacity: .9; }
+    .fs-ticket-hd .fs-th-type { font-size: 11px; opacity: .9; border: 1px solid rgba(255,255,255,.5); border-radius: 20px; padding: 2px 10px; }
+    .fs-ticket-bd { padding: 15px; }
+    .fs-ticket-title { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.4; }
+    .fs-ticket-price { display: flex; align-items: baseline; gap: 8px; margin: 9px 0; }
+    .fs-ticket-price .fs-now { font-size: 25px; font-weight: 800; color: var(--danger-text, #b83232); }
+    .fs-ticket-price .fs-old { font-size: 13px; color: var(--text-3); text-decoration: line-through; }
+    .fs-ticket-price .fs-off { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--fs-a-soft); color: var(--fs-a-text); }
+    .fs-ticket-meta { font-size: 11px; color: var(--text-3); line-height: 1.7; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .fs-ticket-status { display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); }
+    .fs-ticket-status.on { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+
+    .fs-mask {
+      position: fixed; inset: 0; z-index: 1200; display: none;
+      background: rgba(12, 24, 20, .48); align-items: center; justify-content: center; padding: 18px;
+    }
+    .fs-mask.show { display: flex; }
+    .fs-dlg {
+      width: 660px; max-width: calc(100vw - 36px); max-height: 88vh; overflow-x: hidden; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.22);
+    }
+    .fs-dlg.sm { width: 430px; }
+    .fs-dlg form { margin: 0; width: 100%; max-width: 100%; }
+    .fs-dlg-h {
+      padding: 15px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .fs-dlg-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .fs-dlg-b { padding: 16px 18px; overflow-x: hidden; }
+    .fs-dlg-txt { font-size: 13px; color: var(--text-2); line-height: 1.75; }
+    .fs-dlg-txt strong { color: var(--text); }
+    .fs-dlg-f {
+      width: 100%; box-sizing: border-box; padding: 13px 18px; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--surface);
+    }
+    .fs-dlg-f .fs-btn { width: 100%; white-space: nowrap; }
+    .fs-form2 { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+    .fs-lbl-sec { font-size: 12px; font-weight: 700; letter-spacing: .5px; color: var(--fs-a-text); margin: 0 0 12px; padding-bottom: 7px; border-bottom: 1px solid var(--fs-a-soft); }
+    .fs-lbl-sec:not(:first-child) { margin-top: 20px; }
+
+    .fs-empty { padding: 26px 16px 24px; text-align: center; }
+    .fs-empty-ico {
+      width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 12px;
+      background: var(--fs-a-soft); color: var(--fs-a-text);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .fs-empty-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .fs-empty-d { font-size: 12.5px; color: var(--text-3); line-height: 1.7; margin: 6px auto 16px; max-width: 440px; }
+
+    @media (max-width: 1180px) {
+      .fs-main { grid-template-columns: 1fr; }
+      .fs-detail { position: static; }
+      .fs-kpis { grid-template-columns: repeat(2, 1fr); }
+      .fs-form2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .fs-root { padding: 14px 12px 30px; }
+      .fs-two { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fs-root *, .fs-root *::before, .fs-root *::after { transition: none !important; animation: none !important; }
+    }
+    </style>
 </head>
 <body>
-<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-  <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2">
-    <div class="pv2-head">
-      <div class="pv2-head-titles">
-        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+<div th:replace="~{layout :: header(~{'秒杀活动'})}"></div>
+<div class="merchant-content">
+
+<div class="fs-root" id="fsRoot">
+  <div class="fs-hero">
+    <div>
+      <h1 class="fs-hero-t">秒杀活动 · 限时抢购</h1>
+      <p class="fs-hero-d">设好秒杀价与库存后，顾客能在 <b>PC 官网首页</b> 和 <b>小程序首页</b> 的「限时活动」区块看到它。<b>关联商品</b>后顾客可直接点进商品详情；<b>设置起止时间</b>后活动只在期间对外展示。</p>
+    </div>
+    <div class="fs-hero-ops">
+      <button type="button" class="fs-btn primary" id="fsNewBtn"><i class="fas fa-plus"></i> 新建秒杀</button>
+      <a class="fs-btn" th:href="@{/merchant/marketing/flash-sales/export}"><i class="fas fa-download"></i> 导出 CSV</a>
+    </div>
+  </div>
+
+  <div class="fs-status busy" id="fsStatus" role="status" aria-live="polite"><i class="fas fa-spinner fa-spin"></i> 正在读取秒杀活动…</div>
+
+  <div class="fs-kpis" id="fsKpis" aria-label="秒杀概览"></div>
+  <div class="fs-todo" id="fsTodo"></div>
+
+  <div class="fs-main">
+    <section class="fs-panel" aria-label="秒杀活动列表">
+      <div class="fs-panel-h">
+        <div class="fs-panel-t"><i class="fas fa-bolt"></i> 秒杀活动 <span class="fs-panel-s" id="fsCount"></span></div>
+        <span class="fs-panel-s">点卡片看详情与顾客端呈现</span>
       </div>
-    </div>
-
-    <!-- ===== 2026-12-20 像素君：新增秒杀页内 Tab（列表 / 新增）· 青绿 v3 主题 ===== -->
-    <style>
-      .sk-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border,#E4E7EC);margin:2px 0 18px}
-      .sk-tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 20px;font-size:14px;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s,border-color .15s}
-      .sk-tab:hover{color:var(--accent-text);background:var(--accent-hover,rgba(14,122,107,.10))}
-      .sk-tab.active{color:var(--accent-text);font-weight:600;border-bottom-color:var(--accent)}
-      .sk-tab i{font-size:13px}
-
-      .sk-add-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
-      @media(max-width:991.98px){.sk-add-layout{grid-template-columns:1fr}}
-      .sk-card{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:10px;overflow:hidden}
-      .sk-card-hd{padding:18px 22px;border-bottom:1px solid var(--border,#E4E7EC);background:var(--brand-softer,#F3FAF8)}
-      .sk-card-hd h3{margin:0;font-size:16px;font-weight:700;color:var(--text)}
-      .sk-card-hd h3 i{color:var(--accent);margin-right:8px}
-      .sk-card-hd p{margin:6px 0 0;font-size:13px;color:var(--text-3)}
-      .sk-card-bd{padding:22px}
-      .sk-section-lbl{font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--accent-text);margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--brand-soft,#E9F5F2)}
-      .sk-section-lbl:not(:first-child){margin-top:28px}
-      .sk-section-lbl em{font-style:normal;display:inline-block;min-width:20px;color:var(--accent);opacity:.65}
-
-      .sk-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
-      @media(max-width:575.98px){.sk-grid2{grid-template-columns:1fr}}
-      .sk-field{margin-bottom:18px}
-      .sk-field:last-child{margin-bottom:0}
-      .sk-field label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:7px}
-      .sk-field .req{color:#D92D20;margin-left:2px}
-      .sk-field .opt{font-size:11px;font-weight:400;color:var(--text-3);background:var(--surface-2,#F7FAF9);border:1px solid var(--border,#E4E7EC);border-radius:4px;padding:1px 6px;margin-left:6px}
-      .sk-input{display:block;width:100%;height:40px;padding:0 12px;font-size:14px;color:var(--text);background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:7px;outline:none;transition:border-color .15s,box-shadow .15s}
-      .sk-input::placeholder{color:var(--text-3)}
-      .sk-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim,rgba(14,122,107,.08))}
-      .sk-input.is-invalid{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.10)}
-      textarea.sk-input{height:auto;padding:10px 12px;resize:vertical;line-height:1.5}
-      .sk-field-hint{font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.5}
-      .sk-field-hint.err{color:#D92D20}
-      .sk-cond{display:none}
-      .sk-cond.show{display:block}
-
-      .sk-type-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:20px}
-      .sk-type-card{position:relative;appearance:none;text-align:center;background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:9px;padding:14px 6px 12px;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
-      .sk-type-card:hover{border-color:var(--accent-border,rgba(14,122,107,.35));background:var(--brand-softer,#F3FAF8)}
-      .sk-type-card.active{border-color:var(--accent);background:var(--brand-soft,#E9F5F2);box-shadow:0 0 0 2px var(--accent-dim,rgba(14,122,107,.08))}
-      .sk-type-card i{display:block;font-size:20px;color:var(--text-3);margin-bottom:8px;transition:color .15s}
-      .sk-type-card.active i{color:var(--accent)}
-      .sk-type-card b{display:block;font-size:12px;font-weight:600;color:var(--text-2)}
-      .sk-type-card.active b{color:var(--accent-text)}
-      .sk-type-card .sk-tick{display:none;position:absolute;top:6px;right:7px;font-size:11px;color:var(--accent)}
-      .sk-type-card.active .sk-tick{display:block}
-
-      .sk-seg{display:inline-flex;border:1px solid var(--border,#E4E7EC);border-radius:8px;overflow:hidden}
-      .sk-seg label{margin:0;padding:9px 20px;font-size:13px;font-weight:600;color:var(--text-2);cursor:pointer;border-right:1px solid var(--border,#E4E7EC);transition:background .15s,color .15s}
-      .sk-seg label:last-child{border-right:0}
-      .sk-seg label.active{background:var(--accent);color:var(--on-accent,#fff)}
-      .sk-seg input{position:absolute;opacity:0;pointer-events:none}
-
-      .sk-card-ft{padding:16px 22px;background:var(--surface-2,#F7FAF9);border-top:1px solid var(--border,#E4E7EC);display:flex;justify-content:flex-end;gap:10px}
-      .sk-btn{height:38px;padding:0 20px;font-size:14px;font-weight:600;border-radius:7px;cursor:pointer;transition:background .15s,border-color .15s}
-      .sk-btn-ghost{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);color:var(--text-2)}
-      .sk-btn-ghost:hover{border-color:var(--accent-border,rgba(14,122,107,.30));color:var(--accent-text)}
-      .sk-btn-primary{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent,#fff)}
-      .sk-btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
-
-      .sk-aside .sk-card-hd{background:transparent}
-      .sk-guide{list-style:none;margin:0;padding:18px 22px}
-      .sk-guide li{position:relative;padding-left:26px;margin-bottom:15px;font-size:13px;color:var(--text-2);line-height:1.6}
-      .sk-guide li:last-child{margin-bottom:0}
-      .sk-guide li i{position:absolute;left:0;top:2px;color:var(--accent);font-size:13px}
-      .sk-guide li b{display:block;color:var(--text);font-size:13px;margin-bottom:2px}
-      .sk-aside-foot{margin:0 22px 20px;padding:11px 13px;background:var(--brand-soft,#E9F5F2);border-radius:7px;font-size:12px;color:var(--accent-text);line-height:1.6}
-      .sk-aside-foot i{margin-right:5px}
-
-      .sk-preview-wrap{padding:16px 18px 20px;border-top:1px solid var(--border,#E4E7EC)}
-      .sk-preview-wrap .sk-preview-lbl{font-size:12px;font-weight:700;color:var(--text-3);margin-bottom:12px}
-      .sk-ticket{background:var(--surface,#fff);border:1px solid var(--border,#E4E7EC);border-radius:12px;overflow:hidden;box-shadow:0 5px 16px rgba(16,24,40,.07)}
-      .sk-ticket-hd{background:linear-gradient(135deg,var(--accent),var(--accent-hi));color:var(--on-accent,#fff);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
-      .sk-ticket-hd .sk-th-bolt{font-size:20px;opacity:.9}
-      .sk-ticket-hd .sk-th-type{font-size:11px;opacity:.9;border:1px solid rgba(255,255,255,.5);border-radius:20px;padding:2px 10px}
-      .sk-ticket-bd{padding:16px}
-      .sk-ticket-title{font-size:14px;font-weight:700;color:var(--text);line-height:1.4}
-      .sk-ticket-price{display:flex;align-items:baseline;gap:8px;margin:10px 0}
-      .sk-ticket-price .sk-now{font-size:26px;font-weight:800;color:var(--accent-text)}
-      .sk-ticket-price .sk-old{font-size:13px;color:var(--text-3);text-decoration:line-through}
-      .sk-ticket-price .sk-off{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
-      .sk-ticket-meta{font-size:11px;color:var(--text-3);line-height:1.7;border-top:1px dashed var(--border,#E4E7EC);padding-top:10px}
-      .sk-ticket-status{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:var(--brand-soft,#E9F5F2);color:var(--accent-text)}
-    </style>
-
-    <div class="sk-tabs" role="tablist" aria-label="秒杀活动视图">
-      <button type="button" class="sk-tab active" id="skTabList" role="tab" aria-selected="true" onclick="switchSkTab('list')"><i class="fas fa-list me-2"></i>秒杀活动列表</button>
-      <button type="button" class="sk-tab" id="skTabAdd" role="tab" aria-selected="false" onclick="openCreate()"><i class="fas fa-bolt me-2"></i>新增秒杀</button>
-    </div>
-
-    <div id="skPanelList" role="tabpanel">
-      <!-- 指标卡：口径为本店全量秒杀活动，不受下方筛选影响 -->
-      <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-      <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
-      <div class="pv2-panel pv2-filters">
-        <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
-        <div class="pv2-panel-bd">
-          <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/flash-sales}">
-            <div class="col-md-2">
-              <label class="form-label small">秒杀品类</label>
-              <select name="seckillType" class="form-select form-select-sm">
-                <option value="">全部</option>
-                <option value="GOODS" th:selected="${seckillType == 'GOODS'}">成品</option>
-                <option value="SERVICE" th:selected="${seckillType == 'SERVICE'}">服务</option>
-                <option value="LENS" th:selected="${seckillType == 'LENS'}">镜片</option>
-              </select>
-            </div>
-            <div class="col-md-2">
-              <label class="form-label small">渠道</label>
-              <select name="channel" class="form-select form-select-sm">
-                <option value="">全部</option>
-                <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
-                <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
-                <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
-              </select>
-            </div>
-            <div class="col-md-2">
-              <label class="form-label small">状态</label>
-              <select name="status" class="form-select form-select-sm">
-                <option value="">全部</option>
-                <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
-                <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
-                <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
-              </select>
-            </div>
-            <div class="col-md-3">
-              <label class="form-label small">搜索</label>
-              <div class="input-group input-group-sm">
-                <input type="text" name="keyword" class="form-control" placeholder="商品名/活动号" th:value="${keyword}">
-                <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
-              </div>
-            </div>
-            <div class="col-md-3 text-end">
-              <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
-              <a th:href="@{/merchant/marketing/flash-sales/export(seckillType=${seckillType},channel=${channel},status=${status},keyword=${keyword})}" class="btn btn-outline-success btn-sm me-2"><i class="fas fa-file-csv me-1"></i>导出CSV</a>
-              <a th:href="@{/merchant/marketing/flash-sales}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
-              <button type="button" class="btn btn-danger btn-sm" onclick="openCreate()"><i class="fas fa-plus me-1"></i>新增秒杀</button>
-            </div>
-          </form>
+      <div class="fs-tools">
+        <div class="fs-search">
+          <i class="fas fa-search"></i>
+          <input type="search" id="fsSearch" placeholder="按活动名或编号搜索…" aria-label="搜索秒杀活动">
         </div>
+        <div class="fs-chips" id="fsChips" role="tablist" aria-label="按状态筛选"></div>
       </div>
+      <div class="fs-cards" id="fsCards"></div>
+    </section>
 
-      <div class="pv2-panel">
-        <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>秒杀活动列表</h6></div>
-        <div class="pv2-panel-bd is-flush">
-          <div class="table-responsive">
-            <table class="table table-hover admin-table mb-0">
-              <thead><tr><th>活动号</th><th>商品名称</th><th>品类</th><th>原价</th><th>秒杀价</th><th>总库存</th><th>已售</th><th>渠道</th><th>支持定制</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
-              <tbody>
-                <tr th:each="s : ${sales}"
-                    th:attr="data-id=${s.id},data-name=${s.productName},data-org=${s.originalPrice},data-price=${s.seckillPrice},data-stype=${s.seckillType},data-channel=${s.channel},data-stock=${s.totalStock},data-per=${s.limitPerPerson},data-redeem=${s.storeRedeemOnly},data-deadline=${s.customDegreeDeadlineHours},data-start=${s.startTime},data-end=${s.endTime},data-degree=${s.supportCustomDegree},data-remark=${s.remark},data-status=${s.status}">
-                  <td class="small font-monospace" th:text="${s.activityNo} ?: '-'">-</td>
-                  <td class="fw-semibold" th:text="${s.productName}">-</td>
-                  <td th:switch="${s.seckillType}">
-                    <span th:case="'GOODS'" class="badge bg-primary">成品</span>
-                    <span th:case="'SERVICE'" class="badge bg-info">服务</span>
-                    <span th:case="'LENS'" class="badge bg-success">镜片</span>
-                    <span th:case="*" class="badge bg-secondary">-</span>
-                  </td>
-                  <td class="text-decoration-line-through text-muted" th:text="'¥' + ${s.originalPrice}">0</td>
-                  <td class="text-danger fw-bold" th:text="'¥' + ${s.seckillPrice}">0</td>
-                  <td th:text="${s.totalStock}">0</td>
-                  <td class="text-success" th:text="${s.soldStock}">0</td>
-                  <td th:text="${s.channel}">-</td>
-                  <td th:text="${s.supportCustomDegree == 'Y'} ? '支持' : '不支持'">-</td>
-                  <td th:switch="${s.status}">
-                    <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
-                    <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
-                    <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
-                    <span th:case="*" class="badge bg-secondary">-</span>
-                  </td>
-                  <td class="text-nowrap">
-                    <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
-                    <form method="post" th:action="@{/merchant/marketing/flash-sales/toggle/{id}(id=${s.id})}" style="display:inline" th:if="${s.status == 'ACTIVE' or s.status == 'DRAFT'}">
-                      <button type="submit" class="btn btn-sm btn-outline-warning me-1">停用/启用</button>
-                    </form>
-                    <form method="post" th:action="@{/merchant/marketing/flash-sales/delete/{id}(id=${s.id})}" style="display:inline" onsubmit="return confirm('确定删除秒杀活动【' + this.parentElement.parentElement.querySelector('td.fw-semibold').textContent + '】吗？删除后不可恢复！');">
-                      <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                    </form>
-                  </td>
-                </tr>
-                <tr th:if="${#lists.isEmpty(sales)}"><td colspan="11" class="text-center text-muted py-4">暂无秒杀活动</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+    <aside class="fs-panel fs-detail" id="fsDetail" aria-label="秒杀详情"></aside>
+  </div>
+</div>
+
+<!-- 新建 / 编辑弹窗 -->
+<div class="fs-mask" id="fsFormMask" role="dialog" aria-modal="true" aria-labelledby="fsFormTitle">
+  <div class="fs-dlg">
+    <div class="fs-dlg-h">
+      <div class="fs-dlg-t" id="fsFormTitle">新建秒杀活动</div>
+      <button type="button" class="fs-btn ghost" id="fsFormClose" aria-label="关闭"><i class="fas fa-times"></i></button>
     </div>
-
-    <div id="skPanelAdd" role="tabpanel" style="display:none;">
-      <div class="sk-add-layout">
-        <form class="sk-card" id="skForm" method="post" th:action="@{/merchant/marketing/flash-sales/save}" onsubmit="return submitSkForm()">
-          <input type="hidden" name="id" id="skId">
-          <input type="hidden" name="seckillType" id="skType">
-          <input type="hidden" name="supportCustomDegree" id="skDegree">
-          <input type="hidden" name="storeRedeemOnly" id="skRedeem">
-          <div class="sk-card-hd">
-            <h3><i class="fas fa-bolt"></i><span id="skFormTitle">新增秒杀</span></h3>
-            <p id="skFormDesc">配置商品、秒杀价与库存规则，保存后可选择立即生效或存为草稿。</p>
-          </div>
-          <div class="sk-card-bd">
-            <p class="sk-section-lbl"><em>01</em>商品信息</p>
-            <div class="sk-field">
-              <label for="skName">商品名称<span class="req">*</span></label>
-              <input type="text" class="sk-input" id="skName" name="productName" maxlength="60" placeholder="例如：超薄防蓝光镜片" autocomplete="off">
-              <div class="sk-field-hint" id="skNameHint">商品名称将展示在活动页与订单中，请简洁清晰。</div>
+    <form id="fsForm">
+      <input type="hidden" id="fsFId">
+      <div class="fs-dlg-b">
+        <div class="fs-form2">
+          <div>
+            <p class="fs-lbl-sec">商品信息</p>
+            <div class="fs-field">
+              <label class="fs-label" for="fsFProduct">关联商品 <span style="font-weight:400;color:var(--text-3)">推荐</span></label>
+              <select class="fs-select" id="fsFProduct">
+                <option value="">不关联（只用活动名称展示）</option>
+                <option th:each="p : ${products}" th:value="${p.id}" th:attr="data-name=${p.name},data-price=${p.retailPrice}" th:text="${p.name}"></option>
+              </select>
+              <div class="fs-hint">关联后顾客端活动位可直接跳商品详情，商品图与原价会自动带出。</div>
             </div>
-            <div class="sk-grid2">
-              <div class="sk-field">
-                <label for="skOrg">原价（¥）<span class="opt">选填</span></label>
-                <input type="number" step="0.01" min="0" class="sk-input" id="skOrg" name="originalPrice" placeholder="例如：299">
-                <div class="sk-field-hint">用于展示划线价与折扣对比。</div>
+            <div class="fs-field">
+              <label class="fs-label" for="fsFName">活动名称 <span style="font-weight:400;color:var(--text-3)">必填</span></label>
+              <input class="fs-input" type="text" id="fsFName" maxlength="60" required placeholder="例如：超薄防蓝光镜片">
+              <div class="fs-hint" id="fsNameHint">商品名称将展示在活动页与订单中，请简洁清晰。</div>
+            </div>
+            <div class="fs-two">
+              <div class="fs-field">
+                <label class="fs-label" for="fsFOrigin">原价（¥）</label>
+                <input class="fs-input" type="number" id="fsFOrigin" step="0.01" min="0" placeholder="299">
+                <div class="fs-hint">用于展示划线价与折扣对比。</div>
               </div>
-              <div class="sk-field">
-                <label for="skPrice">秒杀价（¥）<span class="req">*</span></label>
-                <input type="number" step="0.01" min="0" class="sk-input" id="skPrice" name="seckillPrice" placeholder="例如：199">
-                <div class="sk-field-hint" id="skPriceHint">秒杀价必填，建议低于原价。</div>
+              <div class="fs-field">
+                <label class="fs-label" for="fsFPrice">秒杀价（¥） <span style="font-weight:400;color:var(--text-3)">必填</span></label>
+                <input class="fs-input" type="number" id="fsFPrice" step="0.01" min="0" required placeholder="199">
+                <div class="fs-hint" id="fsPriceHint">秒杀价必填，建议低于原价。</div>
               </div>
             </div>
 
-            <p class="sk-section-lbl"><em>02</em>活动设置</p>
-            <div class="sk-type-grid" id="skTypeGrid">
-              <button type="button" class="sk-type-card active" data-type="GOODS" onclick="selectSkType('GOODS')"><i class="fas fa-glasses"></i><b>成品</b><i class="fas fa-check sk-tick"></i></button>
-              <button type="button" class="sk-type-card" data-type="SERVICE" onclick="selectSkType('SERVICE')"><i class="fas fa-concierge-bell"></i><b>服务</b><i class="fas fa-check sk-tick"></i></button>
-              <button type="button" class="sk-type-card" data-type="LENS" onclick="selectSkType('LENS')"><i class="fas fa-circle"></i><b>镜片</b><i class="fas fa-check sk-tick"></i></button>
-            </div>
-            <div class="sk-grid2">
-              <div class="sk-field">
-                <label for="skChannel">发放渠道</label>
-                <select class="sk-input" id="skChannel" name="channel">
-                  <option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option>
+            <p class="fs-lbl-sec">活动设置</p>
+            <div class="fs-two">
+              <div class="fs-field">
+                <label class="fs-label" for="fsFType">秒杀品类</label>
+                <select class="fs-select" id="fsFType">
+                  <option value="GOODS">成品</option>
+                  <option value="SERVICE">服务</option>
+                  <option value="LENS">镜片</option>
                 </select>
               </div>
-              <div class="sk-field">
-                <label for="skStock">总库存（件）</label>
-                <input type="number" min="0" class="sk-input" id="skStock" name="totalStock" value="100">
+              <div class="fs-field">
+                <label class="fs-label" for="fsFChannel">发放渠道</label>
+                <select class="fs-select" id="fsFChannel">
+                  <option value="ALL">全渠道</option>
+                  <option value="STORE">门店</option>
+                  <option value="ONLINE">线上</option>
+                </select>
               </div>
-              <div class="sk-field">
-                <label for="skPer">每人限购（件）</label>
-                <input type="number" min="1" class="sk-input" id="skPer" name="limitPerPerson" value="1">
+            </div>
+            <div class="fs-two">
+              <div class="fs-field">
+                <label class="fs-label" for="fsFStock">总库存（件）</label>
+                <input class="fs-input" type="number" id="fsFStock" min="0" step="1" value="100">
               </div>
-              <div class="sk-field">
-                <label>仅门店自提</label>
-                <div class="sk-seg" id="skRedeemSeg">
-                  <label data-v="N" class="active"><input type="radio" name="skRedeemRadio" value="N" checked>否</label>
-                  <label data-v="Y"><input type="radio" name="skRedeemRadio" value="Y">是</label>
+              <div class="fs-field">
+                <label class="fs-label" for="fsFLimit">每人限购（件）</label>
+                <input class="fs-input" type="number" id="fsFLimit" min="1" step="1" value="1">
+              </div>
+            </div>
+            <div class="fs-two">
+              <div class="fs-field">
+                <label class="fs-label">仅门店自提</label>
+                <div class="fs-seg" id="fsRedeemSeg">
+                  <label data-v="N" class="on"><input type="radio" name="fsRedeemRadio" value="N" checked>否</label>
+                  <label data-v="Y"><input type="radio" name="fsRedeemRadio" value="Y">是</label>
+                </div>
+              </div>
+              <div class="fs-field">
+                <label class="fs-label">支持度数定制</label>
+                <div class="fs-seg" id="fsDegreeSeg">
+                  <label data-v="N" class="on"><input type="radio" name="fsDegreeRadio" value="N" checked>否</label>
+                  <label data-v="Y"><input type="radio" name="fsDegreeRadio" value="Y">是</label>
                 </div>
               </div>
             </div>
-
-            <p class="sk-section-lbl"><em>03</em>定制设置</p>
-            <div class="sk-grid2">
-              <div class="sk-field">
-                <label>支持度数定制</label>
-                <div class="sk-seg" id="skDegreeSeg">
-                  <label data-v="N" class="active"><input type="radio" name="skDegreeRadio" value="N" checked>否</label>
-                  <label data-v="Y"><input type="radio" name="skDegreeRadio" value="Y">是</label>
-                </div>
-              </div>
-              <div class="sk-field sk-cond" id="skDeadlineRow">
-                <label for="skDeadline">定制度数时限（小时）</label>
-                <input type="number" min="1" class="sk-input" id="skDeadline" name="customDegreeDeadlineHours" value="24">
-                <div class="sk-field-hint">度数定制的确认时限。</div>
-              </div>
+            <div class="fs-field" id="fsDeadlineRow" style="display:none">
+              <label class="fs-label" for="fsFDeadline">定制度数时限（小时）</label>
+              <input class="fs-input" type="number" id="fsFDeadline" min="1" step="1" value="24">
+              <div class="fs-hint">度数定制的确认时限。</div>
             </div>
 
-            <p class="sk-section-lbl"><em>04</em>其它设置</p>
-            <div class="sk-field">
-              <label>活动时间<span class="opt">选填，留空不限时</span></label>
-              <div class="sk-grid2">
-                <input type="datetime-local" class="sk-input" id="skStart" name="startTime" aria-label="开始时间">
-                <input type="datetime-local" class="sk-input" id="skEnd" name="endTime" aria-label="结束时间">
+            <p class="fs-lbl-sec">时间与状态</p>
+            <div class="fs-two">
+              <div class="fs-field">
+                <label class="fs-label" for="fsFStart">开始时间</label>
+                <input class="fs-input" type="datetime-local" id="fsFStart">
+                <div class="fs-hint">留空表示立即开始、不限时。</div>
               </div>
-              <div class="sk-field-hint" id="skTimeHint">开始时间需早于结束时间。</div>
+              <div class="fs-field">
+                <label class="fs-label" for="fsFEnd">结束时间</label>
+                <input class="fs-input" type="datetime-local" id="fsFEnd">
+                <div class="fs-hint">留空表示长期有效。</div>
+              </div>
             </div>
-            <div class="sk-field">
-              <label>保存状态</label>
-              <div class="sk-seg" id="skStatusSeg">
-                <label data-status="DRAFT" class="active"><input type="radio" name="status" value="DRAFT" checked>存为草稿</label>
+            <div class="fs-hint err" id="fsTimeHint" style="margin-top:-8px;margin-bottom:12px">开始时间需早于结束时间。</div>
+            <div class="fs-field">
+              <label class="fs-label">保存状态</label>
+              <div class="fs-seg" id="fsStatusSeg">
+                <label data-status="DRAFT" class="on"><input type="radio" name="status" value="DRAFT" checked>存为草稿</label>
                 <label data-status="ACTIVE"><input type="radio" name="status" value="ACTIVE">立即生效</label>
               </div>
-              <div class="sk-field-hint">草稿不对外展示，可随时在列表中启用。</div>
+              <div class="fs-hint">草稿不在顾客端展示；「立即生效」后 PC 与小程序首页就能看到。</div>
             </div>
-            <div class="sk-field">
-              <label for="skRemark">备注<span class="opt">选填</span></label>
-              <textarea class="sk-input" id="skRemark" name="remark" rows="2" maxlength="200" placeholder="内部备注，不展示给用户"></textarea>
+            <div class="fs-field">
+              <label class="fs-label" for="fsFRemark">备注</label>
+              <input class="fs-input" type="text" id="fsFRemark" maxlength="200" placeholder="内部备注，不展示给顾客">
             </div>
           </div>
-          <div class="sk-card-ft">
-            <button type="button" class="sk-btn sk-btn-ghost" onclick="switchSkTab('list')"><i class="fas fa-arrow-left me-1"></i>返回列表</button>
-            <button type="submit" class="sk-btn sk-btn-primary"><i class="fas fa-check me-1"></i>保存秒杀</button>
-          </div>
-        </form>
 
-        <aside class="sk-card sk-aside">
-          <div class="sk-card-hd"><h3><i class="fas fa-circle-info"></i>填写说明</h3></div>
-          <ul class="sk-guide">
-            <li><i class="fas fa-check-circle"></i><b>商品名与秒杀价必填</b>原价选填，用于展示划线价与折扣。</li>
-            <li><i class="fas fa-check-circle"></i><b>品类与渠道</b>决定活动归属与对外展示范围。</li>
-            <li><i class="fas fa-check-circle"></i><b>库存与限购</b>总库存为可售上限，每人限购控制单用户购买数。</li>
-            <li><i class="fas fa-check-circle"></i><b>定制设置</b>开启度数定制后需设置确认时限。</li>
-            <li><i class="fas fa-check-circle"></i><b>生效方式</b>可存草稿稍后启用，或选择立即生效对外展示。</li>
-          </ul>
-          <div class="sk-aside-foot"><i class="fas fa-lightbulb"></i>右侧活动预览随填写内容实时更新，保存前可先核对秒杀价与折扣。</div>
-          <div class="sk-preview-wrap">
-            <div class="sk-preview-lbl">活动预览</div>
-            <div class="sk-ticket">
-              <div class="sk-ticket-hd"><i class="fas fa-bolt sk-th-bolt"></i><span class="sk-th-type" id="pvType">成品</span></div>
-              <div class="sk-ticket-bd">
-                <div class="sk-ticket-title" id="pvName">商品名称</div>
-                <div class="sk-ticket-price">
-                  <span class="sk-now" id="pvPrice">¥—</span>
-                  <span class="sk-old" id="pvOld">¥—</span>
-                  <span class="sk-off" id="pvOff">—</span>
+          <div>
+            <p class="fs-lbl-sec">活动预览</p>
+            <div class="fs-ticket">
+              <div class="fs-ticket-hd"><i class="fas fa-bolt fs-th-bolt"></i><span class="fs-th-type" id="fsPvType">成品</span></div>
+              <div class="fs-ticket-bd">
+                <div class="fs-ticket-title" id="fsPvName">商品名称</div>
+                <div class="fs-ticket-price">
+                  <span class="fs-now" id="fsPvPrice">¥—</span>
+                  <span class="fs-old" id="fsPvOld"></span>
+                  <span class="fs-off" id="fsPvOff">—</span>
                 </div>
-                <div class="sk-ticket-meta" id="pvMeta">全渠道 · 总库存 100 件 · 每人限购 1 件</div>
-                <div class="sk-ticket-status" id="pvStatus">草稿</div>
+                <div class="fs-ticket-meta" id="fsPvMeta">全渠道 · 总库存 100 件 · 每人限购 1 件</div>
+                <span class="fs-ticket-status" id="fsPvStatus">草稿</span>
               </div>
             </div>
+            <div class="fs-note" style="margin-top:12px">这是顾客在首页看到的样子。关联商品后还会显示商品图与「立即抢购」按钮。</div>
           </div>
-        </aside>
+        </div>
       </div>
+      <div class="fs-dlg-f">
+        <button type="submit" class="fs-btn primary" id="fsFormSave" style="background:#0E7A6B;border-color:#0E7A6B;color:#fff;font-weight:600">保存活动</button>
+        <button type="button" class="fs-btn" id="fsFormCancel">取消</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="fs-mask" id="fsConfirmMask" role="dialog" aria-modal="true" aria-labelledby="fsConfirmTitle">
+  <div class="fs-dlg sm">
+    <div class="fs-dlg-h">
+      <div class="fs-dlg-t" id="fsConfirmTitle">确认操作</div>
+      <button type="button" class="fs-btn ghost" id="fsConfirmClose" aria-label="关闭"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="fs-dlg-b"><div class="fs-dlg-txt" id="fsConfirmTxt"></div></div>
+    <div class="fs-dlg-f">
+      <button type="button" class="fs-btn primary" id="fsConfirmOk" style="background:#0E7A6B;border-color:#0E7A6B;color:#fff;font-weight:600">确认</button>
+      <button type="button" class="fs-btn" id="fsConfirmCancel">取消</button>
     </div>
   </div>
 </div>
-<div th:replace="~{layout :: scripts}"></div>
-<script th:inline="none">
-// ===== 2026-12-20 新增秒杀页内 Tab：列表 / 新增（编辑复用同一表单） =====
-var SK_TYPE_NAME = {GOODS:'成品',SERVICE:'服务',LENS:'镜片'};
-var SK_CHANNEL_NAME = {ALL:'全渠道',STORE:'门店',ONLINE:'线上'};
 
-function switchSkTab(which){
-  var isAdd = (which === 'add');
-  var tabList = document.getElementById('skTabList');
-  var tabAdd = document.getElementById('skTabAdd');
-  var panelList = document.getElementById('skPanelList');
-  var panelAdd = document.getElementById('skPanelAdd');
-  if(tabList){tabList.classList.toggle('active',!isAdd);tabList.setAttribute('aria-selected',String(!isAdd));}
-  if(tabAdd){tabAdd.classList.toggle('active',isAdd);tabAdd.setAttribute('aria-selected',String(isAdd));}
-  if(panelList)panelList.style.display = isAdd ? 'none' : '';
-  if(panelAdd)panelAdd.style.display  = isAdd ? '' : 'none';
-  try{
-    var u = new URL(window.location.href);
-    if(isAdd)u.searchParams.set('tab','add'); else u.searchParams.delete('tab');
-    history.replaceState(null,'',u.toString());
-  }catch(e){}
-  if(isAdd)window.scrollTo({top:0,behavior:'smooth'});
-}
+</div>
+</div>
+<script>
+(function () {
+  var FS = { items: [], stats: {}, filter: 'ALL', keyword: '', sel: null, confirmFn: null, lastFocus: null };
+  var TYPES = { GOODS: '成品', SERVICE: '服务', LENS: '镜片' };
+  var CHANNELS = { ALL: '全渠道', STORE: '门店', ONLINE: '线上' };
 
-function setVal(id,v){var el=document.getElementById(id);if(el)el.value=(v==null?'':v);}
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function setStatus(msg, kind) {
+    var n = el('fsStatus');
+    if (!n) return;
+    n.className = 'fs-status' + (kind ? ' ' + kind : '');
+    var ico = kind === 'err' ? 'fa-exclamation-circle' : kind === 'ok' ? 'fa-check-circle'
+      : kind === 'warn' ? 'fa-info-circle' : 'fa-spinner fa-spin';
+    n.innerHTML = '<i class="fas ' + ico + '"></i> ' + esc(msg);
+  }
+  function api(path, opts) {
+    var o = Object.assign({ headers: { 'X-Requested-With': 'XMLHttpRequest' } }, opts || {});
+    return fetch(path, o).then(function (r) {
+      return r.json().catch(function () { return { success: false, message: '服务返回异常，请稍后重试' }; })
+        .then(function (j) {
+          if (!r.ok || j.success === false) throw new Error(j.message || '操作失败，请稍后重试');
+          return j;
+        });
+    });
+  }
+  function fmtTime(t) { return t ? String(t).replace('T', ' ').slice(0, 16) : ''; }
+  function inWindow(s) {
+    var now = Date.now();
+    if (s.startTime && now < new Date(s.startTime).getTime()) return false;
+    if (s.endTime && now > new Date(s.endTime).getTime()) return false;
+    return true;
+  }
+  function visibleToCustomer(s) { return s.status === 'ACTIVE' && inWindow(s); }
+  function badge(s) {
+    if (s.status === 'ACTIVE') return '<span class="fs-badge run">生效中</span>';
+    if (s.status === 'DRAFT') return '<span class="fs-badge pause">草稿</span>';
+    if (s.status === 'ENDED') return '<span class="fs-badge">已结束</span>';
+    if (s.status === 'CANCELLED') return '<span class="fs-badge err">已取消</span>';
+    return '<span class="fs-badge pause">' + esc(s.status || '未知') + '</span>';
+  }
 
-function setSeg(segId,hiddenId,val){
-  var seg=document.getElementById(segId);
-  if(!seg)return;
-  var radios=seg.querySelectorAll('input[type="radio"]');
-  for(var i=0;i<radios.length;i++){radios[i].checked=(radios[i].value===val);}
-  var labels=seg.querySelectorAll('label');
-  for(var j=0;j<labels.length;j++){labels[j].classList.toggle('active',labels[j].getAttribute('data-v')===val||labels[j].getAttribute('data-status')===val);}
-  setVal(hiddenId,val);
-}
+  function renderAll() { renderKpis(); renderTodo(); renderChips(); renderCards(); renderDetail(); }
 
-function resetSkForm(){
-  setVal('skId','');
-  setVal('skName','');
-  setVal('skOrg','');
-  setVal('skPrice','');
-  setVal('skChannel','ALL');
-  setVal('skStock',100);
-  setVal('skPer',1);
-  setVal('skDeadline',24);
-  setVal('skStart','');
-  setVal('skEnd','');
-  setVal('skRemark','');
-  setSeg('skRedeemSeg','skRedeem','N');
-  setSeg('skDegreeSeg','skDegree','N');
-  setSeg('skStatusSeg','','DRAFT');
-  var n=document.getElementById('skName'), nh=document.getElementById('skNameHint');
-  if(n)n.classList.remove('is-invalid');
-  if(nh){nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';}
-  var p=document.getElementById('skPrice'), ph=document.getElementById('skPriceHint');
-  if(p)p.classList.remove('is-invalid');
-  if(ph){ph.classList.remove('err');ph.textContent='秒杀价必填，建议低于原价。';}
-  var th=document.getElementById('skTimeHint');
-  if(th){th.classList.remove('err');th.textContent='开始时间需早于结束时间。';}
-  var ft=document.getElementById('skFormTitle'), fd=document.getElementById('skFormDesc');
-  if(ft)ft.textContent='新增秒杀';
-  if(fd)fd.textContent='配置商品、秒杀价与库存规则，保存后可选择立即生效或存为草稿。';
-  selectSkType('GOODS');
-}
+  function renderKpis() {
+    var s = FS.stats || {};
+    var cust = FS.items.filter(visibleToCustomer).length;
+    var arr = [
+      { n: s.total || 0, t: '秒杀活动', s: '本店已建的全部活动', k: 'var(--fs-a)' },
+      { n: s.active || 0, t: '生效中', s: '状态为生效中', k: 'var(--success-text, #0f8259)' },
+      { n: cust, t: '顾客端可见', s: '在 PC 与小程序首页展示', k: 'var(--info-text, #2b6ca8)' },
+      { n: (s.soldStock || 0) + ' / ' + (s.totalStock || 0), t: '已售 / 总库存', s: '累计卖出件数', k: 'var(--warning-text, #a66d12)' }
+    ];
+    el('fsKpis').innerHTML = arr.map(function (c) {
+      return '<div class="fs-kpi" style="--kc:' + c.k + '"><div class="fs-kpi-n">' + esc(c.n) + '</div>' +
+        '<div class="fs-kpi-t">' + esc(c.t) + '</div><div class="fs-kpi-s">' + esc(c.s) + '</div></div>';
+    }).join('');
+  }
 
-function openCreate(){resetSkForm();switchSkTab('add');}
+  function renderTodo() {
+    var rows = [];
+    if (!FS.items.length) {
+      rows.push({ t: '还没有秒杀活动', s: '新建一个秒杀并关联商品，顾客在 PC 与小程序首页就能看到限时活动位。', act: '新建秒杀', fn: function () { openForm(); } });
+    }
+    var draft = FS.items.filter(function (s) { return s.status === 'DRAFT'; });
+    if (draft.length) {
+      rows.push({ t: draft.length + ' 个活动还是草稿', s: '草稿不会出现在顾客端。确认价格库存无误后改成「生效中」。', act: '查看草稿', fn: function () { FS.filter = 'DRAFT'; FS.keyword = ''; el('fsSearch').value = ''; renderAll(); } });
+    }
+    var noProduct = FS.items.filter(function (s) { return !s.productId; });
+    if (noProduct.length) {
+      rows.push({ t: noProduct.length + ' 个活动没有关联商品', s: '没关联商品的顾客端活动位只能显示文字，点按钮进不了商品详情。', act: '去关联商品', fn: function () { FS.sel = String(noProduct[0].id); renderAll(); openForm(noProduct[0].id); } });
+    }
+    var noTime = FS.items.filter(function (s) { return s.status === 'ACTIVE' && !s.endTime; });
+    if (noTime.length) {
+      rows.push({ t: noTime.length + ' 个生效活动没有结束时间', s: '不设结束时间会长期挂在顾客首页。设个截止时间，到期自动下线更稳妥。', act: '去设置', fn: function () { FS.sel = String(noTime[0].id); renderAll(); openForm(noTime[0].id); } });
+    }
+    var zeroStock = FS.items.filter(function (s) { return s.status === 'ACTIVE' && (Number(s.totalStock) || 0) <= 0; });
+    if (zeroStock.length) {
+      rows.push({ t: zeroStock.length + ' 个生效活动库存为 0', s: '库存 0 的活动顾客点进去也买不到，建议补库存或先停掉。', act: '查看', fn: function () { FS.filter = 'ACTIVE'; renderAll(); } });
+    }
+    var h = '<div class="fs-todo-h"><i class="fas fa-clipboard-check"></i> 待你处理</div>';
+    if (!rows.length) {
+      h += '<div class="fs-todo-i"><div class="fs-todo-tx"><div class="fs-todo-t">都处理好了</div>' +
+        '<div class="fs-todo-s">' + FS.items.filter(visibleToCustomer).length + ' 个活动正在顾客端展示，关联商品与截止时间都已配齐。</div></div></div>';
+    } else {
+      rows.forEach(function (r, i) {
+        h += '<div class="fs-todo-i"><div class="fs-todo-tx"><div class="fs-todo-t">' + esc(r.t) + '</div>' +
+          '<div class="fs-todo-s">' + esc(r.s) + '</div></div><button type="button" class="fs-btn sm" data-todo="' + i + '">' + esc(r.act) + '</button></div>';
+      });
+    }
+    el('fsTodo').innerHTML = h;
+    el('fsTodo').querySelectorAll('[data-todo]').forEach(function (b) {
+      b.addEventListener('click', function () { rows[Number(b.getAttribute('data-todo'))].fn(); });
+    });
+  }
 
-function openEdit(btn){
-  if(!btn)return;
-  var d=btn.closest('tr').dataset;
-  setVal('skId',d.id||'');
-  setVal('skName',d.name||'');
-  setVal('skOrg',d.org||'');
-  setVal('skPrice',d.price||'');
-  setVal('skChannel',d.channel||'ALL');
-  setVal('skStock',d.stock||0);
-  setVal('skPer',d.per||1);
-  setVal('skDeadline',d.deadline||24);
-  setVal('skStart',(d.start||'').substring(0,16));
-  setVal('skEnd',(d.end||'').substring(0,16));
-  setVal('skRemark',d.remark||'');
-  setSeg('skRedeemSeg','skRedeem',d.redeem==='Y'?'Y':'N');
-  setSeg('skDegreeSeg','skDegree',d.degree==='Y'?'Y':'N');
-  setSeg('skStatusSeg','',d.status==='ACTIVE'?'ACTIVE':'DRAFT');
-  var ft=document.getElementById('skFormTitle'), fd=document.getElementById('skFormDesc');
-  if(ft)ft.textContent='编辑秒杀';
-  if(fd)fd.textContent='修改活动配置后保存，活动号与已售记录保持不变。';
-  selectSkType(d.stype||'GOODS');
-  switchSkTab('add');
-}
+  function renderChips() {
+    var c = [
+      { v: 'ALL', t: '全部 ' + FS.items.length },
+      { v: 'ACTIVE', t: '生效中 ' + FS.items.filter(function (s) { return s.status === 'ACTIVE'; }).length },
+      { v: 'DRAFT', t: '草稿 ' + FS.items.filter(function (s) { return s.status === 'DRAFT'; }).length },
+      { v: 'ENDED', t: '已结束 ' + FS.items.filter(function (s) { return s.status === 'ENDED'; }).length }
+    ];
+    el('fsChips').innerHTML = c.map(function (x) {
+      return '<button type="button" class="fs-chip' + (FS.filter === x.v ? ' on' : '') + '" role="tab" aria-selected="' + (FS.filter === x.v ? 'true' : 'false') + '" data-f="' + x.v + '">' + esc(x.t) + '</button>';
+    }).join('');
+    el('fsChips').querySelectorAll('[data-f]').forEach(function (b) {
+      b.addEventListener('click', function () { FS.filter = b.getAttribute('data-f'); renderAll(); });
+    });
+  }
 
-function selectSkType(type){
-  setVal('skType',type);
-  var cards=document.querySelectorAll('#skTypeGrid .sk-type-card');
-  for(var i=0;i<cards.length;i++){cards[i].classList.toggle('active',cards[i].getAttribute('data-type')===type);}
-  updatePreview();
-}
+  function visible() {
+    var kw = FS.keyword.trim().toLowerCase();
+    return FS.items.filter(function (s) {
+      if (FS.filter !== 'ALL' && s.status !== FS.filter) return false;
+      if (kw && String(s.productName || '').toLowerCase().indexOf(kw) < 0
+        && String(s.activityNo || '').toLowerCase().indexOf(kw) < 0) return false;
+      return true;
+    });
+  }
 
-function numVal(id){var el=document.getElementById(id);if(!el)return null;var v=(el.value||'').trim();return v===''?null:v;}
-
-function updatePreview(){
-  var type=document.getElementById('skType').value;
-  var name=(document.getElementById('skName').value||'').trim()||'商品名称';
-  var price=numVal('skPrice'), org=numVal('skOrg');
-  var channel=document.getElementById('skChannel').value||'ALL';
-  var stock=document.getElementById('skStock').value||'0';
-  var per=document.getElementById('skPer').value||'1';
-  var statusEl=document.querySelector('#skStatusSeg input[name="status"]:checked');
-  var status=statusEl?statusEl.value:'DRAFT';
-  setText('pvType',SK_TYPE_NAME[type]||'成品');
-  setText('pvName',name);
-  setText('pvPrice',price!=null?('¥'+price):'¥—');
-  setText('pvOld',org!=null?('¥'+org):'');
-  var off='—';
-  if(price!=null&&org!=null&&parseFloat(org)>0){off=(Math.round(parseFloat(price)/parseFloat(org)*100)/10)+'折';}
-  setText('pvOff',off);
-  setText('pvMeta',(SK_CHANNEL_NAME[channel]||channel)+' · 总库存 '+stock+' 件 · 每人限购 '+per+' 件');
-  setText('pvStatus',status==='ACTIVE'?'生效中':'草稿');
-  var degree=document.getElementById('skDegree').value;
-  var row=document.getElementById('skDeadlineRow');
-  if(row)row.classList.toggle('show',degree==='Y');
-}
-function setText(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}
-
-function submitSkForm(){
-  var n=document.getElementById('skName'), nh=document.getElementById('skNameHint');
-  var name=(n.value||'').trim();
-  if(!name){n.classList.add('is-invalid');nh.classList.add('err');nh.textContent='请填写商品名称。';n.focus();return false;}
-  n.classList.remove('is-invalid');nh.classList.remove('err');nh.textContent='商品名称将展示在活动页与订单中，请简洁清晰。';
-  var p=document.getElementById('skPrice'), ph=document.getElementById('skPriceHint');
-  if(!(p.value||'').trim()){p.classList.add('is-invalid');ph.classList.add('err');ph.textContent='请填写秒杀价。';p.focus();return false;}
-  p.classList.remove('is-invalid');ph.classList.remove('err');ph.textContent='秒杀价必填，建议低于原价。';
-  var s=document.getElementById('skStart').value, e=document.getElementById('skEnd').value;
-  var th=document.getElementById('skTimeHint');
-  if(s&&e&&s>=e){th.classList.add('err');th.textContent='结束时间必须晚于开始时间。';return false;}
-  th.classList.remove('err');th.textContent='开始时间需早于结束时间。';
-  return true;
-}
-
-(function(){
-  selectSkType('GOODS');
-  var bindIds=['skName','skOrg','skPrice','skChannel','skStock','skPer','skDeadline','skStart','skEnd','skRemark'];
-  bindIds.forEach(function(id){
-    var el=document.getElementById(id);
-    if(el){el.addEventListener('input',updatePreview);el.addEventListener('change',updatePreview);}
-  });
-  ['skRedeemSeg','skDegreeSeg','skStatusSeg'].forEach(function(id){
-    var seg=document.getElementById(id);
-    if(!seg)return;
-    var hidden=(id==='skRedeemSeg')?'skRedeem':(id==='skDegreeSeg')?'skDegree':'';
-    seg.addEventListener('change',function(){
-      var labels=seg.querySelectorAll('label');
-      var chosen='';
-      for(var i=0;i<labels.length;i++){
-        var input=labels[i].querySelector('input');
-        var on=!!(input&&input.checked);
-        labels[i].classList.toggle('active',on);
-        if(on)chosen=input.value;
+  function renderCards() {
+    var list = visible();
+    el('fsCount').textContent = '· ' + list.length + ' 个';
+    if (!list.length) {
+      if (!FS.items.length) {
+        el('fsCards').innerHTML = '<div class="fs-empty"><div class="fs-empty-ico"><i class="fas fa-bolt"></i></div>' +
+          '<div class="fs-empty-t">还没有秒杀活动</div>' +
+          '<div class="fs-empty-d">新建一个秒杀，关联商品并设好秒杀价与库存，顾客在 PC 官网首页和小程序首页就能看到限时活动位。</div>' +
+          '<button type="button" class="fs-btn primary" id="fsEmptyNew"><i class="fas fa-plus"></i> 新建秒杀活动</button></div>';
+        el('fsEmptyNew').addEventListener('click', function () { openForm(); });
+      } else {
+        el('fsCards').innerHTML = '<div class="fs-empty"><div class="fs-empty-ico"><i class="fas fa-filter"></i></div>' +
+          '<div class="fs-empty-t">没有符合条件的活动</div>' +
+          '<div class="fs-empty-d">换个筛选条件或清空搜索词再看看。</div>' +
+          '<button type="button" class="fs-btn" id="fsClearFilter">清空筛选与搜索</button></div>';
+        el('fsClearFilter').addEventListener('click', function () {
+          FS.filter = 'ALL'; FS.keyword = ''; el('fsSearch').value = ''; renderAll();
+        });
       }
-      if(hidden)setVal(hidden,chosen);
+      return;
+    }
+    el('fsCards').innerHTML = list.map(function (s) {
+      var stock = Number(s.totalStock) || 0;
+      var sold = Number(s.soldStock) || 0;
+      var pct = stock > 0 ? Math.round(sold / stock * 100) : 0;
+      return '<div class="fs-card' + (String(s.id) === String(FS.sel) ? ' on' : '') + '" role="button" tabindex="0" aria-pressed="' +
+        (String(s.id) === String(FS.sel) ? 'true' : 'false') + '" data-id="' + esc(s.id) + '">' +
+        '<div class="fs-card-n">' + badge(s) + '<span>' + esc(s.productName || '未命名活动') + '</span>' +
+        (s.productId ? '<span class="fs-badge accent">已关联商品</span>' : '<span class="fs-badge warn">未关联商品</span>') + '</div>' +
+        '<div class="fs-card-p"><span style="color:var(--danger-text,#b83232);font-weight:600">¥' + esc(s.seckillPrice) + '</span>' +
+        (s.originalPrice ? '<span style="text-decoration:line-through">¥' + esc(s.originalPrice) + '</span>' : '') +
+        '<span>' + esc(TYPES[s.seckillType] || s.seckillType) + '</span>' +
+        '<span>' + esc(CHANNELS[s.channel] || s.channel) + '</span></div>' +
+        '<div class="fs-bar"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+        '<div class="fs-card-m"><span>已售 ' + sold + ' / ' + stock + ' 件</span>' +
+        '<span>' + (s.endTime ? '截止 ' + esc(fmtTime(s.endTime)) : '长期有效') + '</span>' +
+        '<span>' + esc(s.activityNo || '') + '</span></div></div>';
+    }).join('');
+    el('fsCards').querySelectorAll('[data-id]').forEach(function (card) {
+      function pick() { FS.sel = card.getAttribute('data-id'); renderCards(); renderDetail(); }
+      card.addEventListener('click', pick);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
+      });
+    });
+  }
+
+  function renderDetail() {
+    var box = el('fsDetail');
+    var s = FS.items.filter(function (x) { return String(x.id) === String(FS.sel); })[0];
+    if (!s) {
+      box.innerHTML = '<div class="fs-panel-h"><div class="fs-panel-t"><i class="fas fa-lightbulb"></i> 怎么开始</div></div>' +
+        '<div class="fs-d-body"><div class="fs-note">秒杀建好后，顾客能在 <b>PC 官网首页</b> 和 <b>小程序首页</b> 的「限时活动」区块看到它。</div>' +
+        '<ol style="margin:12px 0 0;padding-left:20px;font-size:12px;color:var(--text-2);line-height:1.9">' +
+        '<li>点「新建秒杀」，<b>关联商品</b>（自动带出原价与商品图）</li>' +
+        '<li>填秒杀价、总库存，设好起止时间</li>' +
+        '<li>状态选「立即生效」，顾客端立刻可见</li></ol></div>';
+      return;
+    }
+    var stock = Number(s.totalStock) || 0;
+    var sold = Number(s.soldStock) || 0;
+    var pct = stock > 0 ? Math.round(sold / stock * 100) : 0;
+    var visibleNow = visibleToCustomer(s);
+    var why = '';
+    if (s.status !== 'ACTIVE') why += '状态需为「生效中」。';
+    if (s.startTime && Date.now() < new Date(s.startTime).getTime()) why += '尚未到开始时间。';
+    if (s.endTime && Date.now() > new Date(s.endTime).getTime()) why += '已过结束时间。';
+    var cust = '<div class="fs-note ' + (visibleNow ? 'ok' : 'warn') + '">' +
+      (visibleNow
+        ? '这个活动<b>正在顾客端展示</b>：PC 官网首页与小程序首页的「限时活动」区块都能看到。'
+        : '这个活动<b>暂时不在顾客端展示</b>。' + why) + '</div>';
+    box.innerHTML = '<div class="fs-panel-h"><div class="fs-panel-t"><i class="fas fa-bolt"></i> 秒杀详情</div>' + badge(s) + '</div>' +
+      '<div class="fs-d-body">' +
+      '<div class="fs-kv"><div class="fs-kv-k">活动名称</div><div class="fs-kv-v">' + esc(s.productName || '未命名') + '</div>' +
+      '<div class="fs-kv-k">秒杀价</div><div class="fs-kv-v" style="color:var(--danger-text,#b83232)">¥' + esc(s.seckillPrice) + '</div>' +
+      (s.originalPrice ? '<div class="fs-kv-k">原价</div><div class="fs-kv-v" style="text-decoration:line-through">¥' + esc(s.originalPrice) + '</div>' : '') +
+      '<div class="fs-kv-k">库存</div><div class="fs-kv-v">' + stock + ' 件（已售 ' + sold + '）</div>' +
+      '<div class="fs-kv-k">每人限购</div><div class="fs-kv-v">' + esc(s.limitPerPerson) + ' 件</div>' +
+      '<div class="fs-kv-k">品类</div><div class="fs-kv-v">' + esc(TYPES[s.seckillType] || s.seckillType) + '</div>' +
+      '<div class="fs-kv-k">渠道</div><div class="fs-kv-v">' + esc(CHANNELS[s.channel] || s.channel) + '</div>' +
+      '<div class="fs-kv-k">开始时间</div><div class="fs-kv-v">' + esc(fmtTime(s.startTime) || '不限时') + '</div>' +
+      '<div class="fs-kv-k">结束时间</div><div class="fs-kv-v">' + esc(fmtTime(s.endTime) || '长期有效') + '</div>' +
+      '<div class="fs-kv-k">关联商品</div><div class="fs-kv-v">' + (s.productId ? ('已关联 #' + esc(s.productId)) : '<span style="color:var(--warning-text,#a66d12)">未关联，顾客只能看文案</span>') + '</div>' +
+      '<div class="fs-kv-k">活动编号</div><div class="fs-kv-v">' + esc(s.activityNo || '未记录') + '</div>' +
+      (s.remark ? '<div class="fs-kv-k">备注</div><div class="fs-kv-v">' + esc(s.remark) + '</div>' : '') +
+      '</div>' +
+      '<div class="fs-bar"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+      '<div class="fs-note" style="margin-bottom:12px">售出进度 ' + pct + '%（' + sold + ' / ' + stock + ' 件）</div>' +
+      cust +
+      '<div class="fs-ops" style="margin-top:12px">' +
+      '<button type="button" class="fs-btn primary" id="fsEditBtn"><i class="fas fa-edit"></i> 编辑活动</button>' +
+      '<button type="button" class="fs-btn" id="fsToggleBtn"><i class="fas ' + (s.status === 'ACTIVE' ? 'fa-pause-circle' : 'fa-check-circle') + '"></i> ' +
+      (s.status === 'ACTIVE' ? '停用' : '启用') + '</button>' +
+      '<button type="button" class="fs-btn" id="fsDelBtn"><i class="fas fa-trash"></i> 删除</button></div></div>';
+    el('fsEditBtn').addEventListener('click', function () { openForm(s.id); });
+    el('fsToggleBtn').addEventListener('click', function () {
+      var on = s.status === 'ACTIVE';
+      openConfirm(on ? '停用这个秒杀？' : '启用这个秒杀？',
+        '活动「<strong>' + esc(s.productName || '未命名') + '</strong>」将' + (on ? '从顾客端下线（PC 与小程序首页不再展示）。' : '在顾客端上线（PC 与小程序首页可见）。'),
+        function () {
+          api('/merchant/marketing/flash-sales/toggle/' + encodeURIComponent(s.id), { method: 'POST' }).then(function (d) {
+            setStatus(d.message || '状态已切换', 'ok');
+            load();
+          }).catch(function (e) { setStatus(e.message || '操作失败', 'err'); });
+        });
+    });
+    el('fsDelBtn').addEventListener('click', function () {
+      openConfirm('删除这个秒杀？', '活动「<strong>' + esc(s.productName || '未命名') + '</strong>」删除后不可恢复，顾客端也会立即下线。',
+        function () {
+          api('/merchant/marketing/flash-sales/delete/' + encodeURIComponent(s.id), { method: 'POST' }).then(function (d) {
+            FS.sel = null;
+            setStatus(d.message || '已删除', 'ok');
+            load();
+          }).catch(function (e) { setStatus(e.message || '删除失败', 'err'); });
+        });
+    });
+  }
+
+  function openConfirm(title, txt, fn) {
+    el('fsConfirmTitle').textContent = title;
+    el('fsConfirmTxt').innerHTML = txt;
+    FS.confirmFn = fn;
+    FS.lastFocus = document.activeElement;
+    el('fsConfirmMask').classList.add('show');
+  }
+  function closeConfirm() {
+    el('fsConfirmMask').classList.remove('show');
+    FS.confirmFn = null;
+    if (FS.lastFocus && FS.lastFocus.focus) FS.lastFocus.focus();
+  }
+
+  function setVal(id, v) { var e = el(id); if (e) e.value = (v == null ? '' : v); }
+  function setSeg(segId, val) {
+    var seg = el(segId);
+    if (!seg) return;
+    seg.querySelectorAll('input[type="radio"]').forEach(function (i) { i.checked = (i.value === val); });
+    seg.querySelectorAll('label').forEach(function (l) {
+      l.classList.toggle('on', l.getAttribute('data-v') === val || l.getAttribute('data-status') === val);
+    });
+  }
+  function segValue(segId) {
+    var seg = el(segId);
+    if (!seg) return '';
+    var r = seg.querySelector('input[type="radio"]:checked');
+    return r ? r.value : '';
+  }
+  function numVal(id) { var e = el(id); if (!e) return null; var v = (e.value || '').trim(); return v === '' ? null : v; }
+
+  function updatePreview() {
+    var type = el('fsFType').value;
+    var name = (el('fsFName').value || '').trim() || '商品名称';
+    var price = numVal('fsFPrice');
+    var org = numVal('fsFOrigin');
+    var channel = el('fsFChannel').value || 'ALL';
+    var stock = el('fsFStock').value || '0';
+    var per = el('fsFLimit').value || '1';
+    var status = segValue('fsStatusSeg') || 'DRAFT';
+    el('fsPvType').textContent = TYPES[type] || '成品';
+    el('fsPvName').textContent = name;
+    el('fsPvPrice').textContent = price != null ? ('¥' + price) : '¥—';
+    el('fsPvOld').textContent = org != null ? ('¥' + org) : '';
+    var off = '—';
+    if (price != null && org != null && parseFloat(org) > 0) {
+      off = (Math.round(parseFloat(price) / parseFloat(org) * 100) / 10) + '折';
+    }
+    el('fsPvOff').textContent = off;
+    el('fsPvMeta').textContent = (CHANNELS[channel] || channel) + ' · 总库存 ' + stock + ' 件 · 每人限购 ' + per + ' 件';
+    var st = el('fsPvStatus');
+    st.textContent = status === 'ACTIVE' ? '生效中 · 顾客端可见' : '草稿 · 顾客端不展示';
+    st.classList.toggle('on', status === 'ACTIVE');
+    el('fsDeadlineRow').style.display = segValue('fsDegreeSeg') === 'Y' ? '' : 'none';
+  }
+
+  function openForm(id) {
+    var s = id ? FS.items.filter(function (x) { return String(x.id) === String(id); })[0] : null;
+    el('fsFormTitle').textContent = s ? ('编辑秒杀 · ' + (s.productName || '')) : '新建秒杀活动';
+    setVal('fsFId', s ? s.id : '');
+    setVal('fsFProduct', s && s.productId ? s.productId : '');
+    setVal('fsFName', s ? (s.productName || '') : '');
+    setVal('fsFOrigin', s && s.originalPrice != null ? s.originalPrice : '');
+    setVal('fsFPrice', s && s.seckillPrice != null ? s.seckillPrice : '');
+    setVal('fsFType', s ? (s.seckillType || 'GOODS') : 'GOODS');
+    setVal('fsFChannel', s ? (s.channel || 'ALL') : 'ALL');
+    setVal('fsFStock', s ? (s.totalStock || 0) : 100);
+    setVal('fsFLimit', s ? (s.limitPerPerson || 1) : 1);
+    setVal('fsFStart', s && s.startTime ? fmtTime(s.startTime) : '');
+    setVal('fsFEnd', s && s.endTime ? fmtTime(s.endTime) : '');
+    setVal('fsFDeadline', s && s.customDegreeDeadlineHours ? s.customDegreeDeadlineHours : 24);
+    setVal('fsFRemark', s ? (s.remark || '') : '');
+    setSeg('fsRedeemSeg', s && s.storeRedeemOnly === 'Y' ? 'Y' : 'N');
+    setSeg('fsDegreeSeg', s && s.supportCustomDegree === 'Y' ? 'Y' : 'N');
+    setSeg('fsStatusSeg', s && s.status === 'ACTIVE' ? 'ACTIVE' : 'DRAFT');
+    el('fsNameHint').classList.remove('err');
+    el('fsNameHint').textContent = '商品名称将展示在活动页与订单中，请简洁清晰。';
+    el('fsPriceHint').classList.remove('err');
+    el('fsPriceHint').textContent = '秒杀价必填，建议低于原价。';
+    el('fsTimeHint').classList.remove('err');
+    updatePreview();
+    FS.lastFocus = document.activeElement;
+    el('fsFormMask').classList.add('show');
+    setTimeout(function () { el('fsFProduct').focus(); }, 0);
+  }
+  function closeForm() {
+    el('fsFormMask').classList.remove('show');
+    if (FS.lastFocus && FS.lastFocus.focus) FS.lastFocus.focus();
+  }
+
+  function load() {
+    setStatus('正在读取秒杀活动…', 'busy');
+    return api('/merchant/marketing/flash-sales/api/list').then(function (d) {
+      FS.items = Array.isArray(d.sales) ? d.sales : [];
+      FS.stats = d.stats || {};
+      if (FS.sel && !FS.items.some(function (s) { return String(s.id) === String(FS.sel); })) FS.sel = null;
+      if (!FS.sel && FS.items.length) FS.sel = String(FS.items[0].id);
+      renderAll();
+      setStatus('已读取 ' + FS.items.length + ' 个秒杀活动 · 顾客端可见 '
+        + FS.items.filter(visibleToCustomer).length + ' 个', 'ok');
+    }).catch(function (e) {
+      setStatus(e.message || '读取秒杀活动失败', 'err');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    el('fsNewBtn').addEventListener('click', function () { openForm(); });
+    el('fsSearch').addEventListener('input', function () { FS.keyword = this.value; renderCards(); });
+    el('fsFormClose').addEventListener('click', closeForm);
+    el('fsFormCancel').addEventListener('click', closeForm);
+    el('fsConfirmClose').addEventListener('click', closeConfirm);
+    el('fsConfirmCancel').addEventListener('click', closeConfirm);
+    el('fsConfirmOk').addEventListener('click', function () {
+      var fn = FS.confirmFn;
+      closeConfirm();
+      if (fn) fn();
+    });
+    el('fsFProduct').addEventListener('change', function () {
+      var opt = this.options[this.selectedIndex];
+      if (!opt || !opt.value) return;
+      el('fsFName').value = opt.getAttribute('data-name') || '';
+      var p = opt.getAttribute('data-price');
+      if (p && !el('fsFOrigin').value) el('fsFOrigin').value = p;
       updatePreview();
     });
+    ['fsFName', 'fsFOrigin', 'fsFPrice', 'fsFChannel', 'fsFStock', 'fsFLimit'].forEach(function (id) {
+      var e = el(id);
+      if (e) { e.addEventListener('input', updatePreview); e.addEventListener('change', updatePreview); }
+    });
+    ['fsRedeemSeg', 'fsDegreeSeg', 'fsStatusSeg'].forEach(function (id) {
+      var seg = el(id);
+      if (!seg) return;
+      seg.addEventListener('change', function () {
+        seg.querySelectorAll('label').forEach(function (l) {
+          var i = l.querySelector('input');
+          l.classList.toggle('on', !!(i && i.checked));
+        });
+        updatePreview();
+      });
+    });
+    el('fsForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var nameEl = el('fsFName');
+      var name = (nameEl.value || '').trim();
+      if (!name) {
+        nameEl.classList.add('bad');
+        el('fsNameHint').classList.add('err');
+        el('fsNameHint').textContent = '请填写商品名称。';
+        nameEl.focus();
+        return;
+      }
+      nameEl.classList.remove('bad');
+      el('fsNameHint').classList.remove('err');
+      el('fsNameHint').textContent = '商品名称将展示在活动页与订单中，请简洁清晰。';
+      var pEl = el('fsFPrice');
+      if (!(pEl.value || '').trim()) {
+        pEl.classList.add('bad');
+        el('fsPriceHint').classList.add('err');
+        el('fsPriceHint').textContent = '请填写秒杀价。';
+        pEl.focus();
+        return;
+      }
+      pEl.classList.remove('bad');
+      el('fsPriceHint').classList.remove('err');
+      el('fsPriceHint').textContent = '秒杀价必填，建议低于原价。';
+      var st = el('fsFStart').value;
+      var en = el('fsFEnd').value;
+      if (st && en && st >= en) {
+        el('fsTimeHint').classList.add('err');
+        el('fsTimeHint').textContent = '结束时间必须晚于开始时间。';
+        return;
+      }
+      el('fsTimeHint').classList.remove('err');
+      var btn = el('fsFormSave');
+      btn.disabled = true;
+      setStatus('正在保存秒杀活动…', 'busy');
+      var fd = new FormData();
+      var id = el('fsFId').value;
+      if (id) fd.append('id', id);
+      fd.append('productName', name);
+      var pid = el('fsFProduct').value;
+      if (pid) fd.append('productId', pid);
+      fd.append('seckillPrice', el('fsFPrice').value);
+      if (el('fsFOrigin').value) fd.append('originalPrice', el('fsFOrigin').value);
+      fd.append('totalStock', el('fsFStock').value || 0);
+      fd.append('limitPerPerson', el('fsFLimit').value || 1);
+      fd.append('seckillType', el('fsFType').value);
+      fd.append('channel', el('fsFChannel').value);
+      fd.append('status', segValue('fsStatusSeg') || 'DRAFT');
+      fd.append('storeRedeemOnly', segValue('fsRedeemSeg') || 'N');
+      fd.append('supportCustomDegree', segValue('fsDegreeSeg') || 'N');
+      fd.append('customDegreeDeadlineHours', el('fsFDeadline').value || 24);
+      if (st) fd.append('startTime', st);
+      if (en) fd.append('endTime', en);
+      if (el('fsFRemark').value) fd.append('remark', el('fsFRemark').value);
+      api('/merchant/marketing/flash-sales/save', { method: 'POST', body: fd }).then(function (d) {
+        closeForm();
+        setStatus(d.message || '秒杀活动已保存', 'ok');
+        return load();
+      }).catch(function (err) {
+        setStatus(err.message || '保存失败', 'err');
+      }).then(function () { btn.disabled = false; });
+    });
+    [el('fsFormMask'), el('fsConfirmMask')].forEach(function (m) {
+      m.addEventListener('click', function (e) {
+        if (e.target !== m) return;
+        if (m.id === 'fsFormMask') closeForm(); else closeConfirm();
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (el('fsFormMask').classList.contains('show')) closeForm();
+      else if (el('fsConfirmMask').classList.contains('show')) closeConfirm();
+    });
+    load();
   });
-  try{
-    if(new URL(window.location.href).searchParams.get('tab')==='add')openCreate();
-  }catch(e){}
 })();
 </script>
+<div th:replace="~{layout :: scripts}"></div>
 </body>
 </html>

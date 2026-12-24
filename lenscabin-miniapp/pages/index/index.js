@@ -2,6 +2,38 @@
 var app = getApp();
 var shareCover = require('../../utils/share-cover.js');
 
+// 后台「页面装修 → 拖拽设计首页」的组件配置归一化：只放行白名单类型，字段兜底，不会因脏配置白屏
+function normalizeBlocks(blocks, flashSales) {
+  if (!Array.isArray(blocks) || !blocks.length) return [];
+  var allow = { banner: 1, imageAd: 1, title: 1, notice: 1, products: 1, flashSale: 1,
+    category: 1, brands: 1, features: 1, reviews: 1 };
+  var out = [];
+  for (var i = 0; i < Math.min(blocks.length, 30); i++) {
+    var b = blocks[i];
+    if (!b || !allow[b.t]) continue;
+    var x = {
+      t: b.t, id: b.id || i + 1, tag: b.tag || '', title: b.title || '', desc: b.desc || '',
+      sub: b.sub || '', more: b.more || '', text: b.text || '', image: b.image || '', cd: b.cd || '',
+      items: []
+    };
+    var raw = Array.isArray(b.items) ? b.items.slice(0, 12) : [];
+    if (b.t === 'flashSale' && Array.isArray(flashSales) && flashSales.length) {
+      x.items = flashSales.slice(0, 6).map(function (a) {
+        return { n: a.name || a.productName || '限时秒杀', p: a.activityPrice || '' };
+      });
+      if (!x.cd) x.cd = '限时特惠';
+    } else {
+      x.items = raw.map(function (it) {
+        if (typeof it === 'string') return { n: it, p: '', ic: '', t: it, d: '', u: '' };
+        if (!it || typeof it !== 'object') return { n: '', p: '', ic: '', t: '', d: '', u: '' };
+        return { n: it.n || '', p: it.p || '', ic: it.ic || '', t: it.t || '', d: it.d || '', u: it.u || '' };
+      });
+    }
+    out.push(x);
+  }
+  return out;
+}
+
 Page({
   data: {
     storeName: "LensCabin",
@@ -50,6 +82,8 @@ Page({
     showHot: true,
     showNew: true,
     showRecommend: true,
+    // 后台「拖拽设计首页」组件；为空时渲染原固定首页，保证旧配置零影响
+    customBlocks: [],
     aiTryon: false,
     features: [
       { icon: '🔍', title: '专业验光合作', desc: '与全国200+家专业验光机构合作' },
@@ -243,6 +277,8 @@ Page({
           if (res.data.brands && res.data.brands.length > 0) patch.brands = res.data.brands;
           if (res.data.features && res.data.features.length > 0) patch.features = res.data.features;
           if (res.data.reviews && res.data.reviews.length > 0) patch.reviews = res.data.reviews;
+          // 拖拽首页组件：后台配了就按拖拽顺序渲染，没配则保持原固定首页
+          patch.customBlocks = normalizeBlocks(res.data.blocks, res.data.flashSales);
           // 后台没配置模块开关时，默认全部显示
           if (!res.data.showHot && !res.data.showNew && !res.data.showRecommend) {
             patch.showHot = true;

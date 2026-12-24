@@ -3,14 +3,19 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.StoreMedia;
 import com.lenscabin.common.repository.StoreMediaRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** 门店后台 — 图片空间 */
 @Controller
@@ -92,11 +97,46 @@ public class MerchantMediaController {
         return r;
     }
 
+    /** v9 素材库只读接口：返回本店素材全量与概览统计 */
+    @GetMapping("/api/list")
+    @ResponseBody
+    public Map<String, Object> listApi() {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<StoreMedia> media = storeId != null ? mediaRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        long images = media.stream().filter(m -> !"VIDEO".equals(m.getMediaType())).count();
+        long videos = media.size() - images;
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("total", media.size());
+        stats.put("images", images);
+        stats.put("videos", videos);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("media", media.stream().map(this::toMap).toList());
+        res.put("stats", stats);
+        return res;
+    }
+
+    private Map<String, Object> toMap(StoreMedia m) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("id", m.getId());
+        o.put("name", m.getName());
+        o.put("url", m.getUrl());
+        o.put("mediaType", m.getMediaType());
+        o.put("status", m.getStatus());
+        o.put("createdAt", m.getCreatedAt() == null ? "" : m.getCreatedAt().format(DateTimeFormatter.ofPattern("MM-dd HH:mm")));
+        return o;
+    }
+
+    private boolean isAjax(HttpServletRequest req) {
+        return "XMLHttpRequest".equals(req.getHeader("X-Requested-With"));
+    }
+
     @PostMapping("/save")
-    public String save(@RequestParam(required = false) Long id,
+    public Object save(@RequestParam(required = false) Long id,
                        @RequestParam String name,
                        @RequestParam(required = false) String url,
                        @RequestParam(defaultValue = "IMAGE") String mediaType,
+                       HttpServletRequest req,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         StoreMedia m = id != null ? mediaRepo.findById(id).orElse(new StoreMedia()) : new StoreMedia();
@@ -105,7 +145,33 @@ public class MerchantMediaController {
         m.setUrl(url);
         m.setMediaType(mediaType);
         mediaRepo.save(m);
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", "素材已保存：" + name);
+            res.put("id", m.getId());
+            res.put("media", toMap(m));
+            return ResponseEntity.ok(res);
+        }
         ra.addFlashAttribute("success", "素材已添加：" + name);
         return "redirect:/merchant/media";
+    }
+
+    /** v9 素材库删除：仅允许删除本店素材 */
+    @PostMapping("/delete/{id}")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> delete(@PathVariable Long id, HttpServletRequest req) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        Map<String, Object> res = new LinkedHashMap<>();
+        Optional<StoreMedia> found = mediaRepo.findById(id);
+        if (found.isEmpty() || (storeId != null && !storeId.equals(found.get().getStoreId()))) {
+            res.put("success", false);
+            res.put("message", "素材不存在或不属于本店");
+            return ResponseEntity.ok(res);
+        }
+        mediaRepo.delete(found.get());
+        res.put("success", true);
+        res.put("message", "素材已删除");
+        return ResponseEntity.ok(res);
     }
 }

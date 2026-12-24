@@ -7,13 +7,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lenscabin.common.entity.StoreDecoration;
 import com.lenscabin.common.repository.StoreDecorationRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 门店后台 — 页面装修
@@ -101,7 +105,7 @@ public class MerchantDecorationController {
      * bannerImage[] / bannerTitle[] / bannerDesc[] 三组等长数组，按下标对应；空 image 的行自动丢弃。
      */
     @PostMapping("/save")
-    public String save(@RequestParam(required = false) Long id,
+    public Object save(@RequestParam(required = false) Long id,
                        @RequestParam(required = false) String templateName,
                        @RequestParam(required = false, defaultValue = "") String shareCover,
                        @RequestParam(required = false, defaultValue = "1") String shareCoverEnabled,
@@ -112,6 +116,8 @@ public class MerchantDecorationController {
                        @RequestParam(required = false, defaultValue = "1") String showNew,
                        @RequestParam(required = false, defaultValue = "1") String showRecommend,
                        @RequestParam(required = false) String layoutConfig,
+                       @RequestParam(required = false) String blocks,
+                       HttpServletRequest req,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
 
@@ -152,7 +158,9 @@ public class MerchantDecorationController {
         // 2) 分享封面（规矩 95：只接受网络 URL，base64 / 本地临时文件真机必失败）
         String cover = shareCover == null ? "" : shareCover.trim();
         if (cover.startsWith("data:")) {
-            ra.addFlashAttribute("error", "分享封面不能用 base64，请上传图片或填写 https:// 开头的网络图片地址");
+            String msg = "分享封面不能用 base64，请上传图片或填写 https:// 开头的网络图片地址";
+            if (isAjax(req)) return jsonError(msg);
+            ra.addFlashAttribute("error", msg);
             return "redirect:/merchant/decorations";
         }
         cfg.put("shareCover", normalizeUrl(cover));
@@ -163,7 +171,21 @@ public class MerchantDecorationController {
         cfg.put("showNew", !"0".equals(showNew));
         cfg.put("showRecommend", !"0".equals(showRecommend));
 
-        // 4) 高级：手填 JSON 只在不含上述键时补充，防止把界面改的覆盖掉
+        // 4) 拖拽首页组件：白名单 + 数量/长度上限，防止脏配置写进 TEXT 列
+        if (blocks != null && !blocks.isBlank()) {
+            try {
+                JsonNode arr = objectMapper.readTree(blocks);
+                cfg.set("blocks", sanitizeBlocks(arr));
+            } catch (Exception e) {
+                String msg = "首页组件配置格式有误，请刷新后重试";
+                if (isAjax(req)) return jsonError(msg);
+                ra.addFlashAttribute("error", msg);
+                return "redirect:/merchant/decorations";
+            }
+        }
+
+        // 5) 高级：手填 JSON 只在不含上述键时补充，防止把界面改的覆盖掉
+        String jsonWarn = null;
         if (layoutConfig != null && !layoutConfig.isBlank()) {
             try {
                 JsonNode adv = objectMapper.readTree(layoutConfig);
@@ -174,7 +196,7 @@ public class MerchantDecorationController {
                     });
                 }
             } catch (Exception e) {
-                ra.addFlashAttribute("error", "高级 JSON 格式有误，已忽略该项：" + e.getMessage());
+                jsonWarn = "高级 JSON 格式有误，已忽略该项：" + e.getMessage();
             }
         }
 
@@ -182,9 +204,120 @@ public class MerchantDecorationController {
         if (d.getStatus() == null) d.setStatus("PUBLISHED");     // 保存即生效，避免「存了没点发布看不到」
         decorationRepo.save(d);
 
-        ra.addFlashAttribute("success", "已保存：轮播图 " + cfg.path("banners").size() + " 张"
-                + (cfg.path("shareCover").asText("").isEmpty() ? "，分享封面未设置" : "，分享封面已更新"));
+        String okMsg = "已保存：轮播图 " + cfg.path("banners").size() + " 张"
+                + (cfg.path("shareCover").asText("").isEmpty() ? "，分享封面未设置" : "，分享封面已更新");
+        if (isAjax(req)) {
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("success", true);
+            res.put("message", okMsg);
+            res.put("warning", jsonWarn);
+            res.put("id", d.getId());
+            res.put("bannerCount", cfg.path("banners").size());
+            return ResponseEntity.ok(res);
+        }
+        if (jsonWarn != null) ra.addFlashAttribute("error", jsonWarn);
+        ra.addFlashAttribute("success", okMsg);
         return "redirect:/merchant/decorations";
+    }
+
+    /** v9 工作台只读状态接口：当前生效方案的配置概览 */
+    @GetMapping("/api/state")
+    @ResponseBody
+    public Map<String, Object> stateApi() {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        StoreDecoration cur = currentDecoration(storeId);
+        ObjectNode cfg = readConfig(cur);
+        List<Map<String, Object>> banners = new ArrayList<>();
+        JsonNode arr = cfg.get("banners");
+        if (arr != null && arr.isArray()) {
+            for (JsonNode b : arr) {
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("id", b.path("id").asLong(0));
+                o.put("image", b.path("image").asText(""));
+                o.put("title", b.path("title").asText(""));
+                o.put("desc", b.path("desc").asText(""));
+                banners.add(o);
+            }
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("id", cur == null ? null : cur.getId());
+        res.put("templateName", cur == null || cur.getTemplateName() == null ? "首页装修" : cur.getTemplateName());
+        res.put("status", cur == null ? null : cur.getStatus());
+        res.put("banners", banners);
+        res.put("shareCover", cfg.path("shareCover").asText(""));
+        res.put("shareCoverEnabled", cfg.path("shareCoverEnabled").asBoolean(true));
+        res.put("showHot", cfg.path("showHot").asBoolean(true));
+        res.put("showNew", cfg.path("showNew").asBoolean(true));
+        res.put("showRecommend", cfg.path("showRecommend").asBoolean(true));
+        res.put("blocks", cfg.path("blocks").isArray() ? cfg.get("blocks") : new ArrayList<>());
+        return res;
+    }
+
+    /** 拖拽组件白名单与上限：类型固定、块数与字段长度受限，非法项直接丢弃 */
+    private ArrayNode sanitizeBlocks(JsonNode src) {
+        ArrayNode out = objectMapper.createArrayNode();
+        if (src == null || !src.isArray()) return out;
+        java.util.Set<String> allow = java.util.Set.of("banner", "imageAd", "title", "notice", "products",
+                "flashSale", "category", "brands", "features", "reviews");
+        for (int i = 0; i < Math.min(src.size(), 30); i++) {
+            JsonNode n = src.get(i);
+            if (n == null || !n.isObject()) continue;
+            String type = n.path("t").asText("");
+            if (!allow.contains(type)) continue;
+            ObjectNode o = out.addObject();
+            o.put("id", n.path("id").isNumber() ? Math.max(1, Math.min(100000, n.path("id").asInt(i + 1))) : i + 1);
+            o.put("t", type);
+            copyText(n, o, "tag", 60);
+            copyText(n, o, "title", 120);
+            copyText(n, o, "desc", 300);
+            copyText(n, o, "sub", 300);
+            copyText(n, o, "more", 60);
+            copyText(n, o, "text", 500);
+            copyText(n, o, "image", 500);
+            copyText(n, o, "cd", 60);
+            if (n.has("cols")) o.put("cols", Math.max(2, Math.min(4, n.path("cols").asInt(4))));
+            JsonNode items = n.get("items");
+            if (items != null && items.isArray()) {
+                ArrayNode ia = o.putArray("items");
+                for (int j = 0; j < Math.min(items.size(), 12); j++) {
+                    JsonNode it = items.get(j);
+                    if (it == null) continue;
+                    if (it.isTextual()) {
+                        ia.add(clip(it.asText(), 120));
+                    } else if (it.isObject()) {
+                        ObjectNode io = ia.addObject();
+                        copyText(it, io, "ic", 10);
+                        copyText(it, io, "t", 120);
+                        copyText(it, io, "d", 200);
+                        copyText(it, io, "n", 120);
+                        copyText(it, io, "p", 40);
+                        copyText(it, io, "u", 80);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private void copyText(JsonNode from, ObjectNode to, String key, int max) {
+        if (from.hasNonNull(key)) to.put(key, clip(from.path(key).asText(""), max));
+    }
+
+    private String clip(String s, int max) {
+        String t = s == null ? "" : s.trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    private boolean isAjax(HttpServletRequest req) {
+        return "XMLHttpRequest".equals(req.getHeader("X-Requested-With"));
+    }
+
+    private ResponseEntity<Map<String, Object>> jsonError(String msg) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", false);
+        res.put("message", msg);
+        return ResponseEntity.ok(res);
     }
 
     /** 兼容老表单（只传 templateName / bannerImage / layoutConfig 的裸接口） */

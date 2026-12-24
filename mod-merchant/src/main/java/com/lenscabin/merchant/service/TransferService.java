@@ -27,17 +27,20 @@ public class TransferService {
     private final StoreFrameInventoryRepository frameInvRepo;
     private final StoreInventoryLogRepository logRepo;
     private final StoreRepository storeRepo;
+    private final SettlementRepository settlementRepo;
     private final ObjectMapper objectMapper;
 
     public TransferService(TransferOrderRepository transferRepo,
                            StoreFrameInventoryRepository frameInvRepo,
                            StoreInventoryLogRepository logRepo,
                            StoreRepository storeRepo,
+                           SettlementRepository settlementRepo,
                            ObjectMapper objectMapper) {
         this.transferRepo = transferRepo;
         this.frameInvRepo = frameInvRepo;
         this.logRepo = logRepo;
         this.storeRepo = storeRepo;
+        this.settlementRepo = settlementRepo;
         this.objectMapper = objectMapper;
     }
 
@@ -263,5 +266,58 @@ public class TransferService {
     /** 查询所有调拨单（商家后台） */
     public List<TransferOrder> getAllTransfers() {
         return transferRepo.findAllByOrderByCreatedAtDesc();
+    }
+
+    /**
+     * 商家线下收到款后点「完成结算」：核销已确认入库的调拨单并写入结算流水
+     * 只改结算状态与金额，不自动动钱包或积分；支持部分结算，结清后不可重复操作
+     */
+    @Transactional
+    public TransferOrder completeSettlement(Long transferId, BigDecimal amount, String payMethod,
+                                            String remark, String operator) {
+        TransferOrder order = transferRepo.findById(transferId)
+                .orElseThrow(() -> new RuntimeException("调拨单不存在"));
+        if (!"CONFIRMED".equals(order.getStatus())) {
+            throw new RuntimeException("只有门店已确认入库的调拨单才能结算");
+        }
+        if ("SETTLED".equals(order.getSettlementStatus())) {
+            throw new RuntimeException("该调拨单已完成结算，请勿重复操作");
+        }
+        BigDecimal total = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+        BigDecimal paid = order.getSettledAmount() != null ? order.getSettledAmount() : BigDecimal.ZERO;
+        BigDecimal remain = total.subtract(paid);
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("结算金额必须大于 0");
+        }
+        if (amount.compareTo(remain) > 0) {
+            throw new RuntimeException("结算金额不能超过待结算金额 ¥" + remain);
+        }
+        BigDecimal newPaid = paid.add(amount);
+        order.setSettledAmount(newPaid);
+        order.setSettlementStatus(newPaid.compareTo(total) >= 0 ? "SETTLED" : "UNSETTLED");
+        order.setSettledAt(LocalDateTime.now());
+        order.setSettledBy(operator);
+        order.setPayMethod(payMethod);
+        transferRepo.save(order);
+
+        Settlement settlement = new Settlement();
+        settlement.setStoreId(order.getToStoreId());
+        settlement.setFactoryId(order.getFromStoreId());
+        settlement.setSettlementNo("JS" + System.currentTimeMillis());
+        settlement.setSettlementType("TRANSFER");
+        settlement.setTotalAmount(amount);
+        settlement.setPaidAmount(amount);
+        settlement.setStatus("PAID");
+        settlement.setPeriod(LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM")));
+        settlement.setCreatedAt(LocalDateTime.now());
+        settlement.setPaidAt(LocalDateTime.now());
+        settlement.setPaidBy(operator);
+        settlement.setCreatedBy(operator);
+        settlement.setRemark((remark != null && !remark.trim().isEmpty() ? remark.trim() + " · " : "")
+                + "调拨单 " + order.getTransferNo() + " 线下收款完成结算");
+        settlementRepo.save(settlement);
+
+        log.info("调拨单线下完成结算: {} 门店{} 金额{} 方式{}", order.getTransferNo(), order.getToStoreId(), amount, payMethod);
+        return order;
     }
 }
