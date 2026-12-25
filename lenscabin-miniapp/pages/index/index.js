@@ -6,16 +6,20 @@ var shareCover = require('../../utils/share-cover.js');
 function normalizeBlocks(blocks, flashSales) {
   if (!Array.isArray(blocks) || !blocks.length) return [];
   var allow = { banner: 1, imageAd: 1, title: 1, notice: 1, products: 1, flashSale: 1,
-    category: 1, brands: 1, features: 1, reviews: 1 };
+    category: 1, brands: 1, features: 1, reviews: 1,
+    // 小程序首页详情拖拽的 7 类真实区块（LC-MP-HOME-DETAIL-1225）
+    entryStore: 1, activityBanner: 1, search: 1, hero: 1, stats: 1, categories: 1, tryon: 1 };
   var out = [];
   for (var i = 0; i < Math.min(blocks.length, 30); i++) {
     var b = blocks[i];
-    if (!b || !allow[b.t]) continue;
+    if (!b || !allow[b.t] || b.hidden === true) continue;
     var x = {
       t: b.t, id: b.id || i + 1, tag: b.tag || '', title: b.title || '', desc: b.desc || '',
       sub: b.sub || '', more: b.more || '', text: b.text || '', image: b.image || '', cd: b.cd || '',
+      name: b.name || '', images: Array.isArray(b.images) ? b.images.slice(0, 30) : [],
       items: []
     };
+    if (!x.image && x.images.length) x.image = x.images[0];
     var raw = Array.isArray(b.items) ? b.items.slice(0, 12) : [];
     if (b.t === 'flashSale' && Array.isArray(flashSales) && flashSales.length) {
       x.items = flashSales.slice(0, 6).map(function (a) {
@@ -24,9 +28,9 @@ function normalizeBlocks(blocks, flashSales) {
       if (!x.cd) x.cd = '限时特惠';
     } else {
       x.items = raw.map(function (it) {
-        if (typeof it === 'string') return { n: it, p: '', ic: '', t: it, d: '', u: '' };
-        if (!it || typeof it !== 'object') return { n: '', p: '', ic: '', t: '', d: '', u: '' };
-        return { n: it.n || '', p: it.p || '', ic: it.ic || '', t: it.t || '', d: it.d || '', u: it.u || '' };
+        if (typeof it === 'string') return { n: it, p: '', ic: '', t: it, d: '', u: '', c: '' };
+        if (!it || typeof it !== 'object') return { n: '', p: '', ic: '', t: '', d: '', u: '', c: '' };
+        return { n: it.n || '', p: it.p || '', ic: it.ic || '', t: it.t || '', d: it.d || '', u: it.u || '', c: it.c || '' };
       });
     }
     out.push(x);

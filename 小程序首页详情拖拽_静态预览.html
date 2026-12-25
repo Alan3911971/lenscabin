@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小程序首页 · 拖拽装修（静态预览）</title>
+<style>
+    /* =========================================================================
+       工厂店模板 v9 · 私有样式（.st- 前缀，不污染全站）
+       设计目标：让店长一眼看清有几套模板、哪套在用、没模板时知道怎么开始
+       ========================================================================= */
+    .st-root {
+      --st-a: var(--accent, #0E7A6B);
+      --st-a-soft: var(--accent-dim, #e7f4f1);
+      --st-a-text: var(--accent-text, #0E7A6B);
+      --dc-a: var(--st-a);
+      --dc-a-soft: var(--st-a-soft);
+      --dc-a-text: var(--st-a-text);
+      padding: 18px 22px 40px;
+      max-width: 1500px;
+    }
+    .st-root *, .st-root *::before, .st-root *::after { box-sizing: border-box; }
+
+    /* ---- 顶部说明条 ---- */
+    .st-hero {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 14px;
+      display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    }
+    .st-hero-t { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.35; margin: 0 0 5px; }
+    .st-hero-d { font-size: 13px; color: var(--text-3); line-height: 1.7; margin: 0; max-width: 780px; }
+    .st-hero-ops { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ---- 按钮 ---- */
+    .st-btn {
+      display: inline-flex; align-items: center; gap: 6px; justify-content: center;
+      padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: .15s; font-family: inherit; line-height: 1.4;
+    }
+    .st-btn:hover { border-color: var(--st-a); color: var(--st-a-text); }
+    .st-btn.primary { background: var(--st-a); border-color: var(--st-a); color: #fff; font-weight: 600; }
+    .st-btn.primary:hover { opacity: .92; color: #fff; }
+    .st-btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .st-btn.ghost { background: transparent; border-color: transparent; color: var(--text-3); padding: 4px 7px; }
+    .st-btn.ghost:hover { color: var(--st-a-text); background: var(--st-a-soft); border-color: transparent; }
+    .st-btn:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
+    .st-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    /* ---- 常驻状态条 ---- */
+    .st-status {
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; line-height: 1.6;
+      background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+      margin-bottom: 14px; display: flex; align-items: center; gap: 9px;
+    }
+    .st-status.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); border-color: transparent; }
+    .st-status.busy { background: var(--info-dim, #eaf3fb); color: var(--info-text, #2b6ca8); border-color: transparent; }
+    .st-status.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); border-color: transparent; }
+    .st-status.err { background: var(--danger-dim, #fdecec); color: var(--danger-text, #b83232); border-color: transparent; }
+
+    /* ---- 四格概览 ---- */
+    .st-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .st-kpi {
+      padding: 15px 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; cursor: pointer; transition: .15s; position: relative;
+      overflow: hidden; text-align: left; font-family: inherit;
+    }
+    .st-kpi:hover { transform: translateY(-2px); border-color: var(--st-a); }
+    .st-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--border)); }
+    .st-kpi-n { font-size: 26px; font-weight: 700; color: var(--kc, var(--text)); line-height: 1.1; }
+    .st-kpi-t { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+    .st-kpi-s { font-size: 11px; color: var(--text-3); margin-top: 3px; opacity: .9; }
+    .st-kpi:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
+
+    /* ---- 待办条 ---- */
+    .st-todo { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .st-todo-h { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .st-todo-i { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .st-todo-i:first-of-type { border-top: none; }
+    .st-todo-tx { flex: 1; min-width: 220px; }
+    .st-todo-t { font-size: 13px; font-weight: 600; color: var(--text); }
+    .st-todo-s { font-size: 11.5px; color: var(--text-3); margin-top: 3px; line-height: 1.6; }
+
+    /* ---- 主体两栏 ---- */
+    .st-main { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; align-items: start; }
+    .st-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .st-panel-h {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .st-panel-t { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; }
+    .st-panel-s { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+    /* ---- 过滤 chips ---- */
+    .st-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px 10px; }
+    .st-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-3); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .st-chip:hover { color: var(--st-a-text); border-color: var(--st-a); }
+    .st-chip.on { background: var(--st-a); border-color: var(--st-a); color: #fff; font-weight: 600; }
+    .st-chip:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
+
+    /* ---- 模板卡 ---- */
+    .st-cards { display: grid; gap: 10px; padding: 4px 16px 16px; }
+    .st-card {
+      border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px;
+      background: var(--surface); cursor: pointer; transition: .15s;
+    }
+    .st-card:hover { border-color: var(--st-a); transform: translateY(-1px); box-shadow: 0 3px 12px rgba(0,0,0,.05); }
+    .st-card.on { border-color: var(--st-a); background: var(--st-a-soft); box-shadow: inset 0 0 0 1px var(--st-a); }
+    .st-card-n { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .st-card-d { font-size: 12px; color: var(--text-3); line-height: 1.6; margin-top: 5px; }
+    .st-card-m { font-size: 11.5px; color: var(--text-3); margin-top: 7px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .st-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; line-height: 19px; font-weight: 500; }
+    .st-badge.run { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .st-badge.pause { background: var(--surface-2); color: var(--text-3); }
+    .st-badge.accent { background: var(--st-a-soft); color: var(--st-a-text); }
+    .st-badge.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+
+    /* ---- 空态引导 ---- */
+    .st-empty { padding: 22px 16px 20px; text-align: center; }
+    .st-empty-ico {
+      width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 12px;
+      background: var(--st-a-soft); color: var(--st-a-text);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .st-empty-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .st-empty-d { font-size: 12.5px; color: var(--text-3); line-height: 1.7; margin: 6px auto 16px; max-width: 460px; }
+    .st-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; text-align: left; margin-top: 14px; }
+    .st-quick-i {
+      border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
+      background: var(--surface); cursor: pointer; transition: .15s; font-family: inherit;
+    }
+    .st-quick-i:hover { border-color: var(--st-a); background: var(--st-a-soft); }
+    .st-quick-t { font-size: 12.5px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+    .st-quick-d { font-size: 11px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+    .st-quick-i:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
+
+    /* ---- 右侧详情 ---- */
+    .st-detail { position: sticky; top: 76px; }
+    .st-d-body { padding: 14px 16px; }
+    .st-d-note { padding: 10px 12px; border-radius: 9px; font-size: 12px; line-height: 1.7; background: var(--surface-2); color: var(--text-2); }
+    .st-d-note.warn { background: var(--warning-dim, #fff4e3); color: var(--warning-text, #a66d12); }
+    .st-d-note.ok { background: var(--success-dim, #e6f7f0); color: var(--success-text, #0f8259); }
+    .st-steps { margin: 12px 0 0; padding-left: 20px; font-size: 12px; color: var(--text-2); line-height: 1.9; }
+    .st-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 10px; font-size: 12px; margin-bottom: 13px; }
+    .st-kv-k { color: var(--text-3); }
+    .st-kv-v { color: var(--text); font-weight: 500; word-break: break-all; }
+    .st-preview {
+      border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--surface-2);
+      margin: 10px 0 12px;
+    }
+    .st-preview-h {
+      padding: 7px 10px; font-size: 11px; color: var(--text-3);
+      border-bottom: 1px solid var(--border); background: var(--surface);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .st-frame { width: 100%; height: 230px; border: none; display: block; background: #fff; }
+    .st-code {
+      max-height: 160px; overflow: auto; margin: 0; padding: 10px 12px;
+      font: 11.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .st-ops { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ---- 弹窗 ---- */
+    .st-mask {
+      position: fixed; inset: 0; z-index: 1200; display: none;
+      background: rgba(12, 24, 20, .48); align-items: center; justify-content: center; padding: 18px;
+    }
+    .st-mask.show { display: flex; }
+    .st-dlg {
+      width: 580px; max-width: calc(100vw - 36px); max-height: 88vh;
+      overflow-x: hidden; overflow-y: auto; box-sizing: border-box;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.22);
+    }
+    .st-dlg.sm { width: 430px; }
+    .st-dlg form { margin: 0; width: 100%; max-width: 100%; }
+    .st-dlg-h {
+      padding: 15px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .st-dlg-t { font-size: 15px; font-weight: 700; color: var(--text); }
+    .st-dlg-b { padding: 16px 18px; overflow-x: hidden; }
+    .st-dlg-f {
+      width: 100%; max-width: 100%; box-sizing: border-box;
+      padding: 13px 18px; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      background: var(--surface);
+    }
+    .st-dlg-f .st-btn { width: 100%; white-space: nowrap; }
+    .st-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+    .st-input, .st-select, .st-textarea {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit;
+    }
+    .st-input:focus, .st-select:focus, .st-textarea:focus { outline: none; border-color: var(--st-a); }
+    .st-textarea { min-height: 150px; max-width: 100%; resize: vertical; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .st-field { margin-bottom: 14px; }
+    .st-hint { font-size: 11.5px; color: var(--text-3); line-height: 1.6; margin-top: 5px; }
+    .st-dlg-txt { font-size: 13px; color: var(--text-2); line-height: 1.75; }
+    .st-dlg-txt strong { color: var(--text); }
+
+    /* ---- PC 官网首页模板详情：按当前网站首页原样做拖拽（增量） ---- */
+    .st-main.wide { grid-template-columns: 1fr; }
+    .st-main.wide .st-detail { position: static; }
+    .stb-tabs { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .stb-tab {
+      padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .stb-tab:hover { border-color: var(--st-a); color: var(--st-a-text); }
+    .stb-tab.on { background: var(--st-a); border-color: var(--st-a); color: #fff; }
+    .stb-tab:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
+    .stb-tabs .st-badge { margin-left: auto; }
+    .stb-tip { padding: 11px 16px; font-size: 12.5px; color: var(--text-2); line-height: 1.7; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+    .stb-editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; padding: 14px 16px; background: #eef2f4; align-items: start; }
+    .stb-stage { background: #dde4e2; border: 1px solid var(--border-2); border-radius: 10px; overflow: auto; padding: 12px; height: min(72vh, 760px); min-height: 480px; }
+    .stb-stage-inner { position: relative; }
+    .stb-frame { border: 0; display: block; background: #fff; transform-origin: top left; box-shadow: 0 2px 16px rgba(0,0,0,.12); }
+    .stb-side { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .stb-side-h { padding: 11px 14px; font-size: 12.5px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--border); background: var(--surface-2); display: flex; align-items: center; gap: 6px; }
+    .stb-side-h span { margin-left: auto; font-weight: 500; font-size: 11px; color: var(--text-3); }
+    .stb-side-list { max-height: 520px; overflow-y: auto; padding: 8px; }
+    .stb-side-item { display: flex; align-items: center; gap: 7px; padding: 8px 9px; border-radius: 7px; font-size: 12px; color: var(--text-2); border: 1px solid transparent; }
+    .stb-side-item:hover { background: var(--surface-2); border-color: var(--border); }
+    .stb-side-item.off { opacity: .5; }
+    .stb-side-item .no { width: 20px; color: var(--text-3); font-size: 10.5px; text-align: right; }
+    .stb-side-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stb-side-item button { border: 1px solid var(--border); background: #fff; color: var(--text-2); border-radius: 5px; min-width: 25px; height: 24px; line-height: 1; font-size: 11px; cursor: pointer; font-family: inherit; padding: 0 5px; }
+    .stb-side-item button:hover { border-color: var(--st-a); color: var(--st-a-text); }
+    .stb-side-item button:focus-visible { outline: 2px solid var(--st-a); outline-offset: 1px; }
+    .stb-side-foot { padding: 10px 14px; font-size: 11px; color: var(--text-3); line-height: 1.6; border-top: 1px solid var(--border); }
+    /* ---- 侧栏：点画布图片 → 在这里换图（LC-SHOP-TPL-IMG-1224 增量） ---- */
+    .stb-img-panel { border-top: 1px solid var(--border); padding: 12px; background: var(--surface-2); }
+    .stb-img-ph { font-size: 11.5px; color: var(--text-3); line-height: 1.7; }
+    .stb-img-ph b { color: var(--text-2); }
+    .stb-img-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .stb-img-h span { margin-left: auto; font-weight: 500; color: var(--text-3); font-size: 11px; }
+    .stb-img-cur { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+    .stb-img-thumb { width: 96px; height: 68px; border: 1px solid var(--border); border-radius: 7px; background: #fff; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; }
+    .stb-img-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .stb-img-url { font-size: 10.5px; color: var(--text-3); line-height: 1.5; word-break: break-all; flex: 1; min-width: 0; }
+    .stb-img-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 9px; max-height: 156px; overflow-y: auto; }
+    .stb-img-cell { border: 1px solid var(--border); border-radius: 7px; background: #fff; padding: 3px; cursor: pointer; text-align: center; }
+    .stb-img-cell:hover { border-color: var(--st-a); }
+    .stb-img-cell.on { border-color: var(--st-a); box-shadow: 0 0 0 2px var(--st-a-soft); }
+    .stb-img-cell img { width: 100%; height: 42px; object-fit: cover; display: block; border-radius: 4px; }
+    .stb-img-cell span { display: block; font-size: 9.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+    .stb-img-ops { display: flex; gap: 6px; flex-wrap: wrap; }
+    .stb-img-btn { border: 1px solid var(--border); background: #fff; color: var(--text-2); border-radius: 7px; padding: 6px 9px; font-size: 11px; cursor: pointer; font-family: inherit; }
+    .stb-img-btn:hover { border-color: var(--st-a); color: var(--st-a-text); }
+    .stb-img-btn.primary { background: var(--st-a); border-color: var(--st-a); color: #fff; }
+    .stb-img-btn:focus-visible { outline: 2px solid var(--st-a); outline-offset: 1px; }
+    .stb-img-inp { width: 100%; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 11px; font-family: inherit; color: var(--text); margin-bottom: 6px; }
+    .stb-img-inp:focus { outline: none; border-color: var(--st-a); }
+    .stb-side-item.sel { background: var(--st-a-soft); border-color: var(--st-a); }
+    .stb-picker-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 2147482000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .stb-picker { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: min(680px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.28); }
+    .stb-picker-h { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text); }
+    .stb-picker-h button { margin-left: auto; }
+    .stb-picker-b { padding: 14px 16px; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .stb-picker-i { border: 1px solid var(--border); border-radius: 9px; overflow: hidden; cursor: pointer; background: #fff; }
+    .stb-picker-i:hover { border-color: var(--st-a); }
+    .stb-picker-i img { width: 100%; height: 76px; object-fit: cover; display: block; }
+    .stb-picker-i span { display: block; font-size: 10.5px; color: var(--text-2); padding: 5px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stb-picker-f { padding: 10px 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); line-height: 1.6; }
+
+    .stb-savebar {
+      padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-2);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .stb-dirty { margin-left: auto; font-size: 11.5px; color: var(--warning-text, #a66d12); }
+    .stb-dirty.ok { color: var(--success-text, #0f8259); }
+    @media (max-width: 1250px) {
+      .stb-editor { grid-template-columns: 1fr; }
+      .stb-side-list { max-height: 190px; }
+    }
+    @media (max-width: 1120px) {
+      .st-main { grid-template-columns: 1fr; }
+      .st-detail { position: static; }
+      .st-kpis { grid-template-columns: repeat(2, 1fr); }
+      .dcb-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .st-root { padding: 14px 12px 30px; }
+      .st-quick { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .st-root *, .st-root *::before, .st-root *::after { transition: none !important; animation: none !important; }
+    }
+    
+    .mpb-phone { width: 375px; margin: 0 auto; background: #f8f7f5; border-radius: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.18); overflow: hidden; border: 7px solid #1c1f1e; }
+    .mpb-frame { border: 0; display: block; width: 375px; background: #f8f7f5; }
+    .mpb-devbar { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:12px; color:var(--text-2); }
+    .mpb-devbar b { color:var(--text); }
+    .stb-stage-inner { display:flex; justify-content:center; }
+</style>
+</head><body>
+<div class="st-root" id="mpRoot">
+  <div class="st-topbar">
+    <div><h1 style="margin:0;font-size:16px;font-weight:700">小程序首页 · 拖拽装修 <span class="st-badge">静态预览</span></h1>
+    <div style="font-size:12px;color:var(--text-3);margin-top:3px">按当前线上小程序首页真实区块生成 · 右侧「页面区块」排序/隐藏 · 点画布图片在右侧换图</div></div>
+    <div style="display:flex;gap:8px"><button type="button" class="st-btn" id="mpReload"><i class="fas fa-sync-alt"></i> 重新读取</button>
+    <button type="button" class="st-btn primary" id="mpSave"><i class="fas fa-save"></i> 保存并生效</button></div>
+  </div>
+  <div class="st-status ok" id="mpStatus" role="status" aria-live="polite"><i class="fas fa-check-circle"></i> 已读取当前小程序首页 · 共 __N__ 个真实区块</div>
+  <div class="stb-editor">
+    <div class="stb-stage" id="mpStage">
+      <div class="stb-stage-inner">
+        <div class="mpb-phone">
+          <div class="mp-status"><span>9:41</span><span class="bat">●●● 100%</span></div>
+          <iframe class="mpb-frame" id="mpFrame" title="小程序首页画布"></iframe>
+          <div class="mp-tabbar"><div class="on"><i>⌂</i>首页</div><div><i>▦</i>分类</div><div><i>◉</i>试戴</div><div><i>▤</i>购物车</div><div><i>☺</i>我的</div></div>
+        </div>
+      </div>
+    </div>
+    <aside class="stb-side">
+      <div class="stb-side-h"><i class="fas fa-layer-group"></i> 页面区块<span id="mpSecCount"></span></div>
+      <div class="stb-side-list" id="mpSideList"></div>
+      <div id="mpImgBox"></div>
+      <div class="stb-side-foot">↑ ↓ 或拖动改区块顺序；点画布图片或「图」在上方更换图片（可填地址、从图片空间选、上传）。隐藏的区块保存后不会出现在首页。</div>
+    </aside>
+  </div>
+  <div class="stb-savebar">
+    <button type="button" class="st-btn primary" id="mpSave2"><i class="fas fa-save"></i> 保存并生效</button>
+    <button type="button" class="st-btn" id="mpReset"><i class="fas fa-undo"></i> 放弃改动</button>
+    <button type="button" class="st-btn" id="mpSource"><i class="fas fa-code"></i> 查看保存数据</button>
+    <span class="stb-dirty ok" id="mpDirty">已与当前首页一致</span>
+  </div>
+  <div id="mpPickerHost"></div>
+  <pre id="mpSourceBox" hidden style="max-height:260px;overflow:auto;background:#18221f;color:#cfe9e1;padding:14px;border-radius:8px;font-size:11px"></pre>
+</div>
+<script>
+(function(){
+  var MP_CSS = "/* pages/index/index.wxss —— 首页（对齐 _miniapp_redesign_preview.html#pg-index，设计稿 375 基准按 2 倍换算 rpx） */\n.page {\n  background: #f8f7f5;\n  min-height: 100vh;\n  /* 自定义 tabBar 是 fixed，不预留底部空间 ⇒ 补留白，避免内容被底栏遮住（2026-11-18） */\n  padding-bottom: calc(50px + env(safe-area-inset-bottom));\n}\n\n/* ===== 顶部公告条 ===== */\n.announcement {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  background: #1a1a1a;\n  color: #f5f2ea;\n  font-size: 11.5px;\n  padding: 7px 16px;\n}\n.notice-dot {\n  flex: 0 0 5px;\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  background: #c9a35f;\n}\n.announcement text {\n  flex: 1;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n\n/* ===== 知遇会员横幅 ===== */\n.nd-banner {\n  position: relative;\n  margin: 14px 16px 0;\n  padding: 15px 17px;\n  border-radius: 16px;\n  overflow: hidden;\n  background: #1a1a1a;\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.16);\n}\n.nd-glow {\n  position: absolute;\n  width: 120px;\n  height: 120px;\n  border-radius: 50%;\n  background: radial-gradient(circle, rgba(201, 163, 95, 0.28), transparent 70%);\n}\n.nd-glow-1 {\n  top: -55px;\n  right: -35px;\n}\n.nd-glow-2 {\n  bottom: -65px;\n  left: -40px;\n  background: radial-gradient(circle, rgba(201, 163, 95, 0.12), transparent 70%);\n}\n.nd-content {\n  position: relative;\n  z-index: 2;\n  flex: 1;\n  min-width: 0;\n}\n.nd-title-row {\n  display: flex;\n  align-items: center;\n}\n.nd-title {\n  font-size: 10px;\n  font-weight: 600;\n  letter-spacing: 1.5px;\n  color: #c9a35f;\n}\n.nd-star {\n  margin-left: 4px;\n  font-size: 10px;\n  color: #c9a35f;\n}\n.nd-sub {\n  display: block;\n  margin-top: 5px;\n  font-size: 15px;\n  font-weight: 650;\n  color: #ffffff;\n  letter-spacing: 0.25px;\n}\n.nd-desc {\n  display: block;\n  margin-top: 4px;\n  font-size: 11px;\n  color: #a6a29a;\n}\n.nd-btn {\n  position: relative;\n  z-index: 2;\n  flex: 0 0 auto;\n  font-size: 11.5px;\n  color: #ffffff;\n  border: 0.5px solid rgba(255, 255, 255, 0.28);\n  border-radius: 499.5px;\n  padding: 6px 12px;\n  white-space: nowrap;\n}\n.nd-badge {\n  position: absolute;\n  top: 0;\n  right: 0;\n  z-index: 3;\n  background: #b3322a;\n  color: #ffffff;\n  font-size: 9px;\n  font-weight: 650;\n  letter-spacing: 0.5px;\n  padding: 3px 8px;\n  border-radius: 0 16px 0 10px;\n}\n\n/* ===== 搜索栏 ===== */\n.search-bar {\n  padding: 12px 16px 0;\n}\n.search-input {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 38px;\n  padding: 0 14px;\n  background: #ffffff;\n  border-radius: 499.5px;\n  box-shadow: 0 1px 2px rgba(26, 26, 26, 0.04);\n}\n.search-icon {\n  position: relative;\n  flex: 0 0 16px;\n  width: 16px;\n  height: 16px;\n}\n.si-lens {\n  position: absolute;\n  left: 0;\n  top: 0;\n  width: 11.5px;\n  height: 11.5px;\n  border: 1.5px solid #a6a29a;\n  border-radius: 50%;\n  box-sizing: border-box;\n}\n.si-handle {\n  position: absolute;\n  right: 1px;\n  bottom: 1.5px;\n  width: 6.5px;\n  height: 1.5px;\n  border-radius: 1px;\n  background: #a6a29a;\n  transform: rotate(45deg);\n}\n.search-placeholder {\n  font-size: 13px;\n  color: #a6a29a;\n}\n\n/* ===== Hero 轮播 ===== */\n.hero-swiper {\n  height: 170px;\n  margin: 12px 16px 0;\n  border-radius: 16px;\n  overflow: hidden;\n  background: #ece9e3;\n}\n.hero-item {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  overflow: hidden;\n}\n.hero-bg-image {\n  position: absolute;\n  left: 0;\n  top: 0;\n  width: 100%;\n  height: 100%;\n  z-index: 1;\n}\n.hero-overlay {\n  position: absolute;\n  left: 0;\n  top: 0;\n  right: 0;\n  bottom: 0;\n  z-index: 1;\n  background: linear-gradient(180deg, rgba(20, 18, 16, 0.05) 0%, rgba(20, 18, 16, 0.45) 100%);\n}\n.hero-content {\n  position: absolute;\n  left: 16px;\n  right: 16px;\n  bottom: 14px;\n  z-index: 2;\n  display: flex;\n  flex-direction: column;\n  color: #ffffff;\n}\n.hero-subtitle {\n  order: -1;\n  font-size: 11px;\n  letter-spacing: 2px;\n  opacity: 0.85;\n}\n.hero-title {\n  font-size: 17px;\n  font-weight: 650;\n  line-height: 1.3;\n  margin-top: 2px;\n}\n.hero-desc {\n  font-size: 11.5px;\n  line-height: 1.4;\n  opacity: 0.85;\n  margin-top: 2px;\n  max-width: 230px;\n}\n.hero-actions {\n  display: flex;\n  gap: 7px;\n  margin-top: 9px;\n}\n.hero-btn {\n  font-size: 11px;\n  font-weight: 600;\n  line-height: 1.2;\n  border-radius: 499.5px;\n  padding: 6px 13px;\n}\n.hero-btn.primary {\n  background: #ffffff;\n  color: #1a1a1a;\n}\n.hero-btn.outline {\n  background: rgba(255, 255, 255, 0.14);\n  border: 0.5px solid rgba(255, 255, 255, 0.45);\n  color: #ffffff;\n}\n\n/* ===== 数据统计 ===== */\n.stats-bar {\n  display: flex;\n  align-items: center;\n  margin: 12px 16px 0;\n  padding: 14px 0;\n  background: #ffffff;\n  border-radius: 16px;\n  box-shadow: 0 1px 2px rgba(26, 26, 26, 0.03), 0 8px 24px rgba(26, 26, 26, 0.05);\n}\n.stat-item {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n}\n.stat-num {\n  font-size: 16px;\n  font-weight: 700;\n  color: #1a1a1a;\n}\n.stat-label {\n  font-size: 10.5px;\n  color: #a6a29a;\n  margin-top: 2px;\n}\n\n/* ===== 品牌条 ===== */\n.brands-scroll {\n  white-space: nowrap;\n  padding: 12px 0 2px;\n}\n.brands-inner {\n  display: inline-flex;\n  align-items: center;\n  gap: 16px;\n  padding: 0 16px;\n}\n.brand-name {\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.8px;\n  color: #b4aea3;\n  white-space: nowrap;\n}\n\n/* ===== 通用 section ===== */\n.section {\n  padding: 0 16px;\n  margin-top: 18px;\n}\n.section-header {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  margin-bottom: 12px;\n}\n.section-title {\n  display: block;\n  font-size: 17px;\n  font-weight: 650;\n  color: #1a1a1a;\n  letter-spacing: 0.2px;\n}\n.section-subtitle {\n  display: block;\n  font-size: 12px;\n  color: #a6a29a;\n  margin-top: 2px;\n}\n.view-all {\n  display: flex;\n  align-items: center;\n  flex: 0 0 auto;\n  font-size: 12px;\n  color: #a6a29a;\n}\n.view-all .arrow {\n  font-size: 15px;\n  margin-left: 2px;\n}\n\n/* ===== 分类宫格 ===== */\n.categories-grid {\n  display: grid;\n  grid-template-columns: repeat(2, 1fr);\n  gap: 10px;\n}\n.category-card {\n  position: relative;\n  height: 86px;\n  border-radius: 14px;\n  overflow: hidden;\n  background: #f0ede7;\n}\n.category-image {\n  display: block;\n  width: 100%;\n  height: 100%;\n}\n.category-overlay {\n  position: absolute;\n  left: 0;\n  top: 0;\n  right: 0;\n  bottom: 0;\n  background: linear-gradient(180deg, rgba(20, 18, 16, 0) 0%, rgba(20, 18, 16, 0.5) 100%);\n}\n.category-label {\n  position: absolute;\n  left: 12px;\n  bottom: 26px;\n  color: #ffffff;\n  font-size: 13.5px;\n  font-weight: 600;\n}\n.category-count {\n  position: absolute;\n  left: 12px;\n  bottom: 10px;\n  color: rgba(255, 255, 255, 0.72);\n  font-size: 10px;\n  font-weight: 500;\n}\n\n/* ===== 商品双列 ===== */\n.products-grid {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 8px;\n}\n.product-card {\n  position: relative;\n  background: #ffffff;\n  border-radius: 14px;\n  overflow: hidden;\n  box-shadow: 0 1px 2px rgba(26, 26, 26, 0.03), 0 6px 18px rgba(26, 26, 26, 0.05);\n}\n.product-image {\n  position: relative;\n  padding-top: 57.143%;\n  background: linear-gradient(180deg, #f7f5f1 0%, #fdfcfa 58%, #ffffff 100%);\n}\n.product-image img {\n  position: absolute;\n  left: 0;\n  top: 0;\n  width: 100%;\n  height: 100%;\n  padding: 4px 10px;\n  box-sizing: border-box;\n}\n.product-tag {\n  position: absolute;\n  left: 8px;\n  top: 8px;\n  background: #1a1a1a;\n  color: #ffffff;\n  font-size: 9.5px;\n  font-weight: 600;\n  letter-spacing: 0.5px;\n  padding: 2.5px 7px;\n  border-radius: 5px;\n}\n.product-info {\n  padding: 5px 9px 11px;\n}\n.product-brand {\n  display: block;\n  font-size: 9.5px;\n  font-weight: 600;\n  letter-spacing: 0.8px;\n  color: #a6a29a;\n  text-transform: uppercase;\n}\n.product-name {\n  display: -webkit-box;\n  font-size: 12.5px;\n  font-weight: 600;\n  line-height: 1.35;\n  color: #1a1a1a;\n  margin-top: 2px;\n  min-height: 34px;\n  -webkit-line-clamp: 2;\n  -webkit-box-orient: vertical;\n  overflow: hidden;\n}\n.product-price {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  margin-top: 6px;\n}\n.product-price .current {\n  font-size: 15px;\n  font-weight: 700;\n  color: #1a1a1a;\n}\n.product-price .original {\n  font-size: 10px;\n  color: #a6a29a;\n  text-decoration: line-through;\n}\n/* 首页商品数据暂无颜色数组，容器为空时高度为 0，不画任何假色点 */\n.product-colors {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n.color-dot {\n  width: 11px;\n  height: 11px;\n  border-radius: 50%;\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 0 0.5px #e5e2db;\n}\n.color-dot.active {\n  border-color: #1a1a1a;\n}\n.product-actions {\n  display: flex;\n  flex-direction: column;\n  gap: 7px;\n  margin-top: 8px;\n}\n.action-row {\n  display: flex;\n  gap: 6px;\n}\n.action-btn {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  height: 34px;\n  padding: 0 2px;\n  border-radius: 10px;\n  font-size: 10.5px;\n  font-weight: 600;\n  box-sizing: border-box;\n  white-space: nowrap;\n  overflow: hidden;\n}\n.action-btn text {\n  font-size: 10.5px;\n  font-weight: 600;\n  line-height: 1.2;\n}\n.action-icon {\n  width: 10px;\n  height: 10px;\n  flex: 0 0 10px;\n}\n.action-btn.tryon {\n  background: #1a1a1a;\n  color: #ffffff;\n}\n.action-btn.cart {\n  flex: 1;\n  background: #ffffff;\n  color: #333331;\n  border: 0.5px solid #cfc9bc;\n}\n.action-btn.buy {\n  flex: 1;\n  background: #b3322a;\n  color: #ffffff;\n}\n.action-btn:active {\n  opacity: 0.85;\n}\n\n/* ===== AI 试戴推广 ===== */\n.tryon-banner {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  background: #1a1a1a;\n  border-radius: 16px;\n  padding: 16px;\n  color: #ffffff;\n}\n.tryon-ic {\n  flex: 0 0 42px;\n  width: 42px;\n  height: 42px;\n  border-radius: 12px;\n  background: rgba(255, 255, 255, 0.1);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.ic-spark {\n  width: 12px;\n  height: 12px;\n  border-radius: 2px;\n  background: #ffffff;\n  opacity: 0.9;\n  transform: rotate(45deg);\n}\n.tryon-content {\n  flex: 1;\n  min-width: 0;\n}\n.tryon-tag {\n  display: block;\n  font-size: 9px;\n  font-weight: 650;\n  letter-spacing: 1.2px;\n  color: #c9a35f;\n}\n.tryon-title {\n  display: block;\n  font-size: 14px;\n  font-weight: 650;\n  margin-top: 3px;\n}\n.tryon-desc {\n  display: block;\n  font-size: 11px;\n  color: #a6a29a;\n  line-height: 1.5;\n  margin-top: 3px;\n}\n.tryon-float {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 9px;\n  color: #a6a29a;\n  margin-top: 5px;\n}\n.tryon-btn {\n  flex: 0 0 auto;\n  background: #ffffff;\n  color: #1a1a1a;\n  font-size: 11px;\n  font-weight: 600;\n  border-radius: 499.5px;\n  padding: 5.5px 10px;\n  white-space: nowrap;\n}\n\n/* ===== 服务特点 ===== */\n.features-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 8px;\n}\n.feature-card {\n  background: #ffffff;\n  border-radius: 14px;\n  padding: 12px 10px;\n}\n.feature-icon {\n  display: block;\n  font-size: 17px;\n  line-height: 1;\n}\n.feature-title {\n  display: block;\n  font-size: 12px;\n  font-weight: 600;\n  line-height: 1.3;\n  margin-top: 7px;\n}\n.feature-desc {\n  display: block;\n  font-size: 9.5px;\n  color: #a6a29a;\n  line-height: 1.45;\n  margin-top: 3px;\n}\n\n/* ===== 顾客评价 ===== */\n.reviews-scroll {\n  white-space: nowrap;\n  margin: 0 -16px;\n  padding: 0 16px;\n}\n.reviews-inner {\n  display: inline-flex;\n  gap: 10px;\n  padding-bottom: 4px;\n}\n.review-card {\n  width: 220px;\n  background: #ffffff;\n  border-radius: 14px;\n  padding: 14px;\n  white-space: normal;\n  box-shadow: 0 1px 2px rgba(26, 26, 26, 0.03), 0 6px 18px rgba(26, 26, 26, 0.05);\n}\n.review-stars {\n  display: block;\n  color: #b3322a;\n  font-size: 11px;\n  letter-spacing: 1px;\n}\n.review-text {\n  display: block;\n  font-size: 11.5px;\n  color: #6b6862;\n  line-height: 1.6;\n  margin-top: 7px;\n}\n.review-author {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  margin-top: 9px;\n}\n.review-avatar {\n  flex: 0 0 24px;\n  width: 24px;\n  height: 24px;\n  border-radius: 50%;\n  background: #efe9df;\n  color: #8a7a5f;\n  font-size: 10px;\n  font-weight: 700;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n.review-name {\n  display: block;\n  font-size: 11px;\n  font-weight: 600;\n}\n.review-meta {\n  display: block;\n  font-size: 9.5px;\n  color: #a6a29a;\n}\n\n/* ===== 底部留白 ===== */\n.bottom-space {\n  height: 24px;\n}\n\n/* ===== 扫码进店：当前门店条（2026-12-01） ===== */\n.entry-store {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 9px 16px;\n  background: #faf9f7;\n  border-bottom: 0.5px solid #eae7e1;\n}\n.es-mark {\n  flex: 0 0 5px;\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  background: #c9a35f;\n}\n.es-label {\n  font-size: 11px;\n  color: #a6a29a;\n  letter-spacing: 0.5px;\n}\n.es-name {\n  flex: 1;\n  font-size: 13px;\n  font-weight: 600;\n  color: #1a1a1a;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.es-code {\n  flex: 0 0 auto;\n  font-size: 11px;\n  color: #6b6862;\n  padding: 1px 6px;\n  border-radius: 3px;\n  background: #f0ede7;\n}\n\n/* 后台拖拽设计首页组件（小程序端）；仅在配置 blocks 时生效 */\n.cb-wrap { margin-bottom: 12px; }\n.cb-banner, .cb-ad {\n  position: relative; overflow: hidden; margin: 10px 12px; border-radius: 10px;\n  min-height: 150px; display: flex; align-items: flex-end;\n  background: linear-gradient(135deg, #1a1a1a, #3d352a);\n}\n.cb-banner-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }\n.cb-banner::after, .cb-ad::after {\n  content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;\n  background: linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.72));\n}\n.cb-banner-body, .cb-ad-body {\n  position: relative; z-index: 1; width: 100%; padding: 15px; color: #fff;\n}\n.cb-banner-tag { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 499.5px; background: rgba(255,255,255,0.22); margin-bottom: 6px; }\n.cb-banner-title, .cb-ad-title { display: block; font-size: 19px; font-weight: 700; letter-spacing: 0.5px; }\n.cb-banner-desc, .cb-ad-sub { display: block; font-size: 12px; opacity: 0.86; margin-top: 4px; }\n.cb-banner-btn, .cb-ad-more { display: inline-block; margin-top: 10px; font-size: 12px; font-weight: 600; padding: 5px 13px; border-radius: 499.5px; background: #fff; color: #1a1a1a; }\n.cb-ad { min-height: 90px; }\n.cb-ad-body { display: flex; align-items: center; justify-content: space-between; }\n.cb-ad-more { margin-top: 0; background: rgba(255,255,255,0.22); color: #fff; }\n.cb-title { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px; }\n.cb-title-t { font-size: 16px; font-weight: 700; color: #1a1a1a; }\n.cb-title-s { font-size: 11px; color: #8a857d; margin-left: 7px; }\n.cb-title-m { font-size: 12px; color: #8a857d; }\n.cb-notice { display: flex; align-items: center; margin: 6px 12px; padding: 9px 11px; border-radius: 7px; background: #f3efe8; color: #5d5344; font-size: 12px; }\n.cb-notice-tag { font-size: 10px; font-weight: 700; color: #a9752b; background: #f7e5c8; padding: 2px 6px; border-radius: 3px; margin-right: 7px; }\n.cb-block { padding: 0 12px; }\n.cb-grid { display: grid; gap: 9px; }\n.cb-grid-2 { grid-template-columns: repeat(2, 1fr); }\n.cb-prod, .cb-cat, .cb-feat { background: #fff; border-radius: 8px; padding: 10px; box-shadow: 0 1px 5px rgba(0,0,0,0.04); }\n.cb-prod-pic { height: 90px; border-radius: 6px; background: linear-gradient(135deg, #efe9df, #e3d9c9); display: flex; align-items: center; justify-content: center; color: #8c7f6b; font-size: 12px; margin-bottom: 7px; }\n.cb-prod-n, .cb-prod-p, .cb-feat-t, .cb-feat-d { display: block; }\n.cb-prod-n { font-size: 13px; color: #1a1a1a; font-weight: 600; }\n.cb-prod-p { font-size: 14px; color: #b4691f; font-weight: 700; margin-top: 3px; }\n.cb-flash { margin: 6px 12px; border-radius: 9px; background: linear-gradient(135deg, #26201a, #4a3322); color: #fff; padding: 12px; }\n.cb-flash-h { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; }\n.cb-flash-cd { font-size: 11px; color: #f4c98a; font-weight: 500; }\n.cb-flash-row { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; }\n.cb-flash-i { flex: 0 0 100px; background: rgba(255,255,255,0.1); border-radius: 6px; padding: 8px; }\n.cb-flash-n, .cb-flash-p { display: block; }\n.cb-flash-n { font-size: 12px; }\n.cb-flash-p { font-size: 14px; color: #f4c98a; font-weight: 700; margin-top: 4px; }\n.cb-cat { font-size: 13px; font-weight: 600; color: #1a1a1a; text-align: center; padding: 16px 10px; }\n.cb-brands { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 12px; }\n.cb-brand { font-size: 12px; color: #5a5348; background: #fff; border-radius: 499.5px; padding: 5px 12px; }\n.cb-feat-ic { font-size: 20px; display: block; margin-bottom: 5px; }\n.cb-feat-t { font-size: 13px; font-weight: 700; color: #1a1a1a; }\n.cb-feat-d { font-size: 11px; color: #8a857d; margin-top: 3px; }\n.cb-revs { display: flex; gap: 8px; padding: 6px 12px; overflow-x: auto; }\n.cb-rev { flex: 0 0 210px; background: #fff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 5px rgba(0,0,0,0.04); }\n.cb-rev-t, .cb-rev-u { display: block; }\n.cb-rev-t { font-size: 13px; color: #1a1a1a; line-height: 1.5; }\n.cb-rev-u { font-size: 11px; color: #8a857d; margin-top: 7px; }\n\n.action-icon{display:block}\n\n.mp-status{height:22px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:11px;font-weight:600;color:#1a1a1a}\n.mp-status .bat{font-size:10px;letter-spacing:.5px}\n.mp-tabbar{position:sticky;bottom:0;background:#fff;border-top:1px solid #eee;display:flex;padding:7px 0 10px}\n.mp-tabbar div{flex:1;text-align:center;font-size:10px;color:#9a9a9a}\n.mp-tabbar div.on{color:#b3322a;font-weight:700}\n.mp-tabbar i{display:block;font-style:normal;font-size:17px;line-height:1.2}\n.mp-pickable{cursor:pointer;transition:outline .12s}\n.mp-pickable:hover{outline:2px solid #0E7A6B;outline-offset:-2px}\n.mp-pickable.mp-sel{outline:3px solid #0E7A6B;outline-offset:-3px;box-shadow:0 0 0 4px rgba(14,122,107,.18)}\n.mp-sec{position:relative}\n";
+  var MEDIA = [["banner1.jpg", "https://lenscabin.com/uploads/banners/banner1.jpg"], ["banner2.jpg", "https://lenscabin.com/uploads/banners/banner2.jpg"], ["banner3.jpg", "https://lenscabin.com/uploads/banners/banner3.jpg"], ["banner4.jpg", "https://lenscabin.com/uploads/banners/banner4.jpg"], ["banner5.jpg", "https://lenscabin.com/uploads/banners/banner5.jpg"], ["banner6.jpg", "https://lenscabin.com/uploads/banners/banner6.jpg"], ["cat_optical.jpg", "https://lenscabin.com/uploads/categories/cat_optical.jpg"], ["cat_sunglass.jpg", "https://lenscabin.com/uploads/categories/cat_sunglass.jpg"], ["cat_blue.jpg", "https://lenscabin.com/uploads/categories/cat_blue.jpg"], ["cat_kids.jpg", "https://lenscabin.com/uploads/categories/cat_kids.jpg"], ["pilot_rayban.jpg", "https://lenscabin.com/uploads/pilot_rayban.jpg"], ["titan_biz.jpg", "https://lenscabin.com/uploads/titan_biz.jpg"]];
+  var ORIG = [{"id": "entry", "t": "entryStore", "name": "当前门店入口", "html": "<div class=\"entry-store\"><view class=\"es-mark\"></view><view style=\"flex:1\">\n  <view class=\"es-label\">当前门店</view><view class=\"es-name\">LensCabin 工厂店 · 上海静安店</view>\n  <text class=\"es-code\">门店编号 LC-SH-008</text></view></div>", "note": "扫码进店时显示门店名与编号"}, {"id": "notice", "t": "notice", "name": "首页公告", "html": "<div class=\"announcement\"><view class=\"notice-dot\"></view><text>新客首单立减 ¥30，AI 试戴免费体验中</text></div>", "note": "来自营销中心「首单优惠」配置"}, {"id": "nd", "t": "activityBanner", "name": "知遇会员活动横幅", "html": "<div class=\"nd-banner\"><view class=\"nd-glow nd-glow-1\"></view><view class=\"nd-glow nd-glow-2\"></view>\n  <view class=\"nd-content\"><view class=\"nd-title-row\"><view class=\"nd-title\">知遇会员</view><view class=\"nd-star\">✦</view></view>\n  <view class=\"nd-sub\">专属礼遇 · 一生相伴</view>\n  <view class=\"nd-desc\">配镜不止一次，服务始终如一</view>\n  <view class=\"nd-btn\">立即查看</view><view class=\"nd-badge\">会员专享</view></view></div>", "note": "纯 CSS 渐变卡片，无图片"}, {"id": "search", "t": "search", "name": "搜索栏", "html": "<div class=\"search-bar\"><view class=\"search-input\"><view class=\"search-icon\"><view class=\"si-lens\"></view><view class=\"si-handle\"></view></view>\n  <text class=\"search-placeholder\">搜索镜框、镜片、品牌</text></view></div>", "note": "点击跳转到商品搜索"}, {"id": "hero", "t": "hero", "name": "主视觉轮播", "html": "<div class=\"hero-swiper\"><div class=\"hero-item\"><img src=\"https://lenscabin.com/uploads/banners/banner1.jpg\" class=\"hero-bg-image\" alt=\"大海与眼镜\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">大海与眼镜</text><text class=\"hero-desc\">夏日海边，时尚随行</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div><div class=\"hero-item\" style=\"display:none\"><img src=\"https://lenscabin.com/uploads/banners/banner2.jpg\" class=\"hero-bg-image\" alt=\"书本与眼镜\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">书本与眼镜</text><text class=\"hero-desc\">知识视界，清晰可见</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div><div class=\"hero-item\" style=\"display:none\"><img src=\"https://lenscabin.com/uploads/banners/banner3.jpg\" class=\"hero-bg-image\" alt=\"AI智能试戴\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">AI智能试戴</text><text class=\"hero-desc\">足不出户，体验百变风格</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div><div class=\"hero-item\" style=\"display:none\"><img src=\"https://lenscabin.com/uploads/banners/banner4.jpg\" class=\"hero-bg-image\" alt=\"专业验光\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">专业验光</text><text class=\"hero-desc\">专业验光师一对一服务</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div><div class=\"hero-item\" style=\"display:none\"><img src=\"https://lenscabin.com/uploads/banners/banner5.jpg\" class=\"hero-bg-image\" alt=\"品质保障\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">品质保障</text><text class=\"hero-desc\">正品保障，售后无忧</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div><div class=\"hero-item\" style=\"display:none\"><img src=\"https://lenscabin.com/uploads/banners/banner6.jpg\" class=\"hero-bg-image\" alt=\"新用户专享\"><view class=\"hero-overlay\"></view><view class=\"hero-content\"><text class=\"hero-subtitle\">LENS CABIN</text><text class=\"hero-title\">新用户专享</text><text class=\"hero-desc\">首单享8折，免费镜片升级</text><view class=\"hero-actions\"><view class=\"hero-btn primary\">开始选镜</view></view></view></div></div>\n<div style=\"display:flex;justify-content:center;gap:5px;padding:0 0 10px;background:#f8f7f5\">\n  <i style=\"width:6px;height:6px;border-radius:50%;background:#b3322a\"></i>\n  <i style=\"width:6px;height:6px;border-radius:50%;background:#ddd\"></i>\n  <i style=\"width:6px;height:6px;border-radius:50%;background:#ddd\"></i>\n</div>", "note": "6 张真实轮播图，点画布图片可逐张更换"}, {"id": "stats", "t": "stats", "name": "数据统计", "html": "<div class=\"stats-bar\"><view class=\"stat-item\"><view class=\"stat-num\">200+</view><view class=\"stat-label\">合作验光机构</view></view>\n<view class=\"stat-item\"><view class=\"stat-num\">50K+</view><view class=\"stat-label\">满意顾客</view></view>\n<view class=\"stat-item\"><view class=\"stat-num\">4.9</view><view class=\"stat-label\">综合评分</view></view></div>", "note": "纯展示，无图片"}, {"id": "brands", "t": "brands", "name": "品牌墙", "html": "<div class=\"brands-scroll\"><view class=\"brands-inner\"><text class=\"brand-name\">Ray-Ban</text><text class=\"brand-name\">Oakley</text><text class=\"brand-name\">Prada</text><text class=\"brand-name\">Gucci</text><text class=\"brand-name\">Dior</text><text class=\"brand-name\">Gentle Monster</text><text class=\"brand-name\">Warby Parker</text><text class=\"brand-name\">Moscot</text><text class=\"brand-name\">Lindberg</text><text class=\"brand-name\">Mykita</text></view></div>", "note": "品牌名横向滚动"}, {"id": "categories", "t": "categories", "name": "按风格选购 · 分类宫格", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">按风格选购</text>\n  <text class=\"section-subtitle\">找到适合你的那一副</text></view></view>\n<div class=\"categories-grid\"><div class=\"category-card\" data-id=\"1\"><img src=\"https://lenscabin.com/uploads/categories/cat_optical.jpg\" class=\"category-image\" alt=\"光学镜架\"><view class=\"category-overlay\"></view><view class=\"category-label\">光学镜架</view><view class=\"category-count\">246 款</view></div><div class=\"category-card\" data-id=\"2\"><img src=\"https://lenscabin.com/uploads/categories/cat_sunglass.jpg\" class=\"category-image\" alt=\"太阳镜\"><view class=\"category-overlay\"></view><view class=\"category-label\">太阳镜</view><view class=\"category-count\">183 款</view></div><div class=\"category-card\" data-id=\"3\"><img src=\"https://lenscabin.com/uploads/categories/cat_blue.jpg\" class=\"category-image\" alt=\"蓝光防护\"><view class=\"category-overlay\"></view><view class=\"category-label\">蓝光防护</view><view class=\"category-count\">97 款</view></div><div class=\"category-card\" data-id=\"4\"><img src=\"https://lenscabin.com/uploads/categories/cat_kids.jpg\" class=\"category-image\" alt=\"儿童眼镜\"><view class=\"category-overlay\"></view><view class=\"category-label\">儿童眼镜</view><view class=\"category-count\">64 款</view></div></div></div>", "note": "4 张真实分类图，图来自后台装修配置"}, {"id": "recommend", "t": "products", "name": "为你推荐", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">为你推荐</text>\n  <text class=\"section-subtitle\">编辑精选，闭眼入不踩雷</text></view>\n  <view class=\"view-all\"><text>查看全部</text><text class=\"arrow\">›</text></view></view>\n<div class=\"products-grid\"><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/pilot_rayban.jpg\" alt=\"飞行员款墨镜\" mode=\"aspectFit\"><div class=\"product-tag\">推荐</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">飞行员款墨镜</text><div class=\"product-price\"><text class=\"current\">¥428</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/lens_half.png\" alt=\"近视成镜配镜套餐A\" mode=\"aspectFit\"><div class=\"product-tag\">推荐</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">近视成镜配镜套餐A</text><div class=\"product-price\"><text class=\"current\">¥599</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div></div></div>", "note": "商品图随商品数据更新"}, {"id": "new", "t": "products", "name": "新品上架", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">✨ 新品</text>\n  <text class=\"section-subtitle\">最新上架的设计师镜框</text></view>\n  <view class=\"view-all\"><text>查看全部</text><text class=\"arrow\">›</text></view></view>\n<div class=\"products-grid\"><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/titan_biz.jpg\" alt=\"商务钛金方形眼镜\" mode=\"aspectFit\"><div class=\"product-tag\">新品</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">商务钛金方形眼镜</text><div class=\"product-price\"><text class=\"current\">¥458</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/lens_round.png\" alt=\"1.74超薄近视镜片\" mode=\"aspectFit\"><div class=\"product-tag\">新品</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">1.74超薄近视镜片</text><div class=\"product-price\"><text class=\"current\">¥398</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/lens_titan.png\" alt=\"1.56变色镜片\" mode=\"aspectFit\"><div class=\"product-tag\">新品</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">1.56变色镜片</text><div class=\"product-price\"><text class=\"current\">¥298</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div></div></div>", "note": "受基础配置「新品上架」开关影响"}, {"id": "hot", "t": "products", "name": "热销", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">👍 热销</text>\n  <text class=\"section-subtitle\">销量最高的热门镜框</text></view>\n  <view class=\"view-all\"><text>查看全部</text><text class=\"arrow\">›</text></view></view>\n<div class=\"products-grid\"><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/cat_226.jpg\" alt=\"时尚猫眼太阳镜\" mode=\"aspectFit\"><div class=\"product-tag\">热卖</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">时尚猫眼太阳镜</text><div class=\"product-price\"><text class=\"current\">¥358</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/lens_round.png\" alt=\"1.74超薄近视镜片\" mode=\"aspectFit\"><div class=\"product-tag\">热卖</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">1.74超薄近视镜片</text><div class=\"product-price\"><text class=\"current\">¥398</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/20260919/c57cdd85-0f0.png\" alt=\"渐进多焦点老花镜\" mode=\"aspectFit\"><div class=\"product-tag\">热卖</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">渐进多焦点老花镜</text><div class=\"product-price\"><text class=\"current\">¥688</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div><div class=\"product-card\"><div class=\"product-image\"><img src=\"https://lenscabin.com/uploads/20260919/4eeeb7ca-5e5.png\" alt=\"隐形眼镜护理液500ml\" mode=\"aspectFit\"><div class=\"product-tag\">热卖</div></div><div class=\"product-info\"><text class=\"product-brand\">LensCabin</text><text class=\"product-name\">隐形眼镜护理液500ml</text><div class=\"product-price\"><text class=\"current\">¥88</text></div><div class=\"product-actions\"><div class=\"action-row\"><div class=\"action-btn cart\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><circle cx='9' cy='20' r='1.5'/><circle cx='18' cy='20' r='1.5'/><path d='M2 3h3l2.4 11.2a2 2 0 002 1.6h8.4a2 2 0 002-1.6L21 7H6'/></svg>\" alt=\"\"><text>加入购物车</text></div><div class=\"action-btn buy\"><img class=\"action-icon\" src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2'><path d='M4 8h16l-1 13H5L4 8z'/><path d='M8 8V6a4 4 0 018 0v2'/></svg>\" alt=\"\"><text>立即购买</text></div></div></div></div></div></div></div>", "note": "受基础配置「热门推荐」开关影响"}, {"id": "tryon", "t": "tryon", "name": "AI 试戴推广", "html": "<div class=\"section\"><div class=\"tryon-banner\"><view class=\"tryon-ic\"><view class=\"ic-spark\"></view></view>\n  <view class=\"tryon-content\"><text class=\"tryon-tag\">✨ AI 技术</text><text class=\"tryon-title\">不用到店，也能试戴</text>\n  <text class=\"tryon-desc\">上传一张自拍，AI 即时为你匹配镜框效果</text>\n  <view class=\"tryon-float\"><text>📱</text><text>已为 3,280+ 位顾客推荐镜框</text></view></view>\n  <view class=\"tryon-btn\">立即体验 AI 试戴</view></div></div>", "note": "开启 AI 试戴时显示"}, {"id": "features", "t": "features", "name": "服务特点", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">为什么选择 LensCabin</text>\n  <text class=\"section-subtitle\">我们让配镜变得更简单、更安心</text></view></view>\n<div class=\"features-grid\"><div class=\"feature-card\"><text class=\"feature-icon\">🔍</text><text class=\"feature-title\">专业验光合作</text><text class=\"feature-desc\">与全国200+家专业验光机构合作</text></div><div class=\"feature-card\"><text class=\"feature-icon\">🚚</text><text class=\"feature-title\">免费配送</text><text class=\"feature-desc\">全场免运费，镜架+镜片套餐不满意就退</text></div><div class=\"feature-card\"><text class=\"feature-icon\">🛡️</text><text class=\"feature-title\">正品保障</text><text class=\"feature-desc\">品牌直供正品，附赠终身质保</text></div></div></div>", "note": ""}, {"id": "reviews", "t": "reviews", "name": "顾客说", "html": "<div class=\"section\"><view class=\"section-header\"><view><text class=\"section-title\">顾客说</text>\n  <text class=\"section-subtitle\">来自真实顾客的真实评价</text></view></view>\n<div class=\"reviews-scroll\"><div class=\"reviews-inner\"><div class=\"review-card\"><text class=\"review-stars\">★★★★★</text><text class=\"review-text\">AI试戴功能太方便了！试了好几款最后选了个完全没想到的风格，收到实物比预览效果还要好。</text><view class=\"review-author\"><view class=\"review-avatar\">陈</view><view><text class=\"review-name\">陈小雅</text><text class=\"review-meta\">Classic Round</text></view></view></div><div class=\"review-card\"><text class=\"review-stars\">★★★★★</text><text class=\"review-text\">第二次在LensCabin买了，品质一如既往的好。这次选了蓝光防护镜，办公一整天眼睛舒服多了。</text><view class=\"review-author\"><view class=\"review-avatar\">张</view><view><text class=\"review-name\">张明远</text><text class=\"review-meta\">Blue Light Shield</text></view></view></div><div class=\"review-card\"><text class=\"review-stars\">★★★★★</text><text class=\"review-text\">从下单到收到货不到48小时，包装非常精美，还有手写感谢卡。这个体验比线下配镜还要好。</text><view class=\"review-author\"><view class=\"review-avatar\">李</view><view><text class=\"review-name\">李安妮</text><text class=\"review-meta\">Aviator Sunglasses</text></view></view></div></div></div></div>", "note": ""}];
+  var MP = { blocks: [], sel: null, img: null, dirty: false, saves: [], orig: ORIG };
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function $(id){return document.getElementById(id);}
+  function clone(a){return JSON.parse(JSON.stringify(a));}
+  function status(t,k){var e=$('mpStatus');e.className='st-status '+(k||'ok');e.innerHTML='<i class="fas fa-'+(k==='busy'?'spinner fa-spin':k==='err'?'exclamation-circle':'check-circle')+'"></i> '+esc(t);}
+  function setDirty(v){MP.dirty=!!v;var e=$('mpDirty');e.classList.toggle('ok',!v);e.textContent=v?'有未保存改动':'已与当前首页一致';}
+  function imgsOf(html){
+    var out=[], re=/<img\b[^>]*\bsrc="([^"]*)"[^>]*>/gi, m;
+    while((m=re.exec(html))!==null){ if(/^https?:\/\//i.test(m[1])||m[1].charAt(0)==='/') out.push(m[1]); }
+    return out;
+  }
+  function renderIframe(){
+    var parts=[], b, html;
+    for(var i=0;i<MP.blocks.length;i++){
+      b=MP.blocks[i]; if(b.hidden) continue;
+      html=b.html; var k=0;
+      html=html.replace(/<img\b[^>]*>/gi, function(tag){
+        if(/src="data:/.test(tag)) return tag;
+        var idx=k++;
+        var on=(MP.sel===b.id&&MP.img===idx?' mp-sel':'');
+        if(/class="([^"]*)"/.test(tag)) tag=tag.replace(/class="([^"]*)"/, 'class="$1 mp-pickable'+on+'"');
+        else tag=tag.replace(/^<img/, '<img class="mp-pickable'+on+'"');
+        return tag.replace(/^<img/, '<img data-mp-sec="'+esc(b.id)+'" data-mp-idx="'+idx+'"');
+      });
+      parts.push('<div class="mp-sec" data-mp-sec="'+esc(b.id)+'">'+html+'</div>');
+    }
+    var doc='<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+MP_CSS+'</style></head><body><div class="page">'+parts.join('')+'<div class="bottom-space"></div></div><script>(function(){document.addEventListener("click",function(e){var t=e.target.closest("img.mp-pickable");if(!t)return;document.querySelectorAll("img.mp-sel").forEach(function(x){x.classList.remove("mp-sel")});t.classList.add("mp-sel");parent.postMessage({__mp:"pickimg",sec:t.getAttribute("data-mp-sec"),idx:Number(t.getAttribute("data-mp-idx")),src:t.getAttribute("src")},"*");});})();<\/script></body></html>';
+    $('mpFrame').srcdoc=doc;
+    $('mpFrame').style.height='900px';
+    setTimeout(function(){try{var d=$('mpFrame').contentDocument;if(d&&d.body)$('mpFrame').style.height=Math.max(680,Math.ceil(d.body.scrollHeight))+'px';}catch(e){}},120);
+  }
+  function renderSide(){
+    $('mpSecCount').textContent='· '+MP.blocks.length+' 块';
+    var h='';
+    for(var i=0;i<MP.blocks.length;i++){
+      var b=MP.blocks[i], n=imgsOf(b.html).length;
+      h+='<div class="stb-side-item'+(b.hidden?' off':'')+(MP.sel===b.id?' sel':'')+'" data-id="'+esc(b.id)+'">'
+       +'<span class="no">'+(i+1)+'</span><span class="nm" title="'+esc(b.name)+'">'+esc(b.name)+'</span>'
+       +'<button type="button" data-act="up" title="上移" aria-label="上移"'+(i===0?' disabled':'')+'>↑</button>'
+       +'<button type="button" data-act="down" title="下移" aria-label="下移"'+(i===MP.blocks.length-1?' disabled':'')+'>↓</button>'
+       +'<button type="button" data-act="img" title="更换图片" aria-label="更换图片">图</button>'
+       +'<button type="button" data-act="hide" title="'+(b.hidden?'显示':'隐藏')+'" aria-label="'+(b.hidden?'显示':'隐藏')+'">'+(b.hidden?'隐':'显')+'</button></div>';
+    }
+    $('mpSideList').innerHTML=h;
+    $('mpSideList').querySelectorAll('.stb-side-item').forEach(function(row){
+      var id=row.getAttribute('data-id'), idx=-1;
+      for(var j=0;j<MP.blocks.length;j++) if(MP.blocks[j].id===id) idx=j;
+      if(idx<0)return;
+      row.querySelectorAll('button').forEach(function(btn){
+        btn.addEventListener('click',function(e){
+          e.stopPropagation(); var act=btn.getAttribute('data-act');
+          if(act==='up'&&idx>0){var t=MP.blocks[idx-1];MP.blocks[idx-1]=MP.blocks[idx];MP.blocks[idx]=t;setDirty(true);status('已上移「'+MP.blocks[idx].name+'」','ok');}
+          else if(act==='down'&&idx<MP.blocks.length-1){var t=MP.blocks[idx+1];MP.blocks[idx+1]=MP.blocks[idx];MP.blocks[idx]=t;setDirty(true);status('已下移「'+MP.blocks[idx].name+'」','ok');}
+          else if(act==='hide'){MP.blocks[idx].hidden=!MP.blocks[idx].hidden;setDirty(true);status((MP.blocks[idx].hidden?'已隐藏':'已显示')+'「'+MP.blocks[idx].name+'」','ok');}
+          else if(act==='img'){MP.sel=id;MP.img=0;status('已选中「'+MP.blocks[idx].name+'」里的图片，可在右侧更换','ok');}
+          renderSide();renderImgPanel();renderIframe();
+        });
+      });
+      row.addEventListener('click',function(){MP.sel=id;MP.img=0;renderSide();renderImgPanel();renderIframe();});
+      row.draggable=true;
+      row.addEventListener('dragstart',function(e){e.dataTransfer.setData('text/mp-id',id);e.dataTransfer.effectAllowed='move';});
+      row.addEventListener('dragover',function(e){e.preventDefault();row.classList.add('dragover');});
+      row.addEventListener('dragleave',function(){row.classList.remove('dragover');});
+      row.addEventListener('drop',function(e){
+        e.preventDefault();row.classList.remove('dragover');
+        var from=e.dataTransfer.getData('text/mp-id'); if(!from||from===id)return;
+        var a=-1,b=-1;for(var k=0;k<MP.blocks.length;k++){if(MP.blocks[k].id===from)a=k;if(MP.blocks[k].id===id)b=k;}
+        if(a<0||b<0)return;var x=MP.blocks.splice(a,1)[0];MP.blocks.splice(b,0,x);setDirty(true);
+        status('已拖动「'+x.name+'」到第 '+(b+1)+' 位','ok');renderSide();renderImgPanel();renderIframe();
+      });
+    });
+  }
+  function setImgSrc(html, idx, val){
+    var count=-1;
+    return html.replace(/(<img\b[^>]*\bsrc=")([^"]*)("[^>]*>)/gi, function(all,a,old,c){
+      if(/^data:/i.test(old)) return all;
+      count++;
+      if(count===idx){
+        if(MP.sel==='hero'&&idx===0){
+          // 主视觉画布与轮播首图同步
+          return a+val+c;
+        }
+        return a+val+c;
+      }
+      return all;
+    });
+  }
+  function curBlock(){for(var i=0;i<MP.blocks.length;i++)if(MP.blocks[i].id===MP.sel)return MP.blocks[i];return null;}
+  function curSrc(b,idx){var a=imgsOf(b.html);return a[idx]||'';}
+  function applyImg(val,label){
+    var b=curBlock();if(!b||MP.img==null)return;
+    b.html=setImgSrc(b.html,MP.img,val);
+    setDirty(true);status('已把「'+b.name+'」的这张图换成 '+val+'（尚未保存）','ok');
+    renderSide();renderImgPanel();renderIframe();
+  }
+  function renderImgPanel(){
+    var box=$('mpImgBox'), b=curBlock();
+    if(!b){box.innerHTML='<div class="stb-img-panel"><div class="stb-img-ph"><b>点画布里的图片</b><br>或点区块行的「图」，就能在这里更换图片。</div></div>';return;}
+    var list=imgsOf(b.html);
+    if(!list.length){
+      box.innerHTML='<div class="stb-img-panel"><div class="stb-img-h"><i class="fas fa-image"></i> '+esc(b.name)+'<span>纯文字/组件</span></div><div class="stb-img-ph">这个区块没有可替换的图片，可调整顺序或隐藏。</div></div>';return;
+    }
+    if(MP.img==null||MP.img>=list.length)MP.img=0;
+    var cur=list[MP.img];
+    var cells=list.map(function(u,i){
+      return '<div class="stb-img-cell'+(i===MP.img?' on':'')+'" data-img-i="'+i+'" title="'+esc(u)+'"><img src="'+esc(u)+'" alt=""><span>图 '+(i+1)+'</span></div>';
+    }).join('');
+    var orig=imgsOf(MP.orig.filter(function(x){return x.id===b.id;})[0]?MP.orig.filter(function(x){return x.id===b.id;})[0].html:[])[MP.img]||'';
+    box.innerHTML='<div class="stb-img-panel"><div class="stb-img-h"><i class="fas fa-image"></i> 图片更换<span>'+esc(b.name)+' · '+(MP.img+1)+'/'+list.length+'</span></div>'
+      +'<div class="stb-img-cur"><div class="stb-img-thumb"><img src="'+esc(cur)+'" alt=""></div><div class="stb-img-url">'+esc(cur)+'</div></div>'
+      +'<div class="stb-img-list">'+cells+'</div>'
+      +'<input class="stb-img-inp" id="mpImgUrl" type="text" value="'+esc(cur)+'" placeholder="https://...">'
+      +'<div class="stb-img-ops"><button type="button" class="stb-img-btn primary" id="mpApplyUrl">应用地址</button>'
+      +'<button type="button" class="stb-img-btn" id="mpPickMedia">从图片空间选</button>'
+      +'<button type="button" class="stb-img-btn" id="mpUpload">上传新图</button>'
+      +(orig&&orig!==cur?'<button type="button" class="stb-img-btn" id="mpRestore">恢复原图</button>':'')+'</div></div>';
+    box.querySelectorAll('.stb-img-cell').forEach(function(c){
+      c.addEventListener('click',function(){MP.img=Number(c.getAttribute('data-img-i'));renderImgPanel();renderIframe();});
+    });
+    $('mpApplyUrl').addEventListener('click',function(){var v=$('mpImgUrl').value.trim();if(!/^https?:\/\//i.test(v)){status('请填写 https:// 开头的图片地址','err');return;}applyImg(v);});
+    $('mpPickMedia').addEventListener('click',openPicker);
+    $('mpUpload').addEventListener('click',function(){var f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=function(){if(f.files&&f.files[0])applyImg(URL.createObjectURL(f.files[0]));};f.click();});
+    if($('mpRestore'))$('mpRestore').addEventListener('click',function(){applyImg(orig);});
+  }
+  function openPicker(){
+    var host=$('mpPickerHost');
+    host.innerHTML='<div class="stb-picker-mask" id="mpPickerMask"><div class="stb-picker" role="dialog" aria-modal="true" aria-label="从图片空间选择">'
+      +'<div class="stb-picker-h"><i class="fas fa-images"></i> 从图片空间选图 <button type="button" class="stb-img-btn" id="mpPickerClose">关闭</button></div>'
+      +'<div class="stb-picker-b" id="mpPickerBody">'+MEDIA.map(function(m,i){return '<div class="stb-picker-i" data-i="'+i+'"><img src="'+esc(m[1])+'" alt=""><span>'+esc(m[0])+'</span></div>';}).join('')+'</div>'
+      +'<div class="stb-picker-f">预览环境使用图片空间 mock 素材；合并后走 /merchant/media/api/list 真实接口。</div></div></div>';
+    $('mpPickerClose').addEventListener('click',function(){host.innerHTML='';});
+    $('mpPickerMask').addEventListener('click',function(e){if(e.target===$('mpPickerMask'))host.innerHTML='';});
+    $('mpPickerBody').querySelectorAll('.stb-picker-i').forEach(function(c){
+      c.addEventListener('click',function(){var u=MEDIA[Number(c.getAttribute('data-i'))][1];host.innerHTML='';applyImg(u,'media');});
+    });
+  }
+  function save(){
+    var payload={blocks:MP.blocks.map(function(b,i){return {id:b.id,t:b.t,name:b.name,sort:i,hidden:!!b.hidden,images:imgsOf(b.html),html:b.html};})};
+    $('mpStatus').innerHTML='<i class="fas fa-spinner fa-spin"></i> 正在保存…';
+    MP.saves.push(JSON.stringify(payload));
+    window.__MP_SAVES=MP.saves;window.__MP_PAYLOAD=payload;
+    setTimeout(function(){setDirty(false);status('已保存并生效（预览环境不写数据库）· '+MP.blocks.filter(function(b){return !b.hidden;}).length+' 个区块显示','ok');},180);
+  }
+  function load(){MP.blocks=clone(ORIG);MP.sel=null;MP.img=null;setDirty(false);renderSide();renderImgPanel();renderIframe();status('已读取当前小程序首页 · 共 '+MP.blocks.length+' 个真实区块','ok');}
+  window.addEventListener('message',function(e){
+    var d=e.data;if(!d||d.__mp!=='pickimg')return;
+    MP.sel=d.sec;MP.img=d.idx;
+    var b=curBlock();status('已选中「'+(b?b.name:d.sec)+'」里的图片，可在右侧更换','ok');
+    renderSide();renderImgPanel();renderIframe();
+  });
+  $('mpSave').addEventListener('click',save);$('mpSave2').addEventListener('click',save);
+  $('mpReload').addEventListener('click',load);
+  $('mpReset').addEventListener('click',function(){load();status('已放弃改动，恢复当前线上首页','ok');});
+  $('mpSource').addEventListener('click',function(){var p=$('mpSourceBox');p.hidden=!p.hidden;p.textContent=JSON.stringify(window.__MP_PAYLOAD||{blocks:MP.blocks.map(function(b,i){return {id:b.id,t:b.t,sort:i,hidden:!!b.hidden,images:imgsOf(b.html)};})},null,2);});
+  window.__MP={get blocks(){return MP.blocks;},get sel(){return MP.sel;},get img(){return MP.img;},get dirty(){return MP.dirty;},get saves(){return MP.saves;},load:load};
+  load();
+})();
+</script>
+</body></html>

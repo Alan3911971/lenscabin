@@ -258,16 +258,35 @@ public class MerchantDecorationController {
     private ArrayNode sanitizeBlocks(JsonNode src) {
         ArrayNode out = objectMapper.createArrayNode();
         if (src == null || !src.isArray()) return out;
-        java.util.Set<String> allow = java.util.Set.of("banner", "imageAd", "title", "notice", "products",
-                "flashSale", "category", "brands", "features", "reviews");
+        // 10 类组件库类型 + 小程序首页详情拖拽的 7 类真实区块（LC-MP-HOME-DETAIL-1225）
+        java.util.Set<String> allow = new java.util.HashSet<>(java.util.Arrays.asList(
+                "banner", "imageAd", "title", "notice", "products",
+                "flashSale", "category", "brands", "features", "reviews",
+                "entryStore", "activityBanner", "search", "hero", "stats", "categories", "tryon"));
         for (int i = 0; i < Math.min(src.size(), 30); i++) {
             JsonNode n = src.get(i);
             if (n == null || !n.isObject()) continue;
             String type = n.path("t").asText("");
             if (!allow.contains(type)) continue;
             ObjectNode o = out.addObject();
-            o.put("id", n.path("id").isNumber() ? Math.max(1, Math.min(100000, n.path("id").asInt(i + 1))) : i + 1);
+            if (n.path("id").isTextual()) {
+                o.put("id", clip(n.path("id").asText(""), 40));
+            } else {
+                o.put("id", Math.max(1, Math.min(100000, n.path("id").asInt(i + 1))));
+            }
             o.put("t", type);
+            copyText(n, o, "name", 60);
+            if (n.has("hidden")) o.put("hidden", n.path("hidden").asBoolean(false));
+            if (n.has("sort")) o.put("sort", Math.max(0, Math.min(100, n.path("sort").asInt(i))));
+            if (n.has("html")) o.put("html", clip(safeHtml(n.path("html").asText("")), 65536));
+            JsonNode imgs = n.get("images");
+            if (imgs != null && imgs.isArray()) {
+                ArrayNode ia = o.putArray("images");
+                for (int j = 0; j < Math.min(imgs.size(), 30); j++) {
+                    JsonNode u = imgs.get(j);
+                    if (u != null && u.isTextual()) ia.add(clip(u.asText(), 500));
+                }
+            }
             copyText(n, o, "tag", 60);
             copyText(n, o, "title", 120);
             copyText(n, o, "desc", 300);
@@ -298,6 +317,15 @@ public class MerchantDecorationController {
             }
         }
         return out;
+    }
+
+    /** 详情区块 HTML 基础消毒：去 script 与内联事件属性（后台编辑模板仅用于渲染与图片替换） */
+    private String safeHtml(String html) {
+        if (html == null || html.isEmpty()) return "";
+        String t = html.replaceAll("(?is)<script[^>]*>.*?</script>", "")
+                .replaceAll("(?is)<script[^>]*/?>", "")
+                .replaceAll("(?i)\\son[a-z]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", "");
+        return t;
     }
 
     private void copyText(JsonNode from, ObjectNode to, String key, int max) {
