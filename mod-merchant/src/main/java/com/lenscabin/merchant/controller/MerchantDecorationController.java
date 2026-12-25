@@ -312,6 +312,8 @@ public class MerchantDecorationController {
                         copyText(it, io, "n", 120);
                         copyText(it, io, "p", 40);
                         copyText(it, io, "u", 80);
+                        /* 分类数量（如「246 款」）：小程序首页 categories 区块按 c 渲染（LC-MP-FIELD-1225） */
+                        copyText(it, io, "c", 40);
                     }
                 }
             }
