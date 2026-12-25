@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-25 10:10",
+  "updated_at": "2026-12-25 10:45",
   "hermes_wake": true,
   "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4541,7 +4541,32 @@
       "next_step": "用户去 mp 后台把 1.0.110 提审发布；在商家后台拖拽装修并点「启用」后顾客端首页即时生效。",
       "notes": [
         "[2026-12-25 10:09] 审批：批准人=主理人，理由=本次上线；备份见 /opt/lenscabin/backup/（含 lenscabin.com.conf.bak-20261225-100824）。",
-        "[2026-12-25 10:09] 坑 2026-12-25-04/05：deploy_api.sh 不认 /tmp 的 jar.new（HEALTH_OK 假成功）；APPROVED=1 不覆盖高峰禁止时段；工具链迁至 C:/Users/Alan-su/devtools，SSH 别名 tycloud。"
+        "[2026-12-25 10:09] 坑 2026-12-25-04/05：deploy_api.sh 不认 /tmp 的 jar.new（HEALTH_OK 假成功）；APPROVED=1 不覆盖高峰禁止时段；工具链迁至 C:/Users/Alan-su/devtools，SSH 别名 tycloud。",
+        "[2026-12-25 10:45] 回归修复：DECOR_JS 正则转义致线上拖拽/点图失效，见 LC-DEPLOY-FIX-1225-DECORJS。"
+      ]
+    },
+    {
+      "id": "LC-DEPLOY-FIX-1225-DECORJS",
+      "title": "修复线上后台拖拽/点图失效（DECOR_JS 正则转义吞一层）",
+      "status": "done",
+      "priority": "P0",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-25",
+      "updated": "2026-12-25 10:45",
+      "progress": "100",
+      "tags": [
+        "线上回归修复",
+        "DECOR_JS",
+        "srcdoc",
+        "CDP复验",
+        "已上线",
+        "2026-12-25"
+      ],
+      "summary": "用户报「线上后台拖拽/点图没反应」。CDP 真实打开 /merchant/shop-templates 定位 about:srcdoc SyntaxError: Invalid regular expression: /^(https?:/: Unterminated group，iframe 内 .stb-grip=0 → 装修层 IIFE 整体失效。根因是 DECOR_JS 字符串数组里 usable() 的 `\\/` 被字符串求值吞成 `/`（静态预览已修、合并源码漏搬）。改为不含 `\\/` 的等价判断；门禁 ALLOW_PEAK=1 APPROVED=1 绿灯后重编译部署 merchant c00c8ba51361a743。线上 CDP 复验：0 异常、.stb-grip=13、点画布图侧栏出 8 张可选并回传 pickimg、侧栏 ↑ 排序生效且 dirty=有未保存改动。",
+      "next_step": "用户可直接在 https://lenscabin.com/merchant/shop-templates 使用拖拽/隐藏/点图换图；保存后如需顾客端生效点「启用模板」。小程序 1.0.110 仍待 mp 提审。",
+      "notes": [
+        "[2026-12-25 10:45] 备份 /opt/lenscabin/backup/mod-merchant.jar.bak-20261225-104157-pre-decorjs-fix；旧 ea4b3224… → 新 c00c8ba51361a743。",
+        "[2026-12-25 10:45] 坑 2026-12-25-06：页面 200/14 区块/「已读取当前线上首页」全是假成功，真判据=iframe 内 .stb-grip>0 且无 about:srcdoc 异常。"
       ]
     }
   ]
