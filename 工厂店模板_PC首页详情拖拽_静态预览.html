@@ -252,10 +252,14 @@
     .stb-img-ph b { color: var(--text-2); }
     .stb-img-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
     .stb-img-h span { margin-left: auto; font-weight: 500; color: var(--text-3); font-size: 11px; }
-    .stb-img-cur { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+    .stb-img-cur { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; padding: 7px; border: 1px dashed var(--border); border-radius: 9px; cursor: pointer; transition: border-color .15s, background .15s; }
+    .stb-img-cur:hover { border-color: var(--st-a); background: var(--st-a-soft); }
+    .stb-img-cur:focus-visible { outline: 2px solid var(--st-a); outline-offset: 1px; }
     .stb-img-thumb { width: 96px; height: 68px; border: 1px solid var(--border); border-radius: 7px; background: #fff; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; }
     .stb-img-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .stb-img-url { font-size: 10.5px; color: var(--text-3); line-height: 1.5; word-break: break-all; flex: 1; min-width: 0; }
+    .stb-img-cur-hint { display: block; margin-top: 5px; color: var(--st-a-text); font-size: 10.5px; font-weight: 600; }
+
     .stb-img-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 9px; max-height: 156px; overflow-y: auto; }
     .stb-img-cell { border: 1px solid var(--border); border-radius: 7px; background: #fff; padding: 3px; cursor: pointer; text-align: center; }
     .stb-img-cell:hover { border-color: var(--st-a); }
@@ -278,7 +282,8 @@
     .stb-picker-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 2147482000; display: flex; align-items: center; justify-content: center; padding: 20px; }
     .stb-picker { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: min(680px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.28); }
     .stb-picker-h { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text); }
-    .stb-picker-h button { margin-left: auto; }
+    .stb-picker-h .stb-img-btn { margin-left: auto; }
+    .stb-picker-h button:last-child { margin-left: 8px; }
     .stb-picker-b { padding: 14px 16px; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
     .stb-picker-i { border: 1px solid var(--border); border-radius: 9px; overflow: hidden; cursor: pointer; background: #fff; }
     .stb-picker-i:hover { border-color: var(--st-a); }
@@ -1206,8 +1211,10 @@
     });
     h += '</div>';
     if (ST.imgPick) {
-      h += '<div class="stb-img-cur"><div class="stb-img-thumb"><img src="' + esc(ST.imgPick.src) + '" alt="" onerror="this.parentNode.innerHTML=\'<span style=\\\'font-size:10px;color:#9a9a9a\\\'>无预览</span>\'"></div>'
-        + '<div class="stb-img-url">当前地址<br>' + esc(ST.imgPick.src) + '</div></div>'
+      h += '<div class="stb-img-cur" id="stbImgCur" role="button" tabindex="0" title="点这里从图片空间选图或上传新图"><div class="stb-img-thumb"><img src="' + esc(ST.imgPick.src) + '" alt="" onerror="this.parentNode.innerHTML=\'<span style=\\\'font-size:10px;color:#9a9a9a\\\'>无预览</span>\'"></div>'
+        + '<div class="stb-img-url">当前地址<br>' + esc(ST.imgPick.src)
+        + '<span class="stb-img-cur-hint"><i class="fas fa-images"></i> 点这里选图 / 上传</span></div></div>'
+
         + '<input class="stb-img-inp" id="stbImgUrl" type="text" value="' + esc(ST.imgPick.src) + '" placeholder="粘贴图片地址">'
         + '<div class="stb-img-ops">'
         + '<button type="button" class="stb-img-btn primary" data-op="apply"><i class="fas fa-check"></i> 应用地址</button>'
@@ -1234,33 +1241,50 @@
         else if (op === 'restore') restoreImage();
       });
     });
+    var cur = el('stbImgCur');
+    if (cur) {
+      cur.addEventListener('click', openImgPicker);
+      cur.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openImgPicker(); }
+      });
+    }
     var f = el('stbImgFile');
-    if (f) f.addEventListener('change', function () {
-      if (!f.files || !f.files[0]) return;
-      var fd = new FormData(); fd.append('file', f.files[0]);
-      setStatus('正在上传图片…', 'busy');
-      fetch('/merchant/media/upload', { method: 'POST', body: fd, credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          var url = (d && (d.url || (d.urls && d.urls[0]))) || '';
-          if (!url) throw new Error(d.message || '上传未返回图片地址');
-          applyImage(url);
-        })
-        .catch(function (e) { setStatus(e.message || '上传失败', 'err'); });
-    });
+    if (f) f.addEventListener('change', function () { uploadStbImg(f.files && f.files[0]); f.value = ''; });
   }
+  function uploadStbImg(file) {
+    if (!file) return;
+    var fd = new FormData(); fd.append('file', file);
+    setStatus('正在上传图片…', 'busy');
+    fetch('/merchant/media/upload', { method: 'POST', body: fd, credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var url = (d && (d.url || (d.urls && d.urls[0]))) || '';
+        if (!url) throw new Error(d.message || '上传未返回图片地址');
+        closeImgPicker();
+        applyImage(url);
+        setStatus('图片已上传并替换', 'ok');
+      })
+      .catch(function (e) { setStatus(e.message || '上传失败', 'err'); });
+  }
+
   /* 图片空间选图浮层：复用 /merchant/media/api/list，不改动图片空间页本身 */
   function openImgPicker() {
     var host = el('stbPickerHost');
     if (!host) return;
     host.innerHTML = '<div class="stb-picker-mask" id="stbPickerMask"><div class="stb-picker" role="dialog" aria-label="从图片空间选图">'
-      + '<div class="stb-picker-h"><i class="fas fa-images"></i> 从图片空间选图'
+      + '<div class="stb-picker-h"><i class="fas fa-images"></i> 选择 / 上传图片'
+      + '<button type="button" class="stb-img-btn primary" id="stbPickerUpload"><i class="fas fa-cloud-arrow-up"></i> 上传新图</button>'
       + '<button type="button" class="st-btn sm" id="stbPickerClose">关闭</button></div>'
       + '<div class="stb-picker-b" id="stbPickerBody"><div class="stb-img-ph">正在读取素材…</div></div>'
-      + '<div class="stb-picker-f">点任意一张图片，即可替换当前选中的画布图片；素材来自「图片空间」。</div></div></div>';
+      + '<div class="stb-picker-f">点任意一张图片替换当前画布图片，或点右上「上传新图」直接选本地文件上传。</div></div></div>'
+      + '<input type="file" id="stbPickerFile" accept="image/*" style="display:none">';
     el('stbPickerClose').addEventListener('click', closeImgPicker);
     el('stbPickerMask').addEventListener('click', function (e) { if (e.target === el('stbPickerMask')) closeImgPicker(); });
+    var pf = el('stbPickerFile');
+    el('stbPickerUpload').addEventListener('click', function () { if (pf) pf.click(); });
+    if (pf) pf.addEventListener('change', function () { uploadStbImg(pf.files && pf.files[0]); pf.value = ''; });
+
     api('/merchant/media/api/list').then(function (d) {
       var arr = (d && Array.isArray(d.media)) ? d.media : [];
       var pics = arr.filter(function (m) { return usableImgSrc(m.url) && !/\.(mp4|webm|mov)$/i.test(String(m.url || '')); });
