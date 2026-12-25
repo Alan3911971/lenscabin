@@ -256,6 +256,11 @@
     .stb-img-btn:focus-visible { outline: 2px solid var(--st-a); outline-offset: 1px; }
     .stb-img-inp { width: 100%; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 11px; font-family: inherit; color: var(--text); margin-bottom: 6px; }
     .stb-img-inp:focus { outline: none; border-color: var(--st-a); }
+    /* ---- 侧栏：点画布文字 → 直接改文案 / 链接（LC-SHOP-TPL-TXT-1225 增量） ---- */
+    .stb-txt-panel { border-top: 1px solid var(--border); padding: 12px; background: var(--surface-2); }
+    .stb-txt-sub { font-size: 10.5px; color: var(--text-3); margin-bottom: 6px; }
+    .stb-txt-inp { width: 100%; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 11.5px; font-family: inherit; color: var(--text); margin-bottom: 6px; resize: vertical; background: #fff; }
+    .stb-txt-inp:focus { outline: none; border-color: var(--st-a); }
     .stb-side-item.sel { background: var(--st-a-soft); border-color: var(--st-a); }
     .stb-picker-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 2147482000; display: flex; align-items: center; justify-content: center; padding: 20px; }
     .stb-picker { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: min(680px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.28); }
@@ -1756,7 +1761,9 @@
     "    '[data-stb-id].stb-top{box-shadow:inset 0 5px 0 #0E7A6B}'+",
     "    '[data-stb-id].stb-bot{box-shadow:inset 0 -5px 0 #0E7A6B}'+",
     "    '[data-stb-id] img.stb-img-hover{outline:2px dashed rgba(14,122,107,.75);outline-offset:-2px;cursor:pointer}'+",
-    "    '[data-stb-id] img.stb-img-sel{outline:3px solid #0E7A6B;outline-offset:-2px;cursor:pointer}';",
+    "    '[data-stb-id] img.stb-img-sel{outline:3px solid #0E7A6B;outline-offset:-2px;cursor:pointer}'+",
+    "    '[data-stb-id] .stb-txt:hover{outline:1px dashed rgba(14,122,107,.55);outline-offset:1px;cursor:text}'+",
+    "    '[data-stb-id] .stb-txt-on{outline:2px solid #0E7A6B !important;outline-offset:2px;background:rgba(14,122,107,.07);cursor:text}';",
     "  var st=document.createElement('style'); st.textContent=CSS; document.head.appendChild(st);",
     "  function all(){return Array.prototype.slice.call(document.querySelectorAll('[data-stb-id]'));}",
     "  function height(){var ns=all(),last=ns[ns.length-1],h=document.documentElement.scrollHeight;",
@@ -1803,6 +1810,37 @@
     "      im.classList.add('stb-img-sel');",
     "      parent.postMessage({__stb:'pickimg',sec:Number(sec),src:src,ord:ord,alt:im.getAttribute('alt')||''},'*');",
     "    });",
+    "  });",
+    "  var TXT_SEL='h1,h2,h3,h4,h5,h6,p,span,a,button,li,strong,b,em,small,label';",
+    "  var txSeen={};",
+    "  Array.prototype.slice.call(document.querySelectorAll('[data-stb-id] '+TXT_SEL)).forEach(function(n){",
+    "    if(n.classList.contains('stb-grip')||n.querySelector('*'))return;",
+    "    var t=(n.textContent||'').trim();",
+    "    if(!t||t.length>300||!secOf(n))return;",
+    "    var sec=secOf(n), key=sec+'|'+t;",
+    "    txSeen[key]=(txSeen[key]||0)+1;",
+    "    var tid=sec+'-'+txSeen[key];",
+    "    var origHref=n.getAttribute('href')||'';",
+    "    n.setAttribute('data-stb-tid',tid);",
+    "    n.setAttribute('contenteditable','true');",
+    "    n.setAttribute('spellcheck','false');",
+    "    n.classList.add('stb-txt');",
+    "    if(n.tagName==='A')n.addEventListener('click',function(e){e.preventDefault();});",
+    "    n.addEventListener('focus',function(){",
+    "      n.setAttribute('data-stb-old',n.textContent||'');",
+    "      n.classList.add('stb-txt-on');",
+    "      parent.postMessage({__stb:'picktxt',sec:Number(sec),tid:tid,tag:n.tagName,text:n.textContent||'',href:n.getAttribute('href')||''},'*');",
+    "    });",
+    "    n.addEventListener('blur',function(){",
+    "      n.classList.remove('stb-txt-on');",
+    "      var old=n.getAttribute('data-stb-old')||'', now=n.textContent||'', h=n.getAttribute('href')||'';",
+    "      if(now!==old||h!==origHref){",
+    "        parent.postMessage({__stb:'edittxt',sec:Number(sec),tid:tid,tag:n.tagName,old:old,text:now,href:h,oldHref:origHref},'*');",
+    "        origHref=h;",
+    "      }",
+    "    });",
+    "    n.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();n.blur();}});",
+    "    n.addEventListener('paste',function(e){e.preventDefault();var t=(e.clipboardData||window.clipboardData).getData('text');document.execCommand('insertText',false,t);});",
     "  });",
     "  window.addEventListener('message',function(e){var d=e.data;if(!d||d.__stbSel!=='img')return;",
     "    imgs.forEach(function(x){x.classList.remove('stb-img-sel');});",
@@ -1871,6 +1909,10 @@
         reorderSecs(d.from, d.to, !!d.after);
       } else if (d.__stb === 'pickimg') {
         pickImage(d);
+      } else if (d.__stb === 'picktxt') {
+        pickText(d);
+      } else if (d.__stb === 'edittxt') {
+        applyTextEdit(d);
       }
     });
     window.addEventListener('resize', fitStage);
@@ -2076,6 +2118,122 @@
   }
   function closeImgPicker() { var h = el('stbPickerHost'); if (h) h.innerHTML = ''; }
 
+  /* ===== 点画布文字 → 直接改文案 / 链接（LC-SHOP-TPL-TXT-1225 增量） ===== */
+  function escTxt(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function unescTxt(s) {
+    return String(s == null ? '' : s).replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  }
+  function stripTags(s) { return String(s || '').replace(/<[^>]*>/g, ''); }
+  function pickText(d) {
+    var old = ST.txtPick;
+    var same = old && old.sec === Number(d.sec) && old.tid === d.tid;
+    ST.txtPick = {
+      sec: Number(d.sec), tid: d.tid, tag: d.tag || '', text: d.text || '', href: d.href || '',
+      originText: same ? old.originText : (d.text || ''),
+      originHref: same ? old.originHref : (d.href || '')
+    };
+    renderTxtPanel();
+  }
+  /* 按标签+原文精确定位，只替换文本内容，不动标签结构 */
+  function replaceTextIn(html, oldText, newText, tag, ord) {
+    var s = String(html || ''), tagL = String(tag || '').toLowerCase();
+    var target = String(oldText || '').trim(), rep = escTxt(newText);
+    if (tagL && /^[a-z][a-z0-9]*$/.test(tagL) && target) {
+      var re = new RegExp('(<' + tagL + '\\b[^>]*>)([\\s\\S]*?)(<\\/' + tagL + '\\s*>)', 'gi');
+      var m, hits = [];
+      while ((m = re.exec(s)) !== null) {
+        if (unescTxt(stripTags(m[2])).trim() === target) hits.push(m);
+      }
+      if (hits.length) {
+        var h = hits[Math.max(0, (Number(ord) || 1) - 1)] || hits[0];
+        return s.slice(0, h.index) + h[1] + rep + h[3] + s.slice(h.index + h[0].length);
+      }
+    }
+    var from = escTxt(oldText);
+    if (from && s.indexOf(from) >= 0) return s.replace(from, rep);
+    return s;
+  }
+  /* 只改 <a> 的 href，文案与其余属性不动 */
+  function replaceHrefIn(html, text, newHref) {
+    var s = String(html || ''), target = String(text || '').trim(), q = String(newHref || '').replace(/"/g, '&quot;');
+    var re = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, m;
+    while ((m = re.exec(s)) !== null) {
+      if (unescTxt(stripTags(m[2])).trim() !== target) continue;
+      var attrs = m[1];
+      if (/\bhref\s*=/i.test(attrs)) attrs = attrs.replace(/(\bhref\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '$1"' + q + '"');
+      else attrs += ' href="' + q + '"';
+      return s.slice(0, m.index) + '<a' + attrs + '>' + m[2] + '</a>' + s.slice(m.index + m[0].length);
+    }
+    return s;
+  }
+  function applyTextEdit(d) {
+    var p = ST.homeParts;
+    if (!p) return;
+    var i = secIdx(Number(d.sec));
+    if (i < 0) return;
+    var s = p.secs[i], ord = Number(String(d.tid || '').split('-').pop()) || 1, changed = false;
+    if (d.text !== d.old) {
+      s.renderHtml = replaceTextIn(s.renderHtml, d.old, d.text, d.tag, ord);
+      s.html = replaceTextIn(s.html, d.old, d.text, d.tag, ord);
+      changed = true;
+    }
+    if (String(d.tag || '').toUpperCase() === 'A' && d.href !== d.oldHref) {
+      s.renderHtml = replaceHrefIn(s.renderHtml, d.text, d.href);
+      s.html = replaceHrefIn(s.html, d.text, d.href);
+      changed = true;
+    }
+    if (!changed) return;
+    if (ST.txtPick && ST.txtPick.sec === Number(d.sec) && ST.txtPick.tid === d.tid) {
+      ST.txtPick.text = d.text;
+      ST.txtPick.href = d.href || '';
+    }
+    renderStage(); renderSide(); markDirty(true);
+    setStatus('已修改「' + s.name + '」的文案（尚未保存）', 'ok');
+  }
+  function applyTxtFromPanel(op) {
+    var pick = ST.txtPick, i = pick && secIdx(pick.sec);
+    if (!pick || i < 0 || !ST.homeParts) return;
+    var s = ST.homeParts.secs[i];
+    var textEl = el('stbTxtText'), hrefEl = el('stbTxtHref');
+    var newText = textEl ? textEl.value : pick.text;
+    var newHref = hrefEl ? hrefEl.value.trim() : pick.href;
+    if (op === 'reset') { newText = pick.originText; newHref = pick.originHref; }
+    if (op === 'href' && newHref && !/^(https?:\/\/|\/|#|mailto:|tel:)/i.test(newHref)) {
+      setStatus('链接请以 https://、/ 或 # 开头', 'err'); return;
+    }
+    applyTextEdit({ sec: pick.sec, tid: pick.tid, tag: pick.tag, old: pick.text, text: newText,
+      href: newHref, oldHref: pick.href });
+    setStatus('已修改「' + s.name + '」的' + (op === 'href' ? '链接' : op === 'reset' ? '原文案' : '文案') + '（尚未保存）', 'ok');
+  }
+  function renderTxtPanel() {
+    var box = el('stbTxtBox');
+    if (!box || !ST.homeParts) return;
+    var p = ST.txtPick;
+    if (!p || secIdx(p.sec) < 0) {
+      box.innerHTML = '<div class="stb-txt-panel"><div class="stb-img-h"><i class="fas fa-font"></i> 文字 / 链接编辑<span>未选中</span></div>'
+        + '<div class="stb-img-ph">点画布里的<b>标题、文案、按钮或链接</b>，可直接打字修改；也可在这里改文案和跳转地址。</div></div>';
+      return;
+    }
+    var sec = ST.homeParts.secs[secIdx(p.sec)] || {};
+    var isA = String(p.tag || '').toUpperCase() === 'A';
+    var h = '<div class="stb-txt-panel"><div class="stb-img-h"><i class="fas fa-font"></i> 文字 / 链接<span>' + esc(sec.name || '') + '</span></div>'
+      + '<div class="stb-txt-sub">' + esc(p.tag || '') + ' · 画布上也可直接点选打字</div>'
+      + '<textarea class="stb-txt-inp" id="stbTxtText" rows="2" placeholder="输入显示文字">' + esc(p.text || '') + '</textarea>';
+    if (isA) h += '<input class="stb-txt-inp" id="stbTxtHref" type="text" value="' + esc(p.href || '') + '" placeholder="跳转地址，如 /products.html">';
+    h += '<div class="stb-img-ops">'
+      + '<button type="button" class="stb-img-btn primary" data-top="apply"><i class="fas fa-check"></i> 应用文字</button>'
+      + (isA ? '<button type="button" class="stb-img-btn" data-top="href"><i class="fas fa-link"></i> 应用链接</button>' : '')
+      + '<button type="button" class="stb-img-btn" data-top="reset"><i class="fas fa-undo"></i> 恢复原文</button>'
+      + '</div></div>';
+    box.innerHTML = h;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-top]'), function (b) {
+      b.addEventListener('click', function () { applyTxtFromPanel(b.getAttribute('data-top')); });
+    });
+  }
+
   function renderSide() {
     var list = el('stbSideList'), cnt = el('stbSecCount');
     if (!list || !ST.homeParts) return;
@@ -2109,6 +2267,7 @@
       });
     });
     renderImgPanel();
+    renderTxtPanel();
   }
 
   function renderHomeDetail(t) {
@@ -2147,14 +2306,16 @@
     var body = el('stbBody');
     body.innerHTML = '<div class="stb-tip">这里显示的是<b>当前 PC 官网首页的真实样子</b>（原样渲染线上页面，不是示意图）。'
       + '鼠标移到任意区块上，拖动右上角 <b>⠿</b> 调整顺序；也可用右侧列表的 ↑ ↓ 排序、点「隐」暂时不显示。'
-      + '<b>点画布里任意图片</b>（或点区块行的「图」），就能在右侧「页面区块」里从图片空间选图更换。确认后点「保存首页模板」写回这套模板。</div>'
+      + '<b>点画布里任意图片</b>（或点区块行的「图」），就能在右侧「页面区块」里从图片空间选图更换；'
+      + '<b>点标题、文案、按钮或链接</b>可直接打字改内容，链接地址在右侧「文字 / 链接编辑」里改。确认后点「保存首页模板」写回这套模板。</div>'
       + '<div class="stb-editor">'
       + '<div class="stb-stage" id="stbStage"><div class="stb-stage-inner" id="stbStageInner">'
       + '<iframe class="stb-frame" id="stbFrame" title="当前 PC 官网首页 · 拖拽设计画布" sandbox="allow-same-origin allow-scripts"></iframe></div></div>'
       + '<aside class="stb-side"><div class="stb-side-h"><i class="fas fa-layer-group"></i> 页面区块<span id="stbSecCount"></span></div>'
       + '<div class="stb-side-list" id="stbSideList"></div>'
       + '<div class="stb-img-panel" id="stbImgBox"></div>'
-      + '<div class="stb-side-foot">↑ ↓ 改区块顺序；点图片或「图」在上方更换图片（可填地址、从图片空间选、上传）。隐藏的区块保存后不会出现在首页。</div></aside></div>'
+      + '<div id="stbTxtBox"></div>'
+      + '<div class="stb-side-foot">↑ ↓ 改区块顺序；点图片或「图」换图；点文字直接打字改文案、点链接在右侧改跳转地址。隐藏的区块保存后不会出现在首页。</div></aside></div>'
       + '<div class="stb-savebar">'
       + '<button type="button" class="st-btn primary" id="stbSave"><i class="fas fa-save"></i> 保存首页模板</button>'
       + '<button type="button" class="st-btn" id="stbReset"><i class="fas fa-undo"></i> 放弃改动</button>'
@@ -2177,7 +2338,7 @@
       ST.homeParts = splitHomeHtml(full.htmlContent);
       if (!ST.homeParts) { setStatus('首页模板结构无法解析，请用「源码预览」查看', 'err'); return; }
       ST.frameH = 900;
-      ST.imgPick = null; ST.imgSec = null; ST.imgOriginal = null;
+      ST.imgPick = null; ST.imgSec = null; ST.imgOriginal = null; ST.txtPick = null;
       renderStage(); renderSide(); renderImgPanel(); markDirty(false);
       setStatus('已读取当前线上首页 · 共 ' + ST.homeParts.secs.length + ' 个真实区块', 'ok');
     }).catch(function (e) { setStatus(e.message || '模板详情读取失败', 'err'); });
