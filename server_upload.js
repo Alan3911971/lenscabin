@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.109）
+// 服务器版 miniprogram-ci 上传（1.0.110）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -12,8 +12,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.109',
-  desc: '各门店小程序口径跟随进店门店：修售后退款单挂错店（原先写死平台店，改取订单所属门店），商品页装修与试戴参数也改为跟随扫码进店的门店，二级店不再显示旗舰店口径。',
+  version: '1.0.110',
+  desc: '首页装修支持 17 类真实区块（新增门店入口/活动横幅/搜索栏/主视觉轮播/数据统计/分类宫格/AI试戴），支持隐藏过滤与图片更换；与商家后台小程序首页详情拖拽同源。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

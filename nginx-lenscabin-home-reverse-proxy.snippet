@@ -1,12 +1,12 @@
 # LC-SHOP-TPL-RENDER-1223｜PC 顾客端动态反代式增量片段
 # 目标真源：/www/server/panel/vhost/nginx/lenscabin.com.conf（生产 nginx，改前先备份）
-# 放置位置：server_name lenscabin.com www.lenscabin.com 的 443 server 块内
-# 前提：该 server 已有 upstream lenscabin_api { server 127.0.0.1:8081; } 或等效 /api/ 反代
+# 放置位置：server_name lenscabin.com 的 443 server 块内（插入在 "location / {" 之前）
+# ★ 生产真源无 upstream lenscabin_api，/api/ 直连 127.0.0.1:8081，故此处同样直连
 # 生效条件：先部署 mod-site-api（含 StoreHomeHtmlApiController），再改 nginx，最后在商家后台启用 HOME 模板
 
-# 1) 只精确匹配首页 "/"，其余静态资源（/css /js /img /uploads /index.html 等）继续走 root，不受影响
+# 1) 只精确匹配首页 "/"，其余静态资源（/uploads /static/merchant /index.html 等）继续走 root，不受影响
 location = / {
-    proxy_pass http://lenscabin_api/api/v1/store/home-html;
+    proxy_pass http://127.0.0.1:8081/api/v1/store/home-html;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -18,6 +18,7 @@ location = / {
 
 # 2) 无 ACTIVE 首页模板 / 读库异常时，回退磁盘静态 index.html（零白屏）
 location @static_home {
+    root /www/wwwroot/lenscabin.com;
     try_files /index.html =404;
 }
 
