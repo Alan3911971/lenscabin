@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-26 12:55",
+  "updated_at": "2026-12-26 22:05",
   "hermes_wake": true,
-  "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
+  "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
     {
       "id": "LC-MERCHANT-YBG-V3-1209",
@@ -4735,6 +4735,33 @@
         "[2026-12-26 12:51] 线上 CDP 验收：侧栏出现「进销存」组 6 项、顶部「全部门店」、入库管理 4 行门店列均为「Demo门店-旗舰店」（storeNames 映射生效）、0 JS 异常；截图 Y:/_inv_overview_online.png。",
         "[2026-12-26 12:47] 坑 2026-12-26-03：菜单不可见与口径不符是两层独立缺陷；新增 menu-group 必须同步侧边栏色相测试的分组计数(10→11)与 CSS 色相规则，否则门禁 FAIL。",
         "[2026-12-26 12:51] 已知数据状态：lc_store_product 0 条、4 条入库单/2 条盘点单全在 store_id=1，故汇总表显示 0 家门店，现网数据无法区分全量/单店分支，代码路径由 badge + 静态口径确认。"
+      ]
+    },
+    {
+      "id": "LC-WO-BOARD-1226",
+      "title": "工单管理重设计：五阶段流水线 + 在制队列 + 逐工序报工",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-26",
+      "updated": "2026-12-26 22:05",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "工单管理",
+        "生产ERP",
+        "工序报工",
+        "2026-12-26"
+      ],
+      "summary": "用户「工单管理重新设计下」。核线上真源：指标卡全 0、列表「暂无工单」，旧页只有状态筛选 + 9 列表格；但 MerchantWorkOrder/MerchantErpService 已有 6 道标准工序、质检、报工、优先级/交期/来源，属有数据模型没入口。沿用生产管理同套视觉语言：列表改为指标卡 + 五阶段流水线（PENDING/RELEASED/IN_PROCESS/COMPLETED/CLOSED，CANCELLED 旁注）+ 在制工单队列（状态/优先级/关键词筛选、批量下达/完工/关闭、行内工序条、逾期标记）+ 右侧工序负荷/交期与质量异常/工单来源；详情页加 KPI 与 6 道工序逐条真实报工表单；新建表单修 notes 重名 bug；后端 workOrders 一次聚合全量统计并新增 POST /work-orders/batch-status（按 factoryId 校验归属），Repository 补批量工序查询消 N+1。",
+      "next_step": "工单表当前 0 条，队列为真实空态；建单后复验下达→报工→状态自动流转。GitHub 双推因 origin/main 与本地历史无关而阻塞，待用户决策。",
+      "notes": [
+        "[2026-12-26 18:07] APPROVED=1 ALLOW_PEAK=1 CHANGE_TYPE=java（窗口外 + 高峰均已授权），门禁全通过：tests=633 / bad=0 / new=0、金额断言 16/16、WARN×2。",
+        "[2026-12-26 18:28] DEPLOY_TS=20261226-182827；merchant e30dfa1796a552ebbb1ef34d8cda3ec0f0275e9710805e57b02046792e619318（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261226-162500。",
+        "[2026-12-26 18:30] 线上验收：/merchant/erp/work-orders、/create、/999999 均 200；五阶段流水线、在制队列、真实空态、工序负荷、交期异常、来源分布全部正确渲染，无截断无异常。",
+        "[2026-12-26 18:00] 新增 MerchantWorkOrderBoardTest 5 项断言，含真实 Thymeleaf/SpEL 引擎渲染三页并注入真实工单 + 6 道工序 + 质检记录，覆盖空库线上看不到的有数据场景。",
+        "[2026-12-26 22:00] 记账四件套 + 发版记录 docs/发版记录_20261226_工单管理重设计.md 落地；git 9513509，NAS 推送 546e334f..9513509e 成功（0 0）；GitHub origin/main 为无共同祖先的单提交快照，推 main 报 non-fast-forward，未擅自强推。"
       ]
     }
   ]
