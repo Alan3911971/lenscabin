@@ -23,13 +23,16 @@ public class MerchantStocktakeController {
     private final StocktakeRepository stocktakeRepo;
     private final StoreStaffRepository staffRepo;
     private final MerchantProductRepository productRepo;
+    private final com.lenscabin.merchant.config.MerchantStoreScope storeScope;
 
     public MerchantStocktakeController(StocktakeRepository stocktakeRepo,
                                         StoreStaffRepository staffRepo,
-                                        MerchantProductRepository productRepo) {
+                                        MerchantProductRepository productRepo,
+                                        com.lenscabin.merchant.config.MerchantStoreScope storeScope) {
         this.stocktakeRepo = stocktakeRepo;
         this.staffRepo = staffRepo;
         this.productRepo = productRepo;
+        this.storeScope = storeScope;
     }
 
     @GetMapping("")
@@ -38,7 +41,11 @@ public class MerchantStocktakeController {
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         // 指标卡口径：全量盘点单（按门店），在状态/关键字筛选之前先留住全量
-        List<Stocktake> allStocktakes = storeId != null ? stocktakeRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 2026-12-26（LC-INV-MENU-1226）：商家管理员看全部门店，门店只看本店
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        List<Stocktake> allStocktakes = scopeId != null
+                ? stocktakeRepo.findByStoreIdOrderByCreatedAtDesc(scopeId)
+                : stocktakeRepo.findAllByOrderByCreatedAtDesc();
         List<Stocktake> list = allStocktakes;
 
         if (status != null && !status.isEmpty()) {
@@ -55,6 +62,10 @@ public class MerchantStocktakeController {
         model.addAttribute("stocktakes", list);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 2026-12-26（LC-INV-MENU-1226）：商家视角显示门店列
+        model.addAttribute("viewAllStores", scopeId == null);
+        model.addAttribute("storeNames", storeScope.namesOf(
+                allStocktakes.stream().map(Stocktake::getStoreId).collect(Collectors.toList())));
         // 指标卡（2026-12-17 列表页标准块）：全量口径，不受下方筛选影响
         long draft = allStocktakes.stream().filter(s -> "DRAFT".equals(s.getStatus())).count();
         long doing = allStocktakes.stream().filter(s -> "IN_PROGRESS".equals(s.getStatus())).count();

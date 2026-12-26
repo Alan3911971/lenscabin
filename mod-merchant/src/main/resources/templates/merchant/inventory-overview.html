@@ -127,11 +127,42 @@
       </div>
     </div>
 
+    <!--/* 2026-12-26（LC-INV-MENU-1226）：商家视角按门店分列汇总，一眼看清每家店的货 */
+         门店视角（viewAllStores=false）不显示此块 —— 本店只有一家店，分列无意义。 */-->
+    <div class="card border-0 shadow-sm mb-3" th:if="${viewAllStores == true}">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0"><i class="fas fa-store me-2 text-primary"></i>各门店库存汇总</h6>
+        <span class="badge bg-primary" th:text="${#lists.size(storeRows)} + ' 家门店'">0 家门店</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr><th>门店</th><th>商品SKU</th><th>总库存</th><th>可用库存</th><th>库存金额</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="row : ${storeRows}">
+                <td>
+                  <a class="text-decoration-none" th:href="@{/merchant/inventory/inbounds(storeId=${row.storeId})}" th:text="${row.storeName}">门店</a>
+                </td>
+                <td th:text="${row.sku}">0</td>
+                <td th:text="${row.totalStock} + ' 件'">0 件</td>
+                <td th:text="${row.availableStock} + ' 件'">0 件</td>
+                <td th:text="'¥' + ${row.value}">¥0</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(storeRows)}"><td colspan="5" class="text-center text-muted py-4">暂无门店库存数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h6 class="mb-0"><i class="fas fa-warehouse me-2 text-primary"></i>仓库库存</h6>
         <div class="d-flex align-items-center gap-2">
-          <span class="badge bg-primary"><i class="fas fa-warehouse me-1"></i>当前门店仓库</span>
+          <span class="badge bg-primary" th:if="${viewAllStores == true}"><i class="fas fa-store me-1"></i>全部门店</span>
+          <span class="badge bg-primary" th:if="${viewAllStores != true}"><i class="fas fa-warehouse me-1"></i>当前门店仓库</span>
           <div class="input-group input-group-sm" style="width:250px">
             <span class="input-group-text"><i class="fas fa-search"></i></span>
             <input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="filterProducts(this.value)">
@@ -142,10 +173,11 @@
         <div class="table-responsive" style="max-height:500px;overflow-y:auto;">
           <table class="table table-hover admin-table mb-0">
             <thead class="sticky-top">
-              <tr><th>商品编码</th><th>商品名称</th><th>总库存</th><th>可用库存</th><th>锁定库存</th><th>安全库存</th><th>库存成本</th><th>状态</th><th>操作</th></tr>
+              <tr><th th:if="${viewAllStores == true}">门店</th><th>商品编码</th><th>商品名称</th><th>总库存</th><th>可用库存</th><th>锁定库存</th><th>安全库存</th><th>库存成本</th><th>状态</th><th>操作</th></tr>
             </thead>
             <tbody id="productsBody">
               <tr th:each="sp : ${products}">
+                <td th:if="${viewAllStores == true}" class="small" th:text="${storeNames[sp.storeId]} ?: ('门店 #' + ${sp.storeId})">门店</td>
                 <td class="small font-monospace" th:text="${sp.productCode} ?: '-'">-</td>
                 <td>
                   <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="text-decoration-none" th:text="${sp.productName} ?: '-'">-</a>
@@ -166,7 +198,7 @@
                   </a>
                 </td>
               </tr>
-              <tr th:if="${#lists.isEmpty(products)}"><td colspan="9" class="text-center text-muted py-4">暂无商品库存</td></tr>
+              <tr th:if="${#lists.isEmpty(products)}"><td th:colspan="${viewAllStores == true ? 10 : 9}" class="text-center text-muted py-4">暂无商品库存</td></tr>
             </tbody>
           </table>
         </div>

@@ -23,10 +23,14 @@ public class MerchantOutboundController {
 
     private final OutboundOrderRepository outboundRepo;
     private final StoreStaffRepository staffRepo;
+    private final com.lenscabin.merchant.config.MerchantStoreScope storeScope;
 
-    public MerchantOutboundController(OutboundOrderRepository outboundRepo, StoreStaffRepository staffRepo) {
+    public MerchantOutboundController(OutboundOrderRepository outboundRepo,
+                                      StoreStaffRepository staffRepo,
+                                      com.lenscabin.merchant.config.MerchantStoreScope storeScope) {
         this.outboundRepo = outboundRepo;
         this.staffRepo = staffRepo;
+        this.storeScope = storeScope;
     }
 
     @GetMapping("")
@@ -35,7 +39,11 @@ public class MerchantOutboundController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<OutboundOrder> all = storeId != null ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 2026-12-26（LC-INV-MENU-1226）：商家管理员看全部门店，门店只看本店
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        List<OutboundOrder> all = scopeId != null
+                ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(scopeId)
+                : outboundRepo.findAllByOrderByCreatedAtDesc();
         List<OutboundOrder> list = all;
 
         if (outboundType != null && !outboundType.isEmpty()) {
@@ -61,6 +69,10 @@ public class MerchantOutboundController {
         model.addAttribute("outboundType", outboundType);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 2026-12-26（LC-INV-MENU-1226）：商家视角显示门店列
+        model.addAttribute("viewAllStores", scopeId == null);
+        model.addAttribute("storeNames", storeScope.namesOf(
+                all.stream().map(OutboundOrder::getStoreId).collect(Collectors.toList())));
         model.addAttribute("stats", ListStats.of(
                 ListStats.stat("出库单总数", totalCount),
                 ListStats.stat("待审核", pendingCount, "warn"),

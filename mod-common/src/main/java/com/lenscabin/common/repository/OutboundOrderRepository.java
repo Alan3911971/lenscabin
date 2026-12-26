@@ -9,4 +9,7 @@ import java.util.List;
 public interface OutboundOrderRepository extends JpaRepository<OutboundOrder, Long> {
     List<OutboundOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<OutboundOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);
+
+    /** 2026-12-26（LC-INV-MENU-1226）：商家管理员视角要看全部门店的出库单 */
+    List<OutboundOrder> findAllByOrderByCreatedAtDesc();
 }

@@ -19,5 +19,11 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
      */
     List<StoreProduct> findByStoreIdAndMerchantProductIdIn(Long storeId, java.util.Collection<Long> productIds);
     List<StoreProduct> findByStoreIdAndTotalStockLessThan(Long storeId, Integer threshold);
+
+    /**
+     * 2026-12-26（LC-INV-MENU-1226）：商家管理员视角要看全部门店的库存商品，
+     * 用于库存总览按门店分列汇总。
+     */
+    List<StoreProduct> findAll();
 }
 

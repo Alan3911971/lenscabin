@@ -28,15 +28,18 @@ public class MerchantInboundController {
     private final StoreStaffRepository staffRepo;
     private final MerchantProductRepository productRepo;
     private final ObjectMapper objectMapper;
+    private final com.lenscabin.merchant.config.MerchantStoreScope storeScope;
 
-    public MerchantInboundController(InboundOrderRepository inboundRepo, 
+    public MerchantInboundController(InboundOrderRepository inboundRepo,
                                      StoreStaffRepository staffRepo,
                                      MerchantProductRepository productRepo,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     com.lenscabin.merchant.config.MerchantStoreScope storeScope) {
         this.inboundRepo = inboundRepo;
         this.staffRepo = staffRepo;
         this.productRepo = productRepo;
         this.objectMapper = objectMapper;
+        this.storeScope = storeScope;
     }
 
     @GetMapping("")
@@ -45,7 +48,12 @@ public class MerchantInboundController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<InboundOrder> all = storeId != null ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 2026-12-26（LC-INV-MENU-1226）：商家管理员看全部门店，门店只看本店。
+        // 注意用 scopeStoreId() 判定范围，不能改 session.storeId —— 写路径要靠它落 store_id。
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        List<InboundOrder> all = scopeId != null
+                ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(scopeId)
+                : inboundRepo.findAllByOrderByCreatedAtDesc();
         List<InboundOrder> list = all;
 
         if (inboundType != null && !inboundType.isEmpty()) {
@@ -70,6 +78,10 @@ public class MerchantInboundController {
         model.addAttribute("inboundType", inboundType);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 2026-12-26（LC-INV-MENU-1226）：商家视角显示门店列
+        model.addAttribute("viewAllStores", scopeId == null);
+        model.addAttribute("storeNames", storeScope.namesOf(
+                all.stream().map(InboundOrder::getStoreId).collect(Collectors.toList())));
         model.addAttribute("stats", ListStats.of(
                 ListStats.stat("入库单总数", totalCount),
                 ListStats.stat("待审核", pendingCount, "warn"),

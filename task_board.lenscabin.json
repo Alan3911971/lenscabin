@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-26 09:40",
+  "updated_at": "2026-12-26 12:55",
   "hermes_wake": true,
   "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4710,6 +4710,31 @@
         "[2026-12-26 09:34] APPROVED=1 CHANGE_TYPE=java（窗口外批准），门禁 614 tests/0 失败、WARN×1；merchant 4e5f1271b435712cade7874bb0da7d160599054cbd70f196ab314770c28b8dae（DEPLOY_TS=20261226-093413）。",
         "[2026-12-26 09:34] 线上 CDP 验收：状态栏「已读取当前小程序首页配置 · 共 14 个区块」；#tplMpFrame=1、#tplMpSideList 14 项、#tplMpFieldBox=1、[data-mp-txt]=97、#stbMiniSave=1、0 JS 异常；截图 Y:/_mini_tpl_online.png。",
         "[2026-12-26 09:40] 坑 2026-12-26-02：多入口功能必须先核对数据真源，否则其中一个入口必是假入口；查法=grep 顾客端 Controller 读哪张表 + 直接查生产库。"
+      ]
+    },
+    {
+      "id": "LC-INV-MENU-1226",
+      "title": "商家后台进销存菜单与全部门店取数口径",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-26",
+      "updated": "2026-12-26 12:55",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "进销存",
+        "门店范围",
+        "2026-12-26"
+      ],
+      "summary": "用户「我在商家后台菜单里面没有看到有进销存管理」。查出双层问题：① 进销存挂在「商品供应链」组内，父级 th:if 只放行 OWNER/MANAGER/STORE_ADMIN，FACTORY_ADMIN 整组不渲染；② 更隐蔽——登录时 storeId 初值=factoryId(=1)，FACTORY_ADMIN 取数被当成单店，顶部却写「全部门店」。按建议做三项：进销存拆成独立 mch-inv 分组放在角色 th:if 之外；引入 viewAllStores()/scopeStoreId() 与 MerchantStoreScope，四个 Repository 补 findAllByOrderByCreatedAtDesc()，四个 Controller 按范围取数（不改 session.storeId）；库存总览加各门店汇总表 + 门店列，三个单据页加门店列。",
+      "next_step": "可选：汇总表门店名下钻筛选（当前链接带 storeId 但 Controller 未接该参数）；有真实多门店单据后复验全量口径。",
+      "notes": [
+        "[2026-12-26 12:47] APPROVED=1 CHANGE_TYPE=java（窗口外批准），门禁 614 tests/0 失败、WARN×1；merchant 7a5c03e19a9aa3861dcf29b8086418b17b4f11b94be082f5bbc0a8a6cde76f0a（DEPLOY_TS=20261226-125147）。",
+        "[2026-12-26 12:51] 线上 CDP 验收：侧栏出现「进销存」组 6 项、顶部「全部门店」、入库管理 4 行门店列均为「Demo门店-旗舰店」（storeNames 映射生效）、0 JS 异常；截图 Y:/_inv_overview_online.png。",
+        "[2026-12-26 12:47] 坑 2026-12-26-03：菜单不可见与口径不符是两层独立缺陷；新增 menu-group 必须同步侧边栏色相测试的分组计数(10→11)与 CSS 色相规则，否则门禁 FAIL。",
+        "[2026-12-26 12:51] 已知数据状态：lc_store_product 0 条、4 条入库单/2 条盘点单全在 store_id=1，故汇总表显示 0 家门店，现网数据无法区分全量/单店分支，代码路径由 badge + 静态口径确认。"
       ]
     }
   ]

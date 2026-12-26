@@ -13,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 商家后台侧栏「分组色相」回归测试（2026-12-14）。
  *
- * 背景：商家后台 10 个折叠组此前无任何色彩标识。改造为 data-group(mch-*) +
+ * 背景：商家后台折叠组此前无任何色彩标识。改造为 data-group(mch-*) +
  *      sidebar-v2-hue.css 色相层后，本测试锁死：
- *      ① 10 个组都有 data-group，且 CSS 里有对应色相定义；
+ *      ① 每个组都有 data-group，且 CSS 里有对应色相定义（2026-12-26 新增第 11 组 mch-inv 进销存）；
  *      ② 新 CSS 已被 layout 加载（漏加载 = 改了没生效）；
  *      ③ 商家后台是「昼/夜统一浅色」设计，故色相层不应有夜间分支。
  *
@@ -47,7 +47,7 @@ class MerchantSidebarHueTest {
         while (m.find()) {
             groups.add(m.group(1));
         }
-        assertEquals(10, groups.size(), "商家分组数应为 10，实际 " + groups.size() + ": " + groups);
+        assertEquals(11, groups.size(), "商家分组数应为 11（含新增的进销存 mch-inv），实际 " + groups.size() + ": " + groups);
         assertEquals(groups.size(), new HashSet<>(groups).size(), "data-group 有重复: " + groups);
     }
 
