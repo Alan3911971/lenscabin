@@ -74,6 +74,7 @@ Page({
     permNo: '—',
     qrUrl: '',
     qrErr: '',
+    customCount: 0,
     tabs: [
       { k: 'order', ic: 't1', ico: 't1on', t: '工作台', on: false },
       { k: 'todo', ic: 't2', ico: 't2on', t: '待办', on: false },
@@ -109,11 +110,13 @@ Page({
     Promise.all([
       get('/my'),
       get('/fission/withdraws', { size: 1 }),
-      get('/platform-accounts')
+      get('/platform-accounts'),
+      get('/custom-production', { size: 1 })
     ]).then(function (r) {
       var my = r[0] || {};
       var wd = r[1] || {};
       var pa = r[2] || {};
+      var cp = r[3] || {};
 
       var p = my.profile || {};
       var perf = my.performance || {};
@@ -140,6 +143,9 @@ Page({
           tryonCount: perf.tryonCount || 0
         }
       });
+
+      // 定制眼镜：只放本店真实定制单总数，明细进生产过程页
+      that.setData({ customCount: (cp.counts && cp.counts.total) || 0 });
 
       // 知遇会员提现：这里只放「有没有待打款」这一个真数字，明细进提现页
       var wdN = wd.pendingCount || 0;
@@ -192,6 +198,10 @@ Page({
 
   goWithdraw() {
     wx.navigateTo({ url: '/pages/store-admin/withdraw/index' });
+  },
+
+  goProduction() {
+    wx.navigateTo({ url: '/pages/store-admin/production/index' });
   },
 
   /* 快捷操作九宫格已整体搬到「工作台」tab，本页不再承载入口 */

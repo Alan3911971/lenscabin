@@ -7,6 +7,7 @@
 
 
     .scope-tag{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500;}
+    .custom-tag{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;background:#FDF3E2;color:#9A5B00;border:1px solid #F0D5A8;margin:2px;white-space:nowrap;}
 
 
     .scope-both{background:var(--brand-soft,#E9F5F2);color:var(--accent-text);}
@@ -651,6 +652,7 @@
                   <span th:if="${p.isRecommend != null and p.isRecommend == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">精品</span>
                   <span th:if="${p.isNew != null and p.isNew == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">新品</span>
                   <span th:if="${p.isHot != null and p.isHot == 1}" class="tag-chip selected" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击切换推荐类型">热销</span>
+                  <span th:if="${p.isCustom != null and p.isCustom}" class="custom-tag" title="按各门店顾客订单逐单生产"><i class="fas fa-ruler-combined me-1"></i>定制</span>
                   <span th:if="${(p.isRecommend == null or p.isRecommend == 0) and (p.isNew == null or p.isNew == 0) and (p.isHot == null or p.isHot == 0)}" class="text-muted small" th:attr="data-product-id=${p.id}" style="cursor:pointer" title="点击设置推荐类型">未设置</span>
                 </td>
                 <td>
@@ -942,6 +944,10 @@
                 <label class="pe-switch-row" id="peProcRow" for="needProcessing">
                   <span class="pe-switch-txt"><b>需要加工</b><span>下单后进入加工流程（镜架装配 / 镜片加工）</span></span>
                   <input class="pe-switch" type="checkbox" id="needProcessing" name="needProcessing" value="true" checked onchange="peSyncProc()">
+                </label>
+                <label class="pe-switch-row" id="peCustomRow" for="isCustom" style="margin-top:8px">
+                  <span class="pe-switch-txt"><b>定制眼镜</b><span>按各门店顾客订单逐单生产；下单后自动进入生产过程，门店可在小程序后台查看进度</span></span>
+                  <input class="pe-switch" type="checkbox" id="isCustom" name="isCustom" value="true" onchange="peSyncCustom()">
                 </label>
               </div>
             </div>
@@ -1280,6 +1286,8 @@ function openAddDrawer() {
   document.getElementById('mainImage').value = '';
   document.getElementById('images').value = '';
   document.getElementById('needProcessing').checked = true;
+  document.getElementById('isCustom').checked = false;
+  peSyncCustom();
   document.getElementById('recommendTags').value = '';
   document.getElementById('serviceTags').value = '';
   document.querySelectorAll('#productForm .tag-chip.selected').forEach(function(c) { c.classList.remove('selected'); });
@@ -1367,6 +1375,8 @@ function openEditDrawer(id) {
 
       document.getElementById('needProcessing').checked = p.needProcessing !== false;
       peSyncProc();
+      document.getElementById('isCustom').checked = p.isCustom === true;
+      peSyncCustom();
 
       var rec = (p.recommendTags || '').split(',').filter(function(x) { return !!x; });
       document.querySelectorAll('#productForm .tag-chip').forEach(function(c) {
@@ -1568,6 +1578,8 @@ function submitProduct() {
   peSyncSpec();
   var formData = new FormData(document.getElementById('productForm'));
   if (!document.getElementById('needProcessing').checked) { formData.set('needProcessing', 'false'); }
+  // 定制眼镜开关未勾选时不会进 FormData，显式补 false，否则取消勾选保存不生效
+  formData.set('isCustom', document.getElementById('isCustom').checked ? 'true' : 'false');
   // 2026-12-21：未勾选的履约复选框不会进 FormData，显式补 false，否则取消勾选保存后不生效
   ['supportExpress', 'supportPickup', 'supportLocalDelivery'].forEach(function(id) {
     var el = document.getElementById(id);
@@ -2075,13 +2087,18 @@ function peSyncProc() {
   var row = document.getElementById('peProcRow');
   if (row && c) row.classList.toggle('is-on', c.checked);
 }
+function peSyncCustom() {
+  var c = document.getElementById('isCustom');
+  var row = document.getElementById('peCustomRow');
+  if (row && c) row.classList.toggle('is-on', c.checked);
+}
 function peSyncShip() {
   var e = document.getElementById('supportExpress');
   var box = document.getElementById('expressOptions');
   if (box) box.classList.toggle('is-show', !!(e && e.checked));
 }
 function peSyncAll() {
-  peSyncStatus(); peSyncLimit(); peSyncType(); peSyncProc(); peSyncShip();
+  peSyncStatus(); peSyncLimit(); peSyncType(); peSyncProc(); peSyncCustom(); peSyncShip();
   var n = document.getElementById('nameInput'), cnt = document.getElementById('peNameCount');
   if (n && cnt) cnt.textContent = n.value.length;
 }

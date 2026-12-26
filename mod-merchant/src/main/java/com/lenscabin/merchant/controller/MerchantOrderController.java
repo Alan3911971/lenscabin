@@ -650,7 +650,7 @@ public class MerchantOrderController {
      * 生产看板 — 按门店/按状态汇总、按产品聚合生产量
      */
     @GetMapping("/production")
-    public String production(Model model) {
+    public String production(@RequestParam(required = false) String custom, Model model) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
         Set<Long> storeIds = getStoreIds(factoryId);
         List<SpectacleOrder> allOrders = getFactoryOrders(factoryId);
@@ -705,9 +705,14 @@ public class MerchantOrderController {
                 .filter(o -> o.getLensName() != null)
                 .collect(Collectors.groupingBy(SpectacleOrder::getLensName, Collectors.counting()));
 
-        // 5. 待处理订单列表（PENDING状态）
+        // 5. 待处理订单列表（PENDING状态）；?custom=1 时只看定制眼镜按单生产队列
+        boolean customOnly = "1".equals(custom);
+        long customCount = allOrders.stream().filter(o -> Boolean.TRUE.equals(o.getIsCustomOrder())).count();
+        long customPending = allOrders.stream()
+                .filter(o -> Boolean.TRUE.equals(o.getIsCustomOrder()) && "PENDING".equals(o.getStatus())).count();
         List<SpectacleOrder> pendingOrders = allOrders.stream()
                 .filter(o -> "PENDING".equals(o.getStatus()))
+                .filter(o -> !customOnly || Boolean.TRUE.equals(o.getIsCustomOrder()))
                 .sorted(Comparator.comparing(SpectacleOrder::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 
@@ -720,6 +725,9 @@ public class MerchantOrderController {
         model.addAttribute("frameSummary", frameSummary);
         model.addAttribute("lensSummary", lensSummary);
         model.addAttribute("pendingOrders", pendingOrders);
+        model.addAttribute("custom", customOnly ? "1" : "");
+        model.addAttribute("customCount", customCount);
+        model.addAttribute("customPending", customPending);
         model.addAttribute("pageTitle", "生产管理");
         // 指标卡（2026-12-17 列表页标准块）：口径为本商家当前可见门店的全量订单，
         // 与原先页面顶部「总订单 / 待处理 / 各状态单量」那三张色块卡同源同值，只是换成标准块外壳。

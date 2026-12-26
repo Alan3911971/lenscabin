@@ -308,6 +308,27 @@ public class MerchantAppWriteController {
             o.setStaffId(staffId);
             o.setStaffName(MerchantAppContext.currentRealName());
         }
+        // 定制眼镜：明细命中任一定制商品即打标，并补齐 frameId/lensId 关联，
+        // 订单进入商家按单生产队列，门店可在小程序后台查看本店定制单生产过程。
+        if (items != null) {
+            for (Map<String, Object> item : items) {
+                Object pidObj = item == null ? null : item.get("id");
+                if (pidObj == null || "".equals(pidObj.toString().trim())) continue;
+                try {
+                    Long pid = Long.valueOf(pidObj.toString().trim());
+                    MerchantProduct mp = productRepo.findById(pid).orElse(null);
+                    if (mp == null) continue;
+                    if (Boolean.TRUE.equals(mp.getIsCustom())) o.setIsCustomOrder(true);
+                    String it = item.get("itemType") != null
+                            ? item.get("itemType").toString().trim().toUpperCase() : "";
+                    if ("LENS".equals(it)) {
+                        if (o.getLensId() == null) o.setLensId(pid);
+                    } else if (o.getFrameId() == null) {
+                        o.setFrameId(pid);
+                    }
+                } catch (Exception ignored) { /* 明细 id 非数字，保持原有保存流程 */ }
+            }
+        }
         if (applyFirstOrder && p.firstOrderDiscount.compareTo(BigDecimal.ZERO) > 0) {
             o.setNotes("[新客户首单优惠]立减" + p.firstOrderDiscount + "元 ");
         }

@@ -511,6 +511,19 @@ public class ApiOrderController {
             so.setFirstOrderDiscount(firstOrderDiscountAmount);
             so.setStatus("PENDING");
             so.setProcessingStatus("PENDING");
+            // 定制眼镜：命中任一定制商品即打标，订单进入商家按单生产队列，
+            // 门店可在小程序后台「生产过程」查看本店定制订单的真实加工节点。
+            try {
+                for (CartItem ci : items) {
+                    MerchantProduct mp = productRepo.findById(ci.getProductId()).orElse(null);
+                    if (mp != null && Boolean.TRUE.equals(mp.getIsCustom())) {
+                        so.setIsCustomOrder(true);
+                        break;
+                    }
+                }
+            } catch (Exception ce) {
+                log.warn("[ApiOrder] 定制眼镜标记失败: {}", ce.getMessage());
+            }
             so.setOrderSource("ONLINE");
             so.setOrderType("NORMAL");
             so.setMarketingType("NONE");

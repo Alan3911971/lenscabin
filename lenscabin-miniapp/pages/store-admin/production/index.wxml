@@ -1,0 +1,75 @@
+<!--pages/store-admin/production/index.wxml  定制眼镜生产过程（本店只读）-->
+<view class="sa-page prod">
+
+  <!-- 顶栏：深绿，与店主后台「我的」同一套 -->
+  <view class="nav" style="padding-top:{{sbh}}px;height:{{sbh + 46}}px">
+    <text class="nav-t">定制眼镜生产过程</text>
+    <view class="nav-back" bindtap="back">返回</view>
+  </view>
+
+  <view class="intro">
+    <text class="intro-t">按门店顾客订单逐单生产</text>
+    <text class="intro-s">仅显示本店定制眼镜订单的真实加工节点</text>
+  </view>
+
+  <!-- 汇总：不受筛选影响，后端直出 -->
+  <view class="sum">
+    <view class="si"><text class="sv">{{counts.total}}</text><text class="sl">定制单</text></view>
+    <view class="si"><text class="sv on">{{counts.processing}}</text><text class="sl">加工中</text></view>
+    <view class="si"><text class="sv ok">{{counts.ready}}</text><text class="sl">待交付</text></view>
+  </view>
+
+  <!-- 状态筛选 -->
+  <scroll-view scroll-x class="chips">
+    <view class="chip {{filter === item.k ? 'on' : ''}}" wx:for="{{filters}}" wx:key="k"
+          data-k="{{item.k}}" bindtap="onFilter">{{item.t}}</view>
+  </scroll-view>
+
+  <!-- 订单卡 + 生产时间线 -->
+  <view class="list">
+    <view class="card" wx:for="{{orders}}" wx:key="id">
+      <view class="c-hd">
+        <text class="c-no">{{item.orderNo}}</text>
+        <text class="c-tag">定制</text>
+        <text class="c-status">{{item.nodeText}}</text>
+      </view>
+
+      <view class="c-who">
+        <text class="c-name">{{item.consumerName || '—'}}</text>
+        <text class="c-phone">{{item.consumerPhone}}</text>
+        <text class="c-time">{{item.createdText}}</text>
+      </view>
+      <view class="c-goods">{{item.frameName || '镜架未登记'}} / {{item.lensName || '镜片未登记'}}</view>
+
+      <view class="c-prog">
+        <view class="c-bar"><view class="c-fill" style="width:{{item.progress}}%"></view></view>
+        <text class="c-pct">{{item.progress}}%</text>
+      </view>
+
+      <view class="tl">
+        <view class="tl-row {{s.done ? 'done' : ''}} {{s.active ? 'active' : ''}}"
+              wx:for="{{item.steps}}" wx:for-item="s" wx:key="key">
+          <view class="tl-rail">
+            <view class="tl-dot"></view>
+            <view class="tl-line" wx:if="{{index < item.steps.length - 1}}"></view>
+          </view>
+          <view class="tl-body">
+            <view class="tl-top">
+              <text class="tl-lbl">{{s.label}}</text>
+              <text class="tl-time" wx:if="{{s.timeText}}">{{s.timeText}}</text>
+            </view>
+            <text class="tl-actor" wx:if="{{s.actor}}">加工方：{{s.actor}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && orders.length === 0}}">
+    <view class="empty-ic">◎</view>
+    <view class="empty-t">本店还没有定制眼镜订单</view>
+    <view class="empty-s">商品勾选「定制眼镜」后，门店顾客下单会出现在这里的真实生产过程</view>
+  </view>
+
+  <view class="foot">数据来源：本店定制眼镜订单 · 加工节点由商家生产管理实时更新</view>
+</view>

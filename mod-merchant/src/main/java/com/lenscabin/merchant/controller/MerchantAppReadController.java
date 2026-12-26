@@ -798,6 +798,119 @@ public class MerchantAppReadController {
         return r;
     }
 
+    /**
+     * 定制眼镜生产过程（小程序后台专用，仅本店）
+     * GET /merchant/api/app/custom-production?status=&processingStatus=&keyword=&page=&size=
+     *
+     * <p>只返回命中「定制眼镜」商品的订单（is_custom_order=1），节点时间线全部取自订单已有真实字段
+     * （createdAt / processingStatus / processingStartAt / processingEndAt / processorName / outsourcedTo），
+     * 没有独立时间戳的节点如实留空，绝不编造进度时间。</p>
+     */
+    @GetMapping("/custom-production")
+    public Map<String, Object> customProduction(@RequestParam(required = false) String status,
+                                                @RequestParam(required = false) String processingStatus,
+                                                @RequestParam(required = false) String keyword,
+                                                @RequestParam(defaultValue = "0") int page,
+                                                @RequestParam(defaultValue = "20") int size) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        final String st = (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) ? status : null;
+        final String ps = (processingStatus != null && !processingStatus.isEmpty()
+                && !"ALL".equalsIgnoreCase(processingStatus)) ? processingStatus : null;
+        final String kw = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+
+        Specification<SpectacleOrder> base = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("storeId"), storeId));
+            conds.add(cb.isTrue(root.get("isCustomOrder")));
+            conds.add(cb.or(
+                    cb.isNull(root.get("status")),
+                    cb.not(root.get("status").in("CANCELLED", "REFUNDED", "CLOSED"))));
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
+        // 汇总口径不受筛选影响，全部下推到 SQL count
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("total", (int) orderRepo.count(base));
+        counts.put("processing", (int) orderRepo.count(base.and((root, q, cb) ->
+                cb.equal(root.get("processingStatus"), "PROCESSING"))));
+        counts.put("ready", (int) orderRepo.count(base.and((root, q, cb) ->
+                cb.or(cb.equal(root.get("processingStatus"), "READY"),
+                        cb.equal(root.get("status"), "SHIPPED")))));
+
+        Specification<SpectacleOrder> spec = base.and((root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            if (st != null) conds.add(cb.equal(root.get("status"), st));
+            if (ps != null) conds.add(cb.equal(root.get("processingStatus"), ps));
+            if (kw != null) {
+                String like = "%" + escapeLike(kw.toLowerCase()) + "%";
+                conds.add(cb.or(
+                        cb.like(cb.lower(root.get("orderNo").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerName").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerPhone").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("frameName").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("lensName").as(String.class)), like, '\\')));
+            }
+            return conds.isEmpty() ? cb.conjunction() : cb.and(conds.toArray(new Predicate[0]));
+        });
+
+        long total = orderRepo.count(spec);
+        Pageable pageable = pageRequest(page, size, "createdAt");
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (SpectacleOrder o : orderRepo.findAll(spec, pageable).getContent()) {
+            Map<String, Object> m = fullOrder(o);
+            m.put("steps", productionSteps(o));
+            list.add(m);
+        }
+        r.put("total", total);
+        r.put("page", pageable.getPageNumber());
+        r.put("size", pageable.getPageSize());
+        r.put("counts", counts);
+        r.put("list", list);
+        return r;
+    }
+
+    /** 定制订单生产过程节点：只用订单真实字段，未记录时间/加工人的节点留空。 */
+    private List<Map<String, Object>> productionSteps(SpectacleOrder o) {
+        String ps = o.getProcessingStatus() == null ? "" : o.getProcessingStatus();
+        String st = o.getStatus() == null ? "" : o.getStatus();
+        boolean delivered = "SHIPPED".equals(st) || "ARRIVED".equals(st)
+                || "PICKED_UP".equals(st) || "COMPLETED".equals(st);
+        boolean qcDone = "READY".equals(ps) || delivered;
+        boolean procDone = "PROCESSING".equals(ps) || "QC".equals(ps) || qcDone;
+        boolean accepted = !ps.isEmpty() && !"PRESCRIPTION_PENDING".equals(ps);
+        String actor = o.isOutsourced()
+                ? (o.getOutsourcedTo() != null ? o.getOutsourcedTo() : "外发加工")
+                : o.getProcessorName();
+        String deliveredTime = o.getProcessingEndAt() != null ? o.getProcessingEndAt().toString()
+                : (delivered && o.getUpdatedAt() != null ? o.getUpdatedAt().toString() : null);
+
+        List<Map<String, Object>> steps = new ArrayList<>();
+        steps.add(step("ORDERED", "门店下单", true, false, 0,
+                o.getCreatedAt() == null ? null : o.getCreatedAt().toString(),
+                o.getConsumerName() != null ? o.getConsumerName() : o.getStaffName()));
+        steps.add(step("ACCEPTED", "商家接单排产", accepted, !accepted && !ps.isEmpty(), 20, null, null));
+        steps.add(step("PROCESSING", "定制加工", procDone, "PROCESSING".equals(ps), 50,
+                o.getProcessingStartAt() == null ? null : o.getProcessingStartAt().toString(), actor));
+        steps.add(step("QC", "质检完成", qcDone, "QC".equals(ps), 80, null, null));
+        steps.add(step("DELIVERED", "交付门店", delivered, "READY".equals(ps), 100, deliveredTime, null));
+        return steps;
+    }
+
+    private Map<String, Object> step(String key, String label, boolean done, boolean active,
+                                     int progress, String time, String actor) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("key", key);
+        s.put("label", label);
+        s.put("done", done);
+        s.put("active", active);
+        s.put("progress", progress);
+        s.put("time", time);
+        s.put("actor", actor);
+        return s;
+    }
+
     // =================================================================
     // 售后
     // =================================================================
@@ -1441,6 +1554,7 @@ public class MerchantAppReadController {
         m.put("processEdgeThickness", o.getProcessEdgeThickness());
         m.put("processingStartAt", o.getProcessingStartAt() == null ? null : o.getProcessingStartAt().toString());
         m.put("processingEndAt", o.getProcessingEndAt() == null ? null : o.getProcessingEndAt().toString());
+        m.put("isCustomOrder", Boolean.TRUE.equals(o.getIsCustomOrder()));
 
         // 验光处置单：8 个平铺列（库里 90 单只有 2 单有值，其余为 null）
         m.put("leftSph", o.getLeftSph());

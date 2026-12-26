@@ -127,6 +127,9 @@ public class SpectacleOrder {
     @Column(length = 20)
     private String orderType;
 
+    /** 定制订单：下单时命中定制眼镜商品自动打标，商家按门店顾客订单逐单生产，门店可在小程序后台看生产过程。 */
+    private Boolean isCustomOrder = false;
+
     // ===== Phase 3: 眼镜行业订单扩展字段 =====
     @Column(length = 20)
     private String subOrderType;

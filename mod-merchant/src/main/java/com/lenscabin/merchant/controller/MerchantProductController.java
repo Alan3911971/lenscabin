@@ -364,6 +364,7 @@ public class MerchantProductController {
         result.put("serviceTags", p.getServiceTags());
         result.put("virtualSales", p.getVirtualSales() != null ? p.getVirtualSales() : 0);
         result.put("needProcessing", p.getNeedProcessing() != null ? p.getNeedProcessing() : true);
+        result.put("isCustom", p.getIsCustom() != null && p.getIsCustom());
         // 开单页的试戴预填要靠这个字段决定是否套用整体折扣（guide-orders.html 的
         // applyTryonPrefill 会读它）。缺了它，限制打折的商品会被多算折扣 —— 金额直接算错。
         result.put("notDiscountable", p.getNotDiscountable() != null && p.getNotDiscountable());
@@ -471,6 +472,7 @@ public class MerchantProductController {
                                                 @RequestParam(required = false) java.math.BigDecimal weight,
                                                 @RequestParam(required = false) String specJson,
                                                 @RequestParam(required = false) Boolean needProcessing,
+                                                @RequestParam(required = false) Boolean isCustom,
                                                 @RequestParam(required = false) String recommendTags) {
         Map<String, Object> result = new HashMap<>();
         MerchantProduct p;
@@ -504,6 +506,7 @@ public class MerchantProductController {
         if (weight != null) p.setWeight(weight);
         if (specJson != null && !specJson.isEmpty()) p.setSpecJson(specJson);
         if (needProcessing != null) p.setNeedProcessing(needProcessing);
+        if (isCustom != null) p.setIsCustom(isCustom);
         // 处理推荐标签
         if (recommendTags != null) {
             p.setIsHot(recommendTags.contains("热销") ? 1 : 0);
@@ -645,7 +648,9 @@ public class MerchantProductController {
                                            @RequestParam(required = false) String detailContent,
                                            @RequestParam(required = false) String serviceTags,
                                            @RequestParam(required = false) Integer virtualSales,
-                                           @RequestParam(required = false) String video) {
+                                           @RequestParam(required = false) String video,
+                                           // 定制眼镜：按门店顾客订单逐单生产
+                                           @RequestParam(required = false) Boolean isCustom) {
         Map<String, Object> result = new HashMap<>();
         try {
             String actualType = productType != null ? productType : (type != null ? type : MerchantProduct.TYPE_OTHER);
@@ -695,6 +700,7 @@ public class MerchantProductController {
             if (virtualSales != null) p.setVirtualSales(virtualSales);
             if (video != null) p.setVideo(video);
             p.setNeedProcessing(needProcessing != null ? needProcessing : true);
+            if (isCustom != null) p.setIsCustom(isCustom);
             if (status != null) p.setStatus(status);
             if (categoryId != null) p.setCategoryId(categoryId);
             if (barcode != null) p.setBarcode(barcode);

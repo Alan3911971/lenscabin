@@ -108,6 +108,8 @@ public class MerchantProduct {
 
     private Boolean needProcessing = true;  // 是否需要加工
     private Boolean notDiscountable = false;  // 是否限制打折（不参与折扣）
+    /** 定制眼镜：下单后按各门店顾客订单逐单生产，订单会打上 isCustomOrder 标记并进入生产过程。 */
+    private Boolean isCustom = false;
 
     // 2026-12-21：新增商品工作台 v3 已有录入项，此前无库列（保存即丢）→ 补齐字段落地
     private Boolean isLimitBuy = false;             // 是否限购

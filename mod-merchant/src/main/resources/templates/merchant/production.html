@@ -15,6 +15,10 @@
                 <p class="pv2-sub">按门店汇总在制订单，优先处理待投产队列；批量推进状态后自动同步到订单详情。</p>
             </div>
             <div class="prod-head-actions">
+                <a class="prod-link-btn" th:classappend="${custom == '1'} ? 'is-active' : ''"
+                   th:href="@{/merchant/production(custom=${custom == '1' ? '' : '1'})}">
+                    <i class="fas fa-ruler-combined me-1"></i>定制眼镜 <span th:text="'(' + ${customPending} + ')'">(0)</span>
+                </a>
                 <a class="prod-link-btn" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
                 <a class="prod-link-btn is-ghost" th:href="@{/merchant/orders}"><i class="fas fa-list me-1"></i>全部订单</a>
             </div>
@@ -81,8 +85,8 @@
                 <section class="pv2-panel prod-queue-panel">
                     <div class="card-header bg-white py-3 prod-panel-hd">
                         <div>
-                            <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>待处理订单</h6>
-                            <span class="prod-muted small">勾选后批量投产或发货；急件已置顶标记</span>
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i><span th:text="${custom == '1'} ? '定制眼镜 · 按单生产队列' : '待处理订单'">待处理订单</span></h6>
+                            <span class="prod-muted small" th:text="${custom == '1'} ? '仅列定制眼镜订单；按各门店顾客订单逐单生产，门店可在小程序后台看生产过程' : '勾选后批量投产或发货；急件已置顶标记'">勾选后批量投产或发货；急件已置顶标记</span>
                         </div>
                         <span class="prod-count" th:text="|${#lists.size(pendingOrders)} 单|">0 单</span>
                     </div>
@@ -138,7 +142,8 @@
                                             </td>
                                             <td>
                                                 <span th:if="${o.urgent == 'URGENT'}" class="prod-tag is-danger">急件</span>
-                                                <span th:unless="${o.urgent == 'URGENT'}" class="prod-muted">-</span>
+                                                <span th:if="${o.isCustomOrder != null and o.isCustomOrder}" class="prod-tag is-custom">定制</span>
+                                                <span th:if="${o.urgent != 'URGENT' and (o.isCustomOrder == null or !o.isCustomOrder)}" class="prod-muted">-</span>
                                             </td>
                                             <td class="prod-muted small" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">时间</td>
                                             <td class="prod-actions">
@@ -244,6 +249,8 @@
 .prod-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
 .prod-tag.is-brand { background: var(--brand-soft); color: var(--brand-deep); }
 .prod-tag.is-mint { background: var(--mint); color: #fff; }
+.prod-tag.is-custom { background: #FDF3E2; color: #9A5B00; border: 1px solid #F0D5A8; }
+.prod-link-btn.is-active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-deep); }
 
 /* 流水线 */
 .prod-flow-panel .pv2-panel-bd { padding: 16px 20px 14px; }
