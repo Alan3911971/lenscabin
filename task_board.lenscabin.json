@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-26 22:27",
+  "updated_at": "2026-12-27 00:35",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4762,6 +4762,33 @@
         "[2026-12-26 18:30] 线上验收：/merchant/erp/work-orders、/create、/999999 均 200；五阶段流水线、在制队列、真实空态、工序负荷、交期异常、来源分布全部正确渲染，无截断无异常。",
         "[2026-12-26 18:00] 新增 MerchantWorkOrderBoardTest 5 项断言，含真实 Thymeleaf/SpEL 引擎渲染三页并注入真实工单 + 6 道工序 + 质检记录，覆盖空库线上看不到的有数据场景。",
         "[2026-12-26 22:00] 记账四件套 + 发版记录 docs/发版记录_20261226_工单管理重设计.md 落地；git 9513509，NAS 推送 546e334f..9513509e 成功（0 0）；GitHub origin/main 为无共同祖先的单提交快照，推 main 报 non-fast-forward，未擅自强推。"
+      ]
+    },
+    {
+      "id": "LC-MAT-BOARD-1226",
+      "title": "物料库存重设计：五档健康看板 + 修通真实出入库",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-26",
+      "updated": "2026-12-27 00:35",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "物料库存",
+        "生产ERP",
+        "出入库",
+        "2026-12-27"
+      ],
+      "summary": "用户「物料库存重新设计下」。线上真源两表均 0 条；旧页行内 tx('${m.id}') 为未解析字面量且 POST /materials/tx 已删（出入库全坏）、getLowStockAlerts 只查库存 0 漏报真实低库存、详情页无入口/无操作/无空态。沿用工单看板视觉语言重做：5 指标卡 + 库存健康五档 + 13 字段新建档案 + 扫码快速出入库 + 出入库操作条 + 分类/健康/关键词筛选 + 清单（中文分类/水位条/行内入库出库详情）+ 右侧分类库存分布/低库存待补货/库位分布/近期出入库 + 真实空态；详情页 5 KPI + 水位大条 + 快捷出入库 + 完整档案编辑 + 流水空态。后端 materials() 一次聚合，新增 POST /materials/tx（factoryId 校验、出库不超库存），低库存口径改 minStock>0 && currentStock<=minStock，updateMaterial 补 supplier/batchNo/status 并校验归属。",
+      "next_step": "线上物料/流水恢复为 0 条，看板显示真实空态；建物料后复验健康档、水位与出入库全链路（本轮已用临时物料端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-26 23:39] 首版 baba5363… 门禁全通过 tests=638 / bad=0 / new=0（WARN×2 授权窗口外+高峰），DEPLOY_TS=20261227-000001。",
+        "[2026-12-27 00:05] 线上验收发现首版有物料时模板 stockPct.get(m.id) 触发 EL1011E，页面截断；本地渲染测试因显式注入变量掩盖。改为 Controller 预计算 MiRow 行视图模型、模板只取值，并补 2 条禁止回归断言。",
+        "[2026-12-27 00:30] 修复版 78e2d516… 重跑门禁全通过（tests=638 / bad=0 / new=0）并上线，DEPLOY_TS=20261227-003032，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-000001。",
+        "[2026-12-27 00:33] 线上端到端：临时物料 MATTEST1226 → 入库 5（零库存→告急、水位 25%、流水 +5）→ 出库 2（库存 3、缺口 7、2 条流水）→ 超量 99 被拦截；验后删除测试物料与流水，两表恢复 0/0。三个页面 200 且 </html> 完整。",
+        "[2026-12-27 00:35] 记账四件套 + 发版记录 docs/发版记录_20261227_物料库存重设计.md 落地。"
       ]
     }
   ]

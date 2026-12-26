@@ -62,25 +62,210 @@ public class MerchantErpController {
     }
 
     // ===== 物料库存 =====
+    /** 物料分类中文名（与 erp/materials.html 筛选下拉、bom 页口径一致）。 */
+    private static final Map<String, String> MATERIAL_CATEGORY_LABELS = new LinkedHashMap<>();
+    static {
+        MATERIAL_CATEGORY_LABELS.put("RAW_FRAME", "镜框原料");
+        MATERIAL_CATEGORY_LABELS.put("LENS_BLANK", "镜片毛坯");
+        MATERIAL_CATEGORY_LABELS.put("HARDWARE", "五金辅料");
+        MATERIAL_CATEGORY_LABELS.put("SEMI_FINISHED", "半成品");
+        MATERIAL_CATEGORY_LABELS.put("FINISHED", "成品");
+        MATERIAL_CATEGORY_LABELS.put("DEFECTIVE", "不良品");
+    }
+
+    /** 库存健康五档：OK 充足 / LOW 偏低 / CRITICAL 告急 / EMPTY 零库存 / NO_MIN 未设预警。 */
+    private static final String[][] MATERIAL_HEALTH_DEFS = {
+            {"OK", "充足"}, {"LOW", "偏低"}, {"CRITICAL", "告急"},
+            {"EMPTY", "零库存"}, {"NO_MIN", "未设预警"}
+    };
+
+    private static String materialHealth(MerchantMaterial m) {
+        int min = m.getMinStock();
+        int stock = m.getCurrentStock();
+        if (min <= 0) return "NO_MIN";
+        if (stock <= 0) return "EMPTY";
+        if (stock * 2 <= min) return "CRITICAL";
+        if (stock <= min) return "LOW";
+        return "OK";
+    }
+
+    /**
+     * 物料库存看板：指标卡、五档健康分布、分类/库位分布、待补货与近期流水均按本厂全量统计，
+     * 不受下方清单筛选影响；清单支持分类 + 健康档 + 关键词。
+     */
     @GetMapping("/materials")
-    public String materials(@RequestParam(required = false) String category, Model model) {
+    public String materials(String category, String health, String q, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        List<MerchantMaterial> allMaterials = erpService.getMaterials(fId, null);
-        List<MerchantMaterial> lowStockAlerts = erpService.getLowStockAlerts(fId);
-        model.addAttribute("materials", erpService.getMaterials(fId, category));
-        model.addAttribute("category", category);
-        model.addAttribute("lowStockAlerts", lowStockAlerts);
-        // 指标卡统计口径：全厂物料全量（不受分类筛选影响）
-        long totalStock = allMaterials.stream().mapToLong(MerchantMaterial::getCurrentStock).sum();
-        long normalCount = Math.max(0, allMaterials.size() - lowStockAlerts.size());
+        List<MerchantMaterial> all = erpService.getMaterials(fId, null);
+        List<MerchantMaterialTransaction> allTx = erpService.getTransactions(fId, null);
+
+        long totalStock = 0;
+        BigDecimal inventoryValue = BigDecimal.ZERO;
+        Map<Long, String> healthMap = new LinkedHashMap<>();
+        Map<Long, Integer> stockPct = new LinkedHashMap<>();
+        Map<String, Long> healthCount = new LinkedHashMap<>();
+        Map<String, long[]> categoryAgg = new LinkedHashMap<>();  // [种类数, 库存量]
+        Map<String, long[]> locationAgg = new LinkedHashMap<>();
+        for (MerchantMaterial m : all) {
+            String h = materialHealth(m);
+            healthMap.put(m.getId(), h);
+            stockPct.put(m.getId(), m.getMinStock() <= 0 ? 100
+                    : Math.min(100, (int) Math.round(m.getCurrentStock() * 100.0 / (m.getMinStock() * 2.0))));
+            healthCount.merge(h, 1L, Long::sum);
+            totalStock += m.getCurrentStock();
+            if (m.getPurchasePrice() != null) {
+                inventoryValue = inventoryValue.add(m.getPurchasePrice().multiply(BigDecimal.valueOf(m.getCurrentStock())));
+            }
+            String cat = MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), nvl(m.getCategory(), "未分类"));
+            if (cat.isEmpty()) cat = "未分类";
+            long[] cp = categoryAgg.computeIfAbsent(cat, k -> new long[2]);
+            cp[0]++; cp[1] += m.getCurrentStock();
+            String loc = nvl(m.getLocation()).isEmpty() ? "未分配库位" : m.getLocation();
+            long[] lp = locationAgg.computeIfAbsent(loc, k -> new long[2]);
+            lp[0]++; lp[1] += m.getCurrentStock();
+        }
+        List<MiStage> stages = new ArrayList<>();
+        for (String[] def : MATERIAL_HEALTH_DEFS) {
+            long c = healthCount.getOrDefault(def[0], 0L);
+            long s = all.stream().filter(m -> def[0].equals(healthMap.get(m.getId())))
+                    .mapToLong(MerchantMaterial::getCurrentStock).sum();
+            stages.add(new MiStage(def[0], def[1], c, s));
+        }
+        List<MiBucket> categoryBuckets = new ArrayList<>();
+        categoryAgg.forEach((name, p) -> categoryBuckets.add(new MiBucket(name, p[0], p[1])));
+        categoryBuckets.sort((a, b) -> Long.compare(b.stock, a.stock));
+        List<MiBucket> locationBuckets = new ArrayList<>();
+        locationAgg.forEach((name, p) -> locationBuckets.add(new MiBucket(name, p[0], p[1])));
+        locationBuckets.sort((a, b) -> Long.compare(b.stock, a.stock));
+
+        long lowStockCount = healthCount.getOrDefault("LOW", 0L)
+                + healthCount.getOrDefault("CRITICAL", 0L) + healthCount.getOrDefault("EMPTY", 0L);
+        // 低库存口径：minStock>0 且 currentStock<=minStock（旧 getLowStockAlerts 只查库存 0，会漏报）
+        List<MerchantMaterial> alerts = all.stream()
+                .filter(m -> m.getMinStock() > 0 && m.getCurrentStock() <= m.getMinStock())
+                .sorted((a, b) -> Integer.compare(b.getMinStock() - b.getCurrentStock(),
+                        a.getMinStock() - a.getCurrentStock()))
+                .collect(Collectors.toList());
+        if (alerts.size() > 6) alerts = alerts.subList(0, 6);
+
+        String kw = q == null ? "" : q.trim().toLowerCase();
+        List<MerchantMaterial> materials = all.stream().filter(m -> {
+            if (category != null && !category.isBlank() && !category.equals(m.getCategory())) return false;
+            if (health != null && !health.isBlank() && !health.equals(healthMap.get(m.getId()))) return false;
+            if (!kw.isEmpty()) {
+                String hay = String.join(" ", nvl(m.getMaterialCode()), nvl(m.getMaterialName()),
+                        nvl(m.getBarcode()), nvl(m.getLocation()), nvl(m.getSupplier()), nvl(m.getSpec()));
+                if (!hay.toLowerCase().contains(kw)) return false;
+            }
+            return true;
+        }).collect(Collectors.toList());
+
+        // 行视图模型：把水位百分比 / 健康档 / 中文分类预计算好，避免模板里做 map 查找
+        List<MiRow> rows = new ArrayList<>();
+        Map<String, String> healthLabels = new LinkedHashMap<>();
+        for (String[] def : MATERIAL_HEALTH_DEFS) healthLabels.put(def[0], def[1]);
+        for (MerchantMaterial m : materials) {
+            String h = healthMap.get(m.getId());
+            rows.add(new MiRow(m, stockPct.get(m.getId()), h, healthLabels.getOrDefault(h, h),
+                    MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), nvl(m.getCategory(), "未分类"))));
+        }
+
+        model.addAttribute("materials", materials);
+        model.addAttribute("rows", rows);
+        model.addAttribute("healthMap", healthMap);
+        model.addAttribute("stockPct", stockPct);
+        model.addAttribute("stages", stages);
+        model.addAttribute("denom", Math.max(1, all.size()));
+        model.addAttribute("totalMaterials", all.size());
+        model.addAttribute("totalStock", totalStock);
+        model.addAttribute("lowStockCount", lowStockCount);
+        model.addAttribute("categoryBuckets", categoryBuckets);
+        model.addAttribute("locationBuckets", locationBuckets);
+        model.addAttribute("alerts", alerts);
+        model.addAttribute("recentTx", allTx.size() > 6 ? allTx.subList(0, 6) : allTx);
+        model.addAttribute("catLabels", MATERIAL_CATEGORY_LABELS);
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("物料总数", allMaterials.size()),
+                ListStats.stat("物料总数", all.size()),
                 ListStats.stat("库存总量", totalStock + " 件", "accent"),
-                ListStats.stat("库存正常", normalCount, "ok"),
-                ListStats.stat("低库存预警", lowStockAlerts.size(), "warn")
+                ListStats.stat("库存金额", "¥" + inventoryValue.setScale(2, RoundingMode.HALF_UP), "ok"),
+                ListStats.stat("低库存预警", lowStockCount, "danger"),
+                ListStats.stat("库位数", locationBuckets.size(), "accent")
         ));
+        model.addAttribute("category", category);
+        model.addAttribute("health", health);
+        model.addAttribute("q", q);
         model.addAttribute("pageTitle", "物料库存");
         return "erp/materials";
+    }
+
+    /** 物料入库/出库真实写入端点；按 factoryId 校验归属防跨厂越权，盘点仍走 /stocktake。 */
+    @PostMapping("/materials/tx")
+    public String materialTx(Long materialId, String type, Integer quantity, String remark, RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        MerchantMaterial m = materialId == null ? null : materialRepo.findById(materialId).orElse(null);
+        if (m == null || !fId.equals(m.getFactoryId())) {
+            ra.addFlashAttribute("error", "物料不存在或不属于本厂");
+            return "redirect:/merchant/erp/materials";
+        }
+        if (!("INBOUND".equals(type) || "OUTBOUND".equals(type)) || quantity == null || quantity <= 0) {
+            ra.addFlashAttribute("error", "请选择入库或出库，并填写大于 0 的数量");
+            return "redirect:/merchant/erp/materials";
+        }
+        String unit = nvl(m.getUnit(), "件");
+        if ("OUTBOUND".equals(type) && quantity > m.getCurrentStock()) {
+            ra.addFlashAttribute("error", "出库数量超过当前库存 " + m.getCurrentStock() + " " + unit);
+            return "redirect:/merchant/erp/materials";
+        }
+        erpService.recordTransaction(fId, materialId, type, quantity, null, "管理员",
+                (remark == null || remark.isBlank()) ? ("页面" + ("INBOUND".equals(type) ? "入库" : "出库")) : remark);
+        ra.addFlashAttribute("success", m.getMaterialName()
+                + ("INBOUND".equals(type) ? " 已入库 " : " 已出库 ") + quantity + " " + unit);
+        return "redirect:/merchant/erp/materials";
+    }
+
+    /** 物料看板视图模型（只读聚合，供模板渲染）。 */
+    public static class MiStage {
+        private final String code;
+        private final String label;
+        private final long count;
+        private final long stock;
+        public MiStage(String code, String label, long count, long stock) {
+            this.code = code; this.label = label; this.count = count; this.stock = stock;
+        }
+        public String getCode() { return code; }
+        public String getLabel() { return label; }
+        public long getCount() { return count; }
+        public long getStock() { return stock; }
+    }
+
+    public static class MiBucket {
+        private final String name;
+        private final long count;
+        private final long stock;
+        public MiBucket(String name, long count, long stock) {
+            this.name = name; this.count = count; this.stock = stock;
+        }
+        public String getName() { return name; }
+        public long getCount() { return count; }
+        public long getStock() { return stock; }
+    }
+
+    /** 物料清单行：预计算水位与健康档，模板只做取值不做 SpEL 容器查找。 */
+    public static class MiRow {
+        private final MerchantMaterial material;
+        private final int pct;
+        private final String health;
+        private final String healthLabel;
+        private final String categoryLabel;
+        public MiRow(MerchantMaterial material, int pct, String health, String healthLabel, String categoryLabel) {
+            this.material = material; this.pct = pct; this.health = health;
+            this.healthLabel = healthLabel; this.categoryLabel = categoryLabel;
+        }
+        public MerchantMaterial getMaterial() { return material; }
+        public int getPct() { return pct; }
+        public String getHealth() { return health; }
+        public String getHealthLabel() { return healthLabel; }
+        public String getCategoryLabel() { return categoryLabel; }
     }
 
     @PostMapping("/materials/create")
@@ -93,25 +278,54 @@ public class MerchantErpController {
 
     @GetMapping("/materials/{id}")
     public String materialDetail(@PathVariable Long id, Model model) {
-        materialRepo.findById(id).ifPresent(m -> model.addAttribute("m", m));
-        model.addAttribute("txs", erpService.getTransactions(MerchantSessionUtils.currentFactoryId(), id));
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        MerchantMaterial found = materialRepo.findById(id).orElse(null);
+        MerchantMaterial m = (found != null && fId.equals(found.getFactoryId())) ? found : null;
+        model.addAttribute("m", m);
+        if (m != null) {
+            String h = materialHealth(m);
+            String label = "充足";
+            for (String[] def : MATERIAL_HEALTH_DEFS) {
+                if (def[0].equals(h)) { label = def[1]; break; }
+            }
+            model.addAttribute("health", h);
+            model.addAttribute("healthLabel", label);
+            model.addAttribute("gap", Math.max(0, m.getMinStock() - m.getCurrentStock()));
+            model.addAttribute("inventoryValue", m.getPurchasePrice() == null ? "—"
+                    : "¥" + m.getPurchasePrice().multiply(BigDecimal.valueOf(m.getCurrentStock()))
+                            .setScale(2, RoundingMode.HALF_UP));
+            model.addAttribute("categoryLabel",
+                    MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), nvl(m.getCategory(), "未分类")));
+        }
+        model.addAttribute("txs", erpService.getTransactions(fId, id));
         model.addAttribute("pageTitle", "物料详情");
         return "erp/material-detail";
     }
 
     @PostMapping("/materials/update")
     public String updateMaterial(MerchantMaterial m, RedirectAttributes ra) {
-        materialRepo.findById(m.getId()).ifPresent(existing -> {
-            existing.setMaterialName(m.getMaterialName());
-            existing.setCategory(m.getCategory());
-            existing.setSpec(m.getSpec());
-            existing.setUnit(m.getUnit());
-            existing.setPurchasePrice(m.getPurchasePrice());
-            existing.setMinStock(m.getMinStock());
-            existing.setLocation(m.getLocation());
-            existing.setBarcode(m.getBarcode());
-            materialRepo.save(existing);
-        });
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (m.getId() == null) {
+            ra.addFlashAttribute("error", "缺少物料 ID");
+            return "redirect:/merchant/erp/materials";
+        }
+        MerchantMaterial existing = materialRepo.findById(m.getId()).orElse(null);
+        if (existing == null || !fId.equals(existing.getFactoryId())) {
+            ra.addFlashAttribute("error", "物料不存在或不属于本厂");
+            return "redirect:/merchant/erp/materials";
+        }
+        existing.setMaterialName(m.getMaterialName());
+        existing.setCategory(m.getCategory());
+        existing.setSpec(m.getSpec());
+        existing.setUnit(m.getUnit());
+        existing.setPurchasePrice(m.getPurchasePrice());
+        existing.setMinStock(m.getMinStock());
+        existing.setLocation(m.getLocation());
+        existing.setBarcode(m.getBarcode());
+        existing.setSupplier(m.getSupplier());
+        existing.setBatchNo(m.getBatchNo());
+        if (m.getStatus() != null && !m.getStatus().isBlank()) existing.setStatus(m.getStatus());
+        materialRepo.save(existing);
         ra.addFlashAttribute("success", "物料已更新");
         return "redirect:/merchant/erp/materials/" + m.getId();
     }

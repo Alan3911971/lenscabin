@@ -1,141 +1,533 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>物料库存</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>物料库存</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
-</div>
-
-<!-- 指标卡：口径为全厂物料全量，不受下方分类筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-<!-- 库存预警 -->
-<div th:if="${!lowStockAlerts.isEmpty()}" class="alert alert-danger">
-    <i class="fas fa-exclamation-triangle me-2"></i><strong>库存预警!</strong>
-    <span th:each="a : ${lowStockAlerts}" class="d-block ms-3" th:text="${a.materialName}">物料</span>
-</div>
-
-<!-- 条码扫码快速操作 -->
-<div class="card border-0 shadow-sm mb-3" style="border-left:4px solid #6366f1;">
-    <div class="card-body">
-        <div class="row g-2 align-items-end">
-            <div class="col-auto"><i class="fas fa-barcode text-primary" style="font-size:24px;"></i></div>
-            <div class="col-3">
-                <label class="form-label small text-muted">扫码/输入条码</label>
-                <input type="text" id="barcodeInput" class="form-control form-control-sm" placeholder="扫描条码后自动查询..." autofocus
-                       style="font-family:monospace;font-size:16px;height:38px;">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 mi-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">物料库存</h1>
+                <p class="pv2-sub">按物料看库存水位、预警补货、出入库流水与库位分布；指标与健康分档始终按本厂全量统计。</p>
             </div>
-            <div class="col-auto" id="scanResult" style="display:none;">
-                <span class="badge bg-primary fs-6 me-2" id="scanMaterialName">物料名</span>
-                <span class="text-muted small">当前库存: <strong id="scanCurrentStock">0</strong></span>
+            <div class="mi-head-actions">
+                <a class="mi-link-btn is-ghost" th:href="@{/merchant/erp/inv-ops}"><i class="fas fa-file-signature me-1"></i>库存单据审核</a>
+                <a class="mi-link-btn is-ghost" th:href="@{/merchant/erp/stocktake}"><i class="fas fa-clipboard-check me-1"></i>盘点</a>
+                <a class="mi-link-btn is-ghost" th:href="@{/merchant/erp/materials/tx}"><i class="fas fa-history me-1"></i>物料流水</a>
+                <button type="button" class="mi-link-btn" onclick="miToggleCreate()"><i class="fas fa-plus me-1"></i>新建物料</button>
             </div>
-            <div class="col-auto" id="scanActions" style="display:none;">
-                <input type="number" id="scanQty" class="form-control form-control-sm d-inline" style="width:80px;" value="1" min="1" placeholder="数量">
-                <button class="btn btn-sm btn-success" onclick="doScanTx('INBOUND')"><i class="fas fa-plus"></i> 入库</button>
-                <button class="btn btn-sm btn-warning" onclick="doScanTx('OUTBOUND')"><i class="fas fa-minus"></i> 出库</button>
+        </div>
+
+        <!-- 指标卡：口径为本厂全量物料，不受下方清单筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 库存健康五档：按 minStock 与 currentStock 的真实关系分档 -->
+        <section class="pv2-panel mi-flow-panel" aria-label="库存健康分档">
+            <div class="card-header bg-white py-3 mi-panel-hd">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2"></i>库存健康分档</h6>
+                <span class="mi-muted small">全厂 <strong th:text="${totalMaterials}">0</strong> 种物料 · 库存合计 <strong th:text="${totalStock}">0</strong> 件 · 待补货 <strong th:text="${lowStockCount}">0</strong> 种</span>
+            </div>
+            <div class="pv2-panel-bd">
+                <ol class="mi-flow">
+                    <li class="mi-stage" th:each="s, si : ${stages}"
+                        th:classappend="${' is-' + (si.index == 0 ? 'mint' : si.index == 1 ? 'amber' : si.index == 2 ? 'brand' : si.index == 3 ? 'danger' : 'done')}">
+                        <span class="mi-stage-idx" th:text="|0${si.index + 1}|">01</span>
+                        <span class="mi-stage-lbl" th:text="${s.label}">充足</span>
+                        <strong class="mi-stage-num" th:text="${s.count}">0</strong>
+                        <span class="mi-stage-sub" th:text="|${s.stock} 件|">0 件</span>
+                        <span class="mi-stage-bar"><i th:style="|width:${s.count * 100 / denom}%|"></i></span>
+                    </li>
+                </ol>
+                <p class="mi-flow-note small">分档口径：未设预警（预警值≤0）单独列出；零库存 / 告急（不足预警值一半）/ 偏低（不高于预警值）/ 充足 依次递进，进度条按「物料总数 <span th:text="${totalMaterials}">0</span> 种」占比计算。</p>
+            </div>
+        </section>
+
+        <div class="row g-3 mi-grid">
+            <div class="col-xl-8">
+                <!-- 新建物料：默认收起，展开后是一张完整档案表单 -->
+                <section class="pv2-panel mi-create-panel" id="miCreatePanel" style="display:none;">
+                    <div class="card-header bg-white py-3 mi-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-plus-circle me-2"></i>新建物料档案</h6>
+                        <button type="button" class="mi-btn is-muted" onclick="miToggleCreate()">收起</button>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <form id="miCreateForm" method="post" th:action="@{/merchant/erp/materials/create}" class="row g-2">
+                            <div class="col-md-3"><label class="mi-label">物料名称 <span class="mi-danger">*</span></label>
+                                <input name="materialName" class="mi-input w-100" placeholder="如：钛合金半框镜架" required></div>
+                            <div class="col-md-2"><label class="mi-label">物料编码</label>
+                                <input name="materialCode" class="mi-input w-100" placeholder="留空自动生成"></div>
+                            <div class="col-md-2"><label class="mi-label">分类</label>
+                                <select name="category" class="mi-select w-100">
+                                    <option value="RAW_FRAME">镜框原料</option><option value="LENS_BLANK">镜片毛坯</option>
+                                    <option value="HARDWARE">五金辅料</option><option value="SEMI_FINISHED">半成品</option>
+                                    <option value="FINISHED">成品</option><option value="DEFECTIVE">不良品</option>
+                                </select></div>
+                            <div class="col-md-1"><label class="mi-label">单位</label>
+                                <input name="unit" class="mi-input w-100" value="副"></div>
+                            <div class="col-md-2"><label class="mi-label">预警值</label>
+                                <input name="minStock" type="number" min="0" class="mi-input w-100" value="10"></div>
+                            <div class="col-md-2"><label class="mi-label">库位</label>
+                                <input name="location" class="mi-input w-100" placeholder="如 A-01"></div>
+                            <div class="col-md-3"><label class="mi-label">规格</label>
+                                <input name="spec" class="mi-input w-100" placeholder="型号/颜色/尺寸"></div>
+                            <div class="col-md-2"><label class="mi-label">采购价</label>
+                                <input name="purchasePrice" type="number" step="0.01" min="0" class="mi-input w-100" placeholder="¥"></div>
+                            <div class="col-md-3"><label class="mi-label">供应商</label>
+                                <input name="supplier" class="mi-input w-100" placeholder="供应商名称"></div>
+                            <div class="col-md-2"><label class="mi-label">批次号</label>
+                                <input name="batchNo" class="mi-input w-100" placeholder="批次"></div>
+                            <div class="col-md-2"><label class="mi-label">条码</label>
+                                <input name="barcode" class="mi-input w-100" placeholder="扫码用"></div>
+                            <div class="col-12 mi-form-foot">
+                                <button type="submit" class="mi-btn is-primary"><i class="fas fa-save me-1"></i>创建物料</button>
+                                <span class="mi-muted small">创建后可在清单里直接入库；预警值决定低库存提醒口径。</span>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- 条码扫码快速操作 -->
+                <section class="pv2-panel mi-scan-panel" aria-label="条码扫码">
+                    <div class="card-header bg-white py-3 mi-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-barcode me-2"></i>扫码快速出入库</h6>
+                        <span class="mi-muted small">扫描条码或输入编码后回车</span>
+                    </div>
+                    <div class="pv2-panel-bd mi-scan-bd">
+                        <input type="text" id="miBarcode" class="mi-input is-mono" placeholder="扫描条码 / 输入物料编码后回车…" autocomplete="off">
+                        <div id="miScanResult" class="mi-scan-result" style="display:none;">
+                            <span class="mi-tag is-brand" id="miScanName">物料名</span>
+                            <span class="mi-muted small">当前库存 <strong id="miScanStock">0</strong></span>
+                            <button type="button" class="mi-btn is-primary" onclick="miScanTx('INBOUND')"><i class="fas fa-arrow-down me-1"></i>入库</button>
+                            <button type="button" class="mi-btn is-warn" onclick="miScanTx('OUTBOUND')"><i class="fas fa-arrow-up me-1"></i>出库</button>
+                        </div>
+                        <div id="miScanMiss" class="mi-muted small" style="display:none;"></div>
+                    </div>
+                </section>
+
+                <!-- 出入库操作条：与扫码、行内按钮共用同一个真实写入表单 -->
+                <section class="pv2-panel mi-tx-panel" id="miTxPanel" style="display:none;" aria-label="出入库操作">
+                    <div class="pv2-panel-bd">
+                        <form method="post" th:action="@{/merchant/erp/materials/tx}" class="mi-tx-form">
+                            <input type="hidden" name="materialId" id="miTxMid">
+                            <input type="hidden" name="type" id="miTxType">
+                            <div class="mi-tx-title"><i class="fas fa-cube me-2"></i><strong id="miTxName">物料</strong>
+                                <span class="mi-tag is-brand" id="miTxKind">入库</span>
+                                <span class="mi-muted small">当前库存 <strong id="miTxStock">0</strong> <span id="miTxUnit">件</span></span></div>
+                            <input type="number" name="quantity" id="miTxQty" min="1" value="1" class="mi-input" aria-label="数量" required>
+                            <input type="text" name="remark" class="mi-input" placeholder="备注（可选）" aria-label="备注">
+                            <button type="submit" class="mi-btn is-primary"><i class="fas fa-check me-1"></i>确认</button>
+                            <button type="button" class="mi-btn is-muted" onclick="miCloseTx()">取消</button>
+                        </form>
+                    </div>
+                </section>
+
+                <section class="pv2-panel mi-queue-panel">
+                    <div class="card-header bg-white py-3 mi-panel-hd">
+                        <div>
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-cubes me-2"></i>物料清单</h6>
+                            <span class="mi-muted small">点「入库 / 出库」登记流水，「详情」可编辑档案并查看全部流水</span>
+                        </div>
+                        <span class="mi-count" th:text="|${#lists.size(materials)} 种|">0 种</span>
+                    </div>
+
+                    <form class="mi-filters" method="get" th:action="@{/merchant/erp/materials}">
+                        <select name="category" class="mi-select" aria-label="分类筛选">
+                            <option value="">全部分类</option>
+                            <option value="RAW_FRAME" th:selected="${category == 'RAW_FRAME'}">镜框原料</option>
+                            <option value="LENS_BLANK" th:selected="${category == 'LENS_BLANK'}">镜片毛坯</option>
+                            <option value="HARDWARE" th:selected="${category == 'HARDWARE'}">五金辅料</option>
+                            <option value="SEMI_FINISHED" th:selected="${category == 'SEMI_FINISHED'}">半成品</option>
+                            <option value="FINISHED" th:selected="${category == 'FINISHED'}">成品</option>
+                            <option value="DEFECTIVE" th:selected="${category == 'DEFECTIVE'}">不良品</option>
+                        </select>
+                        <select name="health" class="mi-select" aria-label="健康档筛选">
+                            <option value="">全部库存状态</option>
+                            <option value="OK" th:selected="${health == 'OK'}">充足</option>
+                            <option value="LOW" th:selected="${health == 'LOW'}">偏低</option>
+                            <option value="CRITICAL" th:selected="${health == 'CRITICAL'}">告急</option>
+                            <option value="EMPTY" th:selected="${health == 'EMPTY'}">零库存</option>
+                            <option value="NO_MIN" th:selected="${health == 'NO_MIN'}">未设预警</option>
+                        </select>
+                        <input type="text" name="q" class="mi-input" th:value="${q}" placeholder="编码 / 名称 / 条码 / 库位 / 供应商">
+                        <button type="submit" class="mi-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                        <a class="mi-btn is-muted" th:href="@{/merchant/erp/materials}">重置</a>
+                    </form>
+
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(materials)}" class="mi-empty">
+                            <i class="fas fa-cubes d-block"></i>
+                            <strong th:text="${totalMaterials == 0 ? '还没有物料档案' : '当前筛选下没有物料'}">暂无物料</strong>
+                            <span th:if="${totalMaterials == 0}">先新建物料档案，再用「入库」登记第一批库存；预警值会自动驱动低库存提醒。</span>
+                            <span th:unless="${totalMaterials == 0}">可切换分类、库存状态或清空关键词查看其它物料。</span>
+                            <div class="mi-empty-acts">
+                                <button type="button" class="mi-link-btn" onclick="miToggleCreate()"><i class="fas fa-plus me-1"></i>新建物料</button>
+                                <a class="mi-link-btn is-ghost" th:href="@{/merchant/erp/bom}"><i class="fas fa-project-diagram me-1"></i>去 BOM 配方</a>
+                            </div>
+                        </div>
+                        <div class="mi-table-wrap" th:unless="${#lists.isEmpty(materials)}">
+                            <table class="table mi-table mb-0">
+                                <thead>
+                                    <tr><th>物料</th><th>分类</th><th>库存水位</th><th>预警值</th><th>采购价</th><th>库位</th><th>状态</th><th class="mi-col-act">操作</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="r : ${rows}">
+                                        <td>
+                                            <a class="mi-strong mi-mono" th:href="@{|/merchant/erp/materials/${r.material.id}|}" th:text="${r.material.materialName}">物料名</a>
+                                            <div class="mi-muted small mi-mono" th:text="${r.material.materialCode}">MAT0001</div>
+                                        </td>
+                                        <td><span class="mi-tag is-cat" th:text="${r.categoryLabel}">镜框原料</span></td>
+                                        <td>
+                                            <div class="mi-stock-top"><strong th:classappend="${' mi-stock-' + r.health.toLowerCase()}" th:text="${r.material.currentStock}">0</strong>
+                                                <span class="mi-muted small" th:text="${r.material.unit}">副</span></div>
+                                            <span class="mi-stock-track"><i th:classappend="${' is-' + r.health.toLowerCase()}" th:style="|width:${r.pct}%|"></i></span>
+                                        </td>
+                                        <td class="mi-muted small" th:text="${r.material.minStock}">0</td>
+                                        <td class="mi-muted small mi-nowrap" th:text="${r.material.purchasePrice != null ? '¥' + r.material.purchasePrice : '—'}">—</td>
+                                        <td class="mi-muted small" th:text="${r.material.location ?: '未分配'}">—</td>
+                                        <td><span class="mi-tag" th:classappend="${' is-' + r.health.toLowerCase()}" th:text="${r.healthLabel}">充足</span></td>
+                                        <td>
+                                            <span class="row-actions mi-actions">
+                                                <button type="button" class="row-act mi-tx-btn" data-type="INBOUND"
+                                                        th:attr="data-id=${r.material.id},data-name=${r.material.materialName},data-stock=${r.material.currentStock},data-unit=${r.material.unit}"><i class="fas fa-arrow-down"></i><span>入库</span></button>
+                                                <button type="button" class="row-act mi-tx-btn" data-type="OUTBOUND"
+                                                        th:attr="data-id=${r.material.id},data-name=${r.material.materialName},data-stock=${r.material.currentStock},data-unit=${r.material.unit}"><i class="fas fa-arrow-up"></i><span>出库</span></button>
+                                                <a class="row-act is-ok" th:href="@{|/merchant/erp/materials/${r.material.id}|}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel mi-side-panel">
+                    <div class="card-header bg-white py-3 mi-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-layer-group me-2"></i>分类库存分布</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="mi-bar-list">
+                            <li class="mi-bar-row" th:each="b : ${categoryBuckets}">
+                                <div class="mi-bar-top"><span class="mi-bar-name" th:text="${b.name}">镜框原料</span>
+                                    <span class="mi-bar-num" th:text="|${b.stock} 件|">0 件 <small th:text="|${b.count} 种|">0 种</small></span></div>
+                                <span class="mi-bar-track"><i class="mi-bar-fill" th:style="|width:${totalStock == 0 ? 0 : b.stock * 100 / totalStock}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(categoryBuckets)}" class="mi-empty is-sm"><i class="fas fa-layer-group"></i><span>暂无分类数据</span></div>
+                    </div>
+                </section>
+
+                <section class="pv2-panel mi-side-panel">
+                    <div class="card-header bg-white py-3 mi-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-triangle-exclamation me-2"></i>低库存待补货</h6>
+                        <span class="mi-count is-danger" th:text="|${lowStockCount} 种|">0 种</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <ul class="mi-alert-list">
+                            <li th:each="a : ${alerts}">
+                                <a th:href="@{|/merchant/erp/materials/${a.id}|}">
+                                    <span class="mi-strong" th:text="${a.materialName}">物料名</span>
+                                    <span class="mi-danger small mi-nowrap" th:text="|缺 ${a.minStock - a.currentStock}|">缺 0</span>
+                                </a>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(alerts)}" class="mi-empty is-sm"><i class="fas fa-circle-check"></i><span>当前没有低于预警值的物料</span></div>
+                        <p class="mi-side-note small">口径：预警值大于 0 且当前库存不高于预警值，按缺口从大到小排列，最多 6 条。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel mi-side-panel">
+                    <div class="card-header bg-white py-3 mi-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-warehouse me-2"></i>库位分布</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="mi-mat-list">
+                            <li th:each="b : ${locationBuckets}"><span th:text="${b.name}">A-01</span>
+                                <span class="mi-nowrap" th:text="|${b.stock} 件 · ${b.count} 种|">0 件 · 0 种</span></li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(locationBuckets)}" class="mi-empty is-sm"><i class="fas fa-warehouse"></i><span>暂无库位数据</span></div>
+                    </div>
+                </section>
+
+                <section class="pv2-panel mi-side-panel">
+                    <div class="card-header bg-white py-3 mi-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-clock-rotate-left me-2"></i>近期出入库</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="mi-mat-list">
+                            <li th:each="t : ${recentTx}">
+                                <span><span class="mi-tag" th:classappend="${t.type == 'INBOUND' ? ' is-ok' : ' is-low'}"
+                                            th:text="${t.type == 'INBOUND' ? '入库' : t.type == 'OUTBOUND' ? '出库' : t.type}">入库</span>
+                                    <span class="mi-ellipsis" th:text="${t.materialName}">物料名</span></span>
+                                <span class="mi-nowrap" th:classappend="${t.quantity > 0 ? ' mi-ok' : ' mi-danger'}"
+                                      th:text="${t.quantity > 0 ? '+' + t.quantity : t.quantity}">0</span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(recentTx)}" class="mi-empty is-sm"><i class="fas fa-clock-rotate-left"></i><span>还没有出入库流水</span></div>
+                        <a class="mi-side-link" th:href="@{/merchant/erp/materials/tx}">查看全部流水 <i class="fas fa-arrow-right"></i></a>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
 </div>
 
-<!-- 筛选 + 操作 -->
-<div class="pv2-panel pv2-filters">
-  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
-<form class="row g-2" method="get"><div class="col-auto">
-<select name="category" class="form-select form-select-sm" style="width:auto;">
-<option value="">全部分类</option>
-<option value="RAW_FRAME" th:selected="${category == 'RAW_FRAME'}">镜框原料</option>
-<option value="LENS_BLANK" th:selected="${category == 'LENS_BLANK'}">镜片毛坯</option>
-<option value="HARDWARE" th:selected="${category == 'HARDWARE'}">五金辅料</option>
-<option value="SEMI_FINISHED" th:selected="${category == 'SEMI_FINISHED'}">半成品</option>
-<option value="FINISHED" th:selected="${category == 'FINISHED'}">成品</option>
-<option value="DEFECTIVE" th:selected="${category == 'DEFECTIVE'}">不良品</option>
-</select></div>
-<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
-<div class="col-auto"><a href="/merchant/erp/materials/tx" class="btn btn-sm btn-outline-info">物料流水</a></div>
-</form></div></div>
-
-<div class="pv2-panel">
-<div class="card-header bg-white py-3 d-flex justify-content-between"><h6 class="mb-0 fw-bold"><i class="fas fa-cubes me-2"></i>物料清单</h6>
-<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建物料</button></div>
-<div id="createForm" class="p-3 border-bottom bg-light" style="display:none;">
-<form method="post" th:action="@{/merchant/erp/materials/create}" class="row g-2">
-<div class="col-3"><input name="materialCode" class="form-control form-control-sm" placeholder="编码(自动)"></div>
-<div class="col-3"><input name="materialName" class="form-control form-control-sm" placeholder="名称*" required></div>
-<div class="col-2"><select name="category" class="form-select form-select-sm">
-<option value="RAW_FRAME">镜框原料</option><option value="LENS_BLANK">镜片毛坯</option>
-<option value="HARDWARE">五金辅料</option><option value="FINISHED">成品</option></select></div>
-<div class="col-1"><input name="unit" class="form-control form-control-sm" placeholder="单位" value="副"></div>
-<div class="col-1"><input name="minStock" class="form-control form-control-sm" placeholder="预警" value="10"></div>
-<div class="col-2"><button class="btn btn-sm btn-success w-100">创建</button></div>
-</form></div>
-<div class="pv2-panel-bd is-flush">
-<table class="table table-hover mb-0">
-<thead class="table-light"><tr><th>条码</th><th>编码</th><th>名称</th><th>分类</th><th>库存</th><th>预警</th><th>单位</th><th>库位</th><th>操作</th></tr></thead>
-<tbody>
-<tr th:each="m : ${materials}">
-<td class="small" style="font-family:monospace;color:#94a3b8;" th:text="${m.barcode ?: '-'}">条码</td>
-<td class="small" th:text="${m.materialCode}">code</td>
-<td th:text="${m.materialName}">名称</td>
-<td><span class="badge bg-light text-dark small" th:text="${m.category}">分类</span></td>
-<td><strong th:classappend="${m.currentStock <= m.minStock ? 'text-danger' : 'text-success'}" th:text="${m.currentStock}">0</strong></td>
-<td th:text="${m.minStock}">0</td>
-<td th:text="${m.unit}">副</td>
-<td th:text="${m.location ?: '-'}">库位</td>
-<td>
-<!-- 2026-12-18 像素君：动作按钮改用标准操作列规格（.row-actions / .row-act）。
-     本页无独立详情页（原料档案在行内展示），故只统一视觉规格，交互逻辑不变。 -->
-<span class="row-actions">
-<button type="button" class="row-act" onclick="tx('${m.id}','INBOUND')"><i class="fas fa-arrow-down"></i><span>入库</span></button>
-<button type="button" class="row-act" onclick="tx('${m.id}','OUTBOUND')"><i class="fas fa-arrow-up"></i><span>出库</span></button>
-</span>
-</td>
-</tr>
-</tbody></table></div></div>
-</div></div>
-
-<form id="txForm" method="post" th:action="@{/merchant/erp/materials/tx}" style="display:none;">
-<input type="hidden" name="materialId" id="txMid">
-<input type="hidden" name="type" id="txType">
-<input type="number" name="quantity" id="txQty" min="1" value="1">
-<input type="text" name="remark" id="txRemark" placeholder="备注">
-</form>
-
-<div th:replace="~{layout :: scripts}"></div>
-<!-- AI 智能库存助手 -->
-<div id="aiChatBtn" onclick="toggleChat()" style="position:fixed;bottom:24px;right:24px;width:56px;height:56px;border-radius:50%;background:#8b5cf6;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(139,92,246,.4);z-index:1000;font-size:24px;transition:transform .2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform=''">
-    <i class="fas fa-robot"></i>
-</div>
-<div id="aiChatPanel" style="display:none;position:fixed;bottom:90px;right:24px;width:380px;height:500px;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.15);z-index:999;display:none;flex-direction:column;overflow:hidden;">
-    <div style="background:#8b5cf6;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;">
-        <span><i class="fas fa-robot me-2"></i>AI 库存助手</span>
-        <button onclick="toggleChat()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;">&times;</button>
-    </div>
-    <div id="chatMessages" style="flex:1;overflow-y:auto;padding:12px;font-size:14px;background:#f8f7f5;">
+<!-- AI 智能库存助手（真实对话式出入库入口，保留） -->
+<div id="aiChatBtn" onclick="miToggleChat()" class="mi-ai-btn"><i class="fas fa-robot"></i></div>
+<div id="aiChatPanel" class="mi-ai-panel" style="display:none;">
+    <div class="mi-ai-hd"><span><i class="fas fa-robot me-2"></i>AI 库存助手</span>
+        <button type="button" onclick="miToggleChat()" aria-label="关闭">&times;</button></div>
+    <div id="chatMessages" class="mi-ai-body">
         <div class="chat-msg ai">您好！我是AI库存助手，您可以直接告诉我：<br>• 「入库50副钛合金镜框」<br>• 「出库20副半框镜架」<br>• 「盘点全部物料」</div>
     </div>
-    <div style="padding:10px 12px;border-top:1px solid #e2e8f0;display:flex;gap:8px;background:#fff;">
-        <input type="text" id="chatInput" placeholder="输入指令..." style="flex:1;padding:8px 12px;border:1px solid #e2e8f0;border-radius:8px;outline:none;font-size:14px;" onkeydown="if(event.key==='Enter')sendChat()">
-        <button onclick="sendChat()" style="padding:8px 16px;background:#8b5cf6;color:#fff;border:none;border-radius:8px;cursor:pointer;"><i class="fas fa-paper-plane"></i></button>
+    <div class="mi-ai-foot">
+        <input type="text" id="chatInput" placeholder="输入指令..." onkeydown="if(event.key==='Enter')sendChat()">
+        <button type="button" onclick="sendChat()"><i class="fas fa-paper-plane"></i></button>
     </div>
 </div>
+
+<div th:replace="~{layout :: scripts}"></div>
 <style>
-.chat-msg{margin-bottom:10px;padding:10px 14px;border-radius:12px;max-width:85%;line-height:1.5;white-space:pre-wrap;}
-.chat-msg.ai{background:#f3e8ff;color:#4a1942;align-self:flex-start;border-bottom-left-radius:4px;}
-.chat-msg.user{background:#8b5cf6;color:#fff;margin-left:auto;border-bottom-right-radius:4px;}
-.chat-msg.done{background:#dcfce7;color:#166534;}
+.mi-page { --mi-line: var(--ybg-line); }
+.mi-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.mi-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mi-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); transition: background .15s ease; cursor: pointer; }
+.mi-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.mi-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.mi-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.mi-muted { color: var(--ink-3); }
+.mi-strong { color: var(--ybg-ink); font-weight: 600; }
+.mi-danger { color: var(--danger); font-weight: 700; }
+.mi-ok { color: var(--mint); font-weight: 700; }
+.mi-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); }
+.mi-mono a, .mi-strong.mi-mono { color: var(--brand-deep); text-decoration: none; }
+.mi-mono a:hover, .mi-strong.mi-mono:hover { text-decoration: underline; }
+.mi-nowrap { white-space: nowrap; }
+.mi-ellipsis { display: inline-block; max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.mi-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mi-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.mi-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.mi-count.is-danger { background: var(--danger-soft); color: var(--danger); }
+.mi-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.mi-tag.is-cat { background: var(--brand-soft); color: var(--brand-deep); }
+.mi-tag.is-ok { background: var(--mint); color: #fff; }
+.mi-tag.is-low, .mi-tag.is-amber { background: var(--amber-soft); color: var(--amber); }
+.mi-tag.is-critical, .mi-tag.is-brand { background: var(--brand-soft); color: var(--brand-deep); }
+.mi-tag.is-empty, .mi-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+.mi-tag.is-no_min, .mi-tag.is-done { background: var(--surface-3); color: var(--ink-2); }
+
+/* 库存健康五档 */
+.mi-flow-panel .pv2-panel-bd { padding: 16px 20px 14px; }
+.mi-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
+.mi-stage { position: relative; padding: 12px 16px 12px 18px; border-right: 1px solid var(--line); }
+.mi-stage:first-child { padding-left: 4px; }
+.mi-stage:last-child { border-right: 0; }
+.mi-stage::before { content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px;
+    border-top: 1.5px solid var(--line-strong); border-right: 1.5px solid var(--line-strong);
+    transform: translateY(-50%) rotate(45deg); background: var(--surface); z-index: 1; }
+.mi-stage:last-child::before { display: none; }
+.mi-stage-idx { display: block; font-size: var(--fs-caption); color: var(--ink-3); letter-spacing: .06em; }
+.mi-stage-lbl { display: block; margin-top: 2px; font-size: var(--fs-body-s); color: var(--ink-2); }
+.mi-stage-num { display: block; margin: 2px 0 0; font-size: var(--fs-display); line-height: 1.1; color: var(--ybg-ink); }
+.mi-stage-sub { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: 8px; }
+.mi-stage.is-mint .mi-stage-num { color: var(--mint); }
+.mi-stage.is-amber .mi-stage-num { color: var(--amber); }
+.mi-stage.is-brand .mi-stage-num { color: var(--brand); }
+.mi-stage.is-danger .mi-stage-num { color: var(--danger); }
+.mi-stage.is-done .mi-stage-num { color: var(--ink-2); }
+.mi-stage-bar { display: block; height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.mi-stage-bar i { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.mi-stage.is-mint .mi-stage-bar i { background: var(--mint); }
+.mi-stage.is-amber .mi-stage-bar i { background: var(--amber); }
+.mi-stage.is-danger .mi-stage-bar i { background: var(--danger); }
+.mi-stage.is-done .mi-stage-bar i { background: var(--ink-3); }
+.mi-flow-note { margin: 12px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+
+/* 表单 / 按钮 */
+.mi-grid > [class*="col-"] > .pv2-panel + .pv2-panel { margin-top: 14px; }
+.mi-label { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: 4px; }
+.mi-select, .mi-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.mi-input.is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mi-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent; text-decoration: none; white-space: nowrap; }
+.mi-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.mi-btn.is-primary:hover { background: var(--brand-deep); }
+.mi-btn.is-warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber); }
+.mi-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.mi-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.mi-form-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.mi-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.mi-filters .mi-input { min-width: 210px; flex: 1 1 210px; }
+.mi-scan-bd { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; }
+.mi-scan-bd > .mi-input { min-width: 290px; flex: 1 1 290px; height: 38px; font-size: var(--fs-body); }
+.mi-scan-result { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mi-tx-panel .pv2-panel-bd { padding: 12px 20px; background: var(--brand-softer); }
+.mi-tx-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mi-tx-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 260px; color: var(--ink-2); font-size: var(--fs-body-s); }
+.mi-tx-form .mi-input { min-width: 130px; }
+.mi-tx-form input[name="remark"] { flex: 1 1 160px; }
+
+/* 清单表格 */
+.mi-table-wrap { overflow-x: auto; }
+.mi-table { min-width: 900px; }
+.mi-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.mi-table tbody td { padding: 12px; font-size: var(--fs-body); color: var(--ink-2); vertical-align: middle;
+    border-color: var(--line-soft); }
+.mi-table tbody tr:hover { background: var(--brand-softer); }
+.mi-col-act { width: 190px; }
+.mi-stock-top { display: flex; align-items: baseline; gap: 4px; margin-bottom: 5px; }
+.mi-stock-top strong { font-size: var(--fs-body); color: var(--ybg-ink); }
+.mi-stock-ok { color: var(--mint); }
+.mi-stock-low { color: var(--amber); }
+.mi-stock-critical, .mi-stock-empty { color: var(--danger); }
+.mi-stock-no_min { color: var(--ink-2); }
+.mi-stock-track { display: block; width: 92px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.mi-stock-track i { display: block; height: 100%; border-radius: 999px; background: var(--mint); }
+.mi-stock-track i.is-low { background: var(--amber); }
+.mi-stock-track i.is-critical, .mi-stock-track i.is-empty { background: var(--danger); }
+.mi-stock-track i.is-no_min { background: var(--ink-3); }
+.mi-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mi-actions .row-act.is-ok { color: var(--brand-deep); border-color: var(--brand); background: var(--brand-soft); }
+.mi-actions .row-act.is-ok:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 右侧分布卡 */
+.mi-side-panel + .mi-side-panel { margin-top: 14px; }
+.mi-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.mi-bar-list, .mi-alert-list, .mi-mat-list { list-style: none; padding: 0; margin: 0; }
+.mi-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.mi-bar-row:last-child { border-bottom: 0; }
+.mi-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.mi-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.mi-bar-num { font-size: var(--fs-body); color: var(--brand-deep); white-space: nowrap; }
+.mi-bar-num small { color: var(--ink-3); font-size: var(--fs-caption); margin-left: 6px; }
+.mi-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.mi-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.mi-alert-list li { border-bottom: 1px solid var(--line-soft); }
+.mi-alert-list li:last-child { border-bottom: 0; }
+.mi-alert-list a { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 0; text-decoration: none; font-size: var(--fs-body-s); }
+.mi-alert-list a:hover .mi-strong { text-decoration: underline; }
+.mi-mat-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body); color: var(--ink-2); }
+.mi-mat-list li:last-child { border-bottom: 0; }
+.mi-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+.mi-side-link { display: inline-block; margin-top: 10px; font-size: var(--fs-body-s);
+    color: var(--brand-deep); text-decoration: none; }
+.mi-side-link:hover { text-decoration: underline; }
+.mi-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.mi-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.mi-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.mi-empty span { font-size: var(--fs-body-s); }
+.mi-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.mi-empty.is-sm { padding: 20px 12px; }
+.mi-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+
+/* AI 库存助手 */
+.mi-ai-btn { position: fixed; bottom: 24px; right: 24px; width: 56px; height: 56px; border-radius: 50%;
+    background: #8b5cf6; color: #fff; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; box-shadow: 0 4px 12px rgba(139,92,246,.4); z-index: 1000; font-size: 24px; transition: transform .2s; }
+.mi-ai-btn:hover { transform: scale(1.1); }
+.mi-ai-panel { position: fixed; bottom: 90px; right: 24px; width: 380px; height: 500px; background: var(--surface);
+    border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,.15); z-index: 999; flex-direction: column; overflow: hidden; display: none; }
+.mi-ai-hd { background: #8b5cf6; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+.mi-ai-hd button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; }
+.mi-ai-body { flex: 1; overflow-y: auto; padding: 12px; font-size: var(--fs-body); background: var(--surface-2); }
+.mi-ai-foot { padding: 10px 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; background: var(--surface); }
+.mi-ai-foot input { flex: 1; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; outline: none;
+    font-size: var(--fs-body); background: var(--surface); color: var(--ybg-ink); }
+.mi-ai-foot button { padding: 8px 16px; background: #8b5cf6; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+.chat-msg { margin-bottom: 10px; padding: 10px 14px; border-radius: 12px; max-width: 85%; line-height: 1.5; white-space: pre-wrap; }
+.chat-msg.ai { background: #f3e8ff; color: #4a1942; border-bottom-left-radius: 4px; }
+.chat-msg.user { background: #8b5cf6; color: #fff; margin-left: auto; border-bottom-right-radius: 4px; }
+.chat-msg.done { background: #dcfce7; color: #166534; }
+@media (max-width: 991.98px) {
+    .mi-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+    .mi-stage { border-right: 0; padding-left: 4px; }
+    .mi-stage::before { display: none; }
+}
 </style>
-<script>
-function toggleChat() {
-    var panel = document.getElementById('aiChatPanel');
-    panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
+<script th:inline="javascript">
+var miMaterials = [];
+/*[# th:each="m : ${materials}"]*/
+miMaterials.push({id: [[${m.id}]], code: [[${m.materialCode}]], name: [[${m.materialName}]],
+    barcode: [[${m.barcode} ?: '']], stock: [[${m.currentStock}]], unit: [[${m.unit} ?: '件']]});
+/*[/]*/
+
+function miToggleCreate() {
+    var p = document.getElementById('miCreatePanel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+    if (p.style.display === 'block') p.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+function miCloseTx() { document.getElementById('miTxPanel').style.display = 'none'; }
+function miOpenTx(id, name, type, stock, unit) {
+    document.getElementById('miTxMid').value = id;
+    document.getElementById('miTxType').value = type;
+    document.getElementById('miTxName').textContent = name;
+    document.getElementById('miTxKind').textContent = type === 'INBOUND' ? '入库' : '出库';
+    document.getElementById('miTxKind').className = 'mi-tag ' + (type === 'INBOUND' ? 'is-ok' : 'is-low');
+    document.getElementById('miTxStock').textContent = stock;
+    document.getElementById('miTxUnit').textContent = unit || '件';
+    document.getElementById('miTxQty').value = 1;
+    document.getElementById('miTxPanel').style.display = 'block';
+    document.getElementById('miTxPanel').scrollIntoView({behavior: 'smooth', block: 'center'});
+    document.getElementById('miTxQty').focus();
+}
+document.querySelectorAll('.mi-tx-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+        miOpenTx(this.getAttribute('data-id'), this.getAttribute('data-name'),
+            this.getAttribute('data-type'), this.getAttribute('data-stock'), this.getAttribute('data-unit'));
+    });
+});
+
+var miScanCurrent = null;
+var miBarcode = document.getElementById('miBarcode');
+miBarcode.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var val = this.value.trim();
+    if (!val) return;
+    var found = miMaterials.find(function (m) { return m.barcode === val || m.code === val || m.name === val; });
+    var res = document.getElementById('miScanResult');
+    var miss = document.getElementById('miScanMiss');
+    if (found) {
+        miScanCurrent = found;
+        document.getElementById('miScanName').textContent = found.name;
+        document.getElementById('miScanStock').textContent = found.stock;
+        res.style.display = 'flex';
+        miss.style.display = 'none';
+        miOpenTx(found.id, found.name, 'INBOUND', found.stock, found.unit);
+    } else {
+        miScanCurrent = null;
+        res.style.display = 'none';
+        miss.style.display = 'block';
+        miss.textContent = '未找到条码/编码: ' + val;
+    }
+    this.value = '';
+});
+function miScanTx(type) {
+    if (!miScanCurrent) return;
+    miOpenTx(miScanCurrent.id, miScanCurrent.name, type, miScanCurrent.stock, miScanCurrent.unit);
+}
+
+function miToggleChat() {
+    var p = document.getElementById('aiChatPanel');
+    p.style.display = p.style.display === 'none' ? 'flex' : 'none';
 }
 function addChatMsg(text, cls) {
     var msgs = document.getElementById('chatMessages');
@@ -152,62 +544,10 @@ function sendChat() {
     input.value = '';
     addChatMsg(msg, 'user');
     fetch('/merchant/erp/agent/inventory-chat', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({message: msg})
-    }).then(function(r) { return r.json(); }).then(function(data) {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: msg})
+    }).then(function (r) { return r.json(); }).then(function (data) {
         addChatMsg(data.reply || '(无响应)', data.done ? 'done' : 'ai');
-    }).catch(function(e) { addChatMsg('错误: ' + e.message, 'ai'); });
-}
-</script>
-<script th:inline="javascript">
-// 物料数据（从页面生成JS数组）
-var materials = [];
-/*[# th:each="m : ${materials}"]*/
-materials.push({id: [[${m.id}]], code: [[${m.materialCode}]], name: [[${m.materialName}]], barcode: [[${m.barcode} ?: '']], stock: [[${m.currentStock}]]});
-/*[/]*/
-
-// 条码扫描
-var barcodeInput = document.getElementById('barcodeInput');
-barcodeInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        var val = this.value.trim();
-        if (!val) return;
-        var found = materials.find(function(m) { return m.barcode === val || m.code === val; });
-        if (found) {
-            document.getElementById('scanResult').style.display = 'inline-block';
-            document.getElementById('scanMaterialName').textContent = found.name;
-            document.getElementById('scanCurrentStock').textContent = found.stock;
-            document.getElementById('scanActions').style.display = 'inline-block';
-            document.getElementById('scanQty').dataset.mid = found.id;
-        } else {
-            alert('未找到条码/编码: ' + val);
-        }
-        this.value = '';
-    }
-});
-
-function doScanTx(type) {
-    var mid = document.getElementById('scanQty').dataset.mid;
-    var qty = document.getElementById('scanQty').value;
-    if (!mid || !qty) return;
-    document.getElementById('txMid').value = mid;
-    document.getElementById('txType').value = type;
-    document.getElementById('txQty').value = qty;
-    document.getElementById('txRemark').value = '扫码' + (type === 'INBOUND' ? '入库' : '出库');
-    document.getElementById('txForm').submit();
-}
-
-// 原有手动操作
-function tx(mid, type) {
-    var qty = prompt(type === 'INBOUND' ? '入库数量:' : '出库数量:', '1');
-    if (!qty) return;
-    document.getElementById('txMid').value = mid;
-    document.getElementById('txType').value = type;
-    document.getElementById('txQty').value = qty;
-    var remark = prompt('备注(可选):', '');
-    document.getElementById('txRemark').value = remark || '';
-    document.getElementById('txForm').submit();
+    }).catch(function (e) { addChatMsg('错误: ' + e.message, 'ai'); });
 }
 </script>
 </body></html>
