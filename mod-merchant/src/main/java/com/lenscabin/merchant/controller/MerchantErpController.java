@@ -19,10 +19,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/merchant/erp")
@@ -165,29 +168,203 @@ public class MerchantErpController {
     }
 
     // ===== 工单 =====
+    /**
+     * 工单管理看板：指标卡、五阶段流水线、工序负荷、交期与质量异常均按本厂全量工单统计，
+     * 不受下方队列筛选影响；队列默认仅列在制工单（待排产 / 已下达 / 生产中）。
+     */
     @GetMapping("/work-orders")
-    public String workOrders(String status, Model model) {
+    public String workOrders(String status, String priority, String q, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        // 指标卡统计口径：本厂全量工单（先统计再按 status 筛选，避免筛选后数字变小）
         List<MerchantWorkOrder> allOrders = erpService.getWorkOrders(fId, null);
-        List<MerchantWorkOrder> orders = (status != null && !status.isBlank())
-                ? allOrders.stream().filter(o -> status.equals(o.getStatus())).collect(java.util.stream.Collectors.toList())
-                : allOrders;
-        long pending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
-        long inProcess = allOrders.stream().filter(o -> "IN_PROCESS".equals(o.getStatus())).count();
-        long completed = allOrders.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        LocalDate today = LocalDate.now();
+
+        Map<String, Long> statusCount = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) {
+            statusCount.merge(nvl(o.getStatus(), "PENDING"), 1L, Long::sum);
+        }
+        long pending = statusCount.getOrDefault("PENDING", 0L);
+        long released = statusCount.getOrDefault("RELEASED", 0L);
+        long inProcess = statusCount.getOrDefault("IN_PROCESS", 0L);
+        long completed = statusCount.getOrDefault("COMPLETED", 0L);
+        long closed = statusCount.getOrDefault("CLOSED", 0L);
+        long cancelled = statusCount.getOrDefault("CANCELLED", 0L);
         long urgent = allOrders.stream().filter(o -> "URGENT".equals(o.getPriority())).count();
+
+        String[][] stageDefs = {
+                {"PENDING", "待排产"}, {"RELEASED", "已下达"}, {"IN_PROCESS", "生产中"},
+                {"COMPLETED", "已完成"}, {"CLOSED", "已关闭"}
+        };
+        List<WoStage> stages = new ArrayList<>();
+        for (String[] def : stageDefs) {
+            stages.add(new WoStage(def[0], def[1], statusCount.getOrDefault(def[0], 0L)));
+        }
+        long active = pending + released + inProcess;
+
+        String effectiveStatus = (status == null || status.isBlank()) ? "ACTIVE" : status;
+        String kw = q == null ? "" : q.trim().toLowerCase();
+        List<MerchantWorkOrder> orders = allOrders.stream().filter(o -> {
+            String st = nvl(o.getStatus(), "PENDING");
+            if ("ACTIVE".equals(effectiveStatus)) {
+                if (!("PENDING".equals(st) || "RELEASED".equals(st) || "IN_PROCESS".equals(st))) return false;
+            } else if (!"ALL".equals(effectiveStatus) && !effectiveStatus.equals(st)) {
+                return false;
+            }
+            if (priority != null && !priority.isBlank() && !priority.equals(o.getPriority())) return false;
+            if (!kw.isEmpty()) {
+                String hay = String.join(" ", nvl(o.getWorkOrderNo()), nvl(o.getProductName()),
+                        nvl(o.getCustomerName()), nvl(o.getSourceNo()));
+                if (!hay.toLowerCase().contains(kw)) return false;
+            }
+            return true;
+        }).collect(Collectors.toList());
+
+        // 批量聚合工序，避免逐单查询；已取消工单不计入工序负荷
+        List<Long> activeIds = allOrders.stream()
+                .filter(o -> !"CANCELLED".equals(o.getStatus()))
+                .map(MerchantWorkOrder::getId).collect(Collectors.toList());
+        Map<Long, List<MerchantWorkOrderProcess>> procByWo = new LinkedHashMap<>();
+        Map<String, long[]> loadMap = new LinkedHashMap<>();
+        if (!activeIds.isEmpty()) {
+            for (MerchantWorkOrderProcess p : processRepo.findByWorkOrderIdInOrderByWorkOrderIdAscProcessSeqAsc(activeIds)) {
+                procByWo.computeIfAbsent(p.getWorkOrderId(), k -> new ArrayList<>()).add(p);
+                String pname = (p.getProcessName() != null && !p.getProcessName().isBlank())
+                        ? p.getProcessName() : p.getProcessType();
+                long[] pair = loadMap.computeIfAbsent(pname, k -> new long[2]);
+                if ("COMPLETED".equals(p.getStatus())) pair[1]++; else pair[0]++;
+            }
+        }
+        List<WoLoad> loads = new ArrayList<>();
+        loadMap.forEach((name, pair) -> loads.add(new WoLoad(name, pair[0], pair[1])));
+        loads.sort((a, b) -> Long.compare(b.remaining, a.remaining));
+
+        Map<Long, WoProgress> progressMap = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) {
+            List<MerchantWorkOrderProcess> ps = procByWo.getOrDefault(o.getId(), List.of());
+            int done = (int) ps.stream().filter(p -> "COMPLETED".equals(p.getStatus())).count();
+            String now = ps.stream().filter(p -> !"COMPLETED".equals(p.getStatus()))
+                    .findFirst().map(p -> p.getProcessName() != null ? p.getProcessName() : p.getProcessType())
+                    .orElse("");
+            progressMap.put(o.getId(), new WoProgress(done, ps.size(), now));
+        }
+
+        // 交期与质量异常：紧急 / 逾期 / 有不良品，仅列未完结工单
+        List<MerchantWorkOrder> alerts = allOrders.stream()
+                .filter(o -> !"COMPLETED".equals(o.getStatus()) && !"CLOSED".equals(o.getStatus())
+                        && !"CANCELLED".equals(o.getStatus()))
+                .filter(o -> "URGENT".equals(o.getPriority())
+                        || (o.getScheduledDate() != null && o.getScheduledDate().isBefore(today))
+                        || o.getDefectiveQty() > 0)
+                .collect(Collectors.toList());
+        long overdue = alerts.stream()
+                .filter(o -> o.getScheduledDate() != null && o.getScheduledDate().isBefore(today)).count();
+
+        Map<String, Long> sourceMap = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) {
+            sourceMap.merge(nvl(o.getSourceType(), "直接创建"), 1L, Long::sum);
+        }
+        List<WoSource> sources = new ArrayList<>();
+        sourceMap.forEach((k, v) -> sources.add(new WoSource(k, v)));
+        sources.sort((a, b) -> Long.compare(b.count, a.count));
+
         model.addAttribute("orders", orders);
+        model.addAttribute("progressMap", progressMap);
+        model.addAttribute("stages", stages);
+        model.addAttribute("today", today);
+        model.addAttribute("denom", Math.max(1, allOrders.size()));
+        model.addAttribute("totalOrders", allOrders.size());
+        model.addAttribute("activeCount", active);
+        model.addAttribute("cancelledCount", cancelled);
+        model.addAttribute("overdueCount", overdue);
+        model.addAttribute("loads", loads);
+        model.addAttribute("alerts", alerts.size() > 6 ? alerts.subList(0, 6) : alerts);
+        model.addAttribute("sources", sources);
         model.addAttribute("stats", ListStats.of(
                 ListStats.stat("工单总数", allOrders.size()),
-                ListStats.stat("待排产", pending, "warn"),
+                ListStats.stat("待排产", pending + released, "warn"),
                 ListStats.stat("生产中", inProcess, "accent"),
-                ListStats.stat("已完成", completed, "ok"),
+                ListStats.stat("已完成", completed + closed, "ok"),
                 ListStats.stat("紧急工单", urgent, "danger")
         ));
-        model.addAttribute("status", status);
+        model.addAttribute("status", effectiveStatus);
+        model.addAttribute("priority", priority);
+        model.addAttribute("q", q);
         model.addAttribute("pageTitle", "工单管理");
         return "erp/work-orders";
+    }
+
+    private static String nvl(String s) { return s == null ? "" : s; }
+    private static String nvl(String s, String fallback) {
+        return (s == null || s.isBlank()) ? fallback : s;
+    }
+
+    /** 工单下达 / 完工 / 关闭；按 factoryId 校验归属，防止跨厂越权。 */
+    @PostMapping("/work-orders/batch-status")
+    public String batchWoStatus(@RequestParam(required = false) String status,
+                                @RequestParam(required = false) List<Long> ids,
+                                RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (ids == null || ids.isEmpty() || status == null
+                || !("RELEASED".equals(status) || "COMPLETED".equals(status) || "CLOSED".equals(status))) {
+            ra.addFlashAttribute("error", "请选择工单与合法的目标状态");
+            return "redirect:/merchant/erp/work-orders";
+        }
+        int n = 0;
+        for (Long id : ids) {
+            MerchantWorkOrder wo = woRepo.findById(id).orElse(null);
+            if (wo == null || !fId.equals(wo.getFactoryId()) || status.equals(wo.getStatus())) continue;
+            wo.setStatus(status);
+            if ("COMPLETED".equals(status)) wo.setCompletedDate(LocalDate.now());
+            woRepo.save(wo);
+            n++;
+        }
+        String label = "RELEASED".equals(status) ? "已下达" : "COMPLETED".equals(status) ? "已完成" : "已关闭";
+        ra.addFlashAttribute("success", "已将 " + n + " 张工单更新为「" + label + "」");
+        return "redirect:/merchant/erp/work-orders";
+    }
+
+    /** 工单看板视图模型（只读聚合，供模板渲染）。 */
+    public static class WoStage {
+        private final String code;
+        private final String label;
+        private final long count;
+        public WoStage(String code, String label, long count) {
+            this.code = code; this.label = label; this.count = count;
+        }
+        public String getCode() { return code; }
+        public String getLabel() { return label; }
+        public long getCount() { return count; }
+    }
+
+    public static class WoLoad {
+        private final String name;
+        private final long remaining;
+        private final long done;
+        public WoLoad(String name, long remaining, long done) {
+            this.name = name; this.remaining = remaining; this.done = done;
+        }
+        public String getName() { return name; }
+        public long getRemaining() { return remaining; }
+        public long getDone() { return done; }
+    }
+
+    public static class WoProgress {
+        private final int done;
+        private final int total;
+        private final String current;
+        public WoProgress(int done, int total, String current) {
+            this.done = done; this.total = total; this.current = current;
+        }
+        public int getDone() { return done; }
+        public int getTotal() { return total; }
+        public String getCurrent() { return current; }
+    }
+
+    public static class WoSource {
+        private final String label;
+        private final long count;
+        public WoSource(String label, long count) { this.label = label; this.count = count; }
+        public String getLabel() { return label; }
+        public long getCount() { return count; }
     }
 
     @GetMapping("/work-orders/create")

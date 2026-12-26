@@ -1,42 +1,95 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>新建工单</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>新建工单</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2 pv2-form">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
-</div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 pv2-form">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">新建工单</h1>
+                <p class="pv2-sub">创建后自动生成 6 道标准工序（冲压 / 抛光 / 电镀 / 喷漆 / 组装 / 磨边），可在工单详情逐工序报工。</p>
+            </div>
+            <div class="wod-head-actions">
+                <a href="/merchant/erp/work-orders" class="wo-link-btn is-ghost"><i class="fas fa-arrow-left me-1"></i>返回工单</a>
+            </div>
+        </div>
 
-<a href="/merchant/erp/work-orders" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回工单</a>
-<div class="card border-0 shadow-sm">
-<div class="sx"><span class="sx-n">1</span><span class="sx-t">生产工单信息</span><span class="sx-d">先确定工单头</span><span class="sx-line"></span></div>
-<div class="card-body">
-<form method="post" th:action="@{/merchant/erp/work-orders/create}" class="row g-3">
-<div class="col-md-4"><label class="form-label small">产品名称</label><input name="productName" class="form-control form-control-sm" required></div>
-<div class="col-md-2"><label class="form-label small">数量</label><input name="totalQty" type="number" class="form-control form-control-sm" value="1" min="1"></div>
-<div class="col-md-2"><label class="form-label small">优先级</label>
-<select name="priority" class="form-select form-select-sm"><option value="NORMAL">普通</option><option value="HIGH">优先</option><option value="URGENT">紧急</option></select></div>
-<div class="col-md-2"><label class="form-label small">计划日期</label><input name="scheduledDate" type="date" class="form-control form-control-sm"></div>
-<div class="col-md-2"><label class="form-label small">来源</label>
-<select name="sourceType" class="form-select form-select-sm"><option value="">直接创建</option><option value="WHOLESALE">批发</option><option value="REPAIR">返修</option></select></div>
-<div class="col-md-4"><label class="form-label small">客户名称</label><input name="customerName" class="form-control form-control-sm"></div>
-<div class="col-md-4"><label class="form-label small">结算账期</label>
-<select name="settlementPeriod" class="form-select form-select-sm"><option value="">-</option><option>月结30天</option><option>现结</option><option>货到付款</option></select></div>
-<div class="col-md-4"><label class="form-label small">BOM参考</label>
-<select name="notes" class="form-select form-select-sm">
-<option value="">-</option>
-<option th:each="b : ${boms}" th:value="${b.bomCode}" th:text="${b.bomCode + '-' + b.productName}">BOM</option>
-</select></div>
-<div class="col-12"><label class="form-label small">备注</label><textarea name="notes" class="form-control form-control-sm" rows="2"></textarea></div>
-<div class="col-12"><button class="btn btn-primary"><i class="fas fa-check me-1"></i>创建工单</button></div>
-</form>
-</div></div>
-</div></div>
+        <div class="card border-0 shadow-sm">
+            <div class="sx"><span class="sx-n">1</span><span class="sx-t">生产工单信息</span><span class="sx-d">先确定产品与来源</span><span class="sx-line"></span></div>
+            <div class="card-body">
+                <form method="post" th:action="@{/merchant/erp/work-orders/create}" class="row g-3" id="woCreateForm">
+                    <div class="col-md-4"><label class="form-label small">产品名称 <span class="text-danger">*</span></label>
+                        <input name="productName" id="woProductName" class="form-control form-control-sm" required placeholder="如：钛架半框 / 定制眼镜"></div>
+                    <div class="col-md-2"><label class="form-label small">数量 <span class="text-danger">*</span></label>
+                        <input name="totalQty" type="number" class="form-control form-control-sm" value="1" min="1"></div>
+                    <div class="col-md-3"><label class="form-label small">来源</label>
+                        <select name="sourceType" class="form-select form-select-sm">
+                            <option value="">直接创建</option>
+                            <option value="SPECTACLE_ORDER">配镜单</option>
+                            <option value="WHOLESALE">批发</option>
+                            <option value="REPAIR">返修</option>
+                        </select></div>
+                    <div class="col-md-3"><label class="form-label small">来源单号</label>
+                        <input name="sourceNo" class="form-control form-control-sm" placeholder="选填，关联原订单号"></div>
+
+                    <div class="col-md-4"><label class="form-label small">客户名称</label>
+                        <input name="customerName" class="form-control form-control-sm" placeholder="批发 / 配镜客户"></div>
+                    <div class="col-md-4"><label class="form-label small">BOM 参考</label>
+                        <select id="woBomRef" class="form-select form-select-sm">
+                            <option value="">- 不关联 BOM -</option>
+                            <option th:each="b : ${boms}" th:value="${b.bomCode}" th:attr="data-product=${b.productName}"
+                                    th:text="${b.bomCode + '-' + b.productName}">BOM</option>
+                        </select></div>
+                    <div class="col-md-4"><label class="form-label small">计划日期</label>
+                        <input name="scheduledDate" type="date" class="form-control form-control-sm"></div>
+
+                    <div class="col-12"><button class="btn btn-primary"><i class="fas fa-check me-1"></i>创建工单</button>
+                        <a href="/merchant/erp/work-orders" class="btn btn-outline-secondary ms-2">取消</a></div>
+                </form>
+            </div>
+            <div class="sx"><span class="sx-n">2</span><span class="sx-t">排产与结算</span><span class="sx-d">选填，便于后续交期与账期跟进</span><span class="sx-line"></span></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label small" for="woPriority">优先级</label>
+                        <select name="priority" form="woCreateForm" id="woPriority" class="form-select form-select-sm">
+                            <option value="NORMAL">普通</option><option value="HIGH">优先</option><option value="URGENT">紧急</option>
+                        </select></div>
+                    <div class="col-md-4"><label class="form-label small" for="woSettlement">结算账期</label>
+                        <select name="settlementPeriod" form="woCreateForm" id="woSettlement" class="form-select form-select-sm">
+                            <option value="">-</option><option>月结30天</option><option>现结</option><option>货到付款</option>
+                        </select></div>
+                    <div class="col-md-4"><label class="form-label small" for="woNotes">备注</label>
+                        <input name="notes" form="woCreateForm" id="woNotes" class="form-control form-control-sm"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.pv2-form .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.wod-head-actions { display: flex; gap: 8px; align-items: center; }
+.wo-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--surface); color: var(--brand-deep); text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--line-strong); }
+.wo-link-btn:hover { background: var(--brand-soft); }
+</style>
+<script>
+(function(){
+  var bom = document.getElementById('woBomRef');
+  var name = document.getElementById('woProductName');
+  if (bom && name) {
+    bom.addEventListener('change', function(){
+      var opt = bom.options[bom.selectedIndex];
+      var p = opt ? opt.getAttribute('data-product') : '';
+      if (p && !name.value.trim()) name.value = p;
+    });
+  }
+})();
+</script>
 </body></html>

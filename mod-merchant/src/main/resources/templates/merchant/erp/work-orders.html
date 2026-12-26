@@ -1,54 +1,417 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>工单管理</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>工单管理</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 wo-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">工单管理</h1>
+                <p class="pv2-sub">按工单看排产、下达、工序报工与交期；默认列在制工单，指标与流水线始终按本厂全量统计。</p>
+            </div>
+            <div class="wo-head-actions">
+                <a class="wo-link-btn is-ghost" th:href="@{/merchant/erp/qc}"><i class="fas fa-check-double me-1"></i>品质管控</a>
+                <a class="wo-link-btn is-ghost" th:href="@{/merchant/production}"><i class="fas fa-stream me-1"></i>生产管理</a>
+                <a class="wo-link-btn" th:href="@{/merchant/erp/work-orders/create}"><i class="fas fa-plus me-1"></i>新建工单</a>
+            </div>
+        </div>
+
+        <!-- 指标卡：口径为本厂全量工单，不受下方队列筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 工单五阶段流水线：已取消单独立旁注，不混进在制产能 -->
+        <section class="pv2-panel wo-flow-panel" aria-label="工单流水线">
+            <div class="card-header bg-white py-3 wo-panel-hd">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2"></i>工单流水线</h6>
+                <span class="wo-muted small">在制 <strong th:text="${activeCount}">0</strong> 单 · 已取消 <strong th:text="${cancelledCount}">0</strong> 单</span>
+            </div>
+            <div class="pv2-panel-bd">
+                <ol class="wo-flow">
+                    <li class="wo-stage" th:each="s, si : ${stages}"
+                        th:classappend="${' is-' + (si.index == 0 ? 'amber' : si.index == 1 ? 'brand' : si.index == 2 ? 'blue' : si.index == 3 ? 'mint' : 'done')}">
+                        <span class="wo-stage-idx" th:text="|0${si.index + 1}|">01</span>
+                        <span class="wo-stage-lbl" th:text="${s.label}">待排产</span>
+                        <strong class="wo-stage-num" th:text="${s.count}">0</strong>
+                        <span class="wo-stage-bar"><i th:style="|width:${s.count * 100 / denom}%|"></i></span>
+                    </li>
+                </ol>
+                <p class="wo-flow-note small">进度条按「工单总数 <span th:text="${totalOrders}">0</span> 张」占比计算；工序报工会自动推进工单状态，已取消单不计入在制产能。</p>
+            </div>
+        </section>
+
+        <div class="row g-3 wo-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel wo-queue-panel">
+                    <div class="card-header bg-white py-3 wo-panel-hd">
+                        <div>
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i><span th:text="${status == 'ACTIVE' ? '在制工单队列' : '工单列表'}">在制工单队列</span></h6>
+                            <span class="wo-muted small">勾选后可批量下达、完工或关闭；点「详情」查看工序并报工</span>
+                        </div>
+                        <span class="wo-count" th:text="|${#lists.size(orders)} 张|">0 张</span>
+                    </div>
+
+                    <!-- 筛选条 -->
+                    <form class="wo-filters" method="get" th:action="@{/merchant/erp/work-orders}">
+                        <select name="status" class="wo-select" aria-label="状态筛选">
+                            <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">在制（待排产+已下达+生产中）</option>
+                            <option value="PENDING" th:selected="${status == 'PENDING'}">待排产</option>
+                            <option value="RELEASED" th:selected="${status == 'RELEASED'}">已下达</option>
+                            <option value="IN_PROCESS" th:selected="${status == 'IN_PROCESS'}">生产中</option>
+                            <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+                            <option value="CLOSED" th:selected="${status == 'CLOSED'}">已关闭</option>
+                            <option value="CANCELLED" th:selected="${status == 'CANCELLED'}">已取消</option>
+                            <option value="ALL" th:selected="${status == 'ALL'}">全部状态</option>
+                        </select>
+                        <select name="priority" class="wo-select" aria-label="优先级筛选">
+                            <option value="">全部优先级</option>
+                            <option value="URGENT" th:selected="${priority == 'URGENT'}">紧急</option>
+                            <option value="HIGH" th:selected="${priority == 'HIGH'}">优先</option>
+                            <option value="NORMAL" th:selected="${priority == 'NORMAL'}">普通</option>
+                            <option value="LOW" th:selected="${priority == 'LOW'}">低</option>
+                        </select>
+                        <input type="text" name="q" class="wo-input" th:value="${q}" placeholder="工单号 / 产品 / 客户 / 来源单号">
+                        <button type="submit" class="wo-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                        <a class="wo-btn is-muted" th:href="@{/merchant/erp/work-orders}">重置</a>
+                    </form>
+
+                    <!-- 批量操作表单独立于表格，checkbox 通过 form 属性关联，避免嵌套表单 -->
+                    <form id="woBatchForm" method="post" th:action="@{/merchant/erp/work-orders/batch-status}">
+                        <input type="hidden" name="status" id="woBatchStatus">
+                    </form>
+                    <div class="wo-batch-bar">
+                        <span class="wo-batch-info"><i class="fas fa-info-circle me-1"></i>已选 <strong id="woSelCount">0</strong> 张</span>
+                        <div class="wo-batch-acts">
+                            <button type="button" class="wo-btn is-muted" id="woBatchRelease" onclick="woBatch('RELEASED')" disabled><i class="fas fa-paper-plane me-1"></i>批量下达</button>
+                            <button type="button" class="wo-btn is-muted" id="woBatchClose" onclick="woBatch('CLOSED')" disabled><i class="fas fa-archive me-1"></i>批量关闭</button>
+                            <button type="button" class="wo-btn is-primary" id="woBatchComplete" onclick="woBatch('COMPLETED')" disabled><i class="fas fa-check me-1"></i>批量完工</button>
+                        </div>
+                    </div>
+
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(orders)}" class="wo-empty">
+                            <i class="fas fa-clipboard-list d-block"></i>
+                            <strong th:text="${totalOrders == 0 ? '还没有生产工单' : '当前筛选下没有工单'}">暂无工单</strong>
+                            <span th:if="${totalOrders == 0}">工单由销售/配镜单投产或手工新建；新建后会自动生成 6 道标准工序。</span>
+                            <span th:unless="${totalOrders == 0}">可切换状态或清空筛选条件查看其它工单。</span>
+                            <div class="wo-empty-acts">
+                                <a class="wo-link-btn" th:href="@{/merchant/erp/work-orders/create}"><i class="fas fa-plus me-1"></i>新建工单</a>
+                                <a class="wo-link-btn is-ghost" th:href="@{/merchant/production}"><i class="fas fa-stream me-1"></i>去生产管理</a>
+                            </div>
+                        </div>
+                        <div class="wo-table-wrap" th:unless="${#lists.isEmpty(orders)}">
+                            <table class="table wo-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="wo-col-check"><input type="checkbox" id="woSelectAll" onchange="woToggleAll()" aria-label="全选工单"></th>
+                                        <th>工单号</th>
+                                        <th>产品 / 来源</th>
+                                        <th>数量进度</th>
+                                        <th>工序进度</th>
+                                        <th>状态</th>
+                                        <th>优先级</th>
+                                        <th>计划日期</th>
+                                        <th class="wo-col-act">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="o : ${orders}" th:classappend="${o.priority == 'URGENT' ? 'is-urgent' : ''}"
+                                        th:with="pg=${progressMap.get(o.id)}">
+                                        <td><input type="checkbox" form="woBatchForm" name="ids" th:value="${o.id}" class="wo-checkbox" onchange="woSyncSelection()" aria-label="选择工单"></td>
+                                        <td class="wo-mono"><a th:href="@{/merchant/erp/work-orders/{id}(id=${o.id})}" th:text="${o.workOrderNo}">WO...</a></td>
+                                        <td>
+                                            <div class="wo-strong wo-ellipsis" th:title="${o.productName}" th:text="${o.productName ?: '-'}">产品</div>
+                                            <div class="wo-muted small wo-ellipsis" th:text="${(o.sourceNo != null and !o.sourceNo.isEmpty()) ? o.sourceNo : (o.customerName ?: o.sourceType ?: '直接创建')}">来源</div>
+                                        </td>
+                                        <td class="wo-nowrap">
+                                            <div><strong th:text="${o.completedQty}">0</strong><span class="wo-muted"> / <span th:text="${o.totalQty}">1</span></span></div>
+                                            <div class="wo-muted small" th:if="${o.defectiveQty > 0}">不良 <span class="wo-danger" th:text="${o.defectiveQty}">0</span></div>
+                                        </td>
+                                        <td class="wo-nowrap" th:with="total=${pg != null ? pg.total : 0},done=${pg != null ? pg.done : 0}">
+                                            <div class="wo-proc-track" th:if="${total > 0}">
+                                                <i th:each="n : ${#numbers.sequence(1, total)}" th:classappend="${n le done ? 'is-done' : ''}"></i>
+                                            </div>
+                                            <div class="wo-muted small" th:text="${done + '/' + total + (pg != null and pg.current != null and !pg.current.isEmpty() ? ' · ' + pg.current : ' · 已完工')}">0/6</div>
+                                        </td>
+                                        <td>
+                                            <span class="wo-tag is-amber" th:if="${o.status == 'PENDING'}">待排产</span>
+                                            <span class="wo-tag is-brand" th:if="${o.status == 'RELEASED'}">已下达</span>
+                                            <span class="wo-tag is-blue" th:if="${o.status == 'IN_PROCESS'}">生产中</span>
+                                            <span class="wo-tag is-mint" th:if="${o.status == 'COMPLETED'}">已完成</span>
+                                            <span class="wo-tag is-done" th:if="${o.status == 'CLOSED'}">已关闭</span>
+                                            <span class="wo-tag is-danger" th:if="${o.status == 'CANCELLED'}">已取消</span>
+                                        </td>
+                                        <td>
+                                            <span class="wo-tag is-danger" th:if="${o.priority == 'URGENT'}">紧急</span>
+                                            <span class="wo-tag is-amber" th:unless="${o.priority == 'URGENT'}" th:text="${o.priority == 'HIGH' ? '优先' : o.priority == 'LOW' ? '低' : '普通'}">普通</span>
+                                        </td>
+                                        <td class="wo-muted small wo-nowrap"
+                                            th:with="overdue=${o.scheduledDate != null and today != null and o.scheduledDate.isBefore(today) and o.status != 'COMPLETED' and o.status != 'CLOSED' and o.status != 'CANCELLED'}"
+                                            th:classappend="${overdue ? 'wo-danger' : ''}">
+                                            <span th:text="${o.scheduledDate ?: '-'}">-</span>
+                                            <span class="wo-overdue" th:if="${overdue}">逾期</span>
+                                        </td>
+                                        <td class="wo-actions">
+                                            <a class="row-act is-primary" title="查看详情与报工" th:href="@{/merchant/erp/work-orders/{id}(id=${o.id})}">
+                                                <i class="fas fa-eye"></i><span>详情</span>
+                                            </a>
+                                            <form method="post" th:action="@{/merchant/erp/work-orders/batch-status}" style="display:inline"
+                                                  th:if="${o.status == 'PENDING'}">
+                                                <input type="hidden" name="ids" th:value="${o.id}">
+                                                <input type="hidden" name="status" value="RELEASED">
+                                                <button type="submit" class="row-act is-ok" title="下达排产"><i class="fas fa-paper-plane"></i><span>下达</span></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <!-- 工序负荷分布 -->
+                <section class="pv2-panel wo-side-panel">
+                    <div class="card-header bg-white py-3 wo-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-tasks me-2"></i>工序负荷分布</h6>
+                        <span class="wo-muted small">未完工工序数</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div th:if="${#lists.isEmpty(loads)}" class="wo-empty is-sm">
+                            <span>暂无工序负荷数据</span>
+                        </div>
+                        <ul class="wo-bar-list" th:unless="${#lists.isEmpty(loads)}" th:with="maxLoad=${loads[0].remaining > 0 ? loads[0].remaining : 1}">
+                            <li class="wo-bar-row" th:each="l : ${loads}">
+                                <div class="wo-bar-top">
+                                    <span class="wo-bar-name" th:text="${l.name}">冲压</span>
+                                    <span class="wo-bar-num"><strong th:text="${l.remaining}">0</strong> <small>待完成 / <span th:text="${l.done}">0</span> 已完工</small></span>
+                                </div>
+                                <div class="wo-bar-track"><i class="wo-bar-fill" th:style="|width:${l.remaining * 100 / maxLoad}%|"></i></div>
+                            </li>
+                        </ul>
+                        <p class="wo-flow-note small">按未完工工序数降序，已取消工单不计入负荷。</p>
+                    </div>
+                </section>
+
+                <!-- 交期与质量异常 -->
+                <section class="pv2-panel wo-side-panel">
+                    <div class="card-header bg-white py-3 wo-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-triangle-exclamation me-2"></i>交期与质量异常</h6>
+                        <span class="wo-count" th:text="|逾期 ${overdueCount} 张|">逾期 0 张</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div th:if="${#lists.isEmpty(alerts)}" class="wo-empty is-sm">
+                            <i class="fas fa-check-circle d-block"></i>
+                            <strong>暂无异常工单</strong>
+                            <span>当前在制工单没有紧急、逾期或不良记录。</span>
+                        </div>
+                        <ul class="wo-alert-list" th:unless="${#lists.isEmpty(alerts)}">
+                            <li th:each="a : ${alerts}">
+                                <a th:href="@{/merchant/erp/work-orders/{id}(id=${a.id})}">
+                                    <span class="wo-mono" th:text="${a.workOrderNo}">WO</span>
+                                    <span class="wo-alert-tags">
+                                        <span class="wo-tag is-danger" th:if="${a.priority == 'URGENT'}">紧急</span>
+                                        <span class="wo-tag is-amber" th:if="${a.scheduledDate != null and today != null and a.scheduledDate.isBefore(today)}">逾期</span>
+                                        <span class="wo-tag is-danger" th:if="${a.defectiveQty > 0}">不良 <span th:text="${a.defectiveQty}">0</span></span>
+                                    </span>
+                                    <span class="wo-muted small wo-ellipsis" th:text="${a.productName ?: '-'}">产品</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+
+                <!-- 来源分布 -->
+                <section class="pv2-panel wo-side-panel">
+                    <div class="card-header bg-white py-3 wo-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-sitemap me-2"></i>工单来源</h6>
+                        <span class="wo-muted small" th:text="|${#lists.size(sources)} 类|">0 类</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div th:if="${#lists.isEmpty(sources)}" class="wo-empty is-sm"><span>暂无来源统计</span></div>
+                        <ul class="wo-mat-list" th:unless="${#lists.isEmpty(sources)}">
+                            <li th:each="s : ${sources}">
+                                <span th:text="${s.label}">来源</span>
+                                <span class="wo-tag is-brand" th:text="${s.count} + ' 张'">0 张</span>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
 </div>
-
-<!-- 指标卡：口径为本厂全量工单，不受下方状态筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-<div class="pv2-panel pv2-filters">
-  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
-<form class="row g-2" method="get"><div class="col-auto">
-<select name="status" class="form-select form-select-sm">
-<option value="">全部</option>
-<option value="PENDING" th:selected="${status == 'PENDING'}">待排产</option>
-<option value="IN_PROCESS" th:selected="${status == 'IN_PROCESS'}">生产中</option>
-<option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
-</select></div>
-<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
-<div class="col-auto"><a href="/merchant/erp/work-orders/create" class="btn btn-sm btn-success">+ 新建工单</a></div>
-</form></div></div>
-<div class="pv2-panel">
-<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>生产工单</h6></div>
-<div class="pv2-panel-bd is-flush">
-<table class="table table-hover mb-0">
-<thead class="table-light"><tr><th>工单号</th><th>产品</th><th>数量</th><th>完成</th><th>不良</th><th>状态</th><th>优先级</th><th>计划日期</th><th style="width:96px">操作</th></tr></thead>
-<tbody>
-<tr th:each="o : ${orders}">
-<td class="small font-monospace" th:text="${o.workOrderNo}">WO202607...</td>
-<td th:text="${o.productName}">产品</td>
-<td th:text="${o.totalQty}">1</td>
-<td th:text="${o.completedQty}">0</td>
-<td class="text-danger" th:text="${o.defectiveQty}">0</td>
-<td><span th:if="${o.status == 'PENDING'}" class="badge bg-warning">待排产</span>
-<span th:if="${o.status == 'IN_PROCESS'}" class="badge bg-info">生产中</span>
-<span th:if="${o.status == 'COMPLETED'}" class="badge bg-success">已完成</span></td>
-<td><span th:if="${o.priority == 'URGENT'}" class="badge bg-danger">紧急</span><span th:unless="${o.priority == 'URGENT'}" class="text-muted small" th:text="${o.priority}">NORMAL</span></td>
-<td th:text="${o.scheduledDate}">-</td>
-<td><span class="row-actions"><a th:href="@{/merchant/erp/work-orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a></span></td>
-</tr>
-<tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无工单</td></tr>
-</tbody></table></div></div>
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.wo-page { --wo-line: var(--ybg-line); }
+.wo-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.wo-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wo-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); transition: background .15s ease; }
+.wo-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.wo-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.wo-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.wo-muted { color: var(--ink-3); }
+.wo-strong { color: var(--ybg-ink); font-weight: 600; }
+.wo-danger { color: var(--danger); font-weight: 700; }
+.wo-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); }
+.wo-mono a { color: var(--brand-deep); text-decoration: none; }
+.wo-mono a:hover { text-decoration: underline; }
+.wo-nowrap { white-space: nowrap; }
+.wo-ellipsis { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wo-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.wo-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; }
+.wo-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; }
+.wo-tag.is-amber { background: var(--amber-soft); color: var(--amber); }
+.wo-tag.is-brand { background: var(--brand-soft); color: var(--brand-deep); }
+.wo-tag.is-blue { background: var(--blue-soft, #E8F1FB); color: var(--blue, #1D6AB5); }
+.wo-tag.is-mint { background: var(--mint); color: #fff; }
+.wo-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+.wo-tag.is-done { background: var(--surface-3); color: var(--ink-2); }
+.wo-overdue { margin-left: 4px; font-size: var(--fs-caption); font-weight: 700; color: var(--danger); }
+
+/* 五阶段流水线 */
+.wo-flow-panel .pv2-panel-bd { padding: 16px 20px 14px; }
+.wo-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
+.wo-stage { position: relative; padding: 12px 16px 12px 18px; border-right: 1px solid var(--line); }
+.wo-stage:first-child { padding-left: 4px; }
+.wo-stage:last-child { border-right: 0; }
+.wo-stage::before { content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px;
+    border-top: 1.5px solid var(--line-strong); border-right: 1.5px solid var(--line-strong);
+    transform: translateY(-50%) rotate(45deg); background: var(--surface); z-index: 1; }
+.wo-stage:last-child::before { display: none; }
+.wo-stage-idx { display: block; font-size: var(--fs-caption); color: var(--ink-3); letter-spacing: .06em; }
+.wo-stage-lbl { display: block; margin-top: 2px; font-size: var(--fs-body-s); color: var(--ink-2); }
+.wo-stage-num { display: block; margin: 2px 0 8px; font-size: var(--fs-display); line-height: 1.1; color: var(--ybg-ink); }
+.wo-stage.is-amber .wo-stage-num { color: var(--amber); }
+.wo-stage.is-brand .wo-stage-num { color: var(--brand); }
+.wo-stage.is-blue .wo-stage-num { color: var(--blue, #1D6AB5); }
+.wo-stage.is-mint .wo-stage-num { color: var(--mint); }
+.wo-stage.is-done .wo-stage-num { color: var(--ink-2); }
+.wo-stage-bar { display: block; height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.wo-stage-bar i { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.wo-stage.is-amber .wo-stage-bar i { background: var(--amber); }
+.wo-stage.is-mint .wo-stage-bar i { background: var(--mint); }
+.wo-stage.is-blue .wo-stage-bar i { background: var(--blue, #1D6AB5); }
+.wo-stage.is-done .wo-stage-bar i { background: var(--ink-3); }
+.wo-flow-note { margin: 12px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+
+/* 筛选与批量条 */
+.wo-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.wo-select, .wo-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.wo-input { min-width: 210px; flex: 1 1 210px; }
+.wo-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent; text-decoration: none; }
+.wo-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.wo-btn.is-primary:hover { background: var(--brand-deep); }
+.wo-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.wo-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.wo-btn:disabled { opacity: .45; cursor: not-allowed; }
+.wo-batch-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.wo-batch-info { color: var(--ink-2); font-size: var(--fs-body-s); }
+.wo-batch-info strong { color: var(--brand-deep); }
+.wo-batch-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 队列表格 */
+.wo-table-wrap { overflow-x: auto; }
+.wo-table { min-width: 940px; }
+.wo-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.wo-table tbody td { padding: 12px; font-size: var(--fs-body); color: var(--ink-2); vertical-align: middle;
+    border-color: var(--line-soft); }
+.wo-table tbody tr:hover { background: var(--brand-softer); }
+.wo-table tbody tr.is-urgent { box-shadow: inset 3px 0 0 var(--danger); }
+.wo-col-check { width: 38px; }
+.wo-col-act { width: 168px; }
+.wo-proc-track { display: flex; gap: 2px; margin-bottom: 4px; }
+.wo-proc-track i { display: block; width: 12px; height: 6px; border-radius: 3px; background: var(--surface-3); }
+.wo-proc-track i.is-done { background: var(--mint); }
+.wo-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.wo-actions .row-act.is-ok { color: var(--brand-deep); border-color: var(--brand); background: var(--brand-soft); }
+.wo-actions .row-act.is-ok:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 右侧分布卡 */
+.wo-side-panel + .wo-side-panel { margin-top: 14px; }
+.wo-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.wo-bar-list, .wo-alert-list, .wo-mat-list { list-style: none; padding: 0; margin: 0; }
+.wo-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.wo-bar-row:last-child { border-bottom: 0; }
+.wo-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.wo-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.wo-bar-num { font-size: var(--fs-body); color: var(--brand-deep); white-space: nowrap; }
+.wo-bar-num small { color: var(--ink-3); font-size: var(--fs-caption); }
+.wo-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.wo-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.wo-alert-list li { border-bottom: 1px solid var(--line-soft); }
+.wo-alert-list li:last-child { border-bottom: 0; }
+.wo-alert-list a { display: flex; align-items: center; gap: 8px; padding: 10px 0; text-decoration: none; }
+.wo-alert-list a:hover .wo-mono { text-decoration: underline; }
+.wo-alert-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.wo-mat-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body); color: var(--ink-2); }
+.wo-mat-list li:last-child { border-bottom: 0; }
+.wo-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.wo-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.wo-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.wo-empty span { font-size: var(--fs-body-s); }
+.wo-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.wo-empty.is-sm { padding: 24px 12px; }
+.wo-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .wo-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+    .wo-stage { border-right: 0; padding-left: 4px; }
+    .wo-stage::before { display: none; }
+}
+</style>
+<script>
+(function(){
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.wo-checkbox'));
+  var selAll = document.getElementById('woSelectAll');
+  var selCount = document.getElementById('woSelCount');
+  var btnRelease = document.getElementById('woBatchRelease');
+  var btnComplete = document.getElementById('woBatchComplete');
+  var btnClose = document.getElementById('woBatchClose');
+  function syncSelection(){
+    var n = boxes.filter(function(b){return b.checked}).length;
+    if (selCount) selCount.textContent = n;
+    [btnRelease, btnComplete, btnClose].forEach(function(b){ if (b) b.disabled = n === 0; });
+    if (selAll) selAll.checked = boxes.length > 0 && n === boxes.length;
+    if (selAll) selAll.indeterminate = n > 0 && n < boxes.length;
+  }
+  window.woToggleAll = function(){
+    var on = selAll && selAll.checked;
+    boxes.forEach(function(b){ b.checked = !!on; });
+    syncSelection();
+  };
+  window.woSyncSelection = syncSelection;
+  window.woBatch = function(status){
+    var checked = boxes.filter(function(b){return b.checked});
+    if (!checked.length) return;
+    var label = status === 'RELEASED' ? '已下达' : status === 'COMPLETED' ? '已完成' : '已关闭';
+    if (!confirm('确定将选中的 ' + checked.length + ' 张工单更新为「' + label + '」？')) return;
+    document.getElementById('woBatchStatus').value = status;
+    document.getElementById('woBatchForm').submit();
+  };
+  syncSelection();
+})();
+</script>
 </body></html>
