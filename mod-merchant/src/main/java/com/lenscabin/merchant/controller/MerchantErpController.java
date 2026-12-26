@@ -994,11 +994,270 @@ public class MerchantErpController {
     }
 
     // ===== 看板 =====
+    /**
+     * 车间看板：按「工序泳道 + 工位负载 + 质检 + 产出」组织，指标全部按本厂全量统计。
+     * 工序数据一次性批量取，避免逐工单查询造成 N+1。
+     */
     @GetMapping("/kanban")
     public String kanban(Model model) {
-        model.addAttribute("kanban", erpService.getWorkshopKanban(MerchantSessionUtils.currentFactoryId()));
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantWorkOrder> allOrders = erpService.getWorkOrders(fId, null);
+        LocalDate today = LocalDate.now();
+
+        Map<String, Long> statusCount = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) {
+            statusCount.merge(nvl(o.getStatus(), "PENDING"), 1L, Long::sum);
+        }
+        long pending = statusCount.getOrDefault("PENDING", 0L);
+        long released = statusCount.getOrDefault("RELEASED", 0L);
+        long inProcess = statusCount.getOrDefault("IN_PROCESS", 0L);
+        long completed = statusCount.getOrDefault("COMPLETED", 0L);
+        long closed = statusCount.getOrDefault("CLOSED", 0L);
+        long cancelled = statusCount.getOrDefault("CANCELLED", 0L);
+        long active = pending + released + inProcess;
+
+        // 批量取全部工序，按工单分组
+        List<Long> orderIds = allOrders.stream().map(MerchantWorkOrder::getId).collect(Collectors.toList());
+        Map<Long, List<MerchantWorkOrderProcess>> procByOrder = new LinkedHashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (MerchantWorkOrderProcess p :
+                    processRepo.findByWorkOrderIdInOrderByWorkOrderIdAscProcessSeqAsc(orderIds)) {
+                procByOrder.computeIfAbsent(p.getWorkOrderId(), k -> new ArrayList<>()).add(p);
+            }
+        }
+
+        // 工序泳道：按工序名分列，卡片为该工序在制的工单
+        Map<String, List<KanbanCard>> laneMap = new LinkedHashMap<>();
+        Map<String, Integer> laneDone = new LinkedHashMap<>();
+        Map<String, String> laneOrder = new LinkedHashMap<>();   // 工序名 → 首次出现顺序
+        Map<Long, MerchantWorkOrder> orderById = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) orderById.put(o.getId(), o);
+
+        int seq = 0;
+        for (MerchantWorkOrderProcess p : procByOrder.values().stream().flatMap(List::stream)
+                .collect(Collectors.toList())) {
+            String pname = (p.getProcessName() != null && !p.getProcessName().isBlank())
+                    ? p.getProcessName() : p.getProcessType();
+            laneOrder.putIfAbsent(pname, String.format("%03d", seq++));
+            if ("COMPLETED".equals(p.getStatus())) {
+                laneDone.merge(pname, 1, Integer::sum);
+            }
+            MerchantWorkOrder o = orderById.get(p.getWorkOrderId());
+            if (o == null || "CANCELLED".equals(o.getStatus()) || "CLOSED".equals(o.getStatus())) continue;
+            String status = "PENDING".equals(p.getStatus()) ? "WAITING"
+                    : "COMPLETED".equals(p.getStatus()) ? "DONE"
+                    : "OUTSOURCED".equals(p.getStatus()) ? "OUTSOURCE" : "RUNNING";
+            laneMap.computeIfAbsent(pname, k -> new ArrayList<>()).add(new KanbanCard(
+                    p.getId(), o.getWorkOrderNo(), o.getProductName(), o.getTotalQty(),
+                    o.getCompletedQty(), o.getDefectiveQty(), p.getStatus(), p.getAssignedWorker(),
+                    p.getProcessSeq(), status, o.getPriority(), o.getScheduledDate()));
+        }
+        List<KanbanLane> lanes = new ArrayList<>();
+        laneOrder.forEach((name, ord) -> {
+            List<KanbanCard> cards = laneMap.getOrDefault(name, List.of());
+            cards.sort((a, b) -> {
+                int s = Integer.compare(statusRank(a.status), statusRank(b.status));
+                return s != 0 ? s : Integer.compare(a.processSeq, b.processSeq);
+            });
+            lanes.add(new KanbanLane(name, ord, cards, laneDone.getOrDefault(name, 0)));
+        });
+        lanes.sort((a, b) -> a.order.compareTo(b.order));
+
+        // 工位负载：在制卡数最多的工序
+        List<KanbanLoad> loads = new ArrayList<>();
+        for (KanbanLane l : lanes) {
+            long running = l.cards.stream().filter(c -> "RUNNING".equals(c.status)).count();
+            long waiting = l.cards.stream().filter(c -> "WAITING".equals(c.status)).count();
+            loads.add(new KanbanLoad(l.name, running, waiting, l.done));
+        }
+        loads.sort((a, b) -> Long.compare(b.running + b.waiting, a.running + a.waiting));
+        long maxLoad = loads.stream().mapToLong(KanbanLoad::getTotal).max().orElse(0);
+
+        // 质检：合格率与不良分类
+        List<MerchantQualityInspection> qcs = erpService.getInspections(fId, null);
+        int qcTotal = 0, qcDefect = 0, qcPass = 0;
+        Map<String, Integer> defectCat = new LinkedHashMap<>();
+        for (MerchantQualityInspection q : qcs) {
+            qcTotal += q.getTotalQty();
+            qcDefect += q.getDefectiveQty();
+            if ("PASS".equals(q.getResult())) qcPass++;
+            if (q.getDefectiveQty() > 0 && q.getDefectCategory() != null && !q.getDefectCategory().isBlank()) {
+                defectCat.merge(q.getDefectCategory(), q.getDefectiveQty(), Integer::sum);
+            }
+        }
+        List<KanbanDefect> defects = new ArrayList<>();
+        defectCat.forEach((k, v) -> defects.add(new KanbanDefect(k, v)));
+        defects.sort((a, b) -> Integer.compare(b.qty, a.qty));
+        int maxDefect = defects.stream().mapToInt(KanbanDefect::getQty).max().orElse(0);
+
+        // 今日产出：按完成日归集
+        Map<LocalDate, Integer> outputByDay = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) {
+            if (o.getCompletedDate() != null) {
+                outputByDay.merge(o.getCompletedDate(), o.getCompletedQty(), Integer::sum);
+            }
+        }
+        List<KanbanOutput> outputs = new ArrayList<>();
+        for (int i = 6; i >= 0; i--) {
+            LocalDate d = today.minusDays(i);
+            outputs.add(new KanbanOutput(d, outputByDay.getOrDefault(d, 0)));
+        }
+        int maxOutput = outputs.stream().mapToInt(KanbanOutput::getQty).max().orElse(0);
+
+        // 计件工资：本厂累计与当月
+        List<MerchantPieceRateWage> wages = erpService.getWages(fId, null);
+        String curMonth = today.format(DateTimeFormatter.ofPattern("yyyyMM"));
+        BigDecimal wageTotal = BigDecimal.ZERO;
+        BigDecimal monthWage = BigDecimal.ZERO;
+        for (MerchantPieceRateWage w : wages) {
+            if (w.getTotalWage() != null) {
+                wageTotal = wageTotal.add(w.getTotalWage());
+                if (curMonth.equals(w.getMonth())) monthWage = monthWage.add(w.getTotalWage());
+            }
+        }
+
+        // 交期异常：未完结且逾期或紧急
+        List<MerchantWorkOrder> alerts = allOrders.stream()
+                .filter(o -> !"COMPLETED".equals(o.getStatus()) && !"CLOSED".equals(o.getStatus())
+                        && !"CANCELLED".equals(o.getStatus()))
+                .filter(o -> "URGENT".equals(o.getPriority())
+                        || (o.getScheduledDate() != null && o.getScheduledDate().isBefore(today)))
+                .collect(Collectors.toList());
+        if (alerts.size() > 8) alerts = alerts.subList(0, 8);
+
+        // 低库存：口径与物料库存页一致（minStock>0 且 currentStock<=minStock）
+        List<MerchantMaterial> mats = erpService.getMaterials(fId, null);
+        List<MerchantMaterial> lowStock = mats.stream()
+                .filter(m -> m.getMinStock() > 0 && m.getCurrentStock() <= m.getMinStock())
+                .collect(Collectors.toList());
+
+        model.addAttribute("lanes", lanes);
+        model.addAttribute("loads", loads);
+        model.addAttribute("maxLoad", maxLoad);
+        model.addAttribute("defects", defects);
+        model.addAttribute("maxDefect", maxDefect);
+        model.addAttribute("outputs", outputs);
+        model.addAttribute("maxOutput", maxOutput);
+        model.addAttribute("alerts", alerts);
+        model.addAttribute("lowStock", lowStock);
+        model.addAttribute("qcTotal", qcTotal);
+        model.addAttribute("qcDefect", qcDefect);
+        model.addAttribute("qcPass", qcPass);
+        model.addAttribute("qcRate", qcTotal > 0 ? String.format("%.1f%%", qcPass * 100.0 / qcTotal) : "—");
+        model.addAttribute("wageTotal", "¥" + wageTotal.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("monthWage", "¥" + monthWage.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("curMonth", curMonth);
+        model.addAttribute("today", today);
+        model.addAttribute("totalOrders", allOrders.size());
+        model.addAttribute("activeCount", active);
+        model.addAttribute("cancelledCount", cancelled);
+        model.addAttribute("denom", Math.max(1, allOrders.size()));
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工单总数", allOrders.size()),
+                ListStats.stat("在制工单", active, "warn"),
+                ListStats.stat("生产中", inProcess, "accent"),
+                ListStats.stat("已完成", completed + closed, "ok"),
+                ListStats.stat("待排产", pending + released, "warn"),
+                ListStats.stat("不良品", allOrders.stream().mapToInt(MerchantWorkOrder::getDefectiveQty).sum(), "danger")
+        ));
         model.addAttribute("pageTitle", "车间看板");
         return "erp/kanban";
+    }
+
+    private static int statusRank(String status) {
+        return "RUNNING".equals(status) ? 0 : "WAITING".equals(status) ? 1
+                : "OUTSOURCE".equals(status) ? 2 : 3;
+    }
+
+    /** 看板工序泳道。 */
+    public static class KanbanLane {
+        private final String name;
+        private final String order;
+        private final List<KanbanCard> cards;
+        private final int done;
+        public KanbanLane(String name, String order, List<KanbanCard> cards, int done) {
+            this.name = name; this.order = order; this.cards = cards; this.done = done;
+        }
+        public String getName() { return name; }
+        public String getOrder() { return order; }
+        public List<KanbanCard> getCards() { return cards; }
+        public int getDone() { return done; }
+        public long getRunning() { return cards.stream().filter(c -> "RUNNING".equals(c.status)).count(); }
+        public long getWaiting() { return cards.stream().filter(c -> "WAITING".equals(c.status)).count(); }
+    }
+
+    /** 看板上的一张工序卡片。 */
+    public static class KanbanCard {
+        private final Long processId;
+        private final String orderNo;
+        private final String productName;
+        private final int totalQty;
+        private final int completedQty;
+        private final int defectiveQty;
+        private final String processStatus;
+        private final String worker;
+        private final int processSeq;
+        private final String status;
+        private final String priority;
+        private final LocalDate scheduledDate;
+        public KanbanCard(Long processId, String orderNo, String productName, int totalQty, int completedQty,
+                          int defectiveQty, String processStatus, String worker, int processSeq,
+                          String status, String priority, LocalDate scheduledDate) {
+            this.processId = processId; this.orderNo = orderNo; this.productName = productName;
+            this.totalQty = totalQty; this.completedQty = completedQty; this.defectiveQty = defectiveQty;
+            this.processStatus = processStatus; this.worker = worker; this.processSeq = processSeq;
+            this.status = status; this.priority = priority; this.scheduledDate = scheduledDate;
+        }
+        public Long getProcessId() { return processId; }
+        public String getOrderNo() { return orderNo; }
+        public String getProductName() { return productName; }
+        public int getTotalQty() { return totalQty; }
+        public int getCompletedQty() { return completedQty; }
+        public int getDefectiveQty() { return defectiveQty; }
+        public String getProcessStatus() { return processStatus; }
+        public String getWorker() { return worker; }
+        public int getProcessSeq() { return processSeq; }
+        public String getStatus() { return status; }
+        public String getPriority() { return priority; }
+        public LocalDate getScheduledDate() { return scheduledDate; }
+        public boolean isOverdue() {
+            return scheduledDate != null && scheduledDate.isBefore(LocalDate.now());
+        }
+    }
+
+    /** 工序负载排行。 */
+    public static class KanbanLoad {
+        private final String name;
+        private final long running;
+        private final long waiting;
+        private final int done;
+        public KanbanLoad(String name, long running, long waiting, int done) {
+            this.name = name; this.running = running; this.waiting = waiting; this.done = done;
+        }
+        public String getName() { return name; }
+        public long getRunning() { return running; }
+        public long getWaiting() { return waiting; }
+        public int getDone() { return done; }
+        public long getTotal() { return running + waiting; }
+    }
+
+    /** 不良分类统计。 */
+    public static class KanbanDefect {
+        private final String category;
+        private final int qty;
+        public KanbanDefect(String category, int qty) { this.category = category; this.qty = qty; }
+        public String getCategory() { return category; }
+        public int getQty() { return qty; }
+    }
+
+    /** 每日产出。 */
+    public static class KanbanOutput {
+        private final LocalDate date;
+        private final int qty;
+        public KanbanOutput(LocalDate date, int qty) { this.date = date; this.qty = qty; }
+        public LocalDate getDate() { return date; }
+        public int getQty() { return qty; }
+        public String getLabel() { return date.format(DateTimeFormatter.ofPattern("MM-dd")); }
     }
 
     // ===== 财务 =====

@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 01:55",
+  "updated_at": "2026-12-27 02:35",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4816,6 +4816,33 @@
         "[2026-12-27 01:49] 修复版 9da08361… 重跑门禁全通过（tests=643 / bad=0 / new=0）并上线，DEPLOY_TS=20261227-014904，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-012219。",
         "[2026-12-27 01:52] 线上端到端：建物料 → 一次提交 3 行成分（提示「共 3 行成分」，列表 3 项成分/单套 7 件/缺料/工序冲压→抛光→组装）→ 详情（单套成本 ¥75.30、备料「需 1 / 有 0」）→ 建工单（提示「按配方生成 3 道工序」，库中工序 STAMPING/POLISHING/ASSEMBLY）→ 删配方（「已删除（3 行成分）」）→ 清数据回 0/0/0/0。",
         "[2026-12-27 01:55] 记账四件套 + 发版记录 docs/发版记录_20261227_BOM配方重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-KB-BOARD-1226",
+      "title": "车间看板重设计：工序泳道 + 工位负载 + 局部刷新",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 02:35",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "车间看板",
+        "生产ERP",
+        "工序泳道",
+        "2026-12-27"
+      ],
+      "summary": "用户「看板要重新设计」。线上工单/工序/质检/计件工资全 0 条；旧页是深色硬编码 + 5 个 KPI 数字 + 库存预警条，除数字外空无一物，且 lc_merchant_wo_process（工序）完全没被使用 —— 看不到任何工单卡与工序。落地：整页重做为青绿 v3 大屏体系 —— 顶栏（时钟/日期/运行状态/全屏按钮）+ 6 项 KPI + 交期异常条与库存预警条 + 工序泳道主体（每道工序一列，卡片=该工位在制工单：工单号/产品/数量/工人/进度条/不良/紧急·逾期标签）+ 右侧工位负载（进行·待做·已完）、近 7 日产出柱状、不良分类三面板 + 空态引导。后端 kanban() 聚合真实数据：工序批量取后按工单分组（消除 N+1）、工序分泳道、工位负载、7 日产出、质检不良分类、交期异常、库存预警（口径与物料库存页对齐）、计件工资累计与当月。刷新由 location.reload() 改为 fetch + DOMParser 局部替换 #kbLanes。",
+      "next_step": "线上工单/工序恢复 0 条，看板显示真实空态；建工单并报工后复验泳道与负载（本轮已用临时工单端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 02:06] 门禁全通过 tests=648 / bad=0 / new=0（WARN×2 授权窗口外+高峰），本地 jar 95d86fba…。",
+        "[2026-12-27 02:27] DEPLOY_TS=20261227-022726；merchant 95d86fbace43fad0d40a5d63743478754956dea1ba3bab09ec5f7de8b0582596（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-014904。",
+        "[2026-12-27 02:30] 线上端到端：建 2 张工单（自动 6 工序）→ 模拟报工（冲压/抛光 COMPLETED 王师傅、电镀 IN_PROCESS 李师傅、B 单抛光 IN_PROCESS 张师傅）→ 看板 6 列泳道、卡片（工单号/产品/工人/已完成 6/20/紧急/逾期标签）、工位负载、交期异常条、KPI（总数 2/在制 2/生产中 2/不良 1）、7 日产出 7 柱全部真实渲染；页面内无 location.reload()。",
+        "[2026-12-27 02:33] 验收后删除 2 张工单与 12 条工序，lc_merchant_work_order / lc_merchant_wo_process 恢复 0/0，看板回到真实空态。",
+        "[2026-12-27 02:35] 记账四件套 + 发版记录 docs/发版记录_20261227_车间看板重设计.md 落地。"
       ]
     }
   ]

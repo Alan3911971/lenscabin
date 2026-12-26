@@ -1,70 +1,406 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
+<!--
+  车间看板（全屏大屏）2026-12-27 重设计。
+
+  设计约定：
+  ① 沿用商家数据大屏（merchant-board-fullscreen.html）的「青绿 v3」令牌体系，
+     不再硬编码 #0f172a/#1e293b 等孤立深色，避免与全站视觉脱节；
+  ② 主体是「工序泳道」——每道工序一列，卡片即该工序在制的工单，
+     车间主任站在屏幕前一眼看到哪道工序堵了、谁在干、还剩多少；
+  ③ 看板必须承载真实数据：工单 / 工序 / 质检 / 计件工资 / 库存预警全部来自后端聚合，
+     不出现示例数字；
+  ④ 刷新用局部 fetch + DOM 替换，不再 30 秒整页 reload（整页刷新会闪白、丢失滚动位置）；
+  ⑤ 全屏按钮与 layout 全局快捷键一致（Ctrl+Shift+F）。
+-->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>车间看板</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>车间看板</title></head>
-<body style="background:#0f172a;color:#fff;margin:0;padding:20px;min-height:100vh;font-family:'Noto Sans SC','Microsoft YaHei',sans-serif;">
-<div class="kanban-header" style="display:flex;justify-content:space-between;align-items:center;padding:0 10px 20px;border-bottom:2px solid #334155;">
-    <h1 style="margin:0;font-size:28px;font-weight:700;display:flex;align-items:center;gap:12px;">
-        <i class="fas fa-industry" style="color:#60a5fa;"></i> 车间生产看板
-    </h1>
-    <div style="display:flex;gap:20px;align-items:center;">
-        <span id="clock" style="font-size:24px;font-weight:300;color:#94a3b8;font-family:monospace;"></span>
-        <span class="badge" style="background:#15803d;color:#fff;padding:4px 12px;border-radius:4px;font-size:14px;" id="statusBadge">运行中</span>
-    </div>
-</div>
+</head>
+<body class="kb-body">
+<div class="kb-shell" id="kbShell">
 
-<!-- KPI 卡片 -->
-<div class="kpi-row" style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin:24px 0;">
-    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #60a5fa;">
-        <div style="font-size:36px;font-weight:700;color:#60a5fa;" th:text="${kanban.totalOrders}">0</div>
-        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">总工单</div>
-    </div>
-    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #facc15;">
-        <div style="font-size:36px;font-weight:700;color:#facc15;" th:text="${kanban.pending}">0</div>
-        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">待排产</div>
-    </div>
-    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #60a5fa;">
-        <div style="font-size:36px;font-weight:700;color:#60a5fa;" th:text="${kanban.inProcess}">0</div>
-        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">生产中</div>
-    </div>
-    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #22c55e;">
-        <div style="font-size:36px;font-weight:700;color:#22c55e;" th:text="${kanban.completed}">0</div>
-        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">已完成</div>
-    </div>
-    <div class="kpi-card" style="background:#1e293b;border-radius:12px;padding:20px;text-align:center;border-left:4px solid #ef4444;">
-        <div style="font-size:36px;font-weight:700;color:#ef4444;" th:text="${kanban.totalDefective}">0</div>
-        <div style="color:#94a3b8;font-size:13px;margin-top:4px;">不良品</div>
-    </div>
-</div>
+    <!-- 顶栏 -->
+    <header class="kb-topbar">
+        <div class="kb-topbar-left">
+            <span class="kb-logo"><i class="fas fa-industry"></i></span>
+            <div>
+                <h1 class="kb-title">车间生产看板</h1>
+                <p class="kb-sub" th:text="'生产 ERP · 实时工序与产能'">生产 ERP · 实时工序与产能</p>
+            </div>
+        </div>
+        <div class="kb-topbar-right">
+            <div class="kb-clock-block">
+                <span class="kb-clock" id="kbClock">--:--:--</span>
+                <span class="kb-date" id="kbDate">--</span>
+            </div>
+            <span class="kb-live"><i class="kb-dot"></i><span id="kbStatus">运行中</span></span>
+            <span class="kb-updated" id="kbUpdated">--</span>
+            <button type="button" class="kb-icon-btn" onclick="kbToggleFull()" title="全屏（Ctrl+Shift+F）">
+                <i class="fas fa-expand"></i></button>
+            <a class="kb-icon-btn" th:href="@{/merchant/erp/work-orders}" title="工单管理">
+                <i class="fas fa-clipboard-list"></i></a>
+            <a class="kb-icon-btn" th:href="@{/merchant/production}" title="生产管理">
+                <i class="fas fa-cogs"></i></a>
+        </div>
+    </header>
 
-<!-- 低库存告警 -->
-<div th:if="${kanban.lowStockCount > 0}" style="background:#451a1a;border:1px solid #ef4444;border-radius:8px;padding:14px 20px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
-    <i class="fas fa-exclamation-triangle" style="color:#ef4444;font-size:20px;"></i>
-    <span style="font-weight:600;">库存预警:</span>
-    <span th:text="|${kanban.lowStockCount} 种物料库存不足|">0</span>
-    <span th:each="item : ${kanban.lowStockItems}" class="badge" style="background:#ef4444;padding:2px 8px;border-radius:4px;" th:text="${item}">物料</span>
-</div>
+    <!-- KPI 条 -->
+    <section class="kb-kpi-row" th:if="${stats != null and !stats.isEmpty()}">
+        <div class="kb-kpi" th:each="s : ${stats}">
+            <span class="kb-kpi-lbl" th:text="${s.label}">指标</span>
+            <span class="kb-kpi-val" th:classappend="${s.containsKey('tone') and s.tone != null and s.tone != ''} ? 'is-' + ${s.tone} : ''"
+                  th:text="${s.value}">0</span>
+        </div>
+    </section>
 
-<!-- 底部: 正常显示模式 -->
-<div class="regular-mode" style="margin-top:10px;">
-    <a th:href="@{/merchant/dashboard}" class="btn btn-sm btn-outline-light" style="color:#94a3b8;border-color:#334155;text-decoration:none;padding:6px 16px;border-radius:6px;font-size:13px;">
-        <i class="fas fa-arrow-left me-1"></i> 返回后台
-    </a>
-    <span class="ms-3 text-muted" style="color:#475569;font-size:12px;">页面每 30 秒自动刷新 · Ctrl+Shift+F 全屏查看</span>
+    <!-- 异常提醒条 -->
+    <div class="kb-alert-bar" th:if="${!#lists.isEmpty(alerts)}">
+        <i class="fas fa-triangle-exclamation"></i>
+        <span class="kb-alert-title">需要关注</span>
+        <span class="kb-alert-item" th:each="a : ${alerts}">
+            <strong th:text="${a.workOrderNo}">工单</strong>
+            <span th:text="${a.productName ?: '-'}">产品</span>
+            <span class="kb-alert-tag" th:classappend="${'is-' + (a.priority == 'URGENT' ? 'danger' : 'warn')}"
+                  th:text="${a.priority == 'URGENT' ? '紧急' : '逾期'}">逾期</span>
+        </span>
+    </div>
+    <div class="kb-alert-bar is-stock" th:if="${!#lists.isEmpty(lowStock)}">
+        <i class="fas fa-warehouse"></i>
+        <span class="kb-alert-title">库存预警</span>
+        <span class="kb-alert-item" th:each="m : ${lowStock}">
+            <strong th:text="${m.materialName}">物料</strong>
+            <span th:text="|${m.currentStock}/${m.minStock} ${m.unit}|">0/0</span>
+        </span>
+    </div>
+
+    <div class="kb-body">
+        <!-- 主区：工序泳道 -->
+        <section class="kb-lanes-wrap">
+            <div class="kb-section-hd">
+                <h2><i class="fas fa-columns me-2"></i>工序泳道</h2>
+                <span class="kb-muted">在制 <strong th:text="${activeCount}">0</strong> 单 · 已取消 <strong th:text="${cancelledCount}">0</strong> 单 · 每列一道工序，卡片为该工位在制工单</span>
+            </div>
+
+            <div class="kb-lanes" th:if="${!#lists.isEmpty(lanes)}" id="kbLanes">
+                <div class="kb-lane" th:each="l : ${lanes}">
+                    <div class="kb-lane-hd">
+                        <span class="kb-lane-idx" th:text="${l.order}">001</span>
+                        <span class="kb-lane-name" th:text="${l.name}">工序</span>
+                        <span class="kb-lane-count" th:text="|${l.running} 在制 · ${l.waiting} 待做|">0 在制 · 0 待做</span>
+                    </div>
+                    <div class="kb-lane-cards">
+                        <article class="kb-card" th:each="c : ${l.cards}" th:classappend="'is-' + ${c.status.toLowerCase()}">
+                            <div class="kb-card-top">
+                                <span class="kb-card-no" th:text="${c.orderNo}">WO</span>
+                                <span class="kb-card-flag" th:if="${c.priority == 'URGENT'}">紧急</span>
+                                <span class="kb-card-flag is-late" th:if="${c.isOverdue()}">逾期</span>
+                            </div>
+                            <div class="kb-card-product" th:text="${c.productName ?: '-'}">产品</div>
+                            <div class="kb-card-meta">
+                                <span><i class="fas fa-layer-group me-1"></i><span th:text="${c.totalQty}">0</span> 副</span>
+                                <span><i class="fas fa-user me-1"></i><span th:text="${c.worker ?: '未派工'}">未派工</span></span>
+                            </div>
+                            <div class="kb-card-bar">
+                                <i th:style="|width:${c.totalQty > 0 ? (c.completedQty * 100 / c.totalQty > 100 ? 100 : c.completedQty * 100 / c.totalQty) : 0}%|"></i>
+                            </div>
+                            <div class="kb-card-foot">
+                                <span th:text="|已完成 ${c.completedQty}/${c.totalQty}|">0/0</span>
+                                <span class="kb-card-defect" th:if="${c.defectiveQty > 0}" th:text="|不良 ${c.defectiveQty}|">不良 0</span>
+                            </div>
+                        </article>
+                        <div class="kb-lane-empty" th:if="${#lists.isEmpty(l.cards)}">
+                            <i class="fas fa-inbox"></i><span>本工位暂无在制工单</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kb-empty" th:if="${#lists.isEmpty(lanes)}">
+                <i class="fas fa-industry d-block"></i>
+                <strong th:text="${totalOrders == 0 ? '车间还没有工单' : '暂时没有可上板的工序'}">车间还没有工单</strong>
+                <span th:if="${totalOrders == 0}">工单由销售/配镜单投产或手工新建；工单创建后会自动生成 6 道标准工序，卡片会出现在对应工位列。</span>
+                <span th:unless="${totalOrders == 0}">当前工单的工序都还没有登记，可先去工单详情逐工序报工。</span>
+                <div class="kb-empty-acts">
+                    <a class="kb-btn is-primary" th:href="@{/merchant/erp/work-orders/create}"><i class="fas fa-plus me-1"></i>新建工单</a>
+                    <a class="kb-btn is-muted" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右侧：负载 / 产出 / 质检 -->
+        <aside class="kb-side">
+            <section class="kb-card-panel">
+                <div class="kb-panel-hd"><h3><i class="fas fa-gauge-high me-2"></i>工位负载</h3>
+                    <span class="kb-muted" th:text="|${loads.size()} 道工序|">0 道工序</span></div>
+                <div class="kb-panel-bd">
+                    <ul class="kb-load-list" th:if="${!#lists.isEmpty(loads)}">
+                        <li th:each="l : ${loads}">
+                            <div class="kb-load-top">
+                                <span class="kb-load-name" th:text="${l.name}">工序</span>
+                                <span class="kb-load-num" th:text="|${l.total} 在制|">0 在制</span>
+                            </div>
+                            <span class="kb-load-track">
+                                <i class="is-run" th:style="|width:${maxLoad == 0 ? 0 : l.running * 100 / maxLoad}%|"></i>
+                                <i class="is-wait" th:style="|width:${maxLoad == 0 ? 0 : l.waiting * 100 / maxLoad}%|"></i>
+                            </span>
+                            <div class="kb-load-legend">
+                                <span><i class="dot-run"></i>进行 <b th:text="${l.running}">0</b></span>
+                                <span><i class="dot-wait"></i>待做 <b th:text="${l.waiting}">0</b></span>
+                                <span><i class="dot-done"></i>已完 <b th:text="${l.done}">0</b></span>
+                            </div>
+                        </li>
+                    </ul>
+                    <div class="kb-empty is-sm" th:if="${#lists.isEmpty(loads)}"><i class="fas fa-gauge-high"></i><span>暂无工序数据</span></div>
+                </div>
+            </section>
+
+            <section class="kb-card-panel">
+                <div class="kb-panel-hd"><h3><i class="fas fa-chart-column me-2"></i>近 7 日产出</h3>
+                    <span class="kb-muted" th:text="'本月工资 ' + ${monthWage}">本月工资 ¥0</span></div>
+                <div class="kb-panel-bd">
+                    <div class="kb-chart" th:if="${!#lists.isEmpty(outputs)}">
+                        <div class="kb-chart-col" th:each="o : ${outputs}">
+                            <span class="kb-chart-val" th:text="${o.qty}">0</span>
+                            <span class="kb-chart-bar"><i th:style="|height:${maxOutput == 0 ? 0 : o.qty * 100 / maxOutput}%|"></i></span>
+                            <span class="kb-chart-lbl" th:text="${o.label}">MM-dd</span>
+                        </div>
+                    </div>
+                    <div class="kb-empty is-sm" th:if="${#lists.isEmpty(outputs)}"><i class="fas fa-chart-column"></i><span>暂无产出数据</span></div>
+                    <dl class="kb-mini-dl">
+                        <div><dt>累计计件工资</dt><dd th:text="${wageTotal}">¥0</dd></div>
+                        <div><dt>质检合格率</dt><dd th:text="${qcRate}">—</dd></div>
+                    </dl>
+                </div>
+            </section>
+
+            <section class="kb-card-panel">
+                <div class="kb-panel-hd"><h3><i class="fas fa-bug me-2"></i>不良分类</h3>
+                    <span class="kb-muted" th:text="|质检 ${qcPass} 次合格|">0 次合格</span></div>
+                <div class="kb-panel-bd">
+                    <ul class="kb-defect-list" th:if="${!#lists.isEmpty(defects)}">
+                        <li th:each="d : ${defects}">
+                            <span class="kb-defect-name" th:text="${d.category}">分类</span>
+                            <span class="kb-defect-bar"><i th:style="|width:${maxDefect == 0 ? 0 : d.qty * 100 / maxDefect}%|"></i></span>
+                            <span class="kb-defect-qty" th:text="${d.qty}">0</span>
+                        </li>
+                    </ul>
+                    <div class="kb-empty is-sm" th:if="${#lists.isEmpty(defects)}"><i class="fas fa-circle-check"></i><span>暂无不良记录</span></div>
+                    <p class="kb-note" th:if="${qcTotal > 0}" th:text="|检验 ${qcTotal} 件 · 不良 ${qcDefect} 件|">检验 0 件</p>
+                </div>
+            </section>
+        </aside>
+    </div>
+
+    <footer class="kb-foot">
+        <a th:href="@{/merchant/dashboard}" class="kb-btn is-muted"><i class="fas fa-arrow-left me-1"></i>返回后台</a>
+        <span class="kb-muted">数据每 30 秒自动刷新（局部更新，不打断操作）· Ctrl+Shift+F 全屏</span>
+        <span class="kb-foot-right" th:text="'统计口径：本厂全量工单 · ' + ${today}">口径说明</span>
+    </footer>
 </div>
 
 <div th:replace="~{layout :: scripts}"></div>
-<script>
-// 实时时钟
-function updateClock() {
-    var now = new Date();
-    document.getElementById('clock').textContent = now.toLocaleString('zh-CN', {hour12:false});
-}
-updateClock();
-setInterval(updateClock, 1000);
+<style>
+/* 青绿 v3 令牌（与商家数据大屏同源），看板独立作用域避免影响后台其它页 */
+.kb-body { margin: 0; background: #f4f7f7; color: #0f1728;
+    font-family: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif; }
+.kb-shell { --kb-accent: #0e7a6b; --kb-accent-hi: #0a5f54; --kb-accent-soft: rgba(14,122,107,.1);
+    --kb-line: #ebedf0; --kb-line-strong: #d5dedc; --kb-surface: #fff; --kb-surface-2: #f3faf8; --kb-surface-3: #e9f5f2;
+    --kb-text: #0f1728; --kb-text-2: #475467; --kb-text-3: #6a717d;
+    --kb-success: #0e7a6b; --kb-warning: #a56200; --kb-danger: #d62c1f; --kb-info: #2f7de1; --kb-purple: #6d5bd0;
+    --kb-shadow: 0 4px 18px -8px rgba(16,24,40,.12); --kb-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    min-height: 100vh; background: #f4f7f7;
+    background-image: radial-gradient(ellipse at top, rgba(14,122,107,.05) 0%, rgba(14,122,107,0) 62%); }
 
-// 自动刷新（30秒）
-setTimeout(function(){ location.reload(); }, 30000);
+/* 顶栏 */
+.kb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 12px 24px; background: var(--kb-accent-hi); color: #fff; flex-wrap: wrap; }
+.kb-topbar-left { display: flex; align-items: center; gap: 14px; }
+.kb-logo { width: 36px; height: 36px; border: 1.5px solid rgba(255,255,255,.6); border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.kb-title { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 1px; color: #fff; }
+.kb-sub { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,.75); }
+.kb-topbar-right { display: flex; align-items: center; gap: 16px; }
+.kb-clock-block { text-align: right; }
+.kb-clock { display: block; font-family: var(--kb-mono); font-size: 20px; font-weight: 300; letter-spacing: 1px; }
+.kb-date { display: block; font-size: 11px; color: rgba(255,255,255,.7); }
+.kb-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    padding: 4px 10px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; }
+.kb-dot { width: 7px; height: 7px; border-radius: 50%; background: #52c41a; animation: kbPulse 2s infinite; }
+@keyframes kbPulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+.kb-updated { font-size: 11px; color: rgba(255,255,255,.65); }
+.kb-icon-btn { width: 32px; height: 32px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35);
+    background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; text-decoration: none; font-size: 13px; }
+.kb-icon-btn:hover { background: rgba(255,255,255,.14); color: #fff; }
+
+/* KPI */
+.kb-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; padding: 16px 24px 0; }
+.kb-kpi { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: 6px;
+    padding: 13px 16px; position: relative; overflow: hidden; box-shadow: var(--kb-shadow); }
+.kb-kpi::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--kb-accent); }
+.kb-kpi-lbl { display: block; font-size: 11px; color: var(--kb-text-2); letter-spacing: .4px; }
+.kb-kpi-val { display: block; margin-top: 4px; font-size: 26px; font-weight: 700; color: var(--kb-text); line-height: 1.1; }
+.kb-kpi-val.is-accent { color: var(--kb-accent); }
+.kb-kpi-val.is-ok { color: var(--kb-success); }
+.kb-kpi-val.is-warn { color: var(--kb-warning); }
+.kb-kpi-val.is-danger { color: var(--kb-danger); }
+
+/* 提醒条 */
+.kb-alert-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 24px 0;
+    padding: 9px 16px; border-radius: 6px; border: 1px solid rgba(214,44,31,.28);
+    background: #fff1f0; color: var(--kb-danger); font-size: 13px; }
+.kb-alert-bar.is-stock { border-color: rgba(165,98,0,.28); background: #fff6e6; color: var(--kb-warning); }
+.kb-alert-title { font-weight: 700; }
+.kb-alert-item { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+    background: rgba(255,255,255,.75); border: 1px solid currentColor; font-size: 12px; }
+.kb-alert-item strong { font-family: var(--kb-mono); font-size: 12px; }
+.kb-alert-tag { font-weight: 700; }
+.kb-alert-tag.is-danger { color: var(--kb-danger); }
+.kb-alert-tag.is-warn { color: var(--kb-warning); }
+
+/* 主体 */
+.kb-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px 24px 8px; align-items: start; }
+.kb-lanes-wrap { min-width: 0; }
+.kb-section-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.kb-section-hd h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--kb-text); }
+.kb-muted { color: var(--kb-text-3); font-size: 12px; }
+.kb-muted strong { color: var(--kb-accent); }
+.kb-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 12px;
+    overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.kb-lane { background: var(--kb-surface-2); border: 1px solid var(--kb-line); border-radius: 8px; min-width: 0; }
+.kb-lane-hd { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--kb-line);
+    background: var(--kb-surface-3); border-radius: 8px 8px 0 0; flex-wrap: wrap; }
+.kb-lane-idx { font-family: var(--kb-mono); font-size: 11px; color: var(--kb-accent); font-weight: 700; }
+.kb-lane-name { font-size: 14px; font-weight: 700; color: var(--kb-text); }
+.kb-lane-count { margin-left: auto; font-size: 11px; color: var(--kb-text-2); white-space: nowrap; }
+.kb-lane-cards { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 96px; }
+.kb-lane-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    flex: 1; color: var(--kb-text-3); font-size: 12px; }
+.kb-lane-empty i { font-size: 18px; opacity: .6; }
+
+/* 卡片 */
+.kb-card { background: var(--kb-surface); border: 1px solid var(--kb-line); border-left: 3px solid var(--kb-text-3);
+    border-radius: 6px; padding: 9px 11px; box-shadow: var(--kb-shadow); }
+.kb-card.is-running { border-left-color: var(--kb-accent); }
+.kb-card.is-waiting { border-left-color: var(--kb-warning); }
+.kb-card.is-outsource { border-left-color: var(--kb-purple); }
+.kb-card.is-done { border-left-color: var(--kb-success); opacity: .78; }
+.kb-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kb-card-no { font-family: var(--kb-mono); font-size: 11px; color: var(--kb-accent); font-weight: 700; }
+.kb-card-flag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    background: rgba(214,44,31,.12); color: var(--kb-danger); }
+.kb-card-flag.is-late { background: rgba(165,98,0,.14); color: var(--kb-warning); }
+.kb-card-product { font-size: 13px; font-weight: 600; color: var(--kb-text); margin: 4px 0 5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-card-meta { display: flex; gap: 12px; font-size: 11px; color: var(--kb-text-2); flex-wrap: wrap; }
+.kb-card-bar { display: block; height: 4px; border-radius: 999px; background: var(--kb-surface-3); overflow: hidden; margin: 7px 0 4px; }
+.kb-card-bar i { display: block; height: 100%; background: var(--kb-accent); border-radius: 999px; }
+.kb-card-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--kb-text-3); }
+.kb-card-defect { color: var(--kb-danger); font-weight: 700; }
+
+/* 右侧面板 */
+.kb-side { display: flex; flex-direction: column; gap: 14px; }
+.kb-card-panel { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: 8px;
+    box-shadow: var(--kb-shadow); overflow: hidden; }
+.kb-panel-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--kb-line); background: var(--kb-surface-2); flex-wrap: wrap; }
+.kb-panel-hd h3 { margin: 0; font-size: 13px; font-weight: 700; color: var(--kb-text); }
+.kb-panel-bd { padding: 12px 14px; }
+.kb-load-list, .kb-defect-list { list-style: none; padding: 0; margin: 0; }
+.kb-load-list li { padding: 8px 0; border-bottom: 1px solid var(--kb-line); }
+.kb-load-list li:last-child { border-bottom: 0; }
+.kb-load-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.kb-load-name { font-size: 13px; font-weight: 600; color: var(--kb-text); }
+.kb-load-num { font-size: 11px; color: var(--kb-text-3); }
+.kb-load-track { display: flex; height: 6px; border-radius: 999px; background: var(--kb-surface-3); overflow: hidden; }
+.kb-load-track i { display: block; height: 100%; }
+.kb-load-track i.is-run { background: var(--kb-accent); }
+.kb-load-track i.is-wait { background: var(--kb-warning); }
+.kb-load-legend { display: flex; gap: 10px; margin-top: 5px; font-size: 11px; color: var(--kb-text-3); }
+.kb-load-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
+.kb-load-legend .dot-run { background: var(--kb-accent); }
+.kb-load-legend .dot-wait { background: var(--kb-warning); }
+.kb-load-legend .dot-done { background: var(--kb-surface-3); border: 1px solid var(--kb-line-strong); }
+.kb-load-legend b { color: var(--kb-text-2); }
+
+.kb-chart { display: flex; align-items: flex-end; gap: 8px; height: 120px; padding: 6px 0 0; }
+.kb-chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+.kb-chart-val { font-size: 11px; color: var(--kb-text-2); font-weight: 600; }
+.kb-chart-bar { display: flex; align-items: flex-end; width: 100%; height: 76px; background: var(--kb-surface-3); border-radius: 3px; overflow: hidden; }
+.kb-chart-bar i { display: block; width: 100%; background: var(--kb-accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.kb-chart-lbl { font-size: 10px; color: var(--kb-text-3); white-space: nowrap; }
+.kb-mini-dl { margin: 12px 0 0; }
+.kb-mini-dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0;
+    border-bottom: 1px solid var(--kb-line); font-size: 12px; }
+.kb-mini-dl > div:last-child { border-bottom: 0; }
+.kb-mini-dl dt { color: var(--kb-text-3); }
+.kb-mini-dl dd { margin: 0; color: var(--kb-text); font-weight: 600; }
+
+.kb-defect-list li { display: grid; grid-template-columns: 84px 1fr 32px; align-items: center; gap: 8px; padding: 6px 0; }
+.kb-defect-name { font-size: 12px; color: var(--kb-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-defect-bar { height: 6px; border-radius: 999px; background: var(--kb-surface-3); overflow: hidden; display: block; }
+.kb-defect-bar i { display: block; height: 100%; background: var(--kb-danger); border-radius: 999px; }
+.kb-defect-qty { font-size: 12px; font-weight: 700; color: var(--kb-danger); text-align: right; }
+.kb-note { margin: 10px 0 0; font-size: 11px; color: var(--kb-text-3); }
+
+/* 空态 / 底栏 */
+.kb-empty { text-align: center; padding: 52px 24px; color: var(--kb-text-3);
+    background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: 8px; box-shadow: var(--kb-shadow); }
+.kb-empty i { font-size: 30px; color: var(--kb-accent); margin-bottom: 10px; }
+.kb-empty strong { display: block; font-size: 16px; color: var(--kb-text-2); margin-bottom: 4px; }
+.kb-empty span { font-size: 13px; }
+.kb-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.kb-empty.is-sm { padding: 20px 12px; box-shadow: none; border: 0; background: transparent; }
+.kb-empty.is-sm i { font-size: 20px; }
+.kb-btn { display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 6px;
+    font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid transparent; text-decoration: none; }
+.kb-btn.is-primary { background: var(--kb-accent); color: #fff; border-color: var(--kb-accent); }
+.kb-btn.is-primary:hover { background: var(--kb-accent-hi); color: #fff; }
+.kb-btn.is-muted { background: var(--kb-surface); color: var(--kb-text-2); border-color: var(--kb-line-strong); }
+.kb-btn.is-muted:hover { background: var(--kb-surface-2); color: var(--kb-accent); border-color: var(--kb-accent); }
+.kb-foot { display: flex; align-items: center; gap: 14px; padding: 12px 24px 20px; flex-wrap: wrap; }
+.kb-foot-right { margin-left: auto; font-size: 11px; color: var(--kb-text-3); }
+@media (max-width: 1199.98px) {
+    .kb-body { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+<script th:inline="javascript">
+var KB_MAX_LOAD = /*[[${maxLoad}]]*/ 0;
+var KB_MAX_DEFECT = /*[[${maxDefect}]]*/ 0;
+
+function kbClock() {
+    var now = new Date();
+    var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    document.getElementById('kbClock').textContent = p(now.getHours()) + ':' + p(now.getMinutes()) + ':' + p(now.getSeconds());
+    document.getElementById('kbDate').textContent =
+        now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()) + ' 周' + '日一二三四五六'[now.getDay()];
+}
+kbClock();
+setInterval(kbClock, 1000);
+
+/* 全屏：与 layout 的全局快捷键一致 */
+function kbToggleFull() {
+    if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); }
+    else { document.exitFullscreen(); }
+}
+
+/* 局部刷新：只替换看板主体，不整页 reload，避免闪白与丢失滚动位置 */
+function kbRefresh() {
+    fetch(window.location.pathname, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+        .then(function (r) { return r.text(); })
+        .then(function (html) {
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var lanes = doc.getElementById('kbLanes');
+            var cur = document.getElementById('kbLanes');
+            if (lanes && cur) { cur.innerHTML = lanes.innerHTML; }
+            var up = document.getElementById('kbUpdated');
+            if (up) { up.textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', {hour12: false}); }
+        })
+        .catch(function () { /* 静默失败，保留旧数据 */ });
+}
+var up0 = document.getElementById('kbUpdated');
+if (up0) { up0.textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', {hour12: false}); }
+setInterval(kbRefresh, 30000);
 </script>
-</body>
-</html>
+</body></html>
