@@ -193,6 +193,7 @@ class MerchantWorkOrderBoardTest {
 
         vars.put("pageTitle", "新建工单");
         vars.put("boms", java.util.List.of());
+        vars.put("recipes", new java.util.LinkedHashMap<String, String>());
         String formHtml = render("erp/work-order-form", vars);
         assertTrue(formHtml.contains("</html>"), "新建工单页面渲染截断");
         assertTrue(formHtml.contains("woCreateForm"), "新建工单表单未渲染");

@@ -1,0 +1,251 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造跳过说明：本页为「配方详情」页（单份配方的成分明细 + 工序流程 + 成本），
+     不是列表页，没有「全量列表 → 指标卡 → 筛选区 → 操作列」的语义，故跳过。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>配方详情</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 bod-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">配方详情</h1>
+                <p class="pv2-sub" th:if="${head != null}">
+                    <span class="bod-mono" th:text="${head.bomCode}">BOM</span>
+                    <span class="bod-muted" th:text="${head.productName ?: '未命名产品'}">产品</span>
+                    <span class="bod-tag is-danger" th:if="${shortage}"><i class="fas fa-triangle-exclamation me-1"></i>备料不足</span>
+                </p>
+                <p class="pv2-sub" th:unless="${head != null}">配方详情</p>
+            </div>
+            <div class="bod-head-actions">
+                <a class="bod-link-btn is-ghost" th:href="@{/merchant/erp/bom}"><i class="fas fa-arrow-left me-1"></i>返回配方</a>
+                <a class="bod-link-btn is-ghost" th:href="@{/merchant/erp/materials}"><i class="fas fa-cubes me-1"></i>物料库存</a>
+            </div>
+        </div>
+
+        <div th:if="${head == null}" class="pv2-panel">
+            <div class="bod-empty">
+                <i class="fas fa-sitemap d-block"></i>
+                <strong>配方不存在或不属于本厂</strong>
+                <span>请从 BOM 配方列表重新进入，或新建一份配方。</span>
+                <div class="bod-empty-acts"><a class="bod-link-btn" th:href="@{/merchant/erp/bom}">返回配方列表</a></div>
+            </div>
+        </div>
+
+        <div th:if="${head != null}">
+            <!-- 配方关键量 -->
+            <div class="bod-kpis">
+                <div class="bod-kpi"><span>成分项</span><strong th:text="${#lists.size(lines)}">0</strong></div>
+                <div class="bod-kpi is-brand"><span>单套用量合计</span><strong th:text="${qtyTotal}">0</strong></div>
+                <div class="bod-kpi is-mint"><span>单套成本</span><strong th:text="${cost}">¥0</strong></div>
+                <div class="bod-kpi is-amber"><span>工序道数</span><strong th:text="${#lists.size(flow)}">0</strong></div>
+                <div class="bod-kpi" th:classappend="${shortage} ? ' is-danger' : ' is-ok'">
+                    <span>备料状态</span><strong th:text="${shortage} ? '缺料' : '充足'">充足</strong></div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-xl-8">
+                    <!-- 成分明细 -->
+                    <section class="pv2-panel">
+                        <div class="card-header bg-white py-3 bod-panel-hd">
+                            <div><h6 class="mb-0 fw-bold"><i class="fas fa-layer-group me-2"></i>配方成分明细</h6>
+                                <span class="bod-muted small">用量按「单套」计，缺料行已高亮</span></div>
+                            <span class="bod-count" th:text="|${#lists.size(lines)} 行|">0 行</span>
+                        </div>
+                        <div class="pv2-panel-bd is-flush">
+                            <div th:if="${#lists.isEmpty(lines)}" class="bod-empty">
+                                <i class="fas fa-layer-group d-block"></i>
+                                <strong>该配方还没有成分行</strong>
+                                <span>回列表页编辑这份配方，添加物料与用量。</span>
+                            </div>
+                            <div class="bod-table-wrap" th:unless="${#lists.isEmpty(lines)}">
+                                <table class="table bod-table mb-0">
+                                    <thead>
+                                        <tr><th>#</th><th>物料</th><th>分类</th><th>单套用量</th><th>采购单价</th><th>小计</th><th>当前库存</th><th>备料</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr th:each="l, li : ${lines}" th:classappend="${l.lack} ? 'is-lack' : ''">
+                                            <td class="bod-muted small" th:text="${li.index + 1}">1</td>
+                                            <td>
+                                                <strong class="bod-strong" th:text="${l.item.materialName ?: '未命名物料'}">物料</strong>
+                                                <div class="bod-muted small bod-mono" th:if="${l.material != null}"
+                                                     th:text="${l.material.materialCode}">MAT</div>
+                                                <div class="bod-muted small" th:if="${l.material != null and l.material.spec != null}"
+                                                     th:text="${l.material.spec}">规格</div>
+                                            </td>
+                                            <td><span class="bod-tag is-cat" th:text="${l.categoryLabel}">分类</span></td>
+                                            <td class="bod-nowrap"><strong th:text="${l.need}">1</strong>
+                                                <span class="bod-muted small" th:text="${l.unit}">件</span></td>
+                                            <td class="bod-muted small bod-nowrap" th:text="${l.price != null ? '¥' + l.price : '—'}">—</td>
+                                            <td class="bod-nowrap bod-strong" th:text="${'¥' + l.lineCost}">¥0</td>
+                                            <td class="bod-nowrap" th:classappend="${l.lack} ? ' bod-danger' : ' bod-muted small'" th:text="${l.stock}">0</td>
+                                            <td><span class="bod-tag is-danger" th:if="${l.lack}">不足</span>
+                                                <span class="bod-tag is-ok" th:unless="${l.lack}">充足</span></td>
+                                        </tr>
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td colspan="3" class="bod-muted small">合计</td>
+                                            <td class="bod-nowrap"><strong th:text="${qtyTotal}">0</strong></td>
+                                            <td></td>
+                                            <td class="bod-nowrap"><strong th:text="${cost}">¥0</strong></td>
+                                            <td colspan="2"></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 工序流程 -->
+                    <section class="pv2-panel mt-3">
+                        <div class="card-header bg-white py-3 bod-panel-hd">
+                            <div><h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2"></i>工序流程</h6>
+                                <span class="bod-muted small">建工单时选择本配方，即按此流程生成对应工序</span></div>
+                            <span class="bod-count" th:text="|${#lists.size(flow)} 道|">0 道</span>
+                        </div>
+                        <div class="pv2-panel-bd">
+                            <ol class="bod-flow" th:if="${!#lists.isEmpty(flow)}">
+                                <li class="bod-step" th:each="f, si : ${flow}">
+                                    <span class="bod-step-idx" th:text="|0${si.index + 1}|">01</span>
+                                    <span class="bod-step-lbl" th:text="${f}">工序</span>
+                                </li>
+                            </ol>
+                            <div th:if="${#lists.isEmpty(flow)}" class="bod-empty is-sm">
+                                <i class="fas fa-stream"></i>
+                                <span>本配方未配置工序流程，建工单时将按默认 6 道工序（冲压 / 抛光 / 电镀 / 喷漆 / 组装 / 磨边）生成。</span>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="col-xl-4">
+                    <section class="pv2-panel">
+                        <div class="card-header bg-white py-3 bod-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-info-circle me-2"></i>配方信息</h6></div>
+                        <div class="pv2-panel-bd">
+                            <dl class="bod-dl">
+                                <div><dt>配方编号</dt><dd class="bod-mono" th:text="${head.bomCode}">BOM</dd></div>
+                                <div><dt>产品名称</dt><dd th:text="${head.productName ?: '未命名产品'}">产品</dd></div>
+                                <div><dt>成分项数</dt><dd th:text="${#lists.size(lines)}">0</dd></div>
+                                <div><dt>单套用量</dt><dd th:text="${qtyTotal} + ' 件'">0 件</dd></div>
+                                <div><dt>单套成本</dt><dd th:text="${cost}">¥0</dd></div>
+                                <div><dt>工序道数</dt><dd th:text="${#lists.size(flow)} + ' 道'">0 道</dd></div>
+                                <div><dt>状态</dt><dd th:text="${head.status == 'ACTIVE' ? '启用' : '停用'}">启用</dd></div>
+                            </dl>
+                        </div>
+                    </section>
+
+                    <section class="pv2-panel mt-3">
+                        <div class="card-header bg-white py-3 bod-panel-hd">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-triangle-exclamation me-2"></i>备料检查</h6>
+                            <span class="bod-count is-danger" th:if="${shortage}">缺料</span>
+                            <span class="bod-count is-ok" th:unless="${shortage}">充足</span>
+                        </div>
+                        <div class="pv2-panel-bd">
+                            <ul class="bod-check-list">
+                                <li th:each="l : ${lines}" th:classappend="${l.lack} ? 'is-lack' : ''">
+                                    <i class="fas" th:classappend="${l.lack} ? ' fa-circle-exclamation' : ' fa-circle-check'"></i>
+                                    <span class="bod-strong" th:text="${l.item.materialName ?: '未命名物料'}">物料</span>
+                                    <span class="bod-muted small bod-nowrap" th:text="|需 ${l.need} / 有 ${l.stock}|">需 0 / 有 0</span>
+                                </li>
+                            </ul>
+                            <div th:if="${#lists.isEmpty(lines)}" class="bod-empty is-sm"><i class="fas fa-circle-check"></i><span>无成分可检查</span></div>
+                            <p class="bod-note small">判定口径：物料已设预警值且当前库存低于配方单套用量时判为缺料。</p>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<style>
+.bod-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bod-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bod-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--surface); color: var(--brand-deep); text-decoration: none; font-size: var(--fs-body-s);
+    font-weight: 600; border: 1px solid var(--line-strong); }
+.bod-link-btn:hover { background: var(--brand-soft); }
+.bod-muted { color: var(--ink-3); }
+.bod-strong { color: var(--ybg-ink); font-weight: 600; }
+.bod-danger { color: var(--danger); font-weight: 700; }
+.bod-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); color: var(--brand-deep); }
+.bod-nowrap { white-space: nowrap; }
+.bod-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bod-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.bod-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.bod-count.is-danger { background: var(--danger-soft); color: var(--danger); }
+.bod-count.is-ok { background: var(--mint); color: #fff; }
+.bod-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.bod-tag.is-cat { background: var(--brand-soft); color: var(--brand-deep); }
+.bod-tag.is-ok { background: var(--mint); color: #fff; }
+.bod-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+.bod-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.bod-kpi { padding: 14px 16px; border-radius: var(--r-btn); border: 1px solid var(--line); background: var(--surface); }
+.bod-kpi span { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.bod-kpi strong { display: block; margin-top: 4px; font-size: var(--fs-display); color: var(--ybg-ink); }
+.bod-kpi.is-mint strong { color: var(--mint); }
+.bod-kpi.is-brand strong { color: var(--brand-deep); }
+.bod-kpi.is-amber strong { color: var(--amber); }
+.bod-kpi.is-danger strong { color: var(--danger); }
+.bod-kpi.is-ok strong { color: var(--mint); }
+
+.bod-dl { margin: 0; }
+.bod-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.bod-dl > div:last-child { border-bottom: 0; }
+.bod-dl dt { color: var(--ink-3); flex-shrink: 0; }
+.bod-dl dd { margin: 0; color: var(--ybg-ink); text-align: right; word-break: break-word; }
+
+.bod-table-wrap { overflow-x: auto; }
+.bod-table { min-width: 780px; }
+.bod-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.bod-table tbody td { padding: 11px 12px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.bod-table tbody tr.is-lack { background: var(--danger-soft); }
+.bod-table tfoot td { padding: 11px 12px; font-size: var(--fs-body-s); border-top: 1px solid var(--line-strong);
+    background: var(--surface-2); }
+
+.bod-flow { display: flex; flex-wrap: wrap; gap: 0; list-style: none; padding: 0; margin: 0; }
+.bod-step { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px 26px 10px 12px;
+    border: 1px solid var(--line); border-right: 0; background: var(--surface); }
+.bod-step:first-child { border-radius: var(--r-btn) 0 0 var(--r-btn); }
+.bod-step:last-child { border-right: 1px solid var(--line); border-radius: 0 var(--r-btn) var(--r-btn) 0; }
+.bod-step::after { content: ''; position: absolute; right: -8px; top: 50%; width: 14px; height: 14px;
+    transform: translateY(-50%) rotate(45deg); background: var(--surface);
+    border-top: 1px solid var(--line); border-right: 1px solid var(--line); z-index: 2; }
+.bod-step:last-child::after { display: none; }
+.bod-step-idx { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-caption);
+    color: var(--brand-deep); font-weight: 700; }
+.bod-step-lbl { font-size: var(--fs-body-s); color: var(--ybg-ink); font-weight: 600; }
+
+.bod-check-list { list-style: none; padding: 0; margin: 0; }
+.bod-check-list li { display: flex; align-items: center; gap: 9px; padding: 8px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.bod-check-list li:last-child { border-bottom: 0; }
+.bod-check-list i { color: var(--mint); }
+.bod-check-list li.is-lack i { color: var(--danger); }
+.bod-check-list li.is-lack .bod-strong { color: var(--danger); }
+.bod-note { margin: 10px 0 0; color: var(--ink-3); }
+.bod-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.bod-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.bod-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.bod-empty span { font-size: var(--fs-body-s); }
+.bod-empty-acts { margin-top: 16px; }
+.bod-empty.is-sm { padding: 20px 12px; }
+.bod-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .bod-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bod-step { border-right: 1px solid var(--line); border-radius: var(--r-btn) !important; margin-bottom: 8px; }
+    .bod-step::after { display: none; }
+}
+</style>
+</body></html>

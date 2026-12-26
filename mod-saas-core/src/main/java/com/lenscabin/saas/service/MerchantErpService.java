@@ -117,6 +117,11 @@ public class MerchantErpService {
         return bomRepo.save(bom);
     }
 
+    @Transactional
+    public void deleteBom(Long id) {
+        bomRepo.deleteById(id);
+    }
+
     // ==================== 工单管理 ====================
 
     public List<MerchantWorkOrder> getWorkOrders(Long factoryId, String status) {
@@ -128,12 +133,44 @@ public class MerchantErpService {
 
     @Transactional
     public MerchantWorkOrder createWorkOrder(MerchantWorkOrder wo) {
+        return createWorkOrder(wo, null);
+    }
+
+    /**
+     * 创建工单；若给定 BOM 工序流程，则按该流程生成工序，否则使用默认 6 道眼镜工序。
+     */
+    @Transactional
+    public MerchantWorkOrder createWorkOrder(MerchantWorkOrder wo, List<String> processCodes) {
         wo.setWorkOrderNo("WO" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
                 + String.format("%05d", seq.incrementAndGet() % 100000));
         wo = woRepo.save(wo);
         // 根据BOM自动生成工序
-        initProcesses(wo);
+        if (processCodes != null && !processCodes.isEmpty()) {
+            initProcesses(wo, processCodes);
+        } else {
+            initProcesses(wo);
+        }
         return wo;
+    }
+
+    /** 工序代码 → 中文名；未知代码原样作为工序名保留。 */
+    private static final Map<String, String> PROCESS_NAMES = Map.of(
+            "STAMPING", "冲压", "POLISHING", "抛光", "PLATING", "电镀",
+            "PAINTING", "喷漆", "ASSEMBLY", "组装", "EDGING", "磨边");
+
+    private void initProcesses(MerchantWorkOrder wo, List<String> processCodes) {
+        int seq = 1;
+        for (String code : processCodes) {
+            if (code == null || code.isBlank()) continue;
+            MerchantWorkOrderProcess proc = new MerchantWorkOrderProcess();
+            proc.setWorkOrderId(wo.getId());
+            proc.setProcessSeq(seq++);
+            proc.setProcessType(code);
+            proc.setProcessName(PROCESS_NAMES.getOrDefault(code, code));
+            proc.setStatus("PENDING");
+            proc.setUnitPrice(BigDecimal.ZERO);
+            processRepo.save(proc);
+        }
     }
 
     private void initProcesses(MerchantWorkOrder wo) {

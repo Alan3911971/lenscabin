@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 00:35",
+  "updated_at": "2026-12-27 01:55",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4789,6 +4789,33 @@
         "[2026-12-27 00:30] 修复版 78e2d516… 重跑门禁全通过（tests=638 / bad=0 / new=0）并上线，DEPLOY_TS=20261227-003032，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-000001。",
         "[2026-12-27 00:33] 线上端到端：临时物料 MATTEST1226 → 入库 5（零库存→告急、水位 25%、流水 +5）→ 出库 2（库存 3、缺口 7、2 条流水）→ 超量 99 被拦截；验后删除测试物料与流水，两表恢复 0/0。三个页面 200 且 </html> 完整。",
         "[2026-12-27 00:35] 记账四件套 + 发版记录 docs/发版记录_20261227_物料库存重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-BOM-BOARD-1226",
+      "title": "BOM配方重设计：配方组聚合 + 多行成分一次保存 + 工序流程启用",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 01:55",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "BOM配方",
+        "生产ERP",
+        "工序流程",
+        "2026-12-27"
+      ],
+      "summary": "用户「BOM配方也要重新设计」。线上 lc_merchant_bom_item 0 条；旧页只有隐藏的单行表单 + 5 列表格。查出五处真缺陷：saveBom 不带出 materialName（列表物料列必空）、processFlow 全项目零读写（死字段）、删除不校验 factoryId、BOM 是「一份配方多行成分」却只能一行行加（同编号存多次变 N 份配方）、新建工单的「BOM 参考」select 没有 name 根本不提交。落地：BOM 明细按 (bomCode, productName) 聚合成配方组（BomGroup/BomLine 视图模型），一次算出配方数/成分行/单套用量/单套成本/分类分布/缺料数/已配工序数；POST /bom/save 改配方头+多行成分一次提交并自动带出物料名与单位、同编号整体覆盖；新增 GET /bom/{code} 详情页与 POST /bom/delete/{code}（按编号整体删除+factoryId 校验）；processFlow 真启用（保存→解析→转中文名），建工单带 bomCode 时按配方流程生成工序。列表页重做为 6 指标卡 + 新建配方面板（多行成分+工序选择器）+ 配方组总览（可展开成分明细）+ 右侧分类分布/缺料/要点；新增 erp/bom-detail.html（成分表含小计合计 + 工序步骤条 + 备料检查）。",
+      "next_step": "线上配方/物料/工单数据恢复 0 条，看板显示真实空态；建配方后复验聚合、成本、工序生成与缺料判定（本轮已用临时配方端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 01:01] 首版 9eae8003… 门禁全通过 tests=643 / bad=0 / new=0（WARN×2 授权窗口外+高峰），DEPLOY_TS=20261227-012219。",
+        "[2026-12-27 01:40] 端到端验收发现新建工单的配方下拉同一配方出现 3 次（数据源是 BOM 明细行）。修法：createWoForm 用 LinkedHashMap 按 bomCode 去重（putIfAbsent），模板遍历 ${recipes}；补 2 条断言。",
+        "[2026-12-27 01:49] 修复版 9da08361… 重跑门禁全通过（tests=643 / bad=0 / new=0）并上线，DEPLOY_TS=20261227-014904，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-012219。",
+        "[2026-12-27 01:52] 线上端到端：建物料 → 一次提交 3 行成分（提示「共 3 行成分」，列表 3 项成分/单套 7 件/缺料/工序冲压→抛光→组装）→ 详情（单套成本 ¥75.30、备料「需 1 / 有 0」）→ 建工单（提示「按配方生成 3 道工序」，库中工序 STAMPING/POLISHING/ASSEMBLY）→ 删配方（「已删除（3 行成分）」）→ 清数据回 0/0/0/0。",
+        "[2026-12-27 01:55] 记账四件套 + 发版记录 docs/发版记录_20261227_BOM配方重设计.md 落地。"
       ]
     }
   ]

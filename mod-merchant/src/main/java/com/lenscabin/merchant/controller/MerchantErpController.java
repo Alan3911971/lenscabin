@@ -268,6 +268,53 @@ public class MerchantErpController {
         public String getCategoryLabel() { return categoryLabel; }
     }
 
+    /** BOM 配方组：一份配方（编号 + 产品）的全部成分行。 */
+    public static class BomGroup {
+        private final MerchantBomItem head;
+        private final List<BomLine> lines;
+        private final long qtyTotal;
+        private final BigDecimal cost;
+        private final List<String> flow;
+        private final boolean shortage;
+        public BomGroup(MerchantBomItem head, List<BomLine> lines, long qtyTotal,
+                       BigDecimal cost, List<String> flow, boolean shortage) {
+            this.head = head; this.lines = lines; this.qtyTotal = qtyTotal;
+            this.cost = cost; this.flow = flow; this.shortage = shortage;
+        }
+        public MerchantBomItem getHead() { return head; }
+        public List<BomLine> getLines() { return lines; }
+        public long getQtyTotal() { return qtyTotal; }
+        public BigDecimal getCost() { return cost; }
+        public List<String> getFlow() { return flow; }
+        public boolean isShortage() { return shortage; }
+    }
+
+    /** BOM 成分行：用量、单价、当前库存、缺料标记都在服务端算好。 */
+    public static class BomLine {
+        private final MerchantBomItem item;
+        private final MerchantMaterial material;
+        private final int need;
+        private final BigDecimal price;
+        private final int stock;
+        private final String categoryLabel;
+        private final boolean lack;
+        private final String unit;
+        public BomLine(MerchantBomItem item, MerchantMaterial material, int need, BigDecimal price,
+                       int stock, String categoryLabel, boolean lack, String unit) {
+            this.item = item; this.material = material; this.need = need; this.price = price;
+            this.stock = stock; this.categoryLabel = categoryLabel; this.lack = lack; this.unit = unit;
+        }
+        public MerchantBomItem getItem() { return item; }
+        public MerchantMaterial getMaterial() { return material; }
+        public int getNeed() { return need; }
+        public BigDecimal getPrice() { return price; }
+        public int getStock() { return stock; }
+        public String getCategoryLabel() { return categoryLabel; }
+        public boolean isLack() { return lack; }
+        public String getUnit() { return unit; }
+        public BigDecimal getLineCost() { return price.multiply(BigDecimal.valueOf(need)); }
+    }
+
     @PostMapping("/materials/create")
     public String createMaterial(MerchantMaterial m, RedirectAttributes ra) {
         m.setFactoryId(MerchantSessionUtils.currentFactoryId());
@@ -351,34 +398,236 @@ public class MerchantErpController {
     }
 
     // ===== BOM =====
+    /** 标准眼镜生产工序（与 MerchantErpService.initProcesses 一致），供 BOM 工序流程选择。 */
+    private static final String[][] BOM_PROCESS_OPTIONS = {
+            {"STAMPING", "冲压"}, {"POLISHING", "抛光"}, {"PLATING", "电镀"},
+            {"PAINTING", "喷漆"}, {"ASSEMBLY", "组装"}, {"EDGING", "磨边"}
+    };
+
+    /**
+     * BOM 配方看板：指标卡、配方组、用量结构、缺料分析均按本厂全量 BOM 统计，
+     * 不受下方筛选影响。BOM 明细天然是「同一配方多行成分」，故按 bomCode + productName 分组呈现。
+     */
     @GetMapping("/bom")
-    public String bomList(Model model) {
+    public String bomList(String q, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        List<MerchantBomItem> boms = erpService.getBoms(fId);
+        List<MerchantBomItem> all = erpService.getBoms(fId);
         List<MerchantMaterial> materials = erpService.getMaterials(fId, null);
-        model.addAttribute("boms", boms);
+        Map<Long, MerchantMaterial> matById = new LinkedHashMap<>();
+        for (MerchantMaterial m : materials) matById.put(m.getId(), m);
+
+        // 配方组：同一 bomCode + 产品名 视为一份配方
+        Map<String, List<MerchantBomItem>> groupMap = new LinkedHashMap<>();
+        for (MerchantBomItem b : all) {
+            String key = nvl(b.getBomCode()) + "" + nvl(b.getProductName());
+            groupMap.computeIfAbsent(key, k -> new ArrayList<>()).add(b);
+        }
+        List<BomGroup> groups = new ArrayList<>();
+        Map<String, long[]> catAgg = new LinkedHashMap<>();   // [配方数, 用量数]
+        BigDecimal totalCost = BigDecimal.ZERO;
+        int shortageCount = 0;
+        int withFlow = 0;
+        for (List<MerchantBomItem> items : groupMap.values()) {
+            MerchantBomItem head = items.get(0);
+            List<BomLine> lines = new ArrayList<>();
+            long qtyTotal = 0;
+            BigDecimal cost = BigDecimal.ZERO;
+            boolean shortage = false;
+            List<String> flow = flowLabels(parseProcessFlow(head.getProcessFlow()));
+            for (MerchantBomItem b : items) {
+                MerchantMaterial m = matById.get(b.getMaterialId());
+                int need = b.getQuantity();
+                qtyTotal += need;
+                BigDecimal price = m != null && m.getPurchasePrice() != null ? m.getPurchasePrice() : BigDecimal.ZERO;
+                cost = cost.add(price.multiply(BigDecimal.valueOf(need)));
+                int stock = m != null ? m.getCurrentStock() : 0;
+                String cat = m != null
+                        ? MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), nvl(m.getCategory(), "未分类"))
+                        : "未建档物料";
+                long[] cp = catAgg.computeIfAbsent(cat, k -> new long[2]);
+                cp[0]++; cp[1] += need;
+                boolean lack = m != null && m.getMinStock() > 0 && stock < need;
+                if (lack) shortage = true;
+                lines.add(new BomLine(b, m, need, price, stock, cat, lack,
+                        m != null ? m.getUnit() : nvl(b.getUnit(), "件")));
+            }
+            if (shortage) shortageCount++;
+            if (!flow.isEmpty()) withFlow++;
+            totalCost = totalCost.add(cost);
+            groups.add(new BomGroup(head, lines, qtyTotal, cost, flow, shortage));
+        }
+        groups.sort((a, b) -> Long.compare(b.lines.size(), a.lines.size()));
+
+        List<MiBucket> catBuckets = new ArrayList<>();
+        catAgg.forEach((name, p) -> catBuckets.add(new MiBucket(name, p[0], p[1])));
+        catBuckets.sort((a, b) -> Long.compare(b.stock, a.stock));
+        long maxCatStock = catBuckets.isEmpty() ? 0 : catBuckets.get(0).getStock();
+
+        String kw = q == null ? "" : q.trim().toLowerCase();
+        List<BomGroup> filtered = groups.stream().filter(g -> {
+            if (kw.isEmpty()) return true;
+            String hay = String.join(" ", nvl(g.head.getBomCode()), nvl(g.head.getProductName()));
+            for (BomLine l : g.lines) {
+                hay = hay + " " + nvl(l.item.getMaterialName());
+            }
+            return hay.toLowerCase().contains(kw);
+        }).collect(Collectors.toList());
+
+        List<MerchantBomItem> bomFlat = all;
+        model.addAttribute("groups", filtered);
+        model.addAttribute("boms", bomFlat);
         model.addAttribute("materials", materials);
-        // 指标卡统计口径：全量 BOM 清单（本厂全部），不随任何筛选变化
-        long withProduct = boms.stream()
-                .filter(b -> b.getProductName() != null && !b.getProductName().isBlank()).count();
-        long totalQty = boms.stream().mapToLong(b -> b.getQuantity()).sum();
+        model.addAttribute("matById", matById);
+        model.addAttribute("categoryBuckets", catBuckets);
+        model.addAttribute("maxCatStock", maxCatStock);
+        model.addAttribute("processOptions", BOM_PROCESS_OPTIONS);
+        model.addAttribute("q", q);
+        model.addAttribute("totalGroups", groups.size());
+        model.addAttribute("totalLines", all.size());
+        model.addAttribute("shortageCount", shortageCount);
+        model.addAttribute("withFlowCount", withFlow);
+        model.addAttribute("totalCost", "¥" + totalCost.setScale(2, RoundingMode.HALF_UP));
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("BOM 总数", boms.size()),
-                ListStats.stat("已关联产品", withProduct, "ok"),
-                ListStats.stat("未关联产品", boms.size() - withProduct, "warn"),
-                ListStats.stat("可选物料", materials.size(), "accent"),
-                ListStats.stat("单套用量合计", totalQty + " 件", "accent")
+                ListStats.stat("配方数", groups.size()),
+                ListStats.stat("配方成分行", all.size(), "accent"),
+                ListStats.stat("单套成本", "¥" + totalCost.setScale(2, RoundingMode.HALF_UP), "ok"),
+                ListStats.stat("缺料配方", shortageCount, "danger"),
+                ListStats.stat("已配工序", withFlow, "accent"),
+                ListStats.stat("可选物料", materials.size(), "accent")
         ));
-        model.addAttribute("pageTitle", "BOM管理");
+        model.addAttribute("pageTitle", "BOM配方");
         return "erp/bom";
     }
 
+    /** BOM 配方详情：按 bomCode 取该配方全部成分行。 */
+    @GetMapping("/bom/{code}")
+    public String bomDetail(@PathVariable String code, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantBomItem> items = erpService.getBoms(fId).stream()
+                .filter(b -> code.equals(b.getBomCode()))
+                .collect(Collectors.toList());
+        List<MerchantMaterial> materials = erpService.getMaterials(fId, null);
+        Map<Long, MerchantMaterial> matById = new LinkedHashMap<>();
+        for (MerchantMaterial m : materials) matById.put(m.getId(), m);
+
+        List<BomLine> lines = new ArrayList<>();
+        long qtyTotal = 0;
+        BigDecimal cost = BigDecimal.ZERO;
+        boolean shortage = false;
+        for (MerchantBomItem b : items) {
+            MerchantMaterial m = matById.get(b.getMaterialId());
+            int need = b.getQuantity();
+            qtyTotal += need;
+            BigDecimal price = m != null && m.getPurchasePrice() != null ? m.getPurchasePrice() : BigDecimal.ZERO;
+            cost = cost.add(price.multiply(BigDecimal.valueOf(need)));
+            int stock = m != null ? m.getCurrentStock() : 0;
+            String cat = m != null
+                    ? MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), nvl(m.getCategory(), "未分类"))
+                    : "未建档物料";
+            boolean lack = m != null && m.getMinStock() > 0 && stock < need;
+            if (lack) shortage = true;
+            lines.add(new BomLine(b, m, need, price, stock, cat, lack, m != null ? m.getUnit() : nvl(b.getUnit(), "件")));
+        }
+        List<String> flow = items.isEmpty() ? List.of() : flowLabels(parseProcessFlow(items.get(0).getProcessFlow()));
+        MerchantBomItem head = items.isEmpty() ? null : items.get(0);
+
+        model.addAttribute("head", head);
+        model.addAttribute("lines", lines);
+        model.addAttribute("flow", flow);
+        model.addAttribute("qtyTotal", qtyTotal);
+        model.addAttribute("cost", "¥" + cost.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("shortage", shortage);
+        model.addAttribute("processOptions", BOM_PROCESS_OPTIONS);
+        model.addAttribute("materials", materials);
+        model.addAttribute("pageTitle", "配方详情");
+        return "erp/bom-detail";
+    }
+
+    /**
+     * 保存配方：一次提交「配方头 + 多行成分」。
+     * materialName / unit 由物料档案自动带出，避免明细里出现空物料名。
+     */
     @PostMapping("/bom/save")
-    public String saveBom(MerchantBomItem bom, RedirectAttributes ra) {
-        bom.setFactoryId(MerchantSessionUtils.currentFactoryId());
-        erpService.saveBom(bom);
-        ra.addFlashAttribute("success", "BOM保存成功");
+    public String saveBom(@RequestParam(required = false) String bomCode,
+                          @RequestParam(required = false) String productName,
+                          @RequestParam(required = false) List<Long> materialIds,
+                          @RequestParam(required = false) List<Integer> quantities,
+                          @RequestParam(required = false) String processFlow,
+                          RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (bomCode == null || bomCode.isBlank()) {
+            ra.addFlashAttribute("error", "请填写配方编号");
+            return "redirect:/merchant/erp/bom";
+        }
+        if (materialIds == null || materialIds.isEmpty()) {
+            ra.addFlashAttribute("error", "请至少添加一行物料成分");
+            return "redirect:/merchant/erp/bom";
+        }
+        Map<Long, MerchantMaterial> matById = new LinkedHashMap<>();
+        for (MerchantMaterial m : erpService.getMaterials(fId, null)) matById.put(m.getId(), m);
+
+        // 同编号旧成分行先清掉再整体重建，保证「配方头 + 成分行」一致
+        for (MerchantBomItem old : erpService.getBoms(fId)) {
+            if (bomCode.equals(old.getBomCode())) erpService.deleteBom(old.getId());
+        }
+        int saved = 0;
+        for (int i = 0; i < materialIds.size(); i++) {
+            Long mid = materialIds.get(i);
+            if (mid == null) continue;
+            MerchantMaterial m = matById.get(mid);
+            if (m == null) continue;
+            int qty = (quantities != null && i < quantities.size() && quantities.get(i) != null)
+                    ? quantities.get(i) : 1;
+            if (qty <= 0) qty = 1;
+            MerchantBomItem b = new MerchantBomItem();
+            b.setFactoryId(fId);
+            b.setBomCode(bomCode.trim());
+            b.setProductName(productName == null || productName.isBlank() ? null : productName.trim());
+            b.setMaterialId(mid);
+            b.setMaterialName(m.getMaterialName());
+            b.setQuantity(qty);
+            b.setUnit(m.getUnit());
+            b.setProcessFlow(processFlow == null || processFlow.isBlank() ? null : processFlow.trim());
+            b.setStatus("ACTIVE");
+            erpService.saveBom(b);
+            saved++;
+        }
+        ra.addFlashAttribute("success", saved > 0
+                ? "配方「" + bomCode.trim() + "」已保存，共 " + saved + " 行成分"
+                : "配方成分均未匹配到物料档案，未保存");
         return "redirect:/merchant/erp/bom";
+    }
+
+    /** 解析 BOM 工序流程（JSON 数组或逗号分隔），容错非法输入。 */
+    private static List<String> parseProcessFlow(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        String s = raw.trim();
+        List<String> out = new ArrayList<>();
+        if (s.startsWith("[")) {
+            for (String part : s.replace("[", "").replace("]", "").split(",")) {
+                String v = part.replace("\"", "").trim();
+                if (!v.isEmpty()) out.add(v);
+            }
+        } else {
+            for (String part : s.split(",")) {
+                String v = part.replace("\"", "").trim();
+                if (!v.isEmpty()) out.add(v);
+            }
+        }
+        return out;
+    }
+
+    /** 工序代码 → 中文名。 */
+    private static String processLabel(String code) {
+        for (String[] p : BOM_PROCESS_OPTIONS) if (p[0].equals(code)) return p[1];
+        return code;
+    }
+
+    /** 工序代码列表 → 中文名列表（模板只渲染中文，不暴露内部代码）。 */
+    private static List<String> flowLabels(List<String> codes) {
+        List<String> out = new ArrayList<>();
+        for (String c : codes) out.add(processLabel(c));
+        return out;
     }
 
     // ===== 工单 =====
@@ -583,16 +832,39 @@ public class MerchantErpController {
 
     @GetMapping("/work-orders/create")
     public String createWoForm(Model model) {
+        // BOM 明细是「一份配方多行成分」，配方下拉必须按编号去重，否则同一配方会出现多行
+        Map<String, String> recipeMap = new LinkedHashMap<>();
+        for (MerchantBomItem b : erpService.getBoms(MerchantSessionUtils.currentFactoryId())) {
+            recipeMap.putIfAbsent(b.getBomCode(), nvl(b.getProductName()));
+        }
+        model.addAttribute("recipes", recipeMap);
         model.addAttribute("boms", erpService.getBoms(MerchantSessionUtils.currentFactoryId()));
         model.addAttribute("pageTitle", "新建工单");
         return "erp/work-order-form";
     }
 
     @PostMapping("/work-orders/create")
-    public String createWo(MerchantWorkOrder wo, RedirectAttributes ra) {
-        wo.setFactoryId(MerchantSessionUtils.currentFactoryId());
-        erpService.createWorkOrder(wo);
-        ra.addFlashAttribute("success", "工单创建成功");
+    public String createWo(MerchantWorkOrder wo, @RequestParam(required = false) String bomCode,
+                           RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        wo.setFactoryId(fId);
+        // 关联 BOM 时按配方工序流程生成工序；未关联则用默认 6 道眼镜工序
+        List<String> flow = List.of();
+        if (bomCode != null && !bomCode.isBlank()) {
+            MerchantBomItem bom = erpService.getBoms(fId).stream()
+                    .filter(b -> bomCode.equals(b.getBomCode()))
+                    .findFirst().orElse(null);
+            if (bom != null) {
+                flow = parseProcessFlow(bom.getProcessFlow());
+                if (wo.getProductName() == null || wo.getProductName().isBlank()) {
+                    wo.setProductName(bom.getProductName());
+                }
+            }
+        }
+        erpService.createWorkOrder(wo, flow);
+        ra.addFlashAttribute("success", flow.isEmpty()
+                ? "工单创建成功（已生成 6 道标准工序）"
+                : "工单创建成功（按配方生成 " + flow.size() + " 道工序）");
         return "redirect:/merchant/erp/work-orders";
     }
 
@@ -705,10 +977,19 @@ public class MerchantErpController {
     }
 
     // ===== BOM编辑/删除 =====
-    @PostMapping("/bom/delete/{id}")
-    public String deleteBom(@PathVariable Long id, RedirectAttributes ra) {
-        bomRepo.deleteById(id);
-        ra.addFlashAttribute("success", "BOM已删除");
+    /** 删除配方（按配方编号整体删除），校验工厂归属防跨厂越权。 */
+    @PostMapping("/bom/delete/{code}")
+    public String deleteBom(@PathVariable String code, RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantBomItem> mine = erpService.getBoms(fId).stream()
+                .filter(b -> code.equals(b.getBomCode()))
+                .collect(Collectors.toList());
+        if (mine.isEmpty()) {
+            ra.addFlashAttribute("error", "配方不存在或不属于本厂");
+            return "redirect:/merchant/erp/bom";
+        }
+        for (MerchantBomItem b : mine) erpService.deleteBom(b.getId());
+        ra.addFlashAttribute("success", "配方「" + code + "」已删除（" + mine.size() + " 行成分）");
         return "redirect:/merchant/erp/bom";
     }
 

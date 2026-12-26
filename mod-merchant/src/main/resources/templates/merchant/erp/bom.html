@@ -1,54 +1,418 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>BOM配方</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>BOM管理</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 bom-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">BOM配方</h1>
+                <p class="pv2-sub">按配方看物料成分、单套用量、成本与工序流程；指标与分布始终按本厂全量配方统计。</p>
+            </div>
+            <div class="bom-head-actions">
+                <a class="bom-link-btn is-ghost" th:href="@{/merchant/erp/materials}"><i class="fas fa-cubes me-1"></i>物料库存</a>
+                <a class="bom-link-btn is-ghost" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
+                <button type="button" class="bom-link-btn" onclick="bomToggleCreate()"><i class="fas fa-plus me-1"></i>新建配方</button>
+            </div>
+        </div>
+
+        <!-- 指标卡：口径为本厂全量配方，不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 新建配方：配方头 + 多行成分 + 工序流程，一次提交 -->
+        <section class="pv2-panel bom-create-panel" id="bomCreatePanel" style="display:none;" aria-label="新建配方">
+            <div class="card-header bg-white py-3 bom-panel-hd">
+                <div><h6 class="mb-0 fw-bold"><i class="fas fa-sitemap me-2"></i>新建配方</h6>
+                    <span class="bom-muted small">同一配方编号下的多行成分会合并保存为一份配方</span></div>
+                <button type="button" class="bom-btn is-muted" onclick="bomToggleCreate()">收起</button>
+            </div>
+            <div class="pv2-panel-bd">
+                <form method="post" th:action="@{/merchant/erp/bom/save}" id="bomCreateForm">
+                    <div class="bom-form-grid">
+                        <div class="bom-field">
+                            <label class="bom-label">配方编号 <span class="bom-danger">*</span></label>
+                            <input name="bomCode" id="bomCodeInput" class="bom-input w-100" placeholder="如：FR-TI-01" required>
+                        </div>
+                        <div class="bom-field">
+                            <label class="bom-label">产品名称</label>
+                            <input name="productName" class="bom-input w-100" placeholder="如：钛合金半框镜架">
+                        </div>
+                        <div class="bom-field is-wide">
+                            <label class="bom-label">工序流程（按勾选顺序生成工单工序）</label>
+                            <div class="bom-flow-picker">
+                                <label class="bom-chip" th:each="p : ${processOptions}">
+                                    <input type="checkbox" class="bom-flow-cb" th:value="${p[0]}">
+                                    <span th:text="${p[1]}">工序</span>
+                                </label>
+                                <span class="bom-muted small" id="bomFlowHint">不勾选则工单按默认 6 道工序生成</span>
+                            </div>
+                            <input type="hidden" name="processFlow" id="bomProcessFlow">
+                        </div>
+                    </div>
+
+                    <div class="bom-line-head">
+                        <span class="bom-line-title"><i class="fas fa-layer-group me-1"></i>配方成分</span>
+                        <button type="button" class="bom-btn is-muted" onclick="bomAddLine()"><i class="fas fa-plus me-1"></i>添加一行</button>
+                    </div>
+                    <div id="bomLines">
+                        <div class="bom-line-row">
+                            <div class="bom-field"><label class="bom-label">物料</label>
+                                <select name="materialIds" class="bom-select">
+                                    <option value="">选择物料…</option>
+                                    <option th:each="m : ${materials}" th:value="${m.id}"
+                                            th:text="${m.materialName + '（' + (m.category ?: '未分类') + ' · 库存 ' + m.currentStock + ' ' + (m.unit ?: '件') + '）'}">物料</option>
+                                </select></div>
+                            <div class="bom-field is-qty"><label class="bom-label">用量</label>
+                                <input type="number" name="quantities" class="bom-input" min="1" value="1"></div>
+                            <div class="bom-field is-act"><label class="bom-label">&nbsp;</label>
+                                <button type="button" class="bom-btn is-danger" onclick="bomDelLine(this)"><i class="fas fa-trash"></i></button></div>
+                        </div>
+                    </div>
+
+                    <div class="bom-form-foot">
+                        <button type="submit" class="bom-btn is-primary"><i class="fas fa-save me-1"></i>保存配方</button>
+                        <span class="bom-muted small">物料名称与单位会自动从物料档案带出；同编号配方再次保存会整体覆盖。</span>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div class="row g-3 bom-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel">
+                    <div class="card-header bg-white py-3 bom-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-sitemap me-2"></i>配方总览</h6>
+                            <span class="bom-muted small">点配方行展开成分明细；点「详情」查看成本、工序流程与缺料</span></div>
+                        <span class="bom-count" th:text="|${#lists.size(groups)} 份配方|">0 份配方</span>
+                    </div>
+
+                    <form class="bom-filters" method="get" th:action="@{/merchant/erp/bom}">
+                        <input type="text" name="q" class="bom-input" th:value="${q}" placeholder="配方编号 / 产品名 / 物料名">
+                        <button type="submit" class="bom-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                        <a class="bom-btn is-muted" th:href="@{/merchant/erp/bom}">重置</a>
+                    </form>
+
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(groups)}" class="bom-empty">
+                            <i class="fas fa-sitemap d-block"></i>
+                            <strong th:text="${totalGroups == 0 ? '还没有配方' : '当前筛选下没有配方'}">暂无配方</strong>
+                            <span th:if="${totalGroups == 0}">先建一份配方：选定物料与用量、可选工序流程，之后建工单时可直接引用。</span>
+                            <span th:unless="${totalGroups == 0}">可清空关键词查看其它配方。</span>
+                            <div class="bom-empty-acts">
+                                <button type="button" class="bom-link-btn" onclick="bomToggleCreate()"><i class="fas fa-plus me-1"></i>新建配方</button>
+                                <a class="bom-link-btn is-ghost" th:href="@{/merchant/erp/materials}"><i class="fas fa-cubes me-1"></i>先建物料</a>
+                            </div>
+                        </div>
+
+                        <div class="bom-group-list" th:unless="${#lists.isEmpty(groups)}">
+                            <article class="bom-group" th:each="g : ${groups}">
+                                <header class="bom-group-hd">
+                                    <button type="button" class="bom-group-toggle" onclick="bomToggleGroup(this)"
+                                            th:attr="aria-expanded=false">
+                                        <i class="fas fa-chevron-right bom-caret"></i>
+                                        <span class="bom-strong bom-mono" th:text="${g.head.bomCode}">BOM</span>
+                                        <span class="bom-muted small" th:text="${g.head.productName ?: '未命名产品'}">产品</span>
+                                    </button>
+                                    <div class="bom-group-tags">
+                                        <span class="bom-tag is-cat" th:text="|${#lists.size(g.lines)} 项成分|">0 项成分</span>
+                                        <span class="bom-tag is-ok" th:text="|单套 ${g.qtyTotal} 件|">单套 0 件</span>
+                                        <span class="bom-tag is-brand" th:text="|${'¥' + g.cost}|">¥0</span>
+                                        <span class="bom-tag is-danger" th:if="${g.shortage}"><i class="fas fa-triangle-exclamation me-1"></i>缺料</span>
+                                        <span class="bom-tag is-flow" th:if="${!#lists.isEmpty(g.flow)}"
+                                              th:text="|${#lists.size(g.flow)} 道工序|">0 道工序</span>
+                                    </div>
+                                    <div class="bom-group-acts">
+                                        <a class="bom-btn is-muted" th:href="@{|/merchant/erp/bom/${g.head.bomCode}|}"><i class="fas fa-eye me-1"></i>详情</a>
+                                        <form method="post" th:action="@{/merchant/erp/bom/delete/{code}(code=${g.head.bomCode})}" class="d-inline"
+                                              onsubmit="return confirm('确定删除配方「' + this.getAttribute('data-code') + '」及其全部成分行？');"
+                                              th:attr="data-code=${g.head.bomCode}">
+                                            <button type="submit" class="bom-btn is-danger"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    </div>
+                                </header>
+
+                                <div class="bom-group-body" style="display:none;">
+                                    <table class="table bom-line-table mb-0">
+                                        <thead><tr><th>物料</th><th>分类</th><th>单套用量</th><th>采购单价</th><th>小计</th><th>当前库存</th><th>备料</th></tr></thead>
+                                        <tbody>
+                                            <tr th:each="l : ${g.lines}" th:classappend="${l.lack} ? 'is-lack' : ''">
+                                                <td>
+                                                    <strong class="bom-strong" th:text="${l.item.materialName ?: '未命名物料'}">物料</strong>
+                                                    <span class="bom-muted small bom-mono" th:if="${l.material != null}"
+                                                          th:text="${l.material.materialCode}">MAT</span>
+                                                </td>
+                                                <td><span class="bom-tag is-cat" th:text="${l.categoryLabel}">分类</span></td>
+                                                <td class="bom-nowrap"><strong th:text="${l.need}">1</strong>
+                                                    <span class="bom-muted small" th:text="${l.unit}">件</span></td>
+                                                <td class="bom-muted small bom-nowrap" th:text="${l.price != null ? '¥' + l.price : '—'}">—</td>
+                                                <td class="bom-nowrap bom-strong" th:text="${'¥' + l.lineCost}">¥0</td>
+                                                <td class="bom-nowrap" th:classappend="${l.lack} ? ' bom-danger' : ' bom-muted small'"
+                                                    th:text="${l.stock}">0</td>
+                                                <td><span class="bom-tag is-danger" th:if="${l.lack}">不足</span>
+                                                    <span class="bom-tag is-ok" th:unless="${l.lack}">充足</span></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    <div class="bom-group-foot">
+                                        <div class="bom-flow-strip" th:if="${!#lists.isEmpty(g.flow)}">
+                                            <span class="bom-muted small">工序流程</span>
+                                            <span class="bom-flow-step" th:each="f, si : ${g.flow}">
+                                                <span class="bom-flow-idx" th:text="|0${si.index + 1}|">01</span>
+                                                <span th:text="${f}">工序</span>
+                                            </span>
+                                        </div>
+                                        <div class="bom-muted small" th:if="${#lists.isEmpty(g.flow)}">未配置工序流程，工单将按默认 6 道工序生成</div>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel bom-side-panel">
+                    <div class="card-header bg-white py-3 bom-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-layer-group me-2"></i>成分分类分布</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="bom-bar-list">
+                            <li class="bom-bar-row" th:each="b : ${categoryBuckets}">
+                                <div class="bom-bar-top"><span class="bom-bar-name" th:text="${b.name}">镜框原料</span>
+                                    <span class="bom-bar-num" th:text="|${b.stock} 件|">0 件 <small th:text="|${b.count} 行|">0 行</small></span></div>
+                                <span class="bom-bar-track"><i class="bom-bar-fill"
+                                        th:style="|width:${maxCatStock == 0 ? 0 : b.stock * 100 / maxCatStock}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(categoryBuckets)}" class="bom-empty is-sm"><i class="fas fa-layer-group"></i><span>暂无成分数据</span></div>
+                        <p class="bom-side-note small">按配方成分行的物料分类汇总用量条，条长按用量最多的分类为满刻度。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel bom-side-panel">
+                    <div class="card-header bg-white py-3 bom-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-triangle-exclamation me-2"></i>缺料配方</h6>
+                        <span class="bom-count is-danger" th:text="|${shortageCount} 份|">0 份</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <ul class="bom-alert-list">
+                            <li th:each="g : ${groups}" th:if="${g.shortage}">
+                                <a th:href="@{|/merchant/erp/bom/${g.head.bomCode}|}">
+                                    <span class="bom-strong" th:text="${g.head.bomCode}">BOM</span>
+                                    <span class="bom-muted small bom-ellipsis" th:text="${g.head.productName ?: '未命名产品'}">产品</span>
+                                </a>
+                            </li>
+                        </ul>
+                        <div th:if="${shortageCount == 0}" class="bom-empty is-sm"><i class="fas fa-circle-check"></i><span>当前配方备料充足</span></div>
+                        <p class="bom-side-note small">口径：物料已设预警值且当前库存低于配方单套用量时判定为缺料。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel bom-side-panel">
+                    <div class="card-header bg-white py-3 bom-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-circle-info me-2"></i>配方要点</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="bom-tip-list">
+                            <li><i class="fas fa-layer-group"></i><span>一份配方 = 同一配方编号下的多行物料成分，用量按「单套」计。</span></li>
+                            <li><i class="fas fa-tags"></i><span>物料名称与单位在保存时自动从物料档案带出，无需手填。</span></li>
+                            <li><i class="fas fa-sitemap"></i><span>勾选工序流程后，建工单选这份配方即按流程生成对应工序。</span></li>
+                            <li><i class="fas fa-warehouse"></i><span>「缺料」按物料预警值与当前库存实时判定，备料前先看这张表。</span></li>
+                        </ul>
+                        <dl class="bom-mini-dl">
+                            <div><dt>配方数</dt><dd th:text="${totalGroups}">0</dd></div>
+                            <div><dt>成分行</dt><dd th:text="${totalLines}">0</dd></div>
+                            <div><dt>已配工序</dt><dd th:text="${withFlowCount}">0</dd></div>
+                            <div><dt>单套成本合计</dt><dd th:text="${totalCost}">¥0</dd></div>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
 </div>
-
-<!-- 指标卡：口径为全量 BOM 清单，不受任何筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-<a href="/merchant/erp/work-orders" class="btn btn-sm btn-outline-secondary mb-3">&larr; 返回工单</a>
-<div class="pv2-panel">
-<div class="card-header bg-white py-3 d-flex justify-content-between"><h6 class="mb-0 fw-bold"><i class="fas fa-sitemap me-2"></i>BOM清单</h6>
-<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建BOM</button></div>
-<div id="createForm" class="p-3 border-bottom bg-light" style="display:none;">
-<form method="post" th:action="@{/merchant/erp/bom/save}" class="row g-2">
-<div class="col-3"><input name="bomCode" class="form-control form-control-sm" placeholder="BOM编号" required></div>
-<div class="col-3"><input name="productName" class="form-control form-control-sm" placeholder="产品名称"></div>
-<div class="col-2"><select name="materialId" class="form-select form-select-sm" required>
-<option value="">选择物料</option>
-<option th:each="m : ${materials}" th:value="${m.id}" th:text="${m.materialName}">物料</option></select></div>
-<div class="col-1"><input name="quantity" class="form-control form-control-sm" value="1" type="number" min="1"></div>
-<div class="col-1"><input name="unit" class="form-control form-control-sm" placeholder="单位" value="个"></div>
-<div class="col-2"><button class="btn btn-sm btn-success w-100">保存</button></div>
-</form></div>
-<div class="pv2-panel-bd is-flush">
-<table class="table table-hover mb-0">
-<thead class="table-light"><tr><th>BOM编号</th><th>产品名称</th><th>物料</th><th>用量</th><th style="width:96px">操作</th></tr></thead>
-<tbody>
-<tr th:each="b : ${boms}">
-<td th:text="${b.bomCode}">B001</td>
-<td th:text="${b.productName ?: '-'}">产品</td>
-<td th:text="${b.materialName}">物料</td>
-<td th:text="${b.quantity + ' ' + (b.unit ?: '')}">1</td>
-<td>
-<span class="row-actions">
-  <span class="row-readonly" title="BOM 记录无独立详情页，编号/物料/用量见本行"><i class="fas fa-lock"></i><span>只读</span></span>
-</span>
-<form method="post" th:action="@{/merchant/erp/bom/delete/{id}(id=${b.id})}" class="d-inline">
-<button class="btn btn-sm btn-outline-danger py-0" onclick="return confirm('删除?')"><i class="fas fa-trash"></i></button>
-</form>
-</td>
-</tr></tbody></table></div></div>
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.bom-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.bom-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bom-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); cursor: pointer; }
+.bom-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.bom-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.bom-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.bom-muted { color: var(--ink-3); }
+.bom-strong { color: var(--ybg-ink); font-weight: 600; }
+.bom-danger { color: var(--danger); font-weight: 700; }
+.bom-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); }
+.bom-nowrap { white-space: nowrap; }
+.bom-ellipsis { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.bom-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bom-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.bom-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.bom-count.is-danger { background: var(--danger-soft); color: var(--danger); }
+.bom-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.bom-tag.is-cat { background: var(--brand-soft); color: var(--brand-deep); }
+.bom-tag.is-ok { background: var(--mint); color: #fff; }
+.bom-tag.is-brand { background: var(--surface-3); color: var(--ink-2); }
+.bom-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+.bom-tag.is-flow { background: var(--amber-soft); color: var(--amber); }
+
+/* 表单 */
+.bom-create-panel .pv2-panel-bd { padding: 16px 20px; }
+.bom-form-grid { display: grid; grid-template-columns: 200px 1fr; gap: 12px 16px; }
+.bom-field.is-wide { grid-column: 1 / -1; }
+.bom-label { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: 4px; }
+.bom-select, .bom-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.bom-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent;
+    text-decoration: none; white-space: nowrap; }
+.bom-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.bom-btn.is-primary:hover { background: var(--brand-deep); }
+.bom-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.bom-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.bom-btn.is-danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+.bom-btn.is-danger:hover { background: var(--danger); color: #fff; }
+.bom-flow-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bom-chip { cursor: pointer; display: inline-flex; align-items: center;
+    padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ink-2); font-size: var(--fs-body-s); font-weight: 600; }
+.bom-chip input { position: absolute; opacity: 0; }
+.bom-chip:has(input:checked) { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.bom-line-head { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.bom-line-title { font-size: var(--fs-h3); color: var(--ybg-ink); font-weight: 700; }
+.bom-line-row { display: grid; grid-template-columns: 1fr 110px 44px; gap: 10px; align-items: end; margin-bottom: 8px; }
+.bom-line-row .bom-field { margin: 0; }
+.bom-form-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+
+/* 配方组 */
+.bom-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.bom-filters .bom-input { min-width: 240px; flex: 1 1 240px; }
+.bom-group-list { padding: 0; }
+.bom-group { border-bottom: 1px solid var(--line-soft); }
+.bom-group:last-child { border-bottom: 0; }
+.bom-group-hd { display: flex; align-items: center; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
+.bom-group-hd:hover { background: var(--brand-softer); }
+.bom-group-toggle { display: flex; align-items: center; gap: 8px; background: none; border: 0; cursor: pointer;
+    padding: 0; color: inherit; font-size: var(--fs-body); flex: 1 1 240px; text-align: left; min-width: 0; }
+.bom-caret { color: var(--ink-3); font-size: 12px; transition: transform .15s ease; }
+.bom-group-toggle[aria-expanded="true"] .bom-caret { transform: rotate(90deg); }
+.bom-group-tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bom-group-acts { display: flex; gap: 6px; align-items: center; }
+.bom-group-body { padding: 0 20px 14px; background: var(--surface-2); }
+.bom-line-table { min-width: 720px; }
+.bom-line-table thead th { background: var(--surface-3); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 8px 12px; }
+.bom-line-table tbody td { padding: 10px 12px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.bom-line-table tbody tr.is-lack { background: var(--danger-soft); }
+.bom-group-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; }
+.bom-flow-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bom-flow-step { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line-strong); font-size: var(--fs-caption); color: var(--ink-2); }
+.bom-flow-idx { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--brand-deep); font-weight: 700; }
+
+/* 右侧 */
+.bom-side-panel + .bom-side-panel { margin-top: 14px; }
+.bom-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.bom-bar-list, .bom-alert-list, .bom-tip-list { list-style: none; padding: 0; margin: 0; }
+.bom-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.bom-bar-row:last-child { border-bottom: 0; }
+.bom-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.bom-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.bom-bar-num { font-size: var(--fs-body); color: var(--brand-deep); white-space: nowrap; }
+.bom-bar-num small { color: var(--ink-3); font-size: var(--fs-caption); margin-left: 6px; }
+.bom-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.bom-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.bom-alert-list li { border-bottom: 1px solid var(--line-soft); }
+.bom-alert-list li:last-child { border-bottom: 0; }
+.bom-alert-list a { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 0; text-decoration: none; font-size: var(--fs-body-s); }
+.bom-alert-list a:hover .bom-strong { text-decoration: underline; }
+.bom-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
+    border-bottom: 1px solid var(--line-soft); }
+.bom-tip-list li:last-child { border-bottom: 0; }
+.bom-tip-list i { color: var(--brand); margin-top: 3px; }
+.bom-mini-dl { margin: 12px 0 0; }
+.bom-mini-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.bom-mini-dl > div:last-child { border-bottom: 0; }
+.bom-mini-dl dt { color: var(--ink-3); }
+.bom-mini-dl dd { margin: 0; color: var(--ybg-ink); font-weight: 600; }
+.bom-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+.bom-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.bom-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.bom-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.bom-empty span { font-size: var(--fs-body-s); }
+.bom-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.bom-empty.is-sm { padding: 20px 12px; }
+.bom-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .bom-form-grid { grid-template-columns: 1fr; }
+    .bom-line-row { grid-template-columns: 1fr 90px 40px; }
+}
+</style>
+<script>
+function bomToggleCreate() {
+    var p = document.getElementById('bomCreatePanel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+    if (p.style.display === 'block') p.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+function bomToggleGroup(btn) {
+    var body = btn.closest('.bom-group').querySelector('.bom-group-body');
+    var open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : 'block';
+    btn.setAttribute('aria-expanded', String(!open));
+}
+function bomAddLine() {
+    var box = document.getElementById('bomLines');
+    var first = box.querySelector('.bom-line-row');
+    var row = first.cloneNode(true);
+    var sel = row.querySelector('select');
+    sel.value = '';
+    row.querySelector('input[name="quantities"]').value = 1;
+    box.appendChild(row);
+    row.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+function bomDelLine(btn) {
+    var box = document.getElementById('bomLines');
+    var rows = box.querySelectorAll('.bom-line-row');
+    if (rows.length <= 1) { alert('至少保留一行成分'); return; }
+    btn.closest('.bom-line-row').remove();
+}
+(function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.bom-flow-cb'));
+    var hidden = document.getElementById('bomProcessFlow');
+    var hint = document.getElementById('bomFlowHint');
+    function sync() {
+        var picked = boxes.filter(function (b) { return b.checked; });
+        var codes = picked.map(function (b) { return b.value; });
+        var labels = picked.map(function (b) {
+            var s = b.parentElement.querySelector('span');
+            return s ? s.textContent : b.value;
+        });
+        hidden.value = codes.join(',');
+        hint.textContent = labels.length
+            ? ('已选 ' + labels.length + ' 道工序：' + labels.join(' → '))
+            : '不勾选则工单按默认 6 道工序生成';
+    }
+    boxes.forEach(function (b) { b.addEventListener('change', sync); });
+    sync();
+})();
+</script>
 </body></html>
