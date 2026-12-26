@@ -85,23 +85,25 @@ class MerchantSidebarHueTest {
     }
 
     /**
-     * 2026-12-26 角色边界回归：业务口径是「商家配货出库 → 门店后台确认后自动入库 →
-     * 商家线下收款后完成结算」。两项曾对全角色渲染，商家后台才会冒出「待确认入库」。
+     * 2026-12-26 角色边界回归：配货出库与结算归商家后台，门店后台只做「配货对账」。
+     * 两项曾对全角色渲染，商家后台才冒出「待确认入库」；此后门店侧入口统一收为配货对账。
      */
     @Test
     void transferMenu_isRoleScoped() throws Exception {
         String layout = read(CP_LAYOUT);
-        String inbound = null, outbound = null;
+        String reconcile = null, outbound = null;
         for (String line : layout.split("\\R")) {
-            if (line.contains("nav-link") && line.contains("待确认入库")) inbound = line;
+            if (line.contains("nav-link") && line.contains("配货对账")) reconcile = line;
             if (line.contains("nav-link") && line.contains("配货出库与结算")) outbound = line;
         }
-        assertNotNull(inbound, "侧栏缺少门店的待确认入库入口");
+        assertNotNull(reconcile, "侧栏缺少门店的配货对账入口");
         assertNotNull(outbound, "侧栏缺少商家的配货出库与结算入口");
-        assertTrue(inbound.contains("session.merchantRole != 'FACTORY_ADMIN'"),
-                "待确认入库是门店动作，必须对商家管理员隐藏");
+        assertTrue(reconcile.contains("session.merchantRole != 'FACTORY_ADMIN'"),
+                "配货对账是门店只读视角，必须对商家管理员隐藏");
         assertTrue(outbound.contains("session.merchantRole == 'FACTORY_ADMIN'"),
                 "配货出库与结算台账必须只对商家管理员显示");
+        assertFalse(layout.contains(">待确认入库<"),
+                "门店侧栏不应再出现「待确认入库」独立入口，统一为「配货对账」");
     }
 
     @Test
@@ -109,6 +111,22 @@ class MerchantSidebarHueTest {
         String tpl = read("templates/merchant/transfers.html");
         assertFalse(tpl.contains("value=\"inbound\""),
                 "商家后台方向筛选不应提供「待确认入库」选项（要看未确认单据用状态筛选）");
+    }
+
+    /** 门店后台只读对账：不得出现完成结算与取消配货出库按钮。 */
+    @Test
+    void storeTransferPage_isReconciliationOnly() throws Exception {
+        String tpl = read("templates/merchant/transfers.html");
+        assertTrue(tpl.contains("本店配货对账"), "门店对账汇总卡缺失");
+        assertTrue(tpl.contains("th:if=\"${factoryAdmin and o.status == 'PENDING'}\""),
+                "取消配货出库单必须限定商家后台");
+        assertTrue(tpl.contains("th:if=\"${factoryAdmin and o.status == 'CONFIRMED' and o.settlementStatus != 'SETTLED'}\""),
+                "完成结算按钮必须限定商家后台");
+        assertFalse(tpl.contains("!factoryAdmin and o.fromStoreId == currentStoreId"),
+                "门店后台不应出现取消调拨/出库操作");
+        String detail = read("templates/merchant/transfer-detail.html");
+        assertFalse(detail.contains("factoryAdmin or order.fromStoreId == currentStoreId"),
+                "详情页取消按钮不应放行门店");
     }
 
     @Test

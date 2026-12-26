@@ -20,12 +20,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
- * 库存调拨管理
- * 商家后台(FACTORY_ADMIN)：总仓出库 - 可选择出库门店和目标门店
- * 门店后台(MANAGER/STAFF)：待确认入库 - 确认后自动入库
+ * 配货出库与结算（商家后台）/ 配货对账（门店后台）
+ * 商家后台(FACTORY_ADMIN)：配货出库 → 查看门店结算汇总 → 线下收款后完成结算
+ * 门店后台(MANAGER/STAFF)：配货对账（核对本店配货单与货款结算状态）→ 确认收货自动入库
+ * 门店不得新建/取消配货出库单，也不得完成结算。
  */
 @Controller
 @RequestMapping("/merchant/inventory/transfers")
@@ -54,34 +54,33 @@ public class MerchantTransferController {
         boolean factoryAdmin = isFactoryAdmin();
         Long storeId = MerchantSessionUtils.currentStoreId();
 
-        // 2026-12-26 角色边界：direction=inbound 的语义是「门店待确认入库」，只允许门店后台访问。
-        // 商家后台即便被旧链接/手改参数带进来，也回到自己的配货出库与结算台账，
-        // 不会把门店确认页当成商家页面展示（页面标题、流程卡、确认按钮都会串味）。
+        // 2026-12-26 角色边界：配货出库与结算归商家后台；门店后台只做「配货对账」。
+        // 两条方向参数互相隔离，旧链接/手改参数都不会串到对方页面。
         if (factoryAdmin && "inbound".equals(direction)) {
             return "redirect:/merchant/inventory/transfers?direction=outbound"
+                    + (status != null && !status.isEmpty() ? "&status=" + status : "");
+        }
+        if (!factoryAdmin && "outbound".equals(direction)) {
+            return "redirect:/merchant/inventory/transfers?direction=inbound"
                     + (status != null && !status.isEmpty() ? "&status=" + status : "");
         }
 
         List<TransferOrder> all;
         if (factoryAdmin) {
-            // 商家后台：查看所有调拨单
+            // 商家后台：查看所有配货单
             all = transferService.getAllTransfers();
         } else {
-            // 门店后台：只看当前门店相关的
+            // 门店后台：只看配货到本店的单据（对账用，含待确认/已确认/已结算全部状态）
             if (storeId == null) {
                 model.addAttribute("error", "请先选择门店");
-                model.addAttribute("pageTitle", "待确认入库");
+                model.addAttribute("pageTitle", "配货对账");
                 return "transfers";
             }
-            List<TransferOrder> outbound = transferService.getOutboundTransfers(storeId);
-            List<TransferOrder> inbound = transferService.getInboundTransfers(storeId);
-            all = Stream.concat(outbound.stream(), inbound.stream())
-                    .distinct()
-                    .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-                    .collect(Collectors.toList());
+            all = transferService.getInboundTransfers(storeId);
         }
 
-        // 指标卡统计口径：全量调拨单（方向/状态筛选之前），不随下方筛选条件变化
+        // 指标卡与汇总卡口径：筛选前的全量单据，不随下方筛选条件变化
+        List<TransferOrder> scopeAll = all;
         long statTotal = all.size();
         long statPending = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
         long statConfirmed = all.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
@@ -95,19 +94,12 @@ public class MerchantTransferController {
         if (status != null && !status.isEmpty()) {
             all = all.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
         }
-        if ("outbound".equals(direction)) {
-            if (factoryAdmin) {
-                // 商家后台总仓出库：显示所有出库单
-            } else {
-                all = all.stream().filter(o -> storeId.equals(o.getFromStoreId())).collect(Collectors.toList());
-            }
-        } else if ("inbound".equals(direction)) {
-            all = all.stream().filter(o -> !factoryAdmin ? storeId.equals(o.getToStoreId()) : true)
-                    .filter(o -> "PENDING".equals(o.getStatus()))
-                    .collect(Collectors.toList());
+        if ("inbound".equals(direction) && !factoryAdmin) {
+            // 门店对账视图：本店调入单全部状态可见，待确认收货由「状态=待确认」筛选
+            all = all.stream().filter(o -> storeId.equals(o.getToStoreId())).collect(Collectors.toList());
         }
 
-        // 门店后台：待确认入库数量
+        // 门店后台：待确认收货数量
         long pendingCount = 0;
         if (!factoryAdmin && storeId != null) {
             pendingCount = transferService.getPendingInbound(storeId).size();
@@ -115,17 +107,16 @@ public class MerchantTransferController {
             pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
         }
 
-        String pageTitle = factoryAdmin ? "总仓出库" : "待确认入库";
-        if ("outbound".equals(direction)) pageTitle = "总仓出库";
-        if ("inbound".equals(direction)) pageTitle = "待确认入库";
+        String pageTitle = factoryAdmin ? "总仓出库" : "配货对账";
 
         // 商家后台：按目标门店汇总已确认调拨单的结算台账（全量口径，不受筛选影响）
         List<Map<String, Object>> storeSettlements = new ArrayList<>();
         BigDecimal pendingSettlementTotal = BigDecimal.ZERO;
         BigDecimal settledTotal = BigDecimal.ZERO;
+        Map<String, Object> myReconciliation = new LinkedHashMap<>();
         if (factoryAdmin) {
             Map<Long, Map<String, Object>> grouped = new LinkedHashMap<>();
-            for (TransferOrder o : all) {
+            for (TransferOrder o : scopeAll) {
                 if (!"CONFIRMED".equals(o.getStatus())) continue;
                 Long sid = o.getToStoreId();
                 Map<String, Object> row = grouped.get(sid);
@@ -148,8 +139,32 @@ public class MerchantTransferController {
                 pendingSettlementTotal = pendingSettlementTotal.add(t.subtract(p));
             }
             storeSettlements.addAll(grouped.values());
+        } else if (storeId != null) {
+            // 门店后台：只对本店配货单做对账，不持有结算写权限
+            BigDecimal confirmedAmount = BigDecimal.ZERO;
+            BigDecimal mySettled = BigDecimal.ZERO;
+            int confirmedCount = 0;
+            String myStoreName = null;
+            for (TransferOrder o : scopeAll) {
+                if (o.getToStoreName() != null && myStoreName == null) myStoreName = o.getToStoreName();
+                if (!"CONFIRMED".equals(o.getStatus())) continue;
+                BigDecimal t = o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO;
+                BigDecimal p = o.getSettledAmount() != null ? o.getSettledAmount() : BigDecimal.ZERO;
+                if ("SETTLED".equals(o.getSettlementStatus())) p = t;
+                confirmedAmount = confirmedAmount.add(t);
+                mySettled = mySettled.add(p);
+                confirmedCount++;
+            }
+            myReconciliation.put("storeName", myStoreName != null ? myStoreName : ("门店" + storeId));
+            myReconciliation.put("orderCount", scopeAll.size());
+            myReconciliation.put("confirmedCount", confirmedCount);
+            myReconciliation.put("confirmedAmount", confirmedAmount.setScale(2, RoundingMode.HALF_UP));
+            myReconciliation.put("settledAmount", mySettled.setScale(2, RoundingMode.HALF_UP));
+            myReconciliation.put("dueAmount", confirmedAmount.subtract(mySettled).setScale(2, RoundingMode.HALF_UP));
+            myReconciliation.put("pendingCount", pendingCount);
         }
         model.addAttribute("storeSettlements", storeSettlements);
+        model.addAttribute("myReconciliation", myReconciliation);
         model.addAttribute("pendingSettlementTotal", pendingSettlementTotal);
         model.addAttribute("settledTotal", settledTotal);
 
@@ -160,8 +175,8 @@ public class MerchantTransferController {
         model.addAttribute("currentStoreId", storeId);
         model.addAttribute("factoryAdmin", factoryAdmin);
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("调拨单总数", statTotal),
-                ListStats.stat(factoryAdmin ? "待门店确认" : "待确认入库", statPending, "warn"),
+                ListStats.stat(factoryAdmin ? "配货单总数" : "本店配货单", statTotal),
+                ListStats.stat(factoryAdmin ? "待门店确认" : "待确认收货", statPending, "warn"),
                 ListStats.stat("已确认入库", statConfirmed, "ok"),
                 ListStats.stat("已取消", statCancelled),
                 ListStats.stat("调拨总数量", statQty + " 件", "accent"),
@@ -171,31 +186,18 @@ public class MerchantTransferController {
         return "transfers";
     }
 
-    /** 创建调拨出库单页面 */
+    /** 创建配货出库单页面（仅商家后台） */
     @GetMapping("/create")
-    public String create(Model model) {
-        boolean factoryAdmin = isFactoryAdmin();
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        List<Store> stores = storeRepo.findAll();
-
-        if (factoryAdmin) {
-            // 商家后台：可选择出库门店（默认第一个）和目标门店
-            model.addAttribute("stores", stores);
-            model.addAttribute("fromStoreId", stores.isEmpty() ? null : stores.get(0).getId());
-            model.addAttribute("pageTitle", "总仓出库 - 新建出库单");
-        } else {
-            // 门店后台：只能从当前门店出库
-            if (storeId == null) {
-                return "redirect:/merchant/inventory/transfers";
-            }
-            List<Store> targetStores = stores.stream()
-                    .filter(s -> !s.getId().equals(storeId))
-                    .collect(Collectors.toList());
-            model.addAttribute("stores", targetStores);
-            model.addAttribute("fromStoreId", storeId);
-            model.addAttribute("pageTitle", "创建调拨出库");
+    public String create(Model model, RedirectAttributes ra) {
+        if (!isFactoryAdmin()) {
+            ra.addFlashAttribute("error", "配货出库由商家后台操作，门店后台仅可配货对账");
+            return "redirect:/merchant/inventory/transfers?direction=inbound";
         }
-        model.addAttribute("factoryAdmin", factoryAdmin);
+        List<Store> stores = storeRepo.findAll();
+        model.addAttribute("stores", stores);
+        model.addAttribute("fromStoreId", stores.isEmpty() ? null : stores.get(0).getId());
+        model.addAttribute("factoryAdmin", true);
+        model.addAttribute("pageTitle", "总仓出库 - 新建出库单");
         return "transfer-create";
     }
 
@@ -206,9 +208,9 @@ public class MerchantTransferController {
                        @RequestParam(required = false) String itemsJson,
                        @RequestParam(required = false) String remark,
                        RedirectAttributes ra) {
-        boolean factoryAdmin = isFactoryAdmin();
-        if (fromStoreId == null) {
-            fromStoreId = MerchantSessionUtils.currentStoreId();
+        if (!isFactoryAdmin()) {
+            ra.addFlashAttribute("error", "配货出库由商家后台操作，门店后台仅可配货对账");
+            return "redirect:/merchant/inventory/transfers?direction=inbound";
         }
         if (fromStoreId == null) {
             ra.addFlashAttribute("error", "请选择出库门店");
@@ -217,20 +219,19 @@ public class MerchantTransferController {
         String operator = MerchantSessionUtils.currentUsername();
         try {
             TransferOrder order = transferService.createTransfer(fromStoreId, toStoreId, itemsJson, remark, operator);
-            String msg = factoryAdmin ? "总仓出库成功" : "调拨出库成功";
-            ra.addFlashAttribute("success", msg + "，单号: " + order.getTransferNo() + "，等待目标门店确认入库");
+            ra.addFlashAttribute("success", "总仓出库成功，单号: " + order.getTransferNo() + "，等待目标门店确认收货");
         } catch (Exception e) {
             log.error("创建调拨单失败", e);
             ra.addFlashAttribute("error", "出库失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/transfers" + (factoryAdmin ? "?direction=outbound" : "");
+        return "redirect:/merchant/inventory/transfers?direction=outbound";
     }
 
     /** 门店确认入库（商家后台不得代门店确认） */
     @PostMapping("/confirm/{id}")
     public String confirm(@PathVariable Long id, RedirectAttributes ra) {
         if (isFactoryAdmin()) {
-            ra.addFlashAttribute("error", "确认入库由门店后台操作，商家后台只查看配货状态与完成结算");
+            ra.addFlashAttribute("error", "确认收货由门店后台对账页操作，商家后台只负责配货出库与完成结算");
             return "redirect:/merchant/inventory/transfers?direction=outbound";
         }
         String operator = MerchantSessionUtils.currentUsername();
@@ -252,8 +253,8 @@ public class MerchantTransferController {
                          @RequestParam(required = false) String remark,
                          RedirectAttributes ra) {
         if (!isFactoryAdmin()) {
-            ra.addFlashAttribute("error", "只有商家后台可以完成结算");
-            return "redirect:/merchant/inventory/transfers?direction=outbound";
+            ra.addFlashAttribute("error", "只有商家后台可以完成结算，门店后台仅可配货对账");
+            return "redirect:/merchant/inventory/transfers?direction=inbound";
         }
         try {
             BigDecimal amt = new BigDecimal(amount == null ? "" : amount.trim());
@@ -269,18 +270,22 @@ public class MerchantTransferController {
         return "redirect:/merchant/inventory/transfers?direction=outbound";
     }
 
-    /** 取消调拨单 */
+    /** 取消配货出库单（仅商家后台；门店不得取消商家配货单） */
     @PostMapping("/cancel/{id}")
     public String cancel(@PathVariable Long id, RedirectAttributes ra) {
+        if (!isFactoryAdmin()) {
+            ra.addFlashAttribute("error", "配货出库与取消由商家后台操作，门店后台仅可配货对账与确认收货");
+            return "redirect:/merchant/inventory/transfers?direction=inbound";
+        }
         String operator = MerchantSessionUtils.currentUsername();
         try {
             TransferOrder order = transferService.cancelTransfer(id, operator);
-            ra.addFlashAttribute("success", "调拨单已取消，库存已回滚，单号: " + order.getTransferNo());
+            ra.addFlashAttribute("success", "配货单已取消，库存已回滚，单号: " + order.getTransferNo());
         } catch (Exception e) {
             log.error("取消调拨失败", e);
             ra.addFlashAttribute("error", "取消失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/transfers" + (isFactoryAdmin() ? "?direction=outbound" : "");
+        return "redirect:/merchant/inventory/transfers?direction=outbound";
     }
 
     /** 调拨单详情 */
@@ -294,12 +299,9 @@ public class MerchantTransferController {
             order = transferService.getAllTransfers().stream()
                     .filter(o -> o.getId().equals(id)).findFirst().orElse(null);
         } else {
-            order = transferService.getOutboundTransfers(storeId)
+            // 门店后台只看配货到本店的单据详情
+            order = transferService.getInboundTransfers(storeId)
                     .stream().filter(o -> o.getId().equals(id)).findFirst().orElse(null);
-            if (order == null) {
-                order = transferService.getInboundTransfers(storeId)
-                        .stream().filter(o -> o.getId().equals(id)).findFirst().orElse(null);
-            }
         }
         if (order == null) {
             return "redirect:/merchant/inventory/transfers";

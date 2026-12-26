@@ -39,8 +39,8 @@
                           style="display:inline;" onsubmit="return confirm('确认入库？将增加本店库存。')">
                         <button class="btn btn-success"><i class="fas fa-check me-1"></i>确认入库</button>
                     </form>
-                    <!-- 商家后台或调出门店且待确认：取消 -->
-                    <form th:if="${(factoryAdmin or order.fromStoreId == currentStoreId) and order.status == 'PENDING'}"
+                    <!-- 仅商家后台可取消配货出库单；门店后台只做对账与确认收货 -->
+                    <form th:if="${factoryAdmin and order.status == 'PENDING'}"
                           th:action="@{'/merchant/inventory/transfers/cancel/' + ${order.id}}" method="post"
                           style="display:inline;" onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
                         <button class="btn btn-outline-danger"><i class="fas fa-times me-1"></i>取消</button>
@@ -93,6 +93,13 @@
                             <tr>
                                 <td class="text-muted">入库时间</td>
                                 <td th:text="${order.inboundAt != null} ? ${#temporals.format(order.inboundAt, 'yyyy-MM-dd HH:mm:ss')} : '-'">时间</td>
+                            </tr>
+                            <tr th:if="${order.status == 'CONFIRMED'}">
+                                <td class="text-muted">结算状态</td>
+                                <td>
+                                    <span th:if="${order.settlementStatus == 'SETTLED'}" class="text-success">已结算</span>
+                                    <span th:unless="${order.settlementStatus == 'SETTLED'}">待结算 ¥<span th:text="${order.dueAmount}">0.00</span></span>
+                                </td>
                             </tr>
                         </table>
                     </div>
