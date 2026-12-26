@@ -34,12 +34,22 @@ import java.util.*;
         this.fissionService = fissionService;
     }
     // ==================== 页面 ====================
-    @GetMapping("")    public String index(Model model, RedirectAttributes ra) {
+    @GetMapping("")
+    public String index(Model model, RedirectAttributes ra) {
+        String redirect = populate(model);
+        return redirect != null ? redirect : "store-share";
+    }
+
+    /**
+     * 2026-12-26 二级店分成并入商家数据大屏：大屏与独立页共用的取数入口。
+     * 返回 null = model 已填充完成、可渲染模板；返回 "redirect:..." = 需要跳转。
+     */
+    public String populate(Model model) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
         Long myStoreId = MerchantSessionUtils.currentStoreId();
         String role = MerchantSessionUtils.currentRole();
         if (factoryId == null) {
-            ra.addFlashAttribute("error", "请先登录");
+            model.addAttribute("error", "请先登录");
             return "redirect:/merchant/login";
         }
         Store mine = myStoreId == null ? null : storeRepo.findById(myStoreId).orElse(null);
@@ -50,7 +60,7 @@ import java.util.*;
             if (myStoreId == null) return "redirect:/merchant/login";
             Integer cnt = jdbc.queryForObject(                    "SELECT COUNT(*) FROM lc_store_share_config WHERE store_id = ? AND status = 'ACTIVE'",                    Integer.class, myStoreId);
             if (cnt == null || cnt == 0) {
-                ra.addFlashAttribute("error", "本店未开通分成结算");
+                model.addAttribute("error", "本店未开通分成结算");
                 return "redirect:/merchant/stores/" + myStoreId;
             }
         }
@@ -134,7 +144,7 @@ import java.util.*;
                     ListStats.stat("退款冲减", bal.get("deductedText"), "danger")
             ));
         }
-        return "store-share";
+        return null;
     }
     // ==================== 设置比例（带生效时间） ====================
     @PostMapping("/rate")    public String setRate(@RequestParam Long storeId,                          @RequestParam BigDecimal rate,                          @RequestParam(required = false) String effectiveFrom,                          RedirectAttributes ra) {

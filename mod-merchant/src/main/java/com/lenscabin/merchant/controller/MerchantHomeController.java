@@ -48,6 +48,7 @@ public class MerchantHomeController {
     private final MerchantWorkOrderRepository woRepo;
     private final MerchantMaterialRepository materialRepo;
     private final MerchantSalesOrderRepository salesOrderRepo;
+    private final MerchantStoreShareController storeShareController;
 
     public MerchantHomeController(SpectacleOrderRepository orderRepo,
                                   StoreRepository storeRepo,
@@ -55,7 +56,8 @@ public class MerchantHomeController {
                                   WholesaleQuotaModelRepository wModelRepo,
                                   MerchantWorkOrderRepository woRepo,
                                   MerchantMaterialRepository materialRepo,
-                                  MerchantSalesOrderRepository salesOrderRepo) {
+                                  MerchantSalesOrderRepository salesOrderRepo,
+                                  MerchantStoreShareController storeShareController) {
         this.orderRepo = orderRepo;
         this.storeRepo = storeRepo;
         this.wTryonRepo = wTryonRepo;
@@ -63,6 +65,7 @@ public class MerchantHomeController {
         this.woRepo = woRepo;
         this.materialRepo = materialRepo;
         this.salesOrderRepo = salesOrderRepo;
+        this.storeShareController = storeShareController;
     }
 
     @GetMapping("/dashboard")
@@ -138,6 +141,14 @@ public class MerchantHomeController {
         model.addAttribute("todaySales", todaySales);
         model.addAttribute("storeStats", storeStats);
         model.addAttribute("pageTitle", "商家数据大屏");
+        // 2026-12-26 二级店分成彻底并入本大屏「财务结算」tab：
+        // 复用二级店分成页的取数与操作（同一 model 契约），异常不拖垮大屏主链路。
+        try {
+            storeShareController.populate(model);
+        } catch (Exception e) {
+            // 分成取数失败时面板显示空态，不让大屏整体 500
+            model.addAttribute("shareLoadError", e.getMessage());
+        }
         return "merchant-board-fullscreen";
     }
 }

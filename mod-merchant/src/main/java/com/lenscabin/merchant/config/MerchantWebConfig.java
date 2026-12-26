@@ -145,6 +145,21 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
                 return false;
             }
         }
+        // 已迁移路由 → 导到新位置（2026-12-26 二级店分成并入商家数据大屏「财务结算」tab）
+        // 仅 FACTORY_ADMIN / 无 storeId 的商家视角跳转；POST 表单提交照常放行给
+        // MerchantStoreShareController，提交后 redirect 回本路径再由这里 302 回大屏面板。
+        // 门店/母店账号（OWNER 等）仍可直达独立页，避免断掉他们自己的分成入口。
+        if (uri.equals("/merchant/store-share")
+                && "GET".equalsIgnoreCase(request.getMethod())
+                && request.getSession().getAttribute("merchantUser") != null) {
+            Object rkObj = request.getSession().getAttribute("merchantRole");
+            String rk = rkObj != null ? rkObj.toString() : "";
+            Object sidObj = request.getSession().getAttribute("storeId");
+            if ("FACTORY_ADMIN".equals(rk) || sidObj == null) {
+                response.sendRedirect("/merchant/board/fullscreen?tab=finance&focus=share");
+                return false;
+            }
+        }
         Object user = request.getSession().getAttribute("merchantUser");
         if (user == null) {
             // 接口请求不能 302 到登录页：前端 fetch 会拿到登录页 HTML，
