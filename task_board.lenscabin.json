@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-25 22:00",
+  "updated_at": "2026-12-26 09:40",
   "hermes_wake": true,
   "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4686,6 +4686,30 @@
         "[2026-12-25 22:00] 窗口内小版本窗口（20:00-23:00）正常发版，无需破例；APPROVED=1 CHANGE_TYPE=java，门禁 614 tests/0 失败、WARN×0；merchant 9ce460df432c21f1ce38406e07d6cafbd3fd613a264ad984c3d29bc44c9c85a1（DEPLOY_TS=20261225-215651）。",
         "[2026-12-25 22:00] 线上 CDP 验收：sections=14、marks=97、0 JS 异常；排版断言 es-name/es-label=block、公告/横幅=flex、hero 高 170px、商品图 position:absolute + object-fit:contain、卡片高 220px、action-icon 宽 10px、画布高 2886px；截图 Y:/_mp_online_new.png。",
         "[2026-12-25 22:00] 坑 2026-12-25-11：rpx 正则须允许负号（否则漏 -110rpx）；标签映射只改 image→img，不能改 view/text。"
+      ]
+    },
+    {
+      "id": "LC-TPL-MINI-DRAG-1226",
+      "title": "工厂店模板里的小程序首页支持拖拽设计（并修掉死条目）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-26",
+      "updated": "2026-12-26 09:40",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "工厂店模板",
+        "小程序首页",
+        "拖拽设计",
+        "2026-12-26"
+      ],
+      "summary": "用户问「工厂店模板里面的小程序怎么没有设计」。查到两个问题：① renderDetail 只对 HOME 走拖拽，MINI 落进通用源码预览分支；② 更严重——小程序端根本不读 lc_shop_template 的 MINI 模板（site-api 只取 HOME），它读的是 lc_store_decoration.layout_config.blocks，所以 MINI 模板是改了也不生效的死条目。修法：MINI 分支新增 renderMiniDetail 复用 MPB 拖拽引擎；MPB 抽 mount(hostId, blocks) 独立挂载，元素 ID 走 eid(id) 按模式加前缀（decor=mp*、tpl=tplMp*）；保存直写 POST /merchant/decorations/save，改完顾客端立即生效。连带修两个坑：跨 IIFE 引用不到（用 window.__lcMini 桥接，须写在 return 之前）、MP_UI 写成 var 常量会提前求值固定 ID 前缀（改函数）。",
+      "next_step": "店长可在工厂店模板或页面装修两处设计小程序首页，改动同写一份配置、顾客端同步生效。小程序 1.0.111 仍待 mp 提审。",
+      "notes": [
+        "[2026-12-26 09:34] APPROVED=1 CHANGE_TYPE=java（窗口外批准），门禁 614 tests/0 失败、WARN×1；merchant 4e5f1271b435712cade7874bb0da7d160599054cbd70f196ab314770c28b8dae（DEPLOY_TS=20261226-093413）。",
+        "[2026-12-26 09:34] 线上 CDP 验收：状态栏「已读取当前小程序首页配置 · 共 14 个区块」；#tplMpFrame=1、#tplMpSideList 14 项、#tplMpFieldBox=1、[data-mp-txt]=97、#stbMiniSave=1、0 JS 异常；截图 Y:/_mini_tpl_online.png。",
+        "[2026-12-26 09:40] 坑 2026-12-26-02：多入口功能必须先核对数据真源，否则其中一个入口必是假入口；查法=grep 顾客端 Controller 读哪张表 + 直接查生产库。"
       ]
     }
   ]
