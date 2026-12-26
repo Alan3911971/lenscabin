@@ -54,6 +54,14 @@ public class MerchantTransferController {
         boolean factoryAdmin = isFactoryAdmin();
         Long storeId = MerchantSessionUtils.currentStoreId();
 
+        // 2026-12-26 角色边界：direction=inbound 的语义是「门店待确认入库」，只允许门店后台访问。
+        // 商家后台即便被旧链接/手改参数带进来，也回到自己的配货出库与结算台账，
+        // 不会把门店确认页当成商家页面展示（页面标题、流程卡、确认按钮都会串味）。
+        if (factoryAdmin && "inbound".equals(direction)) {
+            return "redirect:/merchant/inventory/transfers?direction=outbound"
+                    + (status != null && !status.isEmpty() ? "&status=" + status : "");
+        }
+
         List<TransferOrder> all;
         if (factoryAdmin) {
             // 商家后台：查看所有调拨单
@@ -218,9 +226,13 @@ public class MerchantTransferController {
         return "redirect:/merchant/inventory/transfers" + (factoryAdmin ? "?direction=outbound" : "");
     }
 
-    /** 门店确认入库 */
+    /** 门店确认入库（商家后台不得代门店确认） */
     @PostMapping("/confirm/{id}")
     public String confirm(@PathVariable Long id, RedirectAttributes ra) {
+        if (isFactoryAdmin()) {
+            ra.addFlashAttribute("error", "确认入库由门店后台操作，商家后台只查看配货状态与完成结算");
+            return "redirect:/merchant/inventory/transfers?direction=outbound";
+        }
         String operator = MerchantSessionUtils.currentUsername();
         try {
             TransferOrder order = transferService.confirmTransfer(id, operator);
@@ -241,7 +253,7 @@ public class MerchantTransferController {
                          RedirectAttributes ra) {
         if (!isFactoryAdmin()) {
             ra.addFlashAttribute("error", "只有商家后台可以完成结算");
-            return "redirect:/merchant/inventory/transfers?direction=inbound";
+            return "redirect:/merchant/inventory/transfers?direction=outbound";
         }
         try {
             BigDecimal amt = new BigDecimal(amount == null ? "" : amount.trim());

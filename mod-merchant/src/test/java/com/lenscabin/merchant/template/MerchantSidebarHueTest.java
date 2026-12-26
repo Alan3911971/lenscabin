@@ -84,6 +84,33 @@ class MerchantSidebarHueTest {
                 "商家后台是昼/夜统一浅色，色相层不应含夜间选择器");
     }
 
+    /**
+     * 2026-12-26 角色边界回归：业务口径是「商家配货出库 → 门店后台确认后自动入库 →
+     * 商家线下收款后完成结算」。两项曾对全角色渲染，商家后台才会冒出「待确认入库」。
+     */
+    @Test
+    void transferMenu_isRoleScoped() throws Exception {
+        String layout = read(CP_LAYOUT);
+        String inbound = null, outbound = null;
+        for (String line : layout.split("\\R")) {
+            if (line.contains("nav-link") && line.contains("待确认入库")) inbound = line;
+            if (line.contains("nav-link") && line.contains("配货出库与结算")) outbound = line;
+        }
+        assertNotNull(inbound, "侧栏缺少门店的待确认入库入口");
+        assertNotNull(outbound, "侧栏缺少商家的配货出库与结算入口");
+        assertTrue(inbound.contains("session.merchantRole != 'FACTORY_ADMIN'"),
+                "待确认入库是门店动作，必须对商家管理员隐藏");
+        assertTrue(outbound.contains("session.merchantRole == 'FACTORY_ADMIN'"),
+                "配货出库与结算台账必须只对商家管理员显示");
+    }
+
+    @Test
+    void merchantTransferFilter_hasNoInboundDirection() throws Exception {
+        String tpl = read("templates/merchant/transfers.html");
+        assertFalse(tpl.contains("value=\"inbound\""),
+                "商家后台方向筛选不应提供「待确认入库」选项（要看未确认单据用状态筛选）");
+    }
+
     @Test
     void merchantMenuItems_notLost() throws Exception {
         String layout = read(CP_LAYOUT);
