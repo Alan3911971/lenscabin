@@ -668,15 +668,18 @@ public class MerchantOrderController {
         Map<Long, Store> storeById = storeRepo.findAllById(storeIds).stream()
                 .collect(Collectors.toMap(Store::getId, s -> s));
         Map<Long, String> storeCodes = new HashMap<>();
+        Map<Long, String> storeNames = new HashMap<>();
         for (Store st : storeById.values()) {
             storeCodes.put(st.getId(), st.getStoreCode() == null ? "" : st.getStoreCode());
+            storeNames.put(st.getId(), st.getStoreName() == null ? "门店#" + st.getId() : st.getStoreName());
         }
         for (Long sid : storeIds) {
             Store st = storeById.get(sid);
+            String name = storeNames.getOrDefault(sid, "门店#" + sid);
             Map<String, Object> s = new LinkedHashMap<>();
             s.put("storeId", sid);
             s.put("storeCode", storeCodes.getOrDefault(sid, ""));
-            s.put("storeName", st == null ? "门店#" + sid : st.getStoreName());
+            s.put("storeName", name);
             s.put("total", allOrders.stream().filter(o -> sid.equals(o.getStoreId())).count());
             s.put("pending", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PENDING".equals(o.getStatus())).count());
             s.put("producing", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PRODUCING".equals(o.getStatus())).count());
@@ -685,6 +688,10 @@ public class MerchantOrderController {
             s.put("pickedUp", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PICKED_UP".equals(o.getStatus())).count());
             storeStats.add(s);
         }
+        // 门店分布按待处理单量降序排列，优先展示产能压力大的门店（仅改变展示顺序）
+        storeStats.sort(Comparator
+                .comparingLong((Map<String, Object> s) -> (Long) s.get("pending")).reversed()
+                .thenComparing(Comparator.comparingLong((Map<String, Object> s) -> (Long) s.get("total")).reversed()));
 
         // 3. 按镜架汇总待生产订单
         Map<String, Long> frameSummary = allOrders.stream()
@@ -709,6 +716,7 @@ public class MerchantOrderController {
         model.addAttribute("statusStats", statusStats);
         model.addAttribute("storeStats", storeStats);
         model.addAttribute("storeCodeMap", storeCodes);
+        model.addAttribute("storeNameMap", storeNames);
         model.addAttribute("frameSummary", frameSummary);
         model.addAttribute("lensSummary", lensSummary);
         model.addAttribute("pendingOrders", pendingOrders);

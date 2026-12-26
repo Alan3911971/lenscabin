@@ -8,168 +8,370 @@
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
     <div th:replace="~{layout :: header(${pageTitle})}"></div>
-    <div class="merchant-content pv2">
+    <div class="merchant-content pv2 prod-page">
         <div class="pv2-head">
-          <div class="pv2-head-titles">
-            <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-          </div>
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">生产管理</h1>
+                <p class="pv2-sub">按门店汇总在制订单，优先处理待投产队列；批量推进状态后自动同步到订单详情。</p>
+            </div>
+            <div class="prod-head-actions">
+                <a class="prod-link-btn" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
+                <a class="prod-link-btn is-ghost" th:href="@{/merchant/orders}"><i class="fas fa-list me-1"></i>全部订单</a>
+            </div>
         </div>
 
-        <!-- 指标卡：口径为本商家全量订单，不受下方筛选影响 -->
+        <!-- 指标卡：口径为本商家全量订单，不受下方队列影响 -->
         <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
         <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
             <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
             <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
         </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
 
-        <!-- 原「顶部统计」三张色块卡已统一为上方标准指标卡（fragments/list-standard :: stats），
-             总订单 / 待处理 / 各状态单量口径与数值完全不变 -->
+        <!-- 生产流水线：五阶段在制节奏，已取消单独立旁注，不混进产能 -->
+        <section class="pv2-panel prod-flow-panel" aria-label="生产流水线" th:with="denom=${(totalOrders != null and totalOrders > 0) ? totalOrders : 1}">
+            <div class="card-header bg-white py-3 prod-panel-hd">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2"></i>生产流水线</h6>
+                <span class="prod-muted small">在制 <strong th:text="${(statusStats['PENDING'] ?: 0) + (statusStats['PRODUCING'] ?: 0) + (statusStats['SHIPPED'] ?: 0) + (statusStats['ARRIVED'] ?: 0)}">0</strong> 单 · 已取消 <strong th:text="${statusStats['CANCELLED'] ?: 0}">0</strong> 单</span>
+            </div>
+            <div class="pv2-panel-bd">
+                <ol class="prod-flow">
+                    <li class="prod-stage is-amber">
+                        <span class="prod-stage-idx">01</span>
+                        <span class="prod-stage-lbl">待处理</span>
+                        <strong class="prod-stage-num" th:text="${statusStats['PENDING'] ?: 0}">0</strong>
+                        <span class="prod-stage-bar"><i th:style="|width:${(statusStats['PENDING'] ?: 0) * 100 / denom}%|"></i></span>
+                    </li>
+                    <li class="prod-stage is-mint">
+                        <span class="prod-stage-idx">02</span>
+                        <span class="prod-stage-lbl">生产中</span>
+                        <strong class="prod-stage-num" th:text="${statusStats['PRODUCING'] ?: 0}">0</strong>
+                        <span class="prod-stage-bar"><i th:style="|width:${(statusStats['PRODUCING'] ?: 0) * 100 / denom}%|"></i></span>
+                    </li>
+                    <li class="prod-stage is-brand">
+                        <span class="prod-stage-idx">03</span>
+                        <span class="prod-stage-lbl">已发货</span>
+                        <strong class="prod-stage-num" th:text="${statusStats['SHIPPED'] ?: 0}">0</strong>
+                        <span class="prod-stage-bar"><i th:style="|width:${(statusStats['SHIPPED'] ?: 0) * 100 / denom}%|"></i></span>
+                    </li>
+                    <li class="prod-stage is-blue">
+                        <span class="prod-stage-idx">04</span>
+                        <span class="prod-stage-lbl">已到店</span>
+                        <strong class="prod-stage-num" th:text="${statusStats['ARRIVED'] ?: 0}">0</strong>
+                        <span class="prod-stage-bar"><i th:style="|width:${(statusStats['ARRIVED'] ?: 0) * 100 / denom}%|"></i></span>
+                    </li>
+                    <li class="prod-stage is-done">
+                        <span class="prod-stage-idx">05</span>
+                        <span class="prod-stage-lbl">已取镜</span>
+                        <strong class="prod-stage-num" th:text="${statusStats['PICKED_UP'] ?: 0}">0</strong>
+                        <span class="prod-stage-bar"><i th:style="|width:${(statusStats['PICKED_UP'] ?: 0) * 100 / denom}%|"></i></span>
+                    </li>
+                </ol>
+                <p class="prod-flow-note small">进度条按「总订单 <span th:text="${totalOrders}">0</span> 单」占比计算；下方执行队列仅列待处理订单，已取消单不计入在制产能。</p>
+            </div>
+        </section>
 
-        <!-- 两列布局 -->
-        <div class="row g-4">
-            <!-- 左: 门店汇总 + 产品汇总 -->
-            <div class="col-md-5">
-                <!-- 门店订单统计 -->
-                <div class="pv2-panel">
-                    <div class="card-header bg-white py-3">
-                        <h6 class="mb-0 fw-bold"><i class="fas fa-store me-2"></i>门店订单统计</h6>
+        <!-- 主区：左执行队列 + 右分布视图 -->
+        <div class="row g-3 prod-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel prod-queue-panel">
+                    <div class="card-header bg-white py-3 prod-panel-hd">
+                        <div>
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>待处理订单</h6>
+                            <span class="prod-muted small">勾选后批量投产或发货；急件已置顶标记</span>
+                        </div>
+                        <span class="prod-count" th:text="|${#lists.size(pendingOrders)} 单|">0 单</span>
+                    </div>
+                    <div class="prod-batch-bar" id="prodBatchBar">
+                        <span class="prod-batch-info"><i class="fas fa-info-circle me-1"></i>已选 <strong id="prodSelCount">0</strong> 单</span>
+                        <div class="prod-batch-acts">
+                            <button type="button" class="prod-btn is-muted" id="prodBatchShip" onclick="batchStatus('SHIPPED')" title="将所选订单直接标记为已发货，会跳过「生产中」">
+                                <i class="fas fa-truck me-1"></i>批量发货
+                            </button>
+                            <button type="button" class="prod-btn is-primary" id="prodBatchProduce" onclick="batchStatus('PRODUCING')">
+                                <i class="fas fa-play me-1"></i>批量投产
+                            </button>
+                        </div>
                     </div>
                     <div class="pv2-panel-bd is-flush">
-                        <table class="table table-sm mb-0">
-                            <thead class="table-light">
-                                <tr><th>店主编号</th><th>门店</th><th>全部</th><th>待处理</th><th>生产中</th><th>已发货</th><th>已到店</th><th>已取镜</th></tr>
-                            </thead>
-                            <tbody>
-                                <tr th:each="s : ${storeStats}">
-                                    <td>
-                                        <span class="badge" style="background:#0E7A6B"
-                                              th:if="${s.storeCode != null and !s.storeCode.isEmpty()}" th:text="${s.storeCode}">-</span>
-                                        <span class="text-muted small" th:if="${s.storeCode == null or s.storeCode.isEmpty()}">-</span>
-                                    </td>
-                                    <td th:text="${s.storeName}">门店</td>
-                                    <td th:text="${s.total}">0</td>
-                                    <td><span class="badge bg-warning" th:text="${s.pending}">0</span></td>
-                                    <td><span class="badge bg-info" th:text="${s.producing}">0</span></td>
-                                    <td><span class="badge bg-primary" th:text="${s.shipped}">0</span></td>
-                                    <td><span class="badge bg-success" th:text="${s.arrived}">0</span></td>
-                                    <td><span class="badge bg-secondary" th:text="${s.pickedUp}">0</span></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- 镜架/镜片汇总 -->
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white py-3">
-                        <h6 class="mb-0 fw-bold"><i class="fas fa-glasses me-2"></i>待生产产品汇总</h6>
-                    </div>
-                    <div class="card-body">
-                        <div th:if="${frameSummary.isEmpty() and lensSummary.isEmpty()}" class="text-muted text-center py-3">
-                            <i class="fas fa-check-circle fa-2x d-block mb-2 text-success"></i>
-                            <span>暂无待生产订单</span>
-                        </div>
-                        <div th:unless="${frameSummary.isEmpty()}" class="mb-3">
-                            <h6 class="small text-muted">镜架</h6>
-                            <div th:each="f : ${frameSummary}" class="d-flex justify-content-between border-bottom py-1">
-                                <span th:text="${f.key}">镜架名</span>
-                                <span class="badge bg-primary" th:text="${f.value + '副'}">0</span>
-                            </div>
-                        </div>
-                        <div th:unless="${lensSummary.isEmpty()}">
-                            <h6 class="small text-muted mt-2">镜片</h6>
-                            <div th:each="l : ${lensSummary}" class="d-flex justify-content-between border-bottom py-1">
-                                <span th:text="${l.key}">镜片名</span>
-                                <span class="badge bg-info" th:text="${l.value + '副'}">0</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 右: 待处理订单 + 批量操作 -->
-            <div class="col-md-7">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-list me-2"></i>待处理订单</h6>
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-sm btn-info" onclick="batchStatus('PRODUCING')"><i class="fas fa-play me-1"></i>批量投产</button>
-                            <button class="btn btn-sm btn-primary" onclick="batchStatus('SHIPPED')"><i class="fas fa-truck me-1"></i>批量发货</button>
-                        </div>
-                    </div>
-                    <div class="card-body p-0">
                         <form id="batchForm" method="post" th:action="@{/merchant/production/batch-status}">
                             <input type="hidden" name="status" id="batchStatus">
-                            <div th:if="${pendingOrders.isEmpty()}" class="text-center py-5 text-muted">
-                                <i class="fas fa-check-circle fa-3x mb-3 d-block text-success"></i>
-                                <p>所有订单已处理</p>
+                            <div th:if="${pendingOrders.isEmpty()}" class="prod-empty">
+                                <i class="fas fa-check-circle d-block"></i>
+                                <strong>待处理队列已清空</strong>
+                                <span>当前没有等待投产的订单；状态流转与历史可在「工单管理」或「全部订单」查看。</span>
                             </div>
-                            <table class="table table-hover mb-0" th:unless="${pendingOrders.isEmpty()}">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th style="width:40px"><input type="checkbox" id="selectAll" onchange="toggleAll()"></th>
-                                        <th>订单号</th>
-                                        <th>消费者</th>
-                                        <th>店主编号</th>
-                                        <th>镜架/镜片</th>
-                                        <th>急件</th>
-                                        <th>下单时间</th>
-                                        <th style="width:96px">操作</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr th:each="o : ${pendingOrders}">
-                                        <td><input type="checkbox" name="orderIds" th:value="${o.id}" class="order-checkbox"></td>
-                                        <td class="small font-monospace" th:text="${o.orderNo}">LC...</td>
-                                        <td th:text="${o.consumerName}">姓名</td>
-                                        <td class="small">
-                                            <th:block th:with="code=${storeCodeMap != null ? storeCodeMap.get(o.storeId) : null}">
-                                                <span class="badge" style="background:#0E7A6B"
-                                                      th:if="${code != null and !code.isEmpty()}" th:text="${code}">-</span>
-                                                <span class="text-muted" th:unless="${code != null and !code.isEmpty()}">-</span>
-                                            </th:block>
-                                        </td>
-                                        <td class="small">
-                                            <span th:text="${o.frameName ?: '-'}">镜架</span> /
-                                            <span th:text="${o.lensName ?: '-'}">镜片</span>
-                                        </td>
-                                        <td>
-                                            <span th:if="${o.urgent == 'URGENT'}" class="badge bg-danger">急</span>
-                                            <span th:unless="${o.urgent == 'URGENT'}" class="text-muted">-</span>
-                                        </td>
-                                        <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">时间</td>
-                                        <td>
-                                            <span class="row-actions">
-                                                <a class="row-act is-primary" title="查看详情"
-                                                   th:href="@{/merchant/orders/{id}(id=${o.id})}">
+                            <div class="prod-table-wrap" th:unless="${pendingOrders.isEmpty()}">
+                                <table class="table prod-table mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="prod-col-check"><input type="checkbox" id="selectAll" onchange="toggleAll()" aria-label="全选待处理订单"></th>
+                                            <th>订单号</th>
+                                            <th>消费者</th>
+                                            <th>来源门店</th>
+                                            <th>镜架 / 镜片</th>
+                                            <th class="prod-col-urgent">急件</th>
+                                            <th>下单时间</th>
+                                            <th class="prod-col-act">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr th:each="o : ${pendingOrders}" th:classappend="${o.urgent == 'URGENT'} ? 'is-urgent' : ''">
+                                            <td><input type="checkbox" name="orderIds" th:value="${o.id}" class="order-checkbox" onchange="syncSelection()" aria-label="选择订单"></td>
+                                            <td class="prod-mono"><a th:href="@{/merchant/orders/{id}(id=${o.id})}" th:text="${o.orderNo}">LC...</a></td>
+                                            <td class="prod-strong prod-nowrap" th:text="${o.consumerName}">姓名</td>
+                                            <td>
+                                                <th:block th:with="code=${storeCodeMap != null ? storeCodeMap.get(o.storeId) : null}">
+                                                    <span class="prod-code" th:if="${code != null and !code.isEmpty()}" th:text="${code}">-</span>
+                                                    <span class="prod-muted small" th:unless="${code != null and !code.isEmpty()}">无编号</span>
+                                                </th:block>
+                                                <span class="prod-muted small prod-ellipsis"
+                                                      th:title="${storeNameMap != null ? storeNameMap.get(o.storeId) : '门店'}"
+                                                      th:text="${storeNameMap != null ? storeNameMap.get(o.storeId) : '门店'}">门店</span>
+                                            </td>
+                                            <td class="prod-muted small prod-nowrap">
+                                                <span th:text="${o.frameName ?: '-'}">镜架</span><span class="prod-slash"> / </span><span th:text="${o.lensName ?: '-'}">镜片</span>
+                                            </td>
+                                            <td>
+                                                <span th:if="${o.urgent == 'URGENT'}" class="prod-tag is-danger">急件</span>
+                                                <span th:unless="${o.urgent == 'URGENT'}" class="prod-muted">-</span>
+                                            </td>
+                                            <td class="prod-muted small" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">时间</td>
+                                            <td class="prod-actions">
+                                                <a class="row-act is-primary" title="查看详情" th:href="@{/merchant/orders/{id}(id=${o.id})}">
                                                     <i class="fas fa-eye"></i><span>详情</span>
                                                 </a>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                                <form method="post" th:action="@{/merchant/production/batch-status}" style="display:inline" onsubmit="return confirm('确认将该订单投产后进入生产中？')">
+                                                    <input type="hidden" name="orderIds" th:value="${o.id}">
+                                                    <input type="hidden" name="status" value="PRODUCING">
+                                                    <button type="submit" class="row-act is-ok" title="投产：状态改为生产中"><i class="fas fa-play"></i><span>投产</span></button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </form>
                     </div>
-                </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <!-- 门店待处理分布 -->
+                <section class="pv2-panel prod-side-panel">
+                    <div class="card-header bg-white py-3 prod-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-store me-2"></i>门店待处理分布</h6>
+                        <span class="prod-muted small" th:text="|${#lists.size(storeStats)} 家门店|">0 家</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div th:if="${storeStats.isEmpty()}" class="prod-empty is-sm">
+                            <span>当前范围暂无门店</span>
+                        </div>
+                        <ul class="prod-store-list" id="prodStoreList" th:unless="${storeStats.isEmpty()}">
+                            <li class="prod-store-row" th:each="s : ${storeStats}" th:data-pending="${s.pending}">
+                                <div class="prod-store-top">
+                                    <span class="prod-store-name">
+                                        <span class="prod-code" th:if="${s.storeCode != null and !s.storeCode.isEmpty()}" th:text="${s.storeCode}">编号</span>
+                                        <span th:text="${s.storeName}">门店</span>
+                                    </span>
+                                    <span class="prod-store-num"><strong th:text="${s.pending}">0</strong> <small>待处理 / <span th:text="${s.total}">0</span> 总单</small></span>
+                                </div>
+                                <div class="prod-store-track"><i class="prod-store-fill"></i></div>
+                            </li>
+                        </ul>
+                        <p class="prod-flow-note small">按待处理单量横向对比，便于分配各门店的投产优先级。</p>
+                    </div>
+                </section>
+
+                <!-- 待生产物料汇总 -->
+                <section class="pv2-panel prod-side-panel">
+                    <div class="card-header bg-white py-3 prod-panel-hd">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-glasses me-2"></i>待生产物料汇总</h6>
+                        <span class="prod-muted small">待处理 + 生产中</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div th:if="${frameSummary.isEmpty() and lensSummary.isEmpty()}" class="prod-empty is-sm">
+                            <i class="fas fa-box-open d-block"></i>
+                            <strong>暂无已登记物料</strong>
+                            <span>待处理订单尚未填写镜架/镜片，可在订单详情补充。</span>
+                        </div>
+                        <div th:unless="${frameSummary.isEmpty()}">
+                            <h6 class="prod-group-lbl">镜架</h6>
+                            <ul class="prod-mat-list">
+                                <li th:each="f : ${frameSummary}"><span th:text="${f.key}">镜架名</span><span class="prod-tag is-brand" th:text="${f.value} + ' 副'">0 副</span></li>
+                            </ul>
+                        </div>
+                        <div th:unless="${lensSummary.isEmpty()}">
+                            <h6 class="prod-group-lbl">镜片</h6>
+                            <ul class="prod-mat-list">
+                                <li th:each="l : ${lensSummary}"><span th:text="${l.key}">镜片名</span><span class="prod-tag is-mint" th:text="${l.value} + ' 副'">0 副</span></li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
-<script>
-function toggleAll() {
-    var checked = document.getElementById('selectAll').checked;
-    document.querySelectorAll('.order-checkbox').forEach(cb => cb.checked = checked);
+<style>
+.prod-page { --prod-line: var(--ybg-line); }
+.prod-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.prod-head-actions { display: flex; gap: 8px; align-items: center; }
+.prod-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); transition: background .15s ease; }
+.prod-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.prod-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.prod-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.prod-link-btn:focus-visible, .prod-btn:focus-visible, .prod-actions .row-act:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.prod-muted { color: var(--ink-3); }
+.prod-strong { color: var(--ybg-ink); font-weight: 600; }
+.prod-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); }
+.prod-mono a { color: var(--brand-deep); text-decoration: none; }
+.prod-mono a:hover { text-decoration: underline; }
+.prod-slash { color: var(--ink-3); }
+.prod-code { display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 5px;
+    background: var(--brand-soft); color: var(--brand-deep); font-size: var(--fs-caption); font-weight: 700; }
+.prod-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.prod-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; }
+.prod-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; }
+.prod-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+.prod-tag.is-brand { background: var(--brand-soft); color: var(--brand-deep); }
+.prod-tag.is-mint { background: var(--mint); color: #fff; }
+
+/* 流水线 */
+.prod-flow-panel .pv2-panel-bd { padding: 16px 20px 14px; }
+.prod-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; list-style: none; padding: 0; margin: 0; }
+.prod-stage { position: relative; padding: 12px 16px 12px 18px; border-right: 1px solid var(--line); }
+.prod-stage:first-child { padding-left: 4px; }
+.prod-stage:last-child { border-right: 0; }
+.prod-stage::before { content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px;
+    border-top: 1.5px solid var(--line-strong); border-right: 1.5px solid var(--line-strong);
+    transform: translateY(-50%) rotate(45deg); background: var(--surface); z-index: 1; }
+.prod-stage:last-child::before { display: none; }
+.prod-stage-idx { display: block; font-size: var(--fs-caption); color: var(--ink-3); letter-spacing: .06em; }
+.prod-stage-lbl { display: block; margin-top: 2px; font-size: var(--fs-body-s); color: var(--ink-2); }
+.prod-stage-num { display: block; margin: 2px 0 8px; font-size: var(--fs-display); line-height: 1.1; color: var(--ybg-ink); }
+.prod-stage.is-amber .prod-stage-num { color: var(--amber); }
+.prod-stage.is-mint .prod-stage-num { color: var(--brand); }
+.prod-stage.is-brand .prod-stage-num { color: var(--brand-deep); }
+.prod-stage.is-blue .prod-stage-num { color: var(--blue); }
+.prod-stage.is-done .prod-stage-num { color: var(--ink-2); }
+.prod-stage-bar { display: block; height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.prod-stage-bar i { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.prod-stage.is-amber .prod-stage-bar i { background: var(--amber); }
+.prod-stage.is-mint .prod-stage-bar i { background: var(--mint); }
+.prod-stage.is-blue .prod-stage-bar i { background: var(--blue); }
+.prod-stage.is-done .prod-stage-bar i { background: var(--ink-3); }
+.prod-flow-note { margin: 12px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+
+/* 批量操作条 */
+.prod-batch-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.prod-batch-info { color: var(--ink-2); font-size: var(--fs-body-s); }
+.prod-batch-info strong { color: var(--brand-deep); }
+.prod-batch-acts { display: flex; gap: 8px; }
+.prod-btn { padding: 6px 12px; border-radius: var(--r-btn); font-size: var(--fs-body-s); font-weight: 600;
+    cursor: pointer; border: 1px solid transparent; transition: opacity .15s ease, background .15s ease; }
+.prod-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.prod-btn.is-primary:hover { background: var(--brand-deep); }
+.prod-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.prod-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.prod-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 执行队列表格 */
+.prod-table-wrap { overflow-x: auto; }
+.prod-table { min-width: 880px; }
+.prod-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.prod-table tbody td { padding: 12px; font-size: var(--fs-body); color: var(--ink-2); vertical-align: middle;
+    border-color: var(--line-soft); }
+.prod-table tbody tr:hover { background: var(--brand-softer); }
+.prod-table tbody tr.is-urgent { box-shadow: inset 3px 0 0 var(--danger); }
+.prod-col-check { width: 38px; }
+.prod-col-urgent { width: 64px; }
+.prod-col-act { width: 168px; }
+.prod-nowrap { white-space: nowrap; }
+.prod-ellipsis { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prod-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.prod-actions .row-act.is-ok { color: var(--brand-deep); border-color: var(--brand); background: var(--brand-soft); }
+.prod-actions .row-act.is-ok:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 右侧分布卡 */
+.prod-side-panel + .prod-side-panel { margin-top: 14px; }
+.prod-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.prod-store-list { list-style: none; padding: 0; margin: 0; }
+.prod-store-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.prod-store-row:last-child { border-bottom: 0; }
+.prod-store-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.prod-store-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.prod-store-num { font-size: var(--fs-body); color: var(--brand-deep); white-space: nowrap; }
+.prod-store-num small { color: var(--ink-3); font-size: var(--fs-caption); }
+.prod-store-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.prod-store-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--brand); transition: width .25s ease; }
+.prod-group-lbl { margin: 4px 0 8px; font-size: var(--fs-caption); color: var(--ink-3); font-weight: 700; }
+.prod-mat-list { list-style: none; padding: 0; margin: 0 0 12px; }
+.prod-mat-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body); color: var(--ink-2); }
+.prod-mat-list li:last-child { border-bottom: 0; }
+.prod-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.prod-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.prod-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.prod-empty span { font-size: var(--fs-body-s); }
+.prod-empty.is-sm { padding: 24px 12px; }
+.prod-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .prod-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+    .prod-stage { border-right: 0; padding-left: 4px; }
+    .prod-stage::before { display: none; }
+    .prod-side-panel + .prod-side-panel { margin-top: 14px; }
 }
-function batchStatus(status) {
-    var checked = document.querySelectorAll('.order-checkbox:checked');
-    if (checked.length === 0) { alert('请先选择订单'); return; }
-    if (!confirm('确定将选中的 ' + checked.length + ' 个订单状态更新为 ' + (status === 'PRODUCING' ? '生产中' : '已发货') + '？')) return;
+</style>
+<script>
+(function(){
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.order-checkbox'));
+  var selAll = document.getElementById('selectAll');
+  var selCount = document.getElementById('prodSelCount');
+  var btnProduce = document.getElementById('prodBatchProduce');
+  var btnShip = document.getElementById('prodBatchShip');
+  function syncSelection(){
+    var n = boxes.filter(function(b){return b.checked}).length;
+    if (selCount) selCount.textContent = n;
+    if (btnProduce) btnProduce.disabled = n === 0;
+    if (btnShip) btnShip.disabled = n === 0;
+    if (selAll) selAll.checked = boxes.length > 0 && n === boxes.length;
+    if (selAll) selAll.indeterminate = n > 0 && n < boxes.length;
+  }
+  window.toggleAll = function(){
+    var on = selAll && selAll.checked;
+    boxes.forEach(function(b){ b.checked = !!on; });
+    syncSelection();
+  };
+  window.syncSelection = syncSelection;
+  window.batchStatus = function(status){
+    var checked = boxes.filter(function(b){return b.checked});
+    if (!checked.length) return;
+    var label = status === 'PRODUCING' ? '生产中（投产）' : '已发货（跳过生产中）';
+    if (!confirm('确定将选中的 ' + checked.length + ' 个订单状态更新为 ' + label + '？')) return;
     document.getElementById('batchStatus').value = status;
     document.getElementById('batchForm').submit();
-}
+  };
+  // 门店待处理分布条：以最大待处理数为基准归一，避免硬编码比例
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.prod-store-row'));
+  var max = rows.reduce(function(m, r){ return Math.max(m, parseInt(r.getAttribute('data-pending') || '0', 10) || 0); }, 0);
+  rows.forEach(function(r){
+    var v = parseInt(r.getAttribute('data-pending') || '0', 10) || 0;
+    var fill = r.querySelector('.prod-store-fill');
+    if (fill) fill.style.width = (max > 0 ? (v * 100 / max) : 0) + '%';
+  });
+  syncSelection();
+})();
 </script>
 </body>
 </html>
