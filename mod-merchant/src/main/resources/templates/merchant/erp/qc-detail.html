@@ -1,0 +1,184 @@
+﻿<!DOCTYPE html>
+<!-- 列表页标准块改造跳过说明：本页为「质检详情」页（单条质检记录 + 同工单其它质检），
+     不是列表页，没有「全量列表 → 指标卡 → 筛选区 → 操作列」的语义，故跳过。 -->
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>质检详情</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 qcd-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">质检详情</h1>
+                <p class="pv2-sub" th:if="${qc != null}">
+                    <span class="qcd-mono" th:text="${qc.inspectionNo}">QC</span>
+                    <span class="qcd-tag" th:classappend="${qc.result == 'PASS' ? 'is-ok' : qc.result == 'REWORK' ? 'is-amber' : 'is-danger'}"
+                          th:text="${resultLabel}">合格</span>
+                    <span class="qcd-tag is-cat" th:text="${typeLabel}">成品检</span>
+                </p>
+                <p class="pv2-sub" th:unless="${qc != null}">质检详情</p>
+            </div>
+            <div class="qcd-head-actions">
+                <a class="qcd-link-btn is-ghost" th:href="@{/merchant/erp/qc}"><i class="fas fa-arrow-left me-1"></i>返回品质管控</a>
+                <a class="qcd-link-btn is-ghost" th:if="${qc != null}" th:href="@{/merchant/erp/work-orders/{id}(id=${qc.workOrderId})}">
+                    <i class="fas fa-clipboard-list me-1"></i>工单详情</a>
+                <a class="qcd-link-btn is-ghost" th:if="${qc != null}" th:href="@{/merchant/erp/trace(batchNo=${qc.materialBatchNo})}">
+                    <i class="fas fa-link me-1"></i>批次追溯</a>
+            </div>
+        </div>
+
+        <div th:if="${qc == null}" class="pv2-panel">
+            <div class="qcd-empty">
+                <i class="fas fa-clipboard-check d-block"></i>
+                <strong>质检记录不存在或不属于本厂</strong>
+                <span>请从品质管控列表重新进入。</span>
+                <div class="qcd-empty-acts"><a class="qcd-link-btn" th:href="@{/merchant/erp/qc}">返回品质管控</a></div>
+            </div>
+        </div>
+
+        <div th:if="${qc != null}">
+            <!-- 关键量 -->
+            <div class="qcd-kpis">
+                <div class="qcd-kpi"><span>检验数</span><strong th:text="${qc.totalQty}">0</strong></div>
+                <div class="qcd-kpi is-danger"><span>不良数</span><strong th:text="${qc.defectiveQty}">0</strong></div>
+                <div class="qcd-kpi is-amber"><span>不良率</span><strong th:text="${rate}">0%</strong></div>
+                <div class="qcd-kpi is-brand"><span>质检类型</span><strong class="is-sm" th:text="${typeLabel}">成品检</strong></div>
+                <div class="qcd-kpi" th:classappend="${qc.result == 'PASS' ? 'is-ok' : 'is-danger'}">
+                    <span>结论</span><strong class="is-sm" th:text="${resultLabel}">合格</strong></div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-xl-7">
+                    <section class="pv2-panel">
+                        <div class="card-header bg-white py-3 qcd-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-file-lines me-2"></i>质检记录明细</h6></div>
+                        <div class="pv2-panel-bd">
+                            <dl class="qcd-dl">
+                                <div><dt>质检单号</dt><dd class="qcd-mono" th:text="${qc.inspectionNo}">QC</dd></div>
+                                <div><dt>关联工单</dt><dd class="qcd-mono" th:text="${orderNo}">WO</dd></div>
+                                <div><dt>产品</dt><dd th:text="${productName}">产品</dd></div>
+                                <div><dt>质检类型</dt><dd th:text="${typeLabel}">成品检</dd></div>
+                                <div><dt>检验数</dt><dd th:text="${qc.totalQty} + ' 件'">0 件</dd></div>
+                                <div><dt>不良数</dt><dd th:text="${qc.defectiveQty} + ' 件'">0 件</dd></div>
+                                <div><dt>不良率</dt><dd th:text="${rate}">0%</dd></div>
+                                <div><dt>不良分类</dt><dd th:text="${defectLabel ?: '无'}">无</dd></div>
+                                <div><dt>检验员</dt><dd th:text="${qc.inspector ?: '-'}">-</dd></div>
+                                <div><dt>原料批次号</dt><dd class="qcd-mono" th:text="${qc.materialBatchNo ?: '-'}">-</dd></div>
+                                <div><dt>不良描述</dt><dd th:text="${qc.defectDescription ?: '-'}">-</dd></div>
+                                <div><dt>备注</dt><dd th:text="${qc.remark ?: '-'}">-</dd></div>
+                                <div><dt>质检时间</dt><dd th:text="${qc.inspectionDate != null ? #temporals.format(qc.inspectionDate, 'yyyy-MM-dd HH:mm') : '-'}">-</dd></div>
+                            </dl>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="col-xl-5">
+                    <section class="pv2-panel">
+                        <div class="card-header bg-white py-3 qcd-panel-hd">
+                            <div><h6 class="mb-0 fw-bold"><i class="fas fa-list-check me-2"></i>同工单质检记录</h6>
+                                <span class="qcd-muted small">首检 → 巡检 → 成品检 的完整链路</span></div>
+                            <span class="qcd-count" th:text="|${#lists.size(siblings)} 条|">0 条</span>
+                        </div>
+                        <div class="pv2-panel-bd is-flush">
+                            <div th:if="${#lists.isEmpty(siblings)}" class="qcd-empty is-sm">
+                                <i class="fas fa-inbox"></i><span>该工单暂无其它质检记录</span>
+                            </div>
+                            <table class="table qcd-table mb-0" th:unless="${#lists.isEmpty(siblings)}">
+                                <thead><tr><th>质检单号</th><th>类型</th><th>检验</th><th>不良</th><th>不良率</th><th>结论</th></tr></thead>
+                                <tbody>
+                                    <tr th:each="r : ${siblings}" th:classappend="${r.id == qc.id} ? 'is-current' : ''">
+                                        <td class="qcd-mono" th:text="${r.inspectionNo}">QC</td>
+                                        <td><span class="qcd-tag is-cat" th:text="${r.typeLabel}">成品检</span></td>
+                                        <td th:text="${r.totalQty}">0</td>
+                                        <td th:classappend="${r.defectiveQty > 0} ? 'qcd-danger' : ''" th:text="${r.defectiveQty}">0</td>
+                                        <td th:classappend="${r.defectiveQty > 0} ? 'qcd-danger' : ''" th:text="${r.rate}">0%</td>
+                                        <td><span class="qcd-tag" th:classappend="${r.resultLabel == '合格' ? 'is-ok' : r.resultLabel == '返工' ? 'is-amber' : 'is-danger'}"
+                                                  th:text="${r.resultLabel}">合格</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="pv2-panel qcd-side">
+                        <div class="card-header bg-white py-3 qcd-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-lightbulb me-2"></i>判定说明</h6></div>
+                        <div class="pv2-panel-bd">
+                            <ul class="qcd-tip-list">
+                                <li><i class="fas fa-percent"></i><span>不良率 = 不良件数 ÷ 检验件数；合格率 = 合格件数 ÷ 检验件数。</span></li>
+                                <li><i class="fas fa-arrow-trend-up"></i><span>保存质检单时，不良数会自动累加到工单不良数，工单看板同步体现。</span></li>
+                                <li><i class="fas fa-link"></i><span>填了「原料批次号」即可在批次追溯页串起物料流水与质检记录。</span></li>
+                                <li><i class="fas fa-circle-check"></i><span>不良数为 0 时结论自动记为「合格」，不良分类自动置空。</span></li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+<style>
+.qcd-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qcd-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qcd-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--surface); color: var(--brand-deep); text-decoration: none; font-size: var(--fs-body-s);
+    font-weight: 600; border: 1px solid var(--line-strong); }
+.qcd-link-btn:hover { background: var(--brand-soft); }
+.qcd-muted { color: var(--ink-3); }
+.qcd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); color: var(--brand-deep); }
+.qcd-danger { color: var(--danger); font-weight: 700; }
+.qcd-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qcd-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.qcd-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; }
+.qcd-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.qcd-tag.is-cat { background: var(--brand-soft); color: var(--brand-deep); }
+.qcd-tag.is-ok { background: var(--mint); color: #fff; }
+.qcd-tag.is-amber { background: var(--amber-soft); color: var(--amber); }
+.qcd-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+.qcd-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.qcd-kpi { padding: 14px 16px; border-radius: var(--r-btn); border: 1px solid var(--line); background: var(--surface); }
+.qcd-kpi span { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.qcd-kpi strong { display: block; margin-top: 4px; font-size: var(--fs-display); color: var(--ybg-ink); }
+.qcd-kpi strong.is-sm { font-size: var(--fs-h2); }
+.qcd-kpi.is-mint strong, .qcd-kpi.is-ok strong { color: var(--mint); }
+.qcd-kpi.is-brand strong { color: var(--brand-deep); }
+.qcd-kpi.is-amber strong { color: var(--amber); }
+.qcd-kpi.is-danger strong { color: var(--danger); }
+
+.qcd-dl { margin: 0; }
+.qcd-dl > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.qcd-dl > div:last-child { border-bottom: 0; }
+.qcd-dl dt { color: var(--ink-3); flex-shrink: 0; }
+.qcd-dl dd { margin: 0; color: var(--ybg-ink); text-align: right; word-break: break-word; }
+
+.qcd-table { min-width: 520px; }
+.qcd-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.qcd-table tbody td { padding: 10px 12px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.qcd-table tbody tr.is-current { background: var(--brand-softer); }
+.qcd-side { margin-top: 14px; }
+.qcd-tip-list { list-style: none; padding: 0; margin: 0; }
+.qcd-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
+    border-bottom: 1px solid var(--line-soft); }
+.qcd-tip-list li:last-child { border-bottom: 0; }
+.qcd-tip-list i { color: var(--brand); margin-top: 3px; }
+.qcd-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.qcd-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.qcd-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.qcd-empty span { font-size: var(--fs-body-s); }
+.qcd-empty-acts { margin-top: 16px; }
+.qcd-empty.is-sm { padding: 20px 12px; }
+.qcd-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .qcd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</body></html>

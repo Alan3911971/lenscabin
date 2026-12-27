@@ -20,6 +20,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -890,32 +891,230 @@ public class MerchantErpController {
     }
 
     // ===== 质检 =====
+    /** 质检类型：代码 → 中文名。 */
+    private static final Map<String, String> QC_TYPE_LABELS = new LinkedHashMap<>();
+    static {
+        QC_TYPE_LABELS.put("FIRST", "首检");
+        QC_TYPE_LABELS.put("PATROL", "巡检");
+        QC_TYPE_LABELS.put("FINAL", "成品检");
+    }
+
+    /** 不良分类：代码 → 中文名。 */
+    private static final Map<String, String> QC_DEFECT_LABELS = new LinkedHashMap<>();
+    static {
+        QC_DEFECT_LABELS.put("SCRATCH", "划痕");
+        QC_DEFECT_LABELS.put("PRISM", "光度偏差");
+        QC_DEFECT_LABELS.put("PLATING", "电镀瑕疵");
+        QC_DEFECT_LABELS.put("ASSEMBLY", "装配缺陷");
+        QC_DEFECT_LABELS.put("OTHER", "其它");
+    }
+
+    /** 质检结论：代码 → 中文名。 */
+    private static final Map<String, String> QC_RESULT_LABELS = new LinkedHashMap<>();
+    static {
+        QC_RESULT_LABELS.put("PASS", "合格");
+        QC_RESULT_LABELS.put("FAIL", "不合格");
+        QC_RESULT_LABELS.put("REWORK", "返工");
+    }
+
+    /**
+     * 品质管控看板：三阶段分布、不良分类 Pareto、检验员绩效、工单质量排名均按本厂全量统计，
+     * 不受下方筛选影响。
+     */
     @GetMapping("/qc")
-    public String qcList(Long workOrderId, Model model) {
+    public String qcList(Long workOrderId, String type, String result, String category, String q, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
         List<MerchantQualityInspection> all = erpService.getInspections(fId, null);
-        model.addAttribute("inspections", erpService.getInspections(fId, workOrderId));
-        model.addAttribute("orders", erpService.getWorkOrders(fId, null));
-        // 指标卡统计口径：全厂质检记录全量（不受工单筛选影响）
-        long passCount = all.stream().filter(q -> "PASS".equals(q.getResult())).count();
-        int totalQty = all.stream().mapToInt(MerchantQualityInspection::getTotalQty).sum();
-        int defectiveQty = all.stream().mapToInt(MerchantQualityInspection::getDefectiveQty).sum();
-        String defectRate = totalQty > 0 ? String.format("%.1f%%", defectiveQty * 100.0 / totalQty) : "0%";
+        List<MerchantWorkOrder> allOrders = erpService.getWorkOrders(fId, null);
+        Map<Long, MerchantWorkOrder> orderById = new LinkedHashMap<>();
+        for (MerchantWorkOrder o : allOrders) orderById.put(o.getId(), o);
+
+        // 全量口径指标
+        int totalQty = 0, defectiveQty = 0;
+        long passCount = 0, failCount = 0, reworkCount = 0;
+        Map<String, long[]> typeAgg = new LinkedHashMap<>();   // [检验数, 不良数]
+        Map<String, Integer> defectAgg = new LinkedHashMap<>();
+        Map<String, long[]> inspectorAgg = new LinkedHashMap<>(); // [检验数, 不良数, 次数]
+        for (MerchantQualityInspection qc : all) {
+            totalQty += qc.getTotalQty();
+            defectiveQty += qc.getDefectiveQty();
+            if ("PASS".equals(qc.getResult())) passCount++;
+            else if ("FAIL".equals(qc.getResult())) failCount++;
+            else if ("REWORK".equals(qc.getResult())) reworkCount++;
+            String t = nvl(qc.getInspectionType(), "FIRST");
+            long[] ta = typeAgg.computeIfAbsent(t, k -> new long[2]);
+            ta[0] += qc.getTotalQty(); ta[1] += qc.getDefectiveQty();
+            if (qc.getDefectiveQty() > 0 && qc.getDefectCategory() != null && !qc.getDefectCategory().isBlank()) {
+                defectAgg.merge(qc.getDefectCategory(), qc.getDefectiveQty(), Integer::sum);
+            }
+            if (qc.getInspector() != null && !qc.getInspector().isBlank()) {
+                long[] ia = inspectorAgg.computeIfAbsent(qc.getInspector(), k -> new long[3]);
+                ia[0] += qc.getTotalQty(); ia[1] += qc.getDefectiveQty(); ia[2]++;
+            }
+        }
+        // 合格率口径：合格件数 / 检验件数（此前误用「合格单数 ÷ 检验件数」，单位错配）
+        int goodQty = Math.max(0, totalQty - defectiveQty);
+        String passRate = totalQty > 0 ? String.format("%.1f%%", goodQty * 100.0 / totalQty) : "—";
+        String defectRate = totalQty > 0 ? String.format("%.2f%%", defectiveQty * 100.0 / totalQty) : "0%";
+
+        List<QcStage> stages = new ArrayList<>();
+        for (String[] def : new String[][]{{"FIRST", "首检"}, {"PATROL", "巡检"}, {"FINAL", "成品检"}}) {
+            long[] p = typeAgg.getOrDefault(def[0], new long[2]);
+            stages.add(new QcStage(def[0], def[1], (int) p[0], (int) p[1],
+                    p[0] > 0 ? String.format("%.1f%%", p[1] * 100.0 / p[0]) : "0%"));
+        }
+
+        List<QcDefect> defects = new ArrayList<>();
+        defectAgg.forEach((k, v) -> defects.add(new QcDefect(
+                QC_DEFECT_LABELS.getOrDefault(k, k), v)));
+        defects.sort((a, b) -> Integer.compare(b.qty, a.qty));
+        int maxDefect = defects.isEmpty() ? 0 : defects.get(0).getQty();
+
+        List<QcInspector> inspectors = new ArrayList<>();
+        inspectorAgg.forEach((k, v) -> inspectors.add(new QcInspector(k, (int) v[0], (int) v[1], (int) v[2],
+                v[0] > 0 ? String.format("%.1f%%", (v[0] - v[1]) * 100.0 / v[0]) : "—")));
+        inspectors.sort((a, b) -> Double.compare(b.rateValue(), a.rateValue()));
+
+        // 工单质量排名：按工单汇总不良
+        Map<Long, long[]> woAgg = new LinkedHashMap<>();
+        for (MerchantQualityInspection qc : all) {
+            long[] a = woAgg.computeIfAbsent(qc.getWorkOrderId(), k -> new long[2]);
+            a[0] += qc.getTotalQty(); a[1] += qc.getDefectiveQty();
+        }
+        List<QcOrderRank> orderRanks = new ArrayList<>();
+        for (Map.Entry<Long, long[]> entry : woAgg.entrySet()) {
+            Long woId = entry.getKey();
+            long[] v = entry.getValue();
+            MerchantWorkOrder o = orderById.get(woId);
+            orderRanks.add(new QcOrderRank(woId,
+                    o != null ? o.getWorkOrderNo() : ("#" + woId),
+                    o != null ? o.getProductName() : "工单已删除",
+                    (int) v[0], (int) v[1],
+                    v[0] > 0 ? String.format("%.1f%%", v[1] * 100.0 / v[0]) : "0%"));
+        }
+        orderRanks.sort((a, b) -> Double.compare(b.rateValue(), a.rateValue()));
+        if (orderRanks.size() > 8) orderRanks = new ArrayList<>(orderRanks.subList(0, 8));
+
+        // 记录行视图模型（工单号、中文标签都在服务端算好）
+        List<QcRow> rows = new ArrayList<>();
+        String kw = q == null ? "" : q.trim().toLowerCase();
+        for (MerchantQualityInspection qc : all) {
+            if (workOrderId != null && workOrderId > 0 && !workOrderId.equals(qc.getWorkOrderId())) continue;
+            if (type != null && !type.isBlank() && !type.equals(qc.getInspectionType())) continue;
+            if (result != null && !result.isBlank() && !result.equals(qc.getResult())) continue;
+            if (category != null && !category.isBlank() && !category.equals(qc.getDefectCategory())) continue;
+            MerchantWorkOrder o = orderById.get(qc.getWorkOrderId());
+            String orderNo = o != null ? o.getWorkOrderNo() : ("#" + qc.getWorkOrderId());
+            String productName = o != null ? nvl(o.getProductName()) : "工单已删除";
+            if (!kw.isEmpty()) {
+                String hay = String.join(" ", qc.getInspectionNo(), orderNo, productName,
+                        nvl(qc.getInspector()), nvl(qc.getDefectDescription()), nvl(qc.getMaterialBatchNo()));
+                if (!hay.toLowerCase().contains(kw)) continue;
+            }
+            rows.add(new QcRow(qc, orderNo, productName,
+                    QC_TYPE_LABELS.getOrDefault(nvl(qc.getInspectionType(), "FIRST"), nvl(qc.getInspectionType(), "首检")),
+                    QC_RESULT_LABELS.getOrDefault(nvl(qc.getResult(), "PASS"), nvl(qc.getResult(), "合格")),
+                    qc.getDefectCategory() == null || qc.getDefectCategory().isBlank() ? null
+                            : QC_DEFECT_LABELS.getOrDefault(qc.getDefectCategory(), qc.getDefectCategory())));
+        }
+
+        model.addAttribute("rows", rows);
+        model.addAttribute("inspections", rows);
+        model.addAttribute("orders", allOrders);
+        model.addAttribute("stages", stages);
+        model.addAttribute("defects", defects);
+        model.addAttribute("maxDefect", maxDefect);
+        model.addAttribute("inspectors", inspectors);
+        model.addAttribute("orderRanks", orderRanks);
+        model.addAttribute("typeLabels", QC_TYPE_LABELS);
+        model.addAttribute("defectLabels", QC_DEFECT_LABELS);
+        model.addAttribute("resultLabels", QC_RESULT_LABELS);
+        model.addAttribute("totalQty", totalQty);
+        model.addAttribute("defectiveQty", defectiveQty);
+        model.addAttribute("passRate", passRate);
+        model.addAttribute("defectRate", defectRate);
+        model.addAttribute("workOrderId", workOrderId);
+        model.addAttribute("type", type);
+        model.addAttribute("result", result);
+        model.addAttribute("category", category);
+        model.addAttribute("q", q);
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("质检总数", all.size()),
-                ListStats.stat("合格", passCount, "ok"),
-                ListStats.stat("不合格/返工", all.size() - passCount, "danger"),
-                ListStats.stat("平均不良率", defectRate, "warn")
+                ListStats.stat("质检单数", all.size()),
+                ListStats.stat("检验件数", totalQty + " 件", "accent"),
+                ListStats.stat("不良件数", defectiveQty + " 件", "danger"),
+                ListStats.stat("合格率", passRate, "ok"),
+                ListStats.stat("不良率", defectRate, "warn"),
+                ListStats.stat("待处理结论", failCount + reworkCount, "danger")
         ));
         model.addAttribute("pageTitle", "品质管控");
         return "erp/qc";
     }
 
+    /** 质检详情页：单条质检记录 + 同工单其它质检记录。 */
+    @GetMapping("/qc/{id}")
+    public String qcDetail(@PathVariable Long id, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        MerchantQualityInspection qc = erpService.getInspections(fId, null).stream()
+                .filter(x -> id.equals(x.getId())).findFirst().orElse(null);
+        model.addAttribute("qc", qc);
+        if (qc != null) {
+            MerchantWorkOrder o = erpService.getWorkOrders(fId, null).stream()
+                    .filter(w -> w.getId().equals(qc.getWorkOrderId())).findFirst().orElse(null);
+            model.addAttribute("order", o);
+            model.addAttribute("orderNo", o != null ? o.getWorkOrderNo() : ("#" + qc.getWorkOrderId()));
+            model.addAttribute("productName", o != null ? nvl(o.getProductName()) : "工单已删除");
+            model.addAttribute("typeLabel", QC_TYPE_LABELS.getOrDefault(nvl(qc.getInspectionType(), "FIRST"), nvl(qc.getInspectionType(), "首检")));
+            model.addAttribute("resultLabel", QC_RESULT_LABELS.getOrDefault(nvl(qc.getResult(), "PASS"), nvl(qc.getResult(), "合格")));
+            model.addAttribute("defectLabel", qc.getDefectCategory() == null || qc.getDefectCategory().isBlank() ? null
+                    : QC_DEFECT_LABELS.getOrDefault(qc.getDefectCategory(), qc.getDefectCategory()));
+            model.addAttribute("rate", qc.getTotalQty() > 0
+                    ? String.format("%.2f%%", qc.getDefectiveQty() * 100.0 / qc.getTotalQty()) : "0%");
+            List<QcRow> siblings = new ArrayList<>();
+            for (MerchantQualityInspection x : erpService.getInspections(fId, qc.getWorkOrderId())) {
+                MerchantWorkOrder oo = o;
+                siblings.add(new QcRow(x, oo != null ? oo.getWorkOrderNo() : ("#" + x.getWorkOrderId()),
+                        oo != null ? nvl(oo.getProductName()) : "工单已删除",
+                        QC_TYPE_LABELS.getOrDefault(nvl(x.getInspectionType(), "FIRST"), nvl(x.getInspectionType(), "首检")),
+                        QC_RESULT_LABELS.getOrDefault(nvl(x.getResult(), "PASS"), nvl(x.getResult(), "合格")),
+                        x.getDefectCategory() == null || x.getDefectCategory().isBlank() ? null
+                                : QC_DEFECT_LABELS.getOrDefault(x.getDefectCategory(), x.getDefectCategory())));
+            }
+            model.addAttribute("siblings", siblings);
+        }
+        model.addAttribute("pageTitle", "质检详情");
+        return "erp/qc-detail";
+    }
+
     @PostMapping("/qc/create")
     public String createQc(MerchantQualityInspection qc, RedirectAttributes ra) {
-        qc.setFactoryId(MerchantSessionUtils.currentFactoryId());
-        erpService.createInspection(qc);
-        ra.addFlashAttribute("success", "质检记录已保存");
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (qc.getWorkOrderId() == null || qc.getWorkOrderId() <= 0) {
+            ra.addFlashAttribute("error", "请选择关联工单");
+            return "redirect:/merchant/erp/qc";
+        }
+        MerchantWorkOrder wo = woRepo.findById(qc.getWorkOrderId()).orElse(null);
+        if (wo == null || !fId.equals(wo.getFactoryId())) {
+            ra.addFlashAttribute("error", "工单不存在或不属于本厂");
+            return "redirect:/merchant/erp/qc";
+        }
+        if (qc.getTotalQty() <= 0) {
+            ra.addFlashAttribute("error", "检验数必须大于 0");
+            return "redirect:/merchant/erp/qc";
+        }
+        if (qc.getDefectiveQty() < 0 || qc.getDefectiveQty() > qc.getTotalQty()) {
+            ra.addFlashAttribute("error", "不良数不能小于 0，也不能大于检验数");
+            return "redirect:/merchant/erp/qc";
+        }
+        qc.setFactoryId(fId);
+        // 结果与不良数联动：不良数为 0 记合格；有不良则按选择记不合格或返工
+        if (qc.getResult() == null || qc.getResult().isBlank()) {
+            qc.setResult(qc.getDefectiveQty() > 0 ? "FAIL" : "PASS");
+        }
+        if (qc.getDefectiveQty() == 0) qc.setDefectCategory(null);
+        MerchantQualityInspection saved = erpService.createInspection(qc);
+        ra.addFlashAttribute("success", saved != null
+                ? "质检单「" + saved.getInspectionNo() + "」已保存"
+                : "质检记录已保存");
         return "redirect:/merchant/erp/qc?workOrderId=" + qc.getWorkOrderId();
     }
 
@@ -1075,12 +1274,12 @@ public class MerchantErpController {
 
         // 质检：合格率与不良分类
         List<MerchantQualityInspection> qcs = erpService.getInspections(fId, null);
-        int qcTotal = 0, qcDefect = 0, qcPass = 0;
+        int qcTotal = 0, qcDefect = 0, qcPassCount = 0;
         Map<String, Integer> defectCat = new LinkedHashMap<>();
         for (MerchantQualityInspection q : qcs) {
             qcTotal += q.getTotalQty();
             qcDefect += q.getDefectiveQty();
-            if ("PASS".equals(q.getResult())) qcPass++;
+            if ("PASS".equals(q.getResult())) qcPassCount++;
             if (q.getDefectiveQty() > 0 && q.getDefectCategory() != null && !q.getDefectCategory().isBlank()) {
                 defectCat.merge(q.getDefectCategory(), q.getDefectiveQty(), Integer::sum);
             }
@@ -1142,8 +1341,10 @@ public class MerchantErpController {
         model.addAttribute("lowStock", lowStock);
         model.addAttribute("qcTotal", qcTotal);
         model.addAttribute("qcDefect", qcDefect);
-        model.addAttribute("qcPass", qcPass);
-        model.addAttribute("qcRate", qcTotal > 0 ? String.format("%.1f%%", qcPass * 100.0 / qcTotal) : "—");
+        model.addAttribute("qcPass", qcPassCount);
+        // 合格率口径：合格件数 / 检验件数（此前误用「合格单数 ÷ 检验件数」，单位错配）
+        model.addAttribute("qcRate", qcTotal > 0
+                ? String.format("%.1f%%", Math.max(0, qcTotal - qcDefect) * 100.0 / qcTotal) : "—");
         model.addAttribute("wageTotal", "¥" + wageTotal.setScale(2, RoundingMode.HALF_UP));
         model.addAttribute("monthWage", "¥" + monthWage.setScale(2, RoundingMode.HALF_UP));
         model.addAttribute("curMonth", curMonth);
@@ -1258,6 +1459,118 @@ public class MerchantErpController {
         public LocalDate getDate() { return date; }
         public int getQty() { return qty; }
         public String getLabel() { return date.format(DateTimeFormatter.ofPattern("MM-dd")); }
+    }
+
+    /** 质检三阶段（首检 / 巡检 / 成品检）。 */
+    public static class QcStage {
+        private final String code;
+        private final String label;
+        private final int inspected;
+        private final int defective;
+        private final String rate;
+        public QcStage(String code, String label, int inspected, int defective, String rate) {
+            this.code = code; this.label = label; this.inspected = inspected;
+            this.defective = defective; this.rate = rate;
+        }
+        public String getCode() { return code; }
+        public String getLabel() { return label; }
+        public int getInspected() { return inspected; }
+        public int getDefective() { return defective; }
+        public String getRate() { return rate; }
+    }
+
+    /** 不良分类统计。 */
+    public static class QcDefect {
+        private final String label;
+        private final int qty;
+        public QcDefect(String label, int qty) { this.label = label; this.qty = qty; }
+        public String getLabel() { return label; }
+        public int getQty() { return qty; }
+    }
+
+    /** 检验员绩效。 */
+    public static class QcInspector {
+        private final String name;
+        private final int inspected;
+        private final int defective;
+        private final int count;
+        private final String rate;
+        public QcInspector(String name, int inspected, int defective, int count, String rate) {
+            this.name = name; this.inspected = inspected; this.defective = defective;
+            this.count = count; this.rate = rate;
+        }
+        public String getName() { return name; }
+        public int getInspected() { return inspected; }
+        public int getDefective() { return defective; }
+        public int getCount() { return count; }
+        public String getRate() { return rate; }
+        /** 合格率数值（用于排序）。 */
+        public double rateValue() {
+            if (inspected <= 0) return 0d;
+            return (inspected - defective) * 100.0 / inspected;
+        }
+    }
+
+    /** 工单质量排名。 */
+    public static class QcOrderRank {
+        private final Long orderId;
+        private final String orderNo;
+        private final String productName;
+        private final int inspected;
+        private final int defective;
+        private final String rate;
+        public QcOrderRank(Long orderId, String orderNo, String productName,
+                           int inspected, int defective, String rate) {
+            this.orderId = orderId; this.orderNo = orderNo; this.productName = productName;
+            this.inspected = inspected; this.defective = defective; this.rate = rate;
+        }
+        public Long getOrderId() { return orderId; }
+        public String getOrderNo() { return orderNo; }
+        public String getProductName() { return productName; }
+        public int getInspected() { return inspected; }
+        public int getDefective() { return defective; }
+        public String getRate() { return rate; }
+        /** 不良率数值（用于排序，越高越靠前）。 */
+        public double rateValue() {
+            if (inspected <= 0) return 0d;
+            return defective * 100.0 / inspected;
+        }
+    }
+
+    /** 质检记录行：工单号与中文标签都在服务端算好。 */
+    public static class QcRow {
+        private final MerchantQualityInspection qc;
+        private final String orderNo;
+        private final String productName;
+        private final String typeLabel;
+        private final String resultLabel;
+        private final String defectLabel;
+        public QcRow(MerchantQualityInspection qc, String orderNo, String productName,
+                     String typeLabel, String resultLabel, String defectLabel) {
+            this.qc = qc; this.orderNo = orderNo; this.productName = productName;
+            this.typeLabel = typeLabel; this.resultLabel = resultLabel; this.defectLabel = defectLabel;
+        }
+        public MerchantQualityInspection getQc() { return qc; }
+        public String getOrderNo() { return orderNo; }
+        public String getProductName() { return productName; }
+        public String getTypeLabel() { return typeLabel; }
+        public String getResultLabel() { return resultLabel; }
+        public String getDefectLabel() { return defectLabel; }
+        public Long getId() { return qc.getId(); }
+        public String getInspectionNo() { return qc.getInspectionNo(); }
+        public int getTotalQty() { return qc.getTotalQty(); }
+        public int getDefectiveQty() { return qc.getDefectiveQty(); }
+        public String getInspector() { return qc.getInspector(); }
+        public String getMaterialBatchNo() { return qc.getMaterialBatchNo(); }
+        public String getDefectDescription() { return qc.getDefectDescription(); }
+        public String getRemark() { return qc.getRemark(); }
+        public LocalDateTime getInspectionDate() { return qc.getInspectionDate(); }
+        public LocalDateTime getCreatedAt() { return qc.getCreatedAt(); }
+        /** 不良率（带 % 号）。 */
+        public String getRate() {
+            int t = qc.getTotalQty();
+            return t > 0 ? String.format("%.2f%%", qc.getDefectiveQty() * 100.0 / t) : "0%";
+        }
     }
 
     // ===== 财务 =====

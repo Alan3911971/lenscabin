@@ -1,59 +1,399 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>品质管控</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>品质管控</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 qc-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">品质管控</h1>
+                <p class="pv2-sub">按首检 / 巡检 / 成品检三阶段看质量，按不良分类追根因，按检验员看绩效；指标恒按本厂全量统计。</p>
+            </div>
+            <div class="qc-head-actions">
+                <a class="qc-link-btn is-ghost" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
+                <a class="qc-link-btn is-ghost" th:href="@{/merchant/erp/trace}"><i class="fas fa-link me-1"></i>批次追溯</a>
+                <button type="button" class="qc-link-btn" onclick="qcToggleCreate()"><i class="fas fa-plus me-1"></i>新建质检</button>
+            </div>
+        </div>
+
+        <!-- 指标卡：口径为本厂全量质检记录，不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 新建质检：完整录入字段 -->
+        <section class="pv2-panel qc-create-panel" id="qcCreatePanel" style="display:none;" aria-label="新建质检">
+            <div class="card-header bg-white py-3 qc-panel-hd">
+                <div><h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-check me-2"></i>新建质检单</h6>
+                    <span class="qc-muted small">不良数会自动累加到工单不良数；不良数为 0 时不良分类自动置空</span></div>
+                <button type="button" class="qc-btn is-muted" onclick="qcToggleCreate()">收起</button>
+            </div>
+            <div class="pv2-panel-bd">
+                <form method="post" th:action="@{/merchant/erp/qc/create}" class="row g-2" id="qcCreateForm">
+                    <div class="col-md-3"><label class="qc-label">关联工单 <span class="qc-danger">*</span></label>
+                        <select name="workOrderId" class="qc-select w-100" required>
+                            <option value="">选择工单…</option>
+                            <option th:each="o : ${orders}" th:value="${o.id}"
+                                    th:text="${o.workOrderNo + ' - ' + (o.productName ?: '-')}">工单</option>
+                        </select></div>
+                    <div class="col-md-2"><label class="qc-label">质检类型</label>
+                        <select name="inspectionType" class="qc-select w-100">
+                            <option value="FIRST">首检</option>
+                            <option value="PATROL">巡检</option>
+                            <option value="FINAL" selected>成品检</option>
+                        </select></div>
+                    <div class="col-md-2"><label class="qc-label">检验数 <span class="qc-danger">*</span></label>
+                        <input type="number" name="totalQty" min="1" class="qc-input w-100" placeholder="0" required></div>
+                    <div class="col-md-2"><label class="qc-label">不良数</label>
+                        <input type="number" name="defectiveQty" min="0" class="qc-input w-100" placeholder="0" value="0"></div>
+                    <div class="col-md-3"><label class="qc-label">结论</label>
+                        <select name="result" class="qc-select w-100">
+                            <option value="PASS">合格</option>
+                            <option value="FAIL">不合格</option>
+                            <option value="REWORK">返工</option>
+                        </select></div>
+
+                    <div class="col-md-2"><label class="qc-label">不良分类</label>
+                        <select name="defectCategory" class="qc-select w-100" id="qcDefectCat">
+                            <option value="">无不良</option>
+                            <option value="SCRATCH">划痕</option>
+                            <option value="PRISM">光度偏差</option>
+                            <option value="PLATING">电镀瑕疵</option>
+                            <option value="ASSEMBLY">装配缺陷</option>
+                            <option value="OTHER">其它</option>
+                        </select></div>
+                    <div class="col-md-2"><label class="qc-label">检验员</label>
+                        <input name="inspector" class="qc-input w-100" placeholder="检验员姓名"></div>
+                    <div class="col-md-2"><label class="qc-label">原料批次号</label>
+                        <input name="materialBatchNo" class="qc-input w-100" placeholder="用于批次追溯"></div>
+                    <div class="col-md-3"><label class="qc-label">不良描述</label>
+                        <input name="defectDescription" class="qc-input w-100" placeholder="具体现象与位置"></div>
+                    <div class="col-md-3"><label class="qc-label">备注</label>
+                        <input name="remark" class="qc-input w-100" placeholder="处理方式等"></div>
+                    <div class="col-12 qc-form-foot">
+                        <button type="submit" class="qc-btn is-primary"><i class="fas fa-save me-1"></i>保存质检单</button>
+                        <span class="qc-muted small">不良数不得超过检验数；保存后工单不良数会自动累加。</span>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- 三阶段质量流水线 -->
+        <section class="pv2-panel qc-stage-panel" aria-label="质检三阶段">
+            <div class="card-header bg-white py-3 qc-panel-hd">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-stream me-2"></i>质检三阶段</h6>
+                <span class="qc-muted small">检验 <strong th:text="${totalQty}">0</strong> 件 · 不良 <strong th:text="${defectiveQty}">0</strong> 件 · 合格率 <strong th:text="${passRate}">—</strong></span>
+            </div>
+            <div class="pv2-panel-bd">
+                <ol class="qc-stage-flow">
+                    <li class="qc-stage" th:each="s, si : ${stages}"
+                        th:classappend="${' is-' + (si.index == 0 ? 'amber' : si.index == 1 ? 'brand' : 'mint')}">
+                        <span class="qc-stage-idx" th:text="|0${si.index + 1}|">01</span>
+                        <span class="qc-stage-lbl" th:text="${s.label}">首检</span>
+                        <strong class="qc-stage-num" th:text="${s.inspected}">0</strong>
+                        <span class="qc-stage-sub" th:text="|检验 ${s.inspected} 件|">检验 0 件</span>
+                        <span class="qc-stage-rate" th:text="|不良率 ${s.rate}|">不良率 0%</span>
+                    </li>
+                </ol>
+                <p class="qc-note small">口径：合格件数 ÷ 检验件数；不良率 = 不良件数 ÷ 检验件数。三阶段均按本厂全量质检记录统计。</p>
+            </div>
+        </section>
+
+        <div class="row g-3 qc-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel">
+                    <div class="card-header bg-white py-3 qc-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-list-check me-2"></i>质检记录</h6>
+                            <span class="qc-muted small">点「详情」看完整记录与同工单其它质检</span></div>
+                        <span class="qc-count" th:text="|${#lists.size(rows)} 条|">0 条</span>
+                    </div>
+
+                    <form class="qc-filters" method="get" th:action="@{/merchant/erp/qc}">
+                        <select name="workOrderId" class="qc-select" aria-label="按工单筛选">
+                            <option value="">全部工单</option>
+                            <option th:each="o : ${orders}" th:value="${o.id}" th:text="${o.workOrderNo}"
+                                    th:selected="${workOrderId != null and workOrderId == o.id}"></option>
+                        </select>
+                        <select name="type" class="qc-select" aria-label="按质检类型筛选">
+                            <option value="">全部类型</option>
+                            <option value="FIRST" th:selected="${type == 'FIRST'}">首检</option>
+                            <option value="PATROL" th:selected="${type == 'PATROL'}">巡检</option>
+                            <option value="FINAL" th:selected="${type == 'FINAL'}">成品检</option>
+                        </select>
+                        <select name="result" class="qc-select" aria-label="按结论筛选">
+                            <option value="">全部结论</option>
+                            <option value="PASS" th:selected="${result == 'PASS'}">合格</option>
+                            <option value="FAIL" th:selected="${result == 'FAIL'}">不合格</option>
+                            <option value="REWORK" th:selected="${result == 'REWORK'}">返工</option>
+                        </select>
+                        <select name="category" class="qc-select" aria-label="按不良分类筛选">
+                            <option value="">全部分类</option>
+                            <option value="SCRATCH" th:selected="${category == 'SCRATCH'}">划痕</option>
+                            <option value="PRISM" th:selected="${category == 'PRISM'}">光度偏差</option>
+                            <option value="PLATING" th:selected="${category == 'PLATING'}">电镀瑕疵</option>
+                            <option value="ASSEMBLY" th:selected="${category == 'ASSEMBLY'}">装配缺陷</option>
+                            <option value="OTHER" th:selected="${category == 'OTHER'}">其它</option>
+                        </select>
+                        <input type="text" name="q" class="qc-input" th:value="${q}" placeholder="质检单号 / 工单号 / 检验员 / 不良描述">
+                        <button type="submit" class="qc-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                        <a class="qc-btn is-muted" th:href="@{/merchant/erp/qc}">重置</a>
+                    </form>
+
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(rows)}" class="qc-empty">
+                            <i class="fas fa-clipboard-check d-block"></i>
+                            <strong>还没有质检记录</strong>
+                            <span>质检单挂在工单上：先建工单并报工，再回来登记首检 / 巡检 / 成品检，检验数与不良数会自动汇总。</span>
+                            <div class="qc-empty-acts">
+                                <button type="button" class="qc-link-btn" onclick="qcToggleCreate()"><i class="fas fa-plus me-1"></i>新建质检</button>
+                                <a class="qc-link-btn is-ghost" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>去工单管理</a>
+                            </div>
+                        </div>
+                        <div class="qc-table-wrap" th:unless="${#lists.isEmpty(rows)}">
+                            <table class="table qc-table mb-0">
+                                <thead>
+                                    <tr><th>质检单号</th><th>工单</th><th>类型</th><th>检验数</th><th>不良数</th><th>不良率</th><th>不良分类</th><th>结论</th><th>检验员</th><th>时间</th><th class="qc-col-act">操作</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="r : ${rows}" th:classappend="${r.resultLabel == '不合格' or r.resultLabel == '返工'} ? 'is-bad' : ''">
+                                        <td class="qc-mono" th:text="${r.inspectionNo}">QC</td>
+                                        <td>
+                                            <a class="qc-strong qc-mono" th:href="@{/merchant/erp/work-orders/{id}(id=${r.qc.workOrderId})}"
+                                               th:text="${r.orderNo}">WO</a>
+                                            <div class="qc-muted small" th:text="${r.productName}">产品</div>
+                                        </td>
+                                        <td><span class="qc-tag is-cat" th:text="${r.typeLabel}">成品检</span></td>
+                                        <td class="qc-nowrap" th:text="${r.totalQty}">0</td>
+                                        <td class="qc-nowrap" th:classappend="${r.defectiveQty > 0} ? 'qc-danger' : ''" th:text="${r.defectiveQty}">0</td>
+                                        <td class="qc-nowrap" th:classappend="${r.defectiveQty > 0} ? 'qc-danger' : 'qc-muted small'" th:text="${r.rate}">0%</td>
+                                        <td><span class="qc-tag is-danger" th:if="${r.defectLabel != null}" th:text="${r.defectLabel}">划痕</span>
+                                            <span class="qc-muted small" th:unless="${r.defectLabel != null}">—</span></td>
+                                        <td><span class="qc-tag" th:classappend="${r.resultLabel == '合格' ? 'is-ok' : r.resultLabel == '返工' ? 'is-amber' : 'is-danger'}"
+                                              th:text="${r.resultLabel}">合格</span></td>
+                                        <td class="qc-muted small" th:text="${r.inspector ?: '-'}">-</td>
+                                        <td class="qc-muted small qc-nowrap" th:text="${r.inspectionDate != null ? #temporals.format(r.inspectionDate, 'MM-dd HH:mm') : '-'}">时间</td>
+                                        <td>
+                                            <span class="row-actions qc-actions">
+                                                <a class="row-act is-ok" th:href="@{/merchant/erp/qc/{id}(id=${r.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel qc-side-panel">
+                    <div class="card-header bg-white py-3 qc-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-bug me-2"></i>不良分类</h6>
+                        <span class="qc-count is-danger" th:text="|${defectiveQty} 件|">0 件</span></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="qc-bar-list" th:if="${!#lists.isEmpty(defects)}">
+                            <li class="qc-bar-row" th:each="d : ${defects}">
+                                <div class="qc-bar-top"><span class="qc-bar-name" th:text="${d.label}">划痕</span>
+                                    <span class="qc-bar-num" th:text="|${d.qty} 件|">0 件</span></div>
+                                <span class="qc-bar-track"><i class="qc-bar-fill" th:style="|width:${maxDefect == 0 ? 0 : d.qty * 100 / maxDefect}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(defects)}" class="qc-empty is-sm"><i class="fas fa-circle-check"></i><span>暂无不良记录</span></div>
+                        <p class="qc-side-note small">按不良件数排序，条长以最多的分类为满刻度。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel qc-side-panel">
+                    <div class="card-header bg-white py-3 qc-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-user-check me-2"></i>检验员绩效</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="qc-insp-list" th:if="${!#lists.isEmpty(inspectors)}">
+                            <li th:each="p : ${inspectors}">
+                                <span class="qc-insp-name" th:text="${p.name}">检验员</span>
+                                <span class="qc-insp-bar"><i th:style="|width:${p.inspected > 0 ? (p.defective * 100 / p.inspected) : 0}%|"></i></span>
+                                <span class="qc-insp-num" th:text="|${p.rate}|">—</span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(inspectors)}" class="qc-empty is-sm"><i class="fas fa-user-check"></i><span>暂无检验员记录</span></div>
+                        <p class="qc-side-note small">数字为该检验员的合格率（合格件数 ÷ 检验件数），条形为不良占比。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel qc-side-panel">
+                    <div class="card-header bg-white py-3 qc-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-ranking-star me-2"></i>工单质量排名</h6>
+                        <span class="qc-muted">不良率最高</span></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="qc-rank-list" th:if="${!#lists.isEmpty(orderRanks)}">
+                            <li th:each="rk : ${orderRanks}">
+                                <a th:href="@{/merchant/erp/qc?workOrderId=${rk.orderId}}">
+                                    <span class="qc-strong qc-mono" th:text="${rk.orderNo}">WO</span>
+                                    <span class="qc-muted small qc-ellipsis" th:text="${rk.productName}">产品</span>
+                                    <span class="qc-rank-rate" th:text="${rk.rate}">0%</span>
+                                </a>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(orderRanks)}" class="qc-empty is-sm"><i class="fas fa-ranking-star"></i><span>暂无工单质量数据</span></div>
+                        <p class="qc-side-note small">按工单汇总不良率排序，最多 8 条；点条目可筛出该工单的质检记录。</p>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
 </div>
-
-<!-- 指标卡：口径为全厂质检记录全量，不受下方工单筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-<div class="pv2-panel pv2-filters">
-  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div><div class="pv2-panel-bd">
-<form class="row g-2" method="get">
-<div class="col-auto"><select name="workOrderId" class="form-select form-select-sm"><option value="">全部工单</option><option th:each="o : ${orders}" th:value="${o.id}" th:text="${o.workOrderNo}" th:selected="${workOrderId == o.id}"></option></select></div>
-<div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
-<button class="btn btn-sm btn-outline-success ms-2" onclick="document.getElementById('createForm').style.display='block'">+ 新建质检</button>
-</form></div></div>
-<div id="createForm" class="card border-0 shadow-sm mb-3 bg-light" style="display:none"><div class="card-body">
-<form method="post" th:action="@{/merchant/erp/qc/create}" class="row g-2">
-<div class="col-2"><select name="workOrderId" class="form-select form-select-sm" required><option value="">选择工单</option><option th:each="o : ${orders}" th:value="${o.id}" th:text="${o.workOrderNo}"></option></select></div>
-<div class="col-2"><select name="inspectionType" class="form-select form-select-sm"><option value="FIRST">首检</option><option value="PATROL">巡检</option><option value="FINAL">成品检</option></select></div>
-<div class="col-1"><input name="totalQty" class="form-control form-control-sm" placeholder="检验数" type="number"></div>
-<div class="col-1"><input name="defectiveQty" class="form-control form-control-sm" placeholder="不良数" type="number"></div>
-<div class="col-2"><select name="defectCategory" class="form-select form-select-sm"><option value="">不良分类</option><option value="SCRATCH">划痕</option><option value="PRISM">光度偏差</option><option value="PLATING">电镀瑕疵</option><option value="ASSEMBLY">装配缺陷</option></select></div>
-<div class="col-2"><select name="result" class="form-select form-select-sm"><option value="PASS">通过</option><option value="FAIL">不合格</option><option value="REWORK">返工</option></select></div>
-<div class="col-2"><button class="btn btn-sm btn-success w-100">保存</button></div>
-</form></div></div>
-<div class="pv2-panel">
-<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-check-circle me-2"></i>质检记录</h6></div>
-<div class="pv2-panel-bd is-flush">
-<div th:if="${#lists.isEmpty(inspections)}" class="text-center py-5 text-muted"><i class="fas fa-search fa-3x mb-3 d-block"></i><span>暂无质检记录</span></div>
-<table class="table table-hover mb-0" th:unless="${#lists.isEmpty(inspections)}">
-<thead class="table-light"><tr><th>质检单号</th><th>工单</th><th>类型</th><th>检验数</th><th>不良数</th><th>不良率</th><th>分类</th><th>结果</th><th>检验员</th><th style="width:96px">操作</th></tr></thead>
-<tbody>
-<tr th:each="q : ${inspections}">
-<td class="small" th:text="${q.inspectionNo}">QC</td>
-<td th:text="${q.workOrderId}">WO</td>
-<td th:text="${q.inspectionType}">FINAL</td><td th:text="${q.totalQty}">0</td>
-<td th:text="${q.defectiveQty}">0</td><td th:text="${q.defectiveRate}">0%</td>
-<td th:text="${q.defectCategory ?: '-'}">-</td>
-<td><span class="badge" th:classappend="${q.result == 'PASS' ? 'bg-success' : 'bg-danger'}" th:text="${q.result}">PASS</span></td>
-<td th:text="${q.inspector ?: '-'}">-</td>
-<td>
-  <span class="row-actions">
-    <span class="row-readonly" title="质检记录为只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-  </span>
-</td>
-</tr></tbody></table></div></div>
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.qc-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.qc-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qc-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); cursor: pointer; }
+.qc-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.qc-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.qc-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.qc-muted { color: var(--ink-3); }
+.qc-strong { color: var(--ybg-ink); font-weight: 600; }
+.qc-danger { color: var(--danger); font-weight: 700; }
+.qc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body-s); }
+.qc-strong.qc-mono { color: var(--brand-deep); text-decoration: none; }
+.qc-strong.qc-mono:hover { text-decoration: underline; }
+.qc-nowrap { white-space: nowrap; }
+.qc-ellipsis { display: inline-block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.qc-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qc-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.qc-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.qc-count.is-danger { background: var(--danger-soft); color: var(--danger); }
+.qc-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.qc-tag.is-cat { background: var(--brand-soft); color: var(--brand-deep); }
+.qc-tag.is-ok { background: var(--mint); color: #fff; }
+.qc-tag.is-amber { background: var(--amber-soft); color: var(--amber); }
+.qc-tag.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+/* 表单 */
+.qc-create-panel .pv2-panel-bd { padding: 16px 20px; }
+.qc-label { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: 4px; }
+.qc-select, .qc-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.qc-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent;
+    text-decoration: none; white-space: nowrap; }
+.qc-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.qc-btn.is-primary:hover { background: var(--brand-deep); }
+.qc-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.qc-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.qc-form-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+
+/* 三阶段 */
+.qc-stage-panel .pv2-panel-bd { padding: 16px 20px 14px; }
+.qc-stage-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
+.qc-stage { position: relative; padding: 12px 16px 12px 18px; border-right: 1px solid var(--line); }
+.qc-stage:first-child { padding-left: 4px; }
+.qc-stage:last-child { border-right: 0; }
+.qc-stage::before { content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px;
+    border-top: 1.5px solid var(--line-strong); border-right: 1.5px solid var(--line-strong);
+    transform: translateY(-50%) rotate(45deg); background: var(--surface); z-index: 1; }
+.qc-stage:last-child::before { display: none; }
+.qc-stage-idx { display: block; font-size: var(--fs-caption); color: var(--ink-3); letter-spacing: .06em; }
+.qc-stage-lbl { display: block; margin-top: 2px; font-size: var(--fs-body-s); color: var(--ink-2); }
+.qc-stage-num { display: block; margin: 2px 0 0; font-size: var(--fs-display); line-height: 1.1; color: var(--ybg-ink); }
+.qc-stage.is-amber .qc-stage-num { color: var(--amber); }
+.qc-stage.is-brand .qc-stage-num { color: var(--brand); }
+.qc-stage.is-mint .qc-stage-num { color: var(--mint); }
+.qc-stage-sub { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.qc-stage-rate { display: block; margin-top: 4px; font-size: var(--fs-caption); color: var(--danger); font-weight: 600; }
+.qc-note { margin: 12px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+
+/* 表格 */
+.qc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.qc-filters .qc-input { min-width: 220px; flex: 1 1 220px; }
+.qc-table-wrap { overflow-x: auto; }
+.qc-table { min-width: 980px; }
+.qc-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.qc-table tbody td { padding: 11px 12px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.qc-table tbody tr:hover { background: var(--brand-softer); }
+.qc-table tbody tr.is-bad { box-shadow: inset 3px 0 0 var(--danger); }
+.qc-col-act { width: 92px; }
+.qc-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.qc-actions .row-act.is-ok { color: var(--brand-deep); border-color: var(--brand); background: var(--brand-soft); }
+.qc-actions .row-act.is-ok:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 右侧 */
+.qc-side-panel + .qc-side-panel { margin-top: 14px; }
+.qc-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.qc-bar-list, .qc-insp-list, .qc-rank-list { list-style: none; padding: 0; margin: 0; }
+.qc-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.qc-bar-row:last-child { border-bottom: 0; }
+.qc-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.qc-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.qc-bar-num { font-size: var(--fs-body); color: var(--danger); font-weight: 700; white-space: nowrap; }
+.qc-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.qc-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--danger); }
+.qc-insp-list li { display: grid; grid-template-columns: 72px 1fr 52px; align-items: center; gap: 8px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-soft); }
+.qc-insp-list li:last-child { border-bottom: 0; }
+.qc-insp-name { font-size: var(--fs-body-s); color: var(--ybg-ink); font-weight: 600; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+.qc-insp-bar { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.qc-insp-bar i { display: block; height: 100%; background: var(--danger); border-radius: 999px; }
+.qc-insp-num { font-size: var(--fs-body-s); color: var(--mint); font-weight: 700; text-align: right; }
+.qc-rank-list li { border-bottom: 1px solid var(--line-soft); }
+.qc-rank-list li:last-child { border-bottom: 0; }
+.qc-rank-list a { display: flex; align-items: center; gap: 8px; padding: 9px 0; text-decoration: none; font-size: var(--fs-body-s); }
+.qc-rank-list a:hover .qc-strong { text-decoration: underline; }
+.qc-rank-rate { margin-left: auto; font-size: var(--fs-body-s); font-weight: 700; color: var(--danger); white-space: nowrap; }
+.qc-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+.qc-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.qc-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.qc-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.qc-empty span { font-size: var(--fs-body-s); }
+.qc-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.qc-empty.is-sm { padding: 20px 12px; }
+.qc-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 991.98px) {
+    .qc-stage-flow { grid-template-columns: 1fr; }
+    .qc-stage { border-right: 0; border-bottom: 1px solid var(--line); padding-left: 4px; }
+    .qc-stage:last-child { border-bottom: 0; }
+    .qc-stage::before { display: none; }
+}
+</style>
+<script>
+function qcToggleCreate() {
+    var p = document.getElementById('qcCreatePanel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+    if (p.style.display === 'block') p.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+(function () {
+    var def = document.getElementById('qcDefectCat');
+    var qty = document.querySelector('input[name="defectiveQty"]');
+    var res = document.querySelector('select[name="result"]');
+    if (!def || !qty) return;
+    function sync() {
+        var d = parseInt(qty.value, 10) || 0;
+        if (d <= 0) {
+            def.value = '';
+            def.disabled = true;
+            if (res) res.value = 'PASS';
+        } else {
+            def.disabled = false;
+            if (res && res.value === 'PASS') res.value = 'FAIL';
+        }
+    }
+    qty.addEventListener('input', sync);
+    sync();
+})();
+</script>
 </body></html>
