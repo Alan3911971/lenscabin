@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 12:35",
+  "updated_at": "2026-12-27 14:40",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4897,6 +4897,62 @@
         "[2026-12-27 12:28] 线上端到端：建 2 客户（库中 total_orders/total_amount 仍 0，坐实死字段）+ 3 销售单 → 甲 2 单 ¥6280.00、乙 1 单 ¥160.00、真实订单 3、交易总额 ¥6440.00（修复前恒为 0）→ 详情页甲只显 SO…002/003、乙只显 SO…004（无串档）→ 同名客户被拦 → ?settlement=现结 筛选正确 → /999999 安全空态。",
         "[2026-12-27 12:30] 清理时发现审核销售单会自动生成生产工单 + 6 道工序（reviewOrder → initProcesses），已连带删除；四张表恢复 0/0/0/0。",
         "[2026-12-27 12:35] 新增 MerchantCustomerBoardTest 5 项，含「详情页必须按客户名过滤订单」断言；记账四件套 + 发版记录 docs/发版记录_20261227_客户档案重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-WAGE-BOARD-1226",
+      "title": "计件工资重设计：打通工序单价与幂等计算 + 状态流转",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 14:40",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "计件工资",
+        "生产ERP",
+        "幂等修复",
+        "死字段修复",
+        "2026-12-27"
+      ],
+      "summary": "用户「记计工资要重新设计」。线上 lc_merchant_piece_wage 0 条、工序 unit_price>0 的 0 条；旧页 5 指标卡 + 月份筛选 + 7 列表格 + 「只读」占位。查出三处真缺陷：① 工序 unit_price 初始化为 0 且全项目 setUnitPrice 零写入点，报工表单只有数量/工人，而 calculateMonthlyWages 的跳过条件 p.getUnitPrice()==null 因值恒为 ZERO 永不触发 ⇒ 工资恒为 0 元；② 旧计算先重置该月记录为 DRAFT 再逐条 NEW 追加，旧记录从不删除 ⇒ 重复点「自动计算」记录数与总额翻倍且把已发放打回草稿；③ month.equals(...) 为 null 时 NPE，页面 yyyy-MM 与库里 yyyyMM 两套口径。落地：报工表单加 unitPrice 输入框 + reportProcess 四参重载写回工序；calculateMonthlyWages 改为按 (工人||工序) 聚合 upsert，CONFIRMED/PAID 不被覆盖；normalizeMonth 统一月份；wages(month,worker,status) 聚合 WageGroup 分组台账、状态泳道金额、WageWorker 排行 Top8、WageBucket 工序分布；新增 POST /wages/status 单向流转（校验归属、已发放不可退回）；模板整页重做为状态泳道 + 三维筛选 + <details> 可展开工序明细 + 右侧排行/分布/口径说明 + 单价缺失空态引导。二次部署修掉线上验收抓到的「已已确认」flash 文案瑕疵并加断言锁死。",
+      "next_step": "线上六张表恢复 0 条，页面显示真实空态；真实报工时记得填计件单价，之后复验整条计价链路（本轮已用临时工单+工序端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 13:48] 首轮门禁全通过 tests=664 / bad=0 / new=0（WARN×2 授权窗口外+高峰），本地 jar af68d877…。",
+        "[2026-12-27 14:09] DEPLOY_TS=20261227-140946 部署；线上端到端：建工单 6 工序（unit_price 全 0.00，坐实死字段）→ 报工带单价（120×1.50 / 80×2.00 / 50×3.00）→ 自动计算 3 条 ¥490.00（修复前恒 0）→ 连算三次仍 3 条 ¥490.00（旧实现第二次即 6 条 ¥980.00）→ 确认/发放/已发放不可退回 → status 与 worker 筛选正确 → 负数与非数字单价被拦 → month=not-a-month 返回 200 不 NPE。",
+        "[2026-12-27 14:15] 验收抓到 flash 文案「已已确认」（\"」已\" + label），修为完整 label 并加 assertFalse 断言；重跑门禁 tests=664 / bad=0 / new=0。",
+        "[2026-12-27 14:34] DEPLOY_TS=20261227-143412；merchant 4dd62040c270ef2e280738a38693ee8eef0cbcbeed9c5a13f8d8aaeeef183da2（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-140946；复验提示为「张师傅 · 抛光」已确认、三态泳道 ¥150/¥160/¥180。",
+        "[2026-12-27 14:38] 新增 MerchantWageBoardTest 5 项（含重复计算不翻倍断言、normalizeMonth 真实静态调用验 month 空值不 NPE、真实 Thymeleaf 渲染有数据/空库两场景）；清理 3 条工资 + 6 工序 + 1 工单，六张表回 0/0/0/0/0/0；记账四件套 + 发版记录 docs/发版记录_20261227_计件工资重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-WAGE-BOARD-1226",
+      "title": "计件工资重设计：打通工序单价与幂等计算 + 状态流转",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 14:40",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "计件工资",
+        "生产ERP",
+        "幂等修复",
+        "死字段修复",
+        "2026-12-27"
+      ],
+      "summary": "用户「记计工资要重新设计」。线上 lc_merchant_piece_wage 0 条、工序 unit_price>0 的 0 条；旧页 5 指标卡 + 月份筛选 + 7 列表格 + 「只读」占位。查出三处真缺陷：① 工序 unit_price 初始化为 0 且全项目 setUnitPrice 零写入点，报工表单只有数量/工人，而 calculateMonthlyWages 的跳过条件 p.getUnitPrice()==null 因值恒为 ZERO 永不触发 ⇒ 工资恒为 0 元；② 旧计算先重置该月记录为 DRAFT 再逐条 NEW 追加，旧记录从不删除 ⇒ 重复点「自动计算」记录数与总额翻倍且把已发放打回草稿；③ month.equals(...) 为 null 时 NPE，页面 yyyy-MM 与库里 yyyyMM 两套口径。落地：报工表单加 unitPrice 输入框 + reportProcess 四参重载写回工序；calculateMonthlyWages 改为按 (工人||工序) 聚合 upsert，CONFIRMED/PAID 不被覆盖；normalizeMonth 统一月份；wages(month,worker,status) 聚合 WageGroup 分组台账、状态泳道金额、WageWorker 排行 Top8、WageBucket 工序分布；新增 POST /wages/status 单向流转（校验归属、已发放不可退回）；模板整页重做为状态泳道 + 三维筛选 + <details> 可展开工序明细 + 右侧排行/分布/口径说明 + 单价缺失空态引导。二次部署修掉线上验收抓到的「已已确认」flash 文案瑕疵并加断言锁死。",
+      "next_step": "线上六张表恢复 0 条，页面显示真实空态；真实报工时记得填计件单价，之后复验整条计价链路（本轮已用临时工单+工序端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 13:48] 首轮门禁全通过 tests=664 / bad=0 / new=0（WARN×2 授权窗口外+高峰），本地 jar af68d877…。",
+        "[2026-12-27 14:09] DEPLOY_TS=20261227-140946 部署；线上端到端：建工单 6 工序（unit_price 全 0.00，坐实死字段）→ 报工带单价（120×1.50 / 80×2.00 / 50×3.00）→ 自动计算 3 条 ¥490.00（修复前恒 0）→ 连算三次仍 3 条 ¥490.00（旧实现第二次即 6 条 ¥980.00）→ 确认/发放/已发放不可退回 → status 与 worker 筛选正确 → 负数与非数字单价被拦 → month=not-a-month 返回 200 不 NPE。",
+        "[2026-12-27 14:15] 验收抓到 flash 文案「已已确认」（\"」已\" + label），修为完整 label 并加 assertFalse 断言；重跑门禁 tests=664 / bad=0 / new=0。",
+        "[2026-12-27 14:34] DEPLOY_TS=20261227-143412；merchant 4dd62040c270ef2e280738a38693ee8eef0cbcbeed9c5a13f8d8aaeeef183da2（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-140946；复验提示为「张师傅 · 抛光」已确认、三态泳道 ¥150/¥160/¥180。",
+        "[2026-12-27 14:38] 新增 MerchantWageBoardTest 5 项（含重复计算不翻倍断言、normalizeMonth 真实静态调用验 month 空值不 NPE、真实 Thymeleaf 渲染有数据/空库两场景）；清理 3 条工资 + 6 工序 + 1 工单，六张表回 0/0/0/0/0/0；记账四件套 + 发版记录 docs/发版记录_20261227_计件工资重设计.md 落地。"
       ]
     }
   ]

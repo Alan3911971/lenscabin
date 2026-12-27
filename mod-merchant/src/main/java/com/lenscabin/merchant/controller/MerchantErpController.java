@@ -880,10 +880,26 @@ public class MerchantErpController {
     }
 
     @PostMapping("/work-orders/process/report")
-    public String reportProcess(Long processId, int qty, String worker, RedirectAttributes ra) {
-        MerchantWorkOrderProcess p = erpService.reportProcess(processId, qty, worker);
+    public String reportProcess(Long processId, int qty, String worker,
+                                @RequestParam(required = false) String unitPrice,
+                                RedirectAttributes ra) {
+        BigDecimal price = null;
+        if (unitPrice != null && !unitPrice.isBlank()) {
+            try {
+                price = new BigDecimal(unitPrice.trim());
+                if (price.compareTo(BigDecimal.ZERO) < 0) {
+                    ra.addFlashAttribute("error", "计件单价不能为负数");
+                    return "redirect:/merchant/erp/work-orders";
+                }
+            } catch (NumberFormatException ex) {
+                ra.addFlashAttribute("error", "计件单价请填数字，比如 1.5");
+                return "redirect:/merchant/erp/work-orders";
+            }
+        }
+        MerchantWorkOrderProcess p = erpService.reportProcess(processId, qty, worker, price);
         if (p != null) {
-            ra.addFlashAttribute("success", "工序报工成功");
+            ra.addFlashAttribute("success", "工序报工成功"
+                    + (price != null ? "，计件单价 ¥" + price.setScale(2, RoundingMode.HALF_UP).toPlainString() : ""));
             return "redirect:/merchant/erp/work-orders/" + p.getWorkOrderId();
         }
         ra.addFlashAttribute("error", "报工失败");
@@ -1119,12 +1135,95 @@ public class MerchantErpController {
     }
 
     // ===== 计件工资 =====
+    /**
+     * 计件工资台账：按工人汇总、按工序拆行，指标恒按本厂全量统计。
+     * 月份支持 yyyyMM 与 yyyy-MM，空则默认当前月。
+     */
     @GetMapping("/wages")
-    public String wages(String month, Model model) {
+    public String wages(String month, String worker, String status, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
+        String m = MerchantErpService.normalizeMonth(month);
+        if (m == null) m = MerchantErpService.normalizeMonth(null);
         List<MerchantPieceRateWage> all = erpService.getWages(fId, null);
-        model.addAttribute("wages", erpService.getWages(fId, month));
-        // 指标卡统计口径：全厂全部计件工资记录（不受月份筛选影响）
+        List<MerchantPieceRateWage> scoped = erpService.getWages(fId, m);
+
+        // 按工人汇总
+        Map<String, List<MerchantPieceRateWage>> byWorker = new LinkedHashMap<>();
+        Map<String, BigDecimal> amountByWorker = new LinkedHashMap<>();
+        Map<String, long[]> qtyByWorker = new LinkedHashMap<>();
+        for (MerchantPieceRateWage w : scoped) {
+            String name = nvl(w.getWorkerName(), "未署名");
+            byWorker.computeIfAbsent(name, k -> new ArrayList<>()).add(w);
+            amountByWorker.merge(name, w.getTotalWage() != null ? w.getTotalWage() : BigDecimal.ZERO, BigDecimal::add);
+            qtyByWorker.computeIfAbsent(name, k -> new long[1])[0] += w.getTotalQty();
+        }
+        // 工序维度分布
+        Map<String, BigDecimal> byProcess = new LinkedHashMap<>();
+        for (MerchantPieceRateWage w : scoped) {
+            String pn = w.getProcessName() != null && !w.getProcessName().isBlank() ? w.getProcessName() : "未指定工序";
+            byProcess.merge(pn, w.getTotalWage() != null ? w.getTotalWage() : BigDecimal.ZERO, BigDecimal::add);
+        }
+        BigDecimal maxProcessAmount = byProcess.values().stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        List<WageBucket> processBuckets = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> e : byProcess.entrySet()) {
+            int pct = maxProcessAmount.compareTo(BigDecimal.ZERO) > 0
+                    ? e.getValue().multiply(BigDecimal.valueOf(100))
+                            .divide(maxProcessAmount, 0, RoundingMode.HALF_UP).intValue()
+                    : 0;
+            processBuckets.add(new WageBucket(e.getKey(), e.getValue(), pct));
+        }
+        processBuckets.sort((a, b) -> b.amount.compareTo(a.amount));
+
+        // 工人排行
+        List<WageWorker> workerRanks = new ArrayList<>();
+        for (Map.Entry<String, List<MerchantPieceRateWage>> e : byWorker.entrySet()) {
+            String name = e.getKey();
+            BigDecimal amt = amountByWorker.getOrDefault(name, BigDecimal.ZERO);
+            long qty = qtyByWorker.getOrDefault(name, new long[1])[0];
+            workerRanks.add(new WageWorker(name, amt, (int) qty, e.getValue().size(),
+                    qty > 0 ? amt.divide(BigDecimal.valueOf(qty), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO));
+        }
+        workerRanks.sort((a, b) -> b.amount.compareTo(a.amount));
+        if (workerRanks.size() > 8) workerRanks = new ArrayList<>(workerRanks.subList(0, 8));
+
+        // 筛选后的行
+        String kw = worker == null ? "" : worker.trim();
+        List<WageRow> rows = new ArrayList<>();
+        for (MerchantPieceRateWage w : scoped) {
+            if (!kw.isEmpty() && !nvl(w.getWorkerName()).contains(kw)) continue;
+            if (status != null && !status.isBlank() && !status.equals(w.getStatus())) continue;
+            rows.add(new WageRow(w,
+                    "DRAFT".equals(w.getStatus()) ? "待确认"
+                            : "CONFIRMED".equals(w.getStatus()) ? "已确认" : "已发放",
+                    "PAID".equals(w.getStatus()) ? "ok"
+                            : "CONFIRMED".equals(w.getStatus()) ? "brand" : "warn"));
+        }
+
+        // 按工人分组的计件台账（筛选后），展开可见工序明细
+        List<WageGroup> groups = new ArrayList<>();
+        for (Map.Entry<String, List<MerchantPieceRateWage>> e : byWorker.entrySet()) {
+            List<WageRow> gr = new ArrayList<>();
+            for (MerchantPieceRateWage w : e.getValue()) {
+                for (WageRow r : rows) {
+                    if (r.getId() != null && r.getId().equals(w.getId())) { gr.add(r); break; }
+                }
+            }
+            if (gr.isEmpty()) continue;
+            BigDecimal amt = gr.stream().map(WageRow::getTotalWage)
+                    .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+            int qty = gr.stream().mapToInt(WageRow::getTotalQty).sum();
+            groups.add(new WageGroup(e.getKey(), amt, qty, gr));
+        }
+        groups.sort((a, b) -> b.getAmount().compareTo(a.getAmount()));
+
+        // 本月状态泳道：待确认 → 已确认 → 已发放
+        long monthDraftCount = scoped.stream().filter(w -> "DRAFT".equals(w.getStatus())).count();
+        long monthConfirmedCount = scoped.stream().filter(w -> "CONFIRMED".equals(w.getStatus())).count();
+        long monthPaidCount = scoped.stream().filter(w -> "PAID".equals(w.getStatus())).count();
+        BigDecimal draftAmt = sumWageByStatus(scoped, "DRAFT");
+        BigDecimal confirmedAmt = sumWageByStatus(scoped, "CONFIRMED");
+        BigDecimal paidAmt = sumWageByStatus(scoped, "PAID");
+
         long draftCount = all.stream().filter(w -> "DRAFT".equals(w.getStatus())).count();
         long confirmedCount = all.stream().filter(w -> "CONFIRMED".equals(w.getStatus())).count();
         long paidCount = all.stream().filter(w -> "PAID".equals(w.getStatus())).count();
@@ -1132,22 +1231,107 @@ public class MerchantErpController {
                 .filter(w -> w.getTotalWage() != null)
                 .map(MerchantPieceRateWage::getTotalWage)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal monthWage = scoped.stream()
+                .filter(w -> w.getTotalWage() != null)
+                .map(MerchantPieceRateWage::getTotalWage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int monthQty = scoped.stream().mapToInt(MerchantPieceRateWage::getTotalQty).sum();
+
+        model.addAttribute("rows", rows);
+        model.addAttribute("wages", rows);
+        model.addAttribute("groups", groups);
+        model.addAttribute("draftAmt", "¥" + draftAmt.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("confirmedAmt", "¥" + confirmedAmt.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("paidAmt", "¥" + paidAmt.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("monthDraftCount", monthDraftCount);
+        model.addAttribute("monthConfirmedCount", monthConfirmedCount);
+        model.addAttribute("monthPaidCount", monthPaidCount);
+        model.addAttribute("workerRanks", workerRanks);
+        model.addAttribute("processBuckets", processBuckets);
+        model.addAttribute("maxProcessAmount", maxProcessAmount);
+        model.addAttribute("month", m);
+        model.addAttribute("monthInput", m.substring(0, 4) + "-" + m.substring(4, 6));
+        model.addAttribute("monthLabel", formatMonth(m));
+        model.addAttribute("worker", worker);
+        model.addAttribute("status", status);
+        model.addAttribute("monthWage", "¥" + monthWage.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("monthQty", monthQty);
+        model.addAttribute("workerCount", byWorker.size());
         model.addAttribute("stats", ListStats.of(
                 ListStats.stat("工资记录总数", all.size()),
                 ListStats.stat("待确认", draftCount, "warn"),
                 ListStats.stat("已确认", confirmedCount, "accent"),
                 ListStats.stat("已发放", paidCount, "ok"),
-                ListStats.stat("工资总额", "¥" + totalWage, "accent")
+                ListStats.stat("工资总额", "¥" + totalWage.setScale(2, RoundingMode.HALF_UP), "accent")
         ));
         model.addAttribute("pageTitle", "计件工资");
         return "erp/wages";
     }
 
+    private static BigDecimal sumWageByStatus(List<MerchantPieceRateWage> list, String status) {
+        return list.stream().filter(w -> status.equals(w.getStatus()))
+                .map(MerchantPieceRateWage::getTotalWage)
+                .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** yyyyMM → yyyy年MM月。 */
+    private static String formatMonth(String m) {
+        if (m == null || m.length() != 6) return "—";
+        return m.substring(0, 4) + "年" + m.substring(4, 6) + "月";
+    }
+
+    /**
+     * 自动计算当月计件工资。同一 (工人,工序) 组合是原地更新而非追加，
+     * 重复点击不会让工资翻倍。
+     */
     @PostMapping("/wages/calculate")
     public String calcWages(String month, RedirectAttributes ra) {
-        var wages = erpService.calculateMonthlyWages(MerchantSessionUtils.currentFactoryId(), month);
-        ra.addFlashAttribute("success", "已计算 " + month + " 月工资, 共 " + wages.size() + " 条");
-        return "redirect:/merchant/erp/wages?month=" + month;
+        String m = MerchantErpService.normalizeMonth(month);
+        if (m == null) {
+            ra.addFlashAttribute("error", "月份格式不对，请使用 yyyy-MM");
+            return "redirect:/merchant/erp/wages";
+        }
+        var wages = erpService.calculateMonthlyWages(MerchantSessionUtils.currentFactoryId(), m);
+        BigDecimal sum = wages.stream()
+                .filter(w -> w.getTotalWage() != null)
+                .map(MerchantPieceRateWage::getTotalWage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        ra.addFlashAttribute("success", wages.isEmpty()
+                ? formatMonth(m) + " 没有可计件的已完工序（需先报工并设置计件单价）"
+                : formatMonth(m) + " 已计算 " + wages.size() + " 条计件记录，合计 ¥"
+                        + sum.setScale(2, RoundingMode.HALF_UP) + "（重复计算不会重复累加）");
+        return "redirect:/merchant/erp/wages?month=" + m;
+    }
+
+    /** 工资状态流转：待确认 → 已确认 → 已发放。 */
+    @PostMapping("/wages/status")
+    public String wageStatus(Long id, String target, RedirectAttributes ra) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (id == null || target == null || target.isBlank()) {
+            ra.addFlashAttribute("error", "缺少工资记录或目标状态");
+            return "redirect:/merchant/erp/wages";
+        }
+        if (!("DRAFT".equals(target) || "CONFIRMED".equals(target) || "PAID".equals(target))) {
+            ra.addFlashAttribute("error", "非法状态：" + target);
+            return "redirect:/merchant/erp/wages";
+        }
+        MerchantPieceRateWage w = erpService.getWages(fId, null).stream()
+                .filter(x -> id.equals(x.getId())).findFirst().orElse(null);
+        if (w == null) {
+            ra.addFlashAttribute("error", "工资记录不存在或不属于本厂");
+            return "redirect:/merchant/erp/wages";
+        }
+        // 状态只能向前推进，不能从已发放退回
+        if ("PAID".equals(w.getStatus()) && !"PAID".equals(target)) {
+            ra.addFlashAttribute("error", "已发放的工资不能退回");
+            return "redirect:/merchant/erp/wages";
+        }
+        w.setStatus(target);
+        erpService.saveWage(w);
+        String label = "CONFIRMED".equals(target) ? "已确认" : "PAID".equals(target) ? "已发放" : "退回待确认";
+        ra.addFlashAttribute("success", "「" + nvl(w.getWorkerName(), "未署名") + " · "
+                + nvl(w.getProcessName(), "未指定工序") + "」" + label);
+        return "redirect:/merchant/erp/wages?month=" + (w.getMonth() == null ? "" : w.getMonth());
     }
 
     // ===== 客户详情 =====
@@ -1614,6 +1798,73 @@ public class MerchantErpController {
         public String getPhone() { return customer.getPhone(); }
         public String getAddress() { return customer.getAddress(); }
         public String getRemark() { return customer.getRemark(); }
+    }
+
+    /** 计件工资行：状态中文标签服务端算好。 */
+    public static class WageRow {
+        private final MerchantPieceRateWage wage;
+        private final String statusLabel;
+        private final String statusTone;
+        public WageRow(MerchantPieceRateWage wage, String statusLabel, String statusTone) {
+            this.wage = wage; this.statusLabel = statusLabel; this.statusTone = statusTone;
+        }
+        public MerchantPieceRateWage getWage() { return wage; }
+        public String getStatusLabel() { return statusLabel; }
+        public String getStatusTone() { return statusTone; }
+        public Long getId() { return wage.getId(); }
+        public String getWorkerName() { return wage.getWorkerName(); }
+        public String getProcessName() { return wage.getProcessName(); }
+        public String getProcessType() { return wage.getProcessType(); }
+        public int getTotalQty() { return wage.getTotalQty(); }
+        public BigDecimal getUnitPrice() { return wage.getUnitPrice(); }
+        public BigDecimal getTotalWage() { return wage.getTotalWage(); }
+        public String getMonth() { return wage.getMonth(); }
+        public String getRemark() { return wage.getRemark(); }
+    }
+
+    /** 工人维度汇总。 */
+    public static class WageWorker {
+        private final String name;
+        private final BigDecimal amount;
+        private final int qty;
+        private final int lines;
+        private final BigDecimal avg;
+        public WageWorker(String name, BigDecimal amount, int qty, int lines, BigDecimal avg) {
+            this.name = name; this.amount = amount; this.qty = qty; this.lines = lines; this.avg = avg;
+        }
+        public String getName() { return name; }
+        public BigDecimal getAmount() { return amount; }
+        public int getQty() { return qty; }
+        public int getLines() { return lines; }
+        public BigDecimal getAvg() { return avg; }
+    }
+
+    /** 按工人分组的计件台账，展开后是工序明细行。 */
+    public static class WageGroup {
+        private final String name;
+        private final BigDecimal amount;
+        private final int qty;
+        private final List<WageRow> rows;
+        public WageGroup(String name, BigDecimal amount, int qty, List<WageRow> rows) {
+            this.name = name; this.amount = amount; this.qty = qty; this.rows = rows;
+        }
+        public String getName() { return name; }
+        public BigDecimal getAmount() { return amount; }
+        public int getQty() { return qty; }
+        public List<WageRow> getRows() { return rows; }
+    }
+
+    /** 工序维度金额分布。 */
+    public static class WageBucket {
+        private final String name;
+        private final BigDecimal amount;
+        private final int percent;
+        public WageBucket(String name, BigDecimal amount, int percent) {
+            this.name = name; this.amount = amount; this.percent = percent;
+        }
+        public String getName() { return name; }
+        public BigDecimal getAmount() { return amount; }
+        public int getPercent() { return percent; }
     }
 
     /** 客户维度分组计数（账期 / 订单状态分布）。 */

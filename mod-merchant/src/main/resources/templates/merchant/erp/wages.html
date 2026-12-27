@@ -1,55 +1,322 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>计件工资</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>计件工资</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
-</div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 wg-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">计件工资</h1>
+                <p class="pv2-sub">按工人汇总、按工序拆行；金额来自工序报工的合格数与计件单价，确认后发放，重复计算不会重复累加。</p>
+            </div>
+            <div class="wg-head-actions">
+                <a class="wg-link-btn is-ghost" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单报工</a>
+                <form method="post" th:action="@{/merchant/erp/wages/calculate}" class="wg-inline-form">
+                    <input type="hidden" name="month" th:value="${month}">
+                    <button type="submit" class="wg-link-btn"><i class="fas fa-calculator me-1"></i>自动计算</button>
+                </form>
+            </div>
+        </div>
 
-<!-- 指标卡：口径为全厂全部计件工资记录，不受下方月份筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+        <!-- 指标卡：口径为本厂全量计件工资记录，不受下方月份/工人/状态筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
-<div class="pv2-panel pv2-filters">
-  <div class="pv2-panel-hd">
-    <span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span>
-  </div>
-  <div class="pv2-panel-bd">
-<form class="row g-2" method="get"><div class="col-auto">
-<input name="month" type="month" class="form-control form-control-sm" th:value="${month ?: #temporals.format(#temporals.createNow(), 'yyyy-MM')}"></div>
-<div class="col-auto"><button class="btn btn-sm btn-primary">查询</button></div>
-<div class="col-auto">
-<form method="post" th:action="@{/merchant/erp/wages/calculate}" class="d-inline">
-<input type="hidden" name="month" th:value="${month}">
-<button class="btn btn-sm btn-success"><i class="fas fa-calculator me-1"></i>自动计算</button>
-</form></div>
-</form>
-  </div>
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 状态流转泳道：本月范围内 待确认 → 已确认 → 已发放 -->
+        <section class="pv2-panel wg-lane-panel">
+            <div class="card-header bg-white py-3 wg-panel-hd">
+                <div><h6 class="mb-0 fw-bold"><i class="fas fa-route me-2"></i>工资状态流转</h6>
+                    <span class="wg-muted small" th:text="|${monthLabel} 本月口径，指标卡为全厂全量|">本月口径</span></div>
+                <span class="wg-count" th:text="|${#lists.size(rows)} 条计件记录|">0 条计件记录</span>
+            </div>
+            <div class="pv2-panel-bd">
+                <div class="wg-lanes">
+                    <div class="wg-lane is-draft">
+                        <div class="wg-lane-top"><span class="wg-lane-name"><i class="fas fa-pen me-1"></i>待确认</span>
+                            <span class="wg-lane-cnt" th:text="|${monthDraftCount} 条|">0 条</span></div>
+                        <strong class="wg-lane-amt" th:text="${draftAmt}">¥0.00</strong>
+                        <span class="wg-lane-foot">自动计算生成，可在台账里确认</span>
+                    </div>
+                    <div class="wg-lane-arrow"><i class="fas fa-chevron-right"></i></div>
+                    <div class="wg-lane is-confirmed">
+                        <div class="wg-lane-top"><span class="wg-lane-name"><i class="fas fa-check me-1"></i>已确认</span>
+                            <span class="wg-lane-cnt" th:text="|${monthConfirmedCount} 条|">0 条</span></div>
+                        <strong class="wg-lane-amt" th:text="${confirmedAmt}">¥0.00</strong>
+                        <span class="wg-lane-foot">金额核定，等待发放</span>
+                    </div>
+                    <div class="wg-lane-arrow"><i class="fas fa-chevron-right"></i></div>
+                    <div class="wg-lane is-paid">
+                        <div class="wg-lane-top"><span class="wg-lane-name"><i class="fas fa-hand-holding-dollar me-1"></i>已发放</span>
+                            <span class="wg-lane-cnt" th:text="|${monthPaidCount} 条|">0 条</span></div>
+                        <strong class="wg-lane-amt" th:text="${paidAmt}">¥0.00</strong>
+                        <span class="wg-lane-foot">已结清，不可退回</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 月份 / 工人 / 状态三维筛选 -->
+        <section class="pv2-panel wg-filter-panel">
+            <form class="wg-filters" method="get" th:action="@{/merchant/erp/wages}">
+                <label class="wg-label" for="wgMonth">月份</label>
+                <input id="wgMonth" name="month" type="month" class="wg-input" th:value="${monthInput}">
+                <select name="status" class="wg-select" aria-label="按状态筛选">
+                    <option value="">全部状态</option>
+                    <option value="DRAFT" th:selected="${status == 'DRAFT'}">待确认</option>
+                    <option value="CONFIRMED" th:selected="${status == 'CONFIRMED'}">已确认</option>
+                    <option value="PAID" th:selected="${status == 'PAID'}">已发放</option>
+                </select>
+                <input type="text" name="worker" class="wg-input" th:value="${worker}" placeholder="工人姓名关键词">
+                <button type="submit" class="wg-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                <a class="wg-btn is-muted" th:href="@{/merchant/erp/wages}">重置</a>
+            </form>
+        </section>
+
+        <div class="row g-3 wg-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel">
+                    <div class="card-header bg-white py-3 wg-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-money-bill-wave me-2"></i>计件台账</h6>
+                            <span class="wg-muted small">按工人汇总（按金额降序），展开看每道工序的合格数、单价与状态流转</span></div>
+                        <span class="wg-count" th:text="|${#lists.size(groups)} 位工人|">0 位工人</span>
+                    </div>
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(groups)}" class="wg-empty">
+                            <i class="fas fa-coins d-block"></i>
+                            <strong th:text="${(worker != null and !worker.isEmpty()) or (status != null and !status.isEmpty()) ? '没有匹配的计件记录' : (monthLabel + ' 还没有计件工资')}">还没有计件工资</strong>
+                            <span>计件工资不会凭空产生：先在工单详情里报工并填写「计件单价」，再点右上角「自动计算」，本月的合格数与单价就会归集到这里。</span>
+                            <div class="wg-empty-acts">
+                                <a class="wg-link-btn" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>去工单报工</a>
+                                <form method="post" th:action="@{/merchant/erp/wages/calculate}" class="wg-inline-form">
+                                    <input type="hidden" name="month" th:value="${month}">
+                                    <button type="submit" class="wg-link-btn is-ghost"><i class="fas fa-calculator me-1"></i>自动计算</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <details class="wg-group" th:each="g : ${groups}" open>
+                            <summary class="wg-group-hd">
+                                <span class="wg-group-caret"><i class="fas fa-chevron-right"></i></span>
+                                <span class="wg-group-name" th:text="${g.name}">工人</span>
+                                <span class="wg-group-meta" th:text="|${#lists.size(g.rows)} 道工序 · 合格 ${g.qty} 件|">0 道工序</span>
+                                <span class="wg-group-amt" th:text="|¥${g.amount}|">¥0.00</span>
+                            </summary>
+                            <div class="wg-table-wrap">
+                                <table class="table wg-table mb-0">
+                                    <thead><tr><th>工序</th><th>合格数</th><th>计件单价</th><th>金额</th><th>状态</th><th class="wg-col-act">操作</th></tr></thead>
+                                    <tbody>
+                                        <tr th:each="r : ${g.rows}">
+                                            <td>
+                                                <span class="wg-strong" th:text="${r.processName ?: '未指定工序'}">工序</span>
+                                                <div class="wg-muted small" th:if="${r.processType != null and !r.processType.isEmpty()}" th:text="${r.processType}">工序码</div>
+                                            </td>
+                                            <td class="wg-nowrap" th:text="${r.totalQty}">0</td>
+                                            <td class="wg-muted wg-nowrap" th:text="|¥${r.unitPrice}|">¥0.00</td>
+                                            <td class="wg-nowrap wg-strong" th:text="|¥${r.totalWage}|">¥0.00</td>
+                                            <td><span class="wg-tag" th:classappend="${' is-' + r.statusTone}" th:text="${r.statusLabel}">待确认</span></td>
+                                            <td>
+                                                <form th:if="${r.statusLabel == '待确认'}" method="post" th:action="@{/merchant/erp/wages/status}" class="wg-inline-form">
+                                                    <input type="hidden" name="id" th:value="${r.id}">
+                                                    <input type="hidden" name="target" value="CONFIRMED">
+                                                    <button type="submit" class="wg-btn is-sm is-primary"><i class="fas fa-check me-1"></i>确认</button>
+                                                </form>
+                                                <form th:if="${r.statusLabel == '已确认'}" method="post" th:action="@{/merchant/erp/wages/status}" class="wg-inline-form">
+                                                    <input type="hidden" name="id" th:value="${r.id}">
+                                                    <input type="hidden" name="target" value="PAID">
+                                                    <button type="submit" class="wg-btn is-sm is-ok"><i class="fas fa-hand-holding-dollar me-1"></i>发放</button>
+                                                </form>
+                                                <span th:if="${r.statusLabel == '已发放'}" class="wg-muted small">已结清</span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel wg-side-panel">
+                    <div class="card-header bg-white py-3 wg-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-crown me-2"></i>工人计件排行</h6>
+                        <span class="wg-muted">按本月金额</span></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="wg-rank-list" th:if="${!#lists.isEmpty(workerRanks)}">
+                            <li th:each="rk, ri : ${workerRanks}">
+                                <span class="wg-rank-idx" th:text="|${ri.index + 1}|">1</span>
+                                <span class="wg-rank-name" th:text="${rk.name}">工人</span>
+                                <span class="wg-rank-num" th:text="|¥${rk.amount}|">¥0</span>
+                                <span class="wg-rank-sub" th:text="|${rk.qty} 件 · 均价 ¥${rk.avg}|">0 件</span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(workerRanks)}" class="wg-empty is-sm"><i class="fas fa-crown"></i><span>暂无计件数据</span></div>
+                        <p class="wg-side-note">最多 8 位；均价 = 该工人本月金额 ÷ 合格数。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel wg-side-panel">
+                    <div class="card-header bg-white py-3 wg-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-chart-bar me-2"></i>工序金额分布</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="wg-bar-list" th:if="${!#lists.isEmpty(processBuckets)}">
+                            <li class="wg-bar-row" th:each="b : ${processBuckets}">
+                                <div class="wg-bar-top"><span class="wg-bar-name" th:text="${b.name}">工序</span>
+                                    <span class="wg-bar-num" th:text="|¥${b.amount}|">¥0</span></div>
+                                <span class="wg-bar-track"><i class="wg-bar-fill" th:style="|width:${b.percent}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(processBuckets)}" class="wg-empty is-sm"><i class="fas fa-chart-bar"></i><span>暂无工序金额</span></div>
+                        <p class="wg-side-note">条长以本月金额最高的工序为满刻度。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel wg-side-panel">
+                    <div class="card-header bg-white py-3 wg-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-circle-info me-2"></i>口径说明</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="wg-tip-list">
+                            <li><i class="fas fa-calculator"></i><span>金额 = 工序报工的合格数 × 计件单价；单价在工单详情报工表单里填写，不填则不计件。</span></li>
+                            <li><i class="fas fa-layer-group"></i><span>同一 (工人, 工序) 组合按月聚合；重复点「自动计算」是原地更新，不会翻倍。</span></li>
+                            <li><i class="fas fa-shield-alt"></i><span>已确认 / 已发放的记录不会被自动计算打回草稿；已发放不可退回。</span></li>
+                            <li><i class="fas fa-calendar-alt"></i><span>月份按工序完工时间归集，支持 yyyyMM 与 yyyy-MM 两种写法。</span></li>
+                        </ul>
+                        <dl class="wg-mini-dl">
+                            <div><dt>本月工资</dt><dd th:text="${monthWage}">¥0.00</dd></div>
+                            <div><dt>本月合格数</dt><dd th:text="${monthQty}">0</dd></div>
+                            <div><dt>计件工人</dt><dd th:text="|${workerCount} 位|">0 位</dd></div>
+                            <div><dt>统计月份</dt><dd th:text="${monthLabel}">—</dd></div>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
 </div>
-<div class="pv2-panel">
-<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-money-bill me-2"></i>计件工资</h6></div>
-<div class="pv2-panel-bd is-flush">
-<div th:if="${#lists.isEmpty(wages)}" class="text-center py-5 text-muted"><i class="fas fa-inbox fa-3x mb-3 d-block"></i><span>暂无数据，点击「自动计算」生成</span></div>
-<table class="table table-hover mb-0" th:unless="${#lists.isEmpty(wages)}">
-<thead class="table-light"><tr><th>工人</th><th>工序</th><th>完工数</th><th>单价</th><th>总额</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
-<tbody>
-<tr th:each="w : ${wages}">
-<td th:text="${w.workerName}">工人</td><td th:text="${w.processName}">工序</td>
-<td th:text="${w.totalQty}">0</td><td th:text="|¥${w.unitPrice}|">0</td>
-<td class="fw-bold" th:text="|¥${w.totalWage}|">0</td>
-<td><span class="badge" th:classappend="${w.status == 'DRAFT' ? 'bg-warning' : w.status == 'CONFIRMED' ? 'bg-info' : 'bg-success'}" th:text="${w.status}">DRAFT</span></td>
-<td>
-  <span class="row-actions">
-    <span class="row-readonly" title="工资记录为只读，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-  </span>
-</td>
-</tr></tbody></table></div></div>
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.wg-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.wg-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wg-inline-form { display: inline-flex; margin: 0; }
+.wg-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); cursor: pointer; }
+.wg-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.wg-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.wg-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.wg-muted { color: var(--ink-3); }
+.wg-strong { color: var(--ybg-ink); font-weight: 600; }
+.wg-nowrap { white-space: nowrap; }
+.wg-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wg-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.wg-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.wg-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.wg-tag.is-warn { background: var(--amber-soft); color: var(--amber); }
+.wg-tag.is-brand { background: var(--brand-soft); color: var(--brand-deep); }
+.wg-tag.is-ok { background: var(--mint); color: #fff; }
+
+.wg-lane-panel .pv2-panel-bd { padding: 14px 20px 18px; }
+.wg-lanes { display: flex; align-items: stretch; gap: 10px; }
+.wg-lane { flex: 1 1 0; min-width: 0; padding: 12px 14px; border-radius: var(--r-card);
+    background: var(--surface-2); border: 1px solid var(--line); }
+.wg-lane.is-draft { border-left: 3px solid var(--amber); }
+.wg-lane.is-confirmed { border-left: 3px solid var(--brand); }
+.wg-lane.is-paid { border-left: 3px solid var(--mint); }
+.wg-lane-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.wg-lane-name { font-size: var(--fs-body); font-weight: 700; color: var(--ybg-ink); }
+.wg-lane-cnt { font-size: var(--fs-caption); color: var(--ink-3); white-space: nowrap; }
+.wg-lane-amt { display: block; margin: 8px 0 4px; font-size: var(--fs-h2); color: var(--ybg-ink); letter-spacing: -0.02em; }
+.wg-lane-foot { font-size: var(--fs-caption); color: var(--ink-3); }
+.wg-lane-arrow { display: flex; align-items: center; color: var(--ink-3); font-size: 12px; }
+
+.wg-filter-panel .pv2-panel-bd { padding: 12px 20px; }
+.wg-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wg-label { font-size: var(--fs-caption); color: var(--ink-3); margin: 0; }
+.wg-select, .wg-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.wg-filters .wg-input[name='worker'] { min-width: 190px; flex: 1 1 190px; }
+.wg-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent;
+    text-decoration: none; white-space: nowrap; }
+.wg-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.wg-btn.is-primary:hover { background: var(--brand-deep); }
+.wg-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.wg-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.wg-btn.is-sm { padding: 4px 9px; font-size: var(--fs-caption); }
+.wg-btn.is-ok { background: var(--mint); color: #fff; border-color: var(--mint); }
+.wg-btn.is-ok:hover { filter: brightness(0.94); }
+
+.wg-group { border-bottom: 1px solid var(--line); }
+.wg-group:last-child { border-bottom: 0; }
+.wg-group-hd { display: flex; align-items: center; gap: 10px; padding: 12px 20px; cursor: pointer;
+    list-style: none; background: var(--surface-2); font-size: var(--fs-body-s); }
+.wg-group-hd::-webkit-details-marker { display: none; }
+.wg-group[open] .wg-group-caret i { transform: rotate(90deg); }
+.wg-group-caret { color: var(--ink-3); font-size: 11px; width: 14px; display: inline-flex; transition: transform 150ms ease; }
+.wg-group-name { font-weight: 700; color: var(--ybg-ink); font-size: var(--fs-body); }
+.wg-group-meta { color: var(--ink-3); font-size: var(--fs-caption); }
+.wg-group-amt { margin-left: auto; font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
+.wg-table-wrap { overflow-x: auto; }
+.wg-table { min-width: 620px; }
+.wg-table thead th { background: var(--surface); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 9px 14px; }
+.wg-table tbody td { padding: 10px 14px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.wg-table tbody tr:hover { background: var(--brand-softer); }
+.wg-col-act { width: 96px; }
+
+.wg-side-panel + .wg-side-panel { margin-top: 14px; }
+.wg-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.wg-bar-list, .wg-rank-list, .wg-tip-list { list-style: none; padding: 0; margin: 0; }
+.wg-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.wg-bar-row:last-child { border-bottom: 0; }
+.wg-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.wg-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.wg-bar-num { font-size: var(--fs-body-s); color: var(--brand-deep); font-weight: 700; white-space: nowrap; }
+.wg-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.wg-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.wg-rank-list li { display: flex; align-items: center; gap: 9px; padding: 9px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); flex-wrap: wrap; }
+.wg-rank-list li:last-child { border-bottom: 0; }
+.wg-rank-idx { width: 20px; height: 20px; border-radius: 5px; background: var(--surface-3); color: var(--ink-2);
+    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.wg-rank-list li:first-child .wg-rank-idx { background: var(--brand); color: #fff; }
+.wg-rank-name { color: var(--ybg-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-rank-num { margin-left: auto; font-size: var(--fs-body-s); font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
+.wg-rank-sub { flex-basis: 100%; padding-left: 29px; font-size: var(--fs-caption); color: var(--ink-3); }
+.wg-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
+    border-bottom: 1px solid var(--line-soft); }
+.wg-tip-list li:last-child { border-bottom: 0; }
+.wg-tip-list i { color: var(--brand); margin-top: 3px; }
+.wg-mini-dl { margin: 12px 0 0; }
+.wg-mini-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.wg-mini-dl > div:last-child { border-bottom: 0; }
+.wg-mini-dl dt { color: var(--ink-3); }
+.wg-mini-dl dd { margin: 0; color: var(--ybg-ink); font-weight: 600; }
+.wg-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+.wg-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.wg-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.wg-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.wg-empty span { font-size: var(--fs-body-s); }
+.wg-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.wg-empty.is-sm { padding: 20px 12px; }
+.wg-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+@media (max-width: 767px) {
+    .wg-lanes { flex-direction: column; }
+    .wg-lane-arrow { transform: rotate(90deg); align-self: center; }
+}
+</style>
 </body></html>

@@ -199,11 +199,23 @@ public class MerchantErpService {
 
     @Transactional
     public MerchantWorkOrderProcess reportProcess(Long processId, int qty, String worker) {
+        return reportProcess(processId, qty, worker, null);
+    }
+
+    /**
+     * 工序报工。unitPrice 非空时一并写入工序计件单价 —— 单价此前无任何设置入口，
+     * 导致计件工资永远算成 0 元。
+     */
+    @Transactional
+    public MerchantWorkOrderProcess reportProcess(Long processId, int qty, String worker, BigDecimal unitPrice) {
         MerchantWorkOrderProcess p = processRepo.findById(processId).orElse(null);
         if (p == null) return null;
         p.setReportedQty(p.getReportedQty() + qty);
         p.setApprovedQty(p.getApprovedQty() + qty);
         p.setAssignedWorker(worker);
+        if (unitPrice != null && unitPrice.compareTo(BigDecimal.ZERO) >= 0) {
+            p.setUnitPrice(unitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+        }
         p.setStatus("COMPLETED");
         p.setCompletedAt(LocalDateTime.now());
         processRepo.save(p);
@@ -252,8 +264,20 @@ public class MerchantErpService {
 
     // ==================== 计件工资 ====================
 
+    /**
+     * 计算某月计件工资。
+     *
+     * <p>按 (工人, 工序) 维度做 upsert：同一组合已存在则原地更新数量与金额，不存在才新建。
+     * 旧实现是「把该月旧记录全部置 DRAFT，再逐条 NEW 并 save」，旧记录从不删除 ——
+     * 重复点一次「自动计算」工资总额就翻一倍。</p>
+     *
+     * <p>month 支持 yyyyMM 与 yyyy-MM 两种写法，空则取当前月。</p>
+     */
     @Transactional
     public List<MerchantPieceRateWage> calculateMonthlyWages(Long factoryId, String month) {
+        String m = normalizeMonth(month);
+        if (m == null) return List.of();
+
         // 从当月已完成的工序汇总
         List<MerchantWorkOrderProcess> completed = processRepo.findAll().stream()
                 .filter(p -> "COMPLETED".equals(p.getStatus()))
@@ -262,33 +286,89 @@ public class MerchantErpService {
                     return wo != null && wo.getFactoryId().equals(factoryId);
                 })
                 .filter(p -> p.getCompletedAt() != null
-                        && month.equals(p.getCompletedAt().format(DateTimeFormatter.ofPattern("yyyyMM"))))
+                        && m.equals(p.getCompletedAt().format(DateTimeFormatter.ofPattern("yyyyMM"))))
                 .collect(Collectors.toList());
 
-        wageRepo.findByFactoryIdAndMonthOrderByWorkerNameAsc(factoryId, month)
-                .forEach(w -> { w.setStatus("DRAFT"); wageRepo.save(w); });
+        // (工人||工序) → 该组合的合格数、加权单价与记录条数
+        Map<String, long[]> qtyAgg = new LinkedHashMap<>();
+        Map<String, BigDecimal> priceAgg = new LinkedHashMap<>();
+        Map<String, Integer> cntAgg = new LinkedHashMap<>();
+        Map<String, String> typeAgg = new LinkedHashMap<>();
+        Map<String, String> nameAgg = new LinkedHashMap<>();
+        for (MerchantWorkOrderProcess p : completed) {
+            if (p.getAssignedWorker() == null || p.getAssignedWorker().isBlank()) continue;
+            if (p.getUnitPrice() == null) continue;   // 没设单价的不计
+            String key = p.getAssignedWorker() + "||" + nvl(p.getProcessType());
+            qtyAgg.computeIfAbsent(key, k -> new long[1])[0] += p.getApprovedQty();
+            priceAgg.merge(key, p.getUnitPrice(), BigDecimal::add);
+            cntAgg.merge(key, 1, Integer::sum);
+            typeAgg.putIfAbsent(key, nvl(p.getProcessType()));
+            nameAgg.putIfAbsent(key, nvl(p.getProcessName()));
+        }
+
+        // 已有记录按 (工人||工序) 建索引，用于原地更新（重复计算不再翻倍）
+        Map<String, MerchantPieceRateWage> existing = new LinkedHashMap<>();
+        for (MerchantPieceRateWage w : wageRepo.findByFactoryIdAndMonthOrderByWorkerNameAsc(factoryId, m)) {
+            existing.put(w.getWorkerName() + "||" + nvl(w.getProcessType()), w);
+        }
 
         List<MerchantPieceRateWage> results = new ArrayList<>();
-        for (MerchantWorkOrderProcess p : completed) {
-            if (p.getAssignedWorker() == null || p.getUnitPrice() == null) continue;
-            MerchantPieceRateWage wage = new MerchantPieceRateWage();
-            wage.setFactoryId(factoryId);
-            wage.setWorkerName(p.getAssignedWorker());
-            wage.setMonth(month);
-            wage.setProcessType(p.getProcessType());
-            wage.setProcessName(p.getProcessName());
-            wage.setTotalQty(p.getApprovedQty());
-            wage.setUnitPrice(p.getUnitPrice());
-            wage.setTotalWage(p.getUnitPrice().multiply(BigDecimal.valueOf(p.getApprovedQty())));
-            wage.setStatus("DRAFT");
+        for (Map.Entry<String, long[]> entry : qtyAgg.entrySet()) {
+            String key = entry.getKey();
+            long qty = entry.getValue()[0];
+            BigDecimal priceSum = priceAgg.getOrDefault(key, BigDecimal.ZERO);
+            // 同一组合可能有多道工序记录，单价取平均
+            BigDecimal avgPrice = priceSum.divide(
+                    BigDecimal.valueOf(Math.max(1, cntAgg.getOrDefault(key, 1))),
+                    2, java.math.RoundingMode.HALF_UP);
+            MerchantPieceRateWage wage = existing.get(key);
+            if (wage == null) {
+                wage = new MerchantPieceRateWage();
+                wage.setFactoryId(factoryId);
+                wage.setWorkerName(key.split("\\|\\|")[0]);
+                wage.setMonth(m);
+                wage.setProcessType(typeAgg.get(key));
+                wage.setProcessName(nameAgg.get(key));
+                wage.setStatus("DRAFT");
+            }
+            wage.setTotalQty((int) qty);
+            wage.setUnitPrice(avgPrice);
+            wage.setTotalWage(avgPrice.multiply(BigDecimal.valueOf(qty)));
+            // 已确认 / 已发放的不被自动计算覆盖，避免把已发工资打回草稿
+            if (!"CONFIRMED".equals(wage.getStatus()) && !"PAID".equals(wage.getStatus())) {
+                wage.setStatus("DRAFT");
+            }
             results.add(wageRepo.save(wage));
         }
         return results;
     }
 
+    /** 空值安全取值。 */
+    private static String nvl(String s) {
+        return s == null ? "" : s;
+    }
+
+    /** 月份归一：yyyyMM / yyyy-MM → yyyyMM；空 → 当前月；无法识别 → null。 */
+    public static String normalizeMonth(String month) {
+        if (month == null || month.isBlank()) {
+            return LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM"));
+        }
+        String s = month.trim().replace("-", "").replace("/", "");
+        if (s.length() == 6 && s.chars().allMatch(Character::isDigit)) return s;
+        return null;
+    }
+
+
     public List<MerchantPieceRateWage> getWages(Long factoryId, String month) {
-        if (month != null) return wageRepo.findByFactoryIdAndMonthOrderByWorkerNameAsc(factoryId, month);
+        if (month != null && !month.isBlank()) {
+            return wageRepo.findByFactoryIdAndMonthOrderByWorkerNameAsc(factoryId, month);
+        }
         return wageRepo.findByFactoryIdOrderByMonthDesc(factoryId);
+    }
+
+    @Transactional
+    public MerchantPieceRateWage saveWage(MerchantPieceRateWage w) {
+        return wageRepo.save(w);
     }
 
     // ==================== 看板数据 ====================
