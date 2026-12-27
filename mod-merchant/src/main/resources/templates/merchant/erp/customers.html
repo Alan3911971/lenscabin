@@ -1,49 +1,295 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>客户档案</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>客户档案</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 cus-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">客户档案</h1>
+                <p class="pv2-sub">按客户看交易额、客单价与结算账期；订单与金额从销售单真实归集，零交易客户单独标出。</p>
+            </div>
+            <div class="cus-head-actions">
+                <a class="cus-link-btn is-ghost" th:href="@{/merchant/erp/orders}"><i class="fas fa-receipt me-1"></i>销售订单</a>
+                <a class="cus-link-btn is-ghost" th:href="@{/merchant/erp/finance}"><i class="fas fa-calculator me-1"></i>财务核算</a>
+                <button type="button" class="cus-link-btn" onclick="cusToggleCreate()"><i class="fas fa-plus me-1"></i>新建客户</button>
+            </div>
+        </div>
+
+        <!-- 指标卡：口径为本厂全量客户档案与真实销售单，不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+            <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+        </div>
+
+        <!-- 新建客户 -->
+        <section class="pv2-panel cus-create-panel" id="cusCreatePanel" style="display:none;" aria-label="新建客户">
+            <div class="card-header bg-white py-3 cus-panel-hd">
+                <div><h6 class="mb-0 fw-bold"><i class="fas fa-user-plus me-2"></i>新建客户档案</h6>
+                    <span class="cus-muted small">同名客户不允许重复建档；交易数据由销售单自动归集</span></div>
+                <button type="button" class="cus-btn is-muted" onclick="cusToggleCreate()">收起</button>
+            </div>
+            <div class="pv2-panel-bd">
+                <form method="post" th:action="@{/merchant/erp/customers/save}" class="row g-2" id="cusCreateForm">
+                    <div class="col-md-3"><label class="cus-label">客户名称 <span class="cus-danger">*</span></label>
+                        <input name="customerName" class="cus-input w-100" placeholder="如：南京新街口旗舰店" required></div>
+                    <div class="col-md-2"><label class="cus-label">联系人</label>
+                        <input name="contactPerson" class="cus-input w-100" placeholder="对接人"></div>
+                    <div class="col-md-2"><label class="cus-label">联系电话</label>
+                        <input name="phone" class="cus-input w-100" placeholder="手机或座机"></div>
+                    <div class="col-md-2"><label class="cus-label">结算账期</label>
+                        <select name="settlementPeriod" class="cus-select w-100">
+                            <option value="月结30天">月结30天</option>
+                            <option value="现结">现结</option>
+                            <option value="货到付款">货到付款</option>
+                        </select></div>
+                    <div class="col-md-3"><label class="cus-label">地址</label>
+                        <input name="address" class="cus-input w-100" placeholder="收货地址"></div>
+                    <div class="col-md-8"><label class="cus-label">备注</label>
+                        <input name="remark" class="cus-input w-100" placeholder="合作说明、偏好等"></div>
+                    <div class="col-md-4 cus-form-foot">
+                        <button type="submit" class="cus-btn is-primary w-100"><i class="fas fa-save me-1"></i>保存客户</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div class="row g-3 cus-grid">
+            <div class="col-xl-8">
+                <section class="pv2-panel">
+                    <div class="card-header bg-white py-3 cus-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-address-book me-2"></i>客户清单</h6>
+                            <span class="cus-muted small">按累计交易额降序；点「详情」看该客户的真实订单链路</span></div>
+                        <span class="cus-count" th:text="|${#lists.size(rows)} 位客户|">0 位客户</span>
+                    </div>
+
+                    <form class="cus-filters" method="get" th:action="@{/merchant/erp/customers}">
+                        <select name="status" class="cus-select" aria-label="按状态筛选">
+                            <option value="">全部状态</option>
+                            <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">合作中</option>
+                            <option value="DISABLED" th:selected="${status == 'DISABLED'}">已停用</option>
+                        </select>
+                        <select name="settlement" class="cus-select" aria-label="按账期筛选">
+                            <option value="">全部账期</option>
+                            <option value="月结30天" th:selected="${settlement == '月结30天'}">月结 30 天</option>
+                            <option value="现结" th:selected="${settlement == '现结'}">现结</option>
+                            <option value="货到付款" th:selected="${settlement == '货到付款'}">货到付款</option>
+                            <option value="未设置" th:selected="${settlement == '未设置'}">未设置</option>
+                        </select>
+                        <input type="text" name="q" class="cus-input" th:value="${q}" placeholder="客户名称 / 联系人 / 电话 / 地址">
+                        <button type="submit" class="cus-btn is-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                        <a class="cus-btn is-muted" th:href="@{/merchant/erp/customers}">重置</a>
+                    </form>
+
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(rows)}" class="cus-empty">
+                            <i class="fas fa-address-book d-block"></i>
+                            <strong th:text="${#lists.isEmpty(rows) and q != null and !q.isBlank() ? '没有匹配的客户' : '还没有客户档案'}">还没有客户档案</strong>
+                            <span>先建客户档案，之后开销售订单时填同样的客户名，订单数与交易额会自动归集到这里。</span>
+                            <div class="cus-empty-acts">
+                                <button type="button" class="cus-link-btn" onclick="cusToggleCreate()"><i class="fas fa-plus me-1"></i>新建客户</button>
+                                <a class="cus-link-btn is-ghost" th:href="@{/merchant/erp/orders}"><i class="fas fa-receipt me-1"></i>去开销售订单</a>
+                            </div>
+                        </div>
+                        <div class="cus-table-wrap" th:unless="${#lists.isEmpty(rows)}">
+                            <table class="table cus-table mb-0">
+                                <thead>
+                                    <tr><th>客户</th><th>联系人</th><th>分层</th><th>账期</th><th>订单数</th><th>累计交易额</th><th>客单价</th><th>状态</th><th class="cus-col-act">操作</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="r : ${rows}">
+                                        <td>
+                                            <a class="cus-strong" th:href="@{/merchant/erp/customers/{id}(id=${r.id})}" th:text="${r.customerName}">客户</a>
+                                            <div class="cus-muted small" th:if="${r.phone != null}" th:text="${r.phone}">电话</div>
+                                        </td>
+                                        <td class="cus-muted small" th:text="${r.contactPerson ?: '-'}">-</td>
+                                        <td><span class="cus-tag" th:classappend="${' is-' + r.tier.toLowerCase()}" th:text="${r.tierLabel}">活跃客户</span></td>
+                                        <td class="cus-muted small" th:text="${r.settlementLabel}">现结</td>
+                                        <td class="cus-nowrap">
+                                            <strong th:text="${r.realOrders}">0</strong>
+                                            <span class="cus-muted small" th:if="${r.cancelled > 0}" th:text="|(${r.cancelled} 取消)|">0</span>
+                                        </td>
+                                        <td class="cus-nowrap cus-strong" th:text="|¥${r.amount}|">¥0</td>
+                                        <td class="cus-muted small cus-nowrap" th:text="|¥${r.avg}|">¥0</td>
+                                        <td><span class="cus-tag" th:classappend="${r.statusLabel == '合作中' ? ' is-ok' : ' is-done'}" th:text="${r.statusLabel}">合作中</span></td>
+                                        <td>
+                                            <span class="row-actions cus-actions">
+                                                <a class="row-act is-ok" th:href="@{/merchant/erp/customers/{id}(id=${r.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel cus-side-panel">
+                    <div class="card-header bg-white py-3 cus-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-calendar-alt me-2"></i>结算账期分布</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="cus-bar-list" th:if="${!#lists.isEmpty(periodBuckets)}">
+                            <li class="cus-bar-row" th:each="b : ${periodBuckets}">
+                                <div class="cus-bar-top"><span class="cus-bar-name" th:text="${b.name}">现结</span>
+                                    <span class="cus-bar-num" th:text="|${b.count} 位|">0 位</span></div>
+                                <span class="cus-bar-track"><i class="cus-bar-fill"
+                                        th:style="|width:${#lists.isEmpty(periodBuckets) ? 0 : b.count * 100 / periodBuckets.get(0).count}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(periodBuckets)}" class="cus-empty is-sm"><i class="fas fa-calendar-alt"></i><span>暂无账期数据</span></div>
+                        <p class="cus-side-note small">账期决定回款节奏；条长以客户最多的账期为满刻度。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel cus-side-panel">
+                    <div class="card-header bg-white py-3 cus-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-crown me-2"></i>客户交易排行</h6>
+                        <span class="cus-muted">按累计交易额</span></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="cus-rank-list" th:if="${!#lists.isEmpty(ranks)}">
+                            <li th:each="rk, ri : ${ranks}">
+                                <a th:href="@{/merchant/erp/customers/{id}(id=${rk.customerId})}">
+                                    <span class="cus-rank-idx" th:text="|${ri.index + 1}|">1</span>
+                                    <span class="cus-rank-name" th:text="${rk.customerName}">客户</span>
+                                    <span class="cus-rank-num" th:text="|¥${rk.amount}|">¥0</span>
+                                </a>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(ranks)}" class="cus-empty is-sm"><i class="fas fa-crown"></i><span>暂无交易数据</span></div>
+                        <p class="cus-side-note small">最多 8 位；点条目进入客户详情查看其订单链路。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel cus-side-panel">
+                    <div class="card-header bg-white py-3 cus-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-circle-info me-2"></i>口径说明</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="cus-tip-list">
+                            <li><i class="fas fa-calculator"></i><span>订单数与累计交易额从销售单按客户名真实归集，不依赖客户档案上的冗余计数字段。</span></li>
+                            <li><i class="fas fa-layer-group"></i><span>分层：零交易=潜在客户；有交易且累计额≥全厂平均=核心客户；其余=活跃客户。</span></li>
+                            <li><i class="fas fa-ban"></i><span>取消的订单计入订单数但不计金额，并在括号里单独标出。</span></li>
+                            <li><i class="fas fa-user-plus"></i><span>建档时客户名要和销售订单里的客户名一致，否则无法归集。</span></li>
+                        </ul>
+                        <dl class="cus-mini-dl">
+                            <div><dt>真实订单</dt><dd th:text="${totalOrders}">0</dd></div>
+                            <div><dt>交易总额</dt><dd th:text="${totalAmount}">¥0</dd></div>
+                            <div><dt>平均客单价</dt><dd th:text="${avgAmount}">¥0</dd></div>
+                            <div><dt>零交易客户</dt><dd th:text="${noOrderCount}">0</dd></div>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
 </div>
-
-<!-- 指标卡：口径为全量客户档案（本厂全部），不受任何筛选影响 -->
-<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
-
-<div class="card border-0 shadow-sm mb-3"><div class="card-body">
-<button class="btn btn-sm btn-success" onclick="document.getElementById('createForm').style.display='block'">+ 新建客户</button>
-<div id="createForm" class="mt-3" style="display:none">
-<form method="post" th:action="@{/merchant/erp/customers/save}" class="row g-2">
-<div class="col-3"><input name="customerName" class="form-control form-control-sm" placeholder="客户名称" required></div>
-<div class="col-2"><input name="contactPerson" class="form-control form-control-sm" placeholder="联系人"></div>
-<div class="col-2"><input name="phone" class="form-control form-control-sm" placeholder="电话"></div>
-<div class="col-2"><select name="settlementPeriod" class="form-select form-select-sm"><option>月结30天</option><option>现结</option><option>货到付款</option></select></div>
-<div class="col-3"><input name="address" class="form-control form-control-sm" placeholder="地址"></div>
-<div class="col-12"><button class="btn btn-sm btn-success">保存</button></div>
-</form></div></div></div>
-<div class="pv2-panel">
-<div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-address-book me-2"></i>客户列表</h6></div>
-<div class="pv2-panel-bd is-flush">
-<table class="table table-hover mb-0">
-<thead class="table-light"><tr><th>名称</th><th>联系人</th><th>电话</th><th>账期</th><th>累计订单</th><th>累计金额</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
-<tbody>
-<tr th:each="c : ${customers}">
-<td th:text="${c.customerName}">名称</td><td th:text="${c.contactPerson ?: '-'}">-</td>
-<td th:text="${c.phone ?: '-'}">-</td><td th:text="${c.settlementPeriod}">月结30天</td>
-<td th:text="${c.totalOrders}">0</td><td th:text="${c.totalAmount}">0</td>
-<td><span th:if="${c.status == 'ACTIVE'}" class="badge bg-success">正常</span></td>
-<td>
-  <span class="row-actions">
-    <span class="row-readonly" title="客户档案无独立详情页，资料/账期/累计数据见本行"><i class="fas fa-lock"></i><span>只读</span></span>
-  </span>
-</td>
-</tr></tbody></table></div></div>
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.cus-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.cus-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cus-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); cursor: pointer; }
+.cus-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.cus-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.cus-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.cus-muted { color: var(--ink-3); }
+.cus-strong { color: var(--ybg-ink); font-weight: 600; text-decoration: none; }
+.cus-strong:hover { color: var(--brand-deep); text-decoration: underline; }
+.cus-danger { color: var(--danger); font-weight: 700; }
+.cus-nowrap { white-space: nowrap; }
+.cus-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cus-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.cus-count { padding: 3px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+.cus-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: var(--fs-caption);
+    font-weight: 700; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+.cus-tag.is-ok { background: var(--mint); color: #fff; }
+.cus-tag.is-core { background: var(--brand-soft); color: var(--brand-deep); }
+.cus-tag.is-active { background: var(--amber-soft); color: var(--amber); }
+.cus-tag.is-potential { background: var(--surface-3); color: var(--ink-2); }
+.cus-tag.is-done { background: var(--surface-3); color: var(--ink-2); }
+
+.cus-create-panel .pv2-panel-bd { padding: 16px 20px; }
+.cus-label { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: 4px; }
+.cus-select, .cus-input { height: 32px; padding: 0 10px; border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
+.cus-btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--r-btn);
+    font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; border: 1px solid transparent;
+    text-decoration: none; white-space: nowrap; }
+.cus-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.cus-btn.is-primary:hover { background: var(--brand-deep); }
+.cus-btn.is-muted { background: var(--surface); color: var(--ink-2); border-color: var(--line-strong); }
+.cus-btn.is-muted:hover { background: var(--brand-soft); color: var(--brand-deep); border-color: var(--brand); }
+.cus-form-foot { display: flex; align-items: flex-end; }
+
+.cus-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.cus-filters .cus-input { min-width: 230px; flex: 1 1 230px; }
+.cus-table-wrap { overflow-x: auto; }
+.cus-table { min-width: 900px; }
+.cus-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 10px 12px; }
+.cus-table tbody td { padding: 11px 12px; font-size: var(--fs-body-s); color: var(--ink-2);
+    vertical-align: middle; border-color: var(--line-soft); }
+.cus-table tbody tr:hover { background: var(--brand-softer); }
+.cus-col-act { width: 92px; }
+.cus-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cus-actions .row-act.is-ok { color: var(--brand-deep); border-color: var(--brand); background: var(--brand-soft); }
+.cus-actions .row-act.is-ok:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.cus-side-panel + .cus-side-panel { margin-top: 14px; }
+.cus-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.cus-bar-list, .cus-rank-list, .cus-tip-list { list-style: none; padding: 0; margin: 0; }
+.cus-bar-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.cus-bar-row:last-child { border-bottom: 0; }
+.cus-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.cus-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.cus-bar-num { font-size: var(--fs-body-s); color: var(--brand-deep); font-weight: 700; white-space: nowrap; }
+.cus-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.cus-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.cus-rank-list li { border-bottom: 1px solid var(--line-soft); }
+.cus-rank-list li:last-child { border-bottom: 0; }
+.cus-rank-list a { display: flex; align-items: center; gap: 9px; padding: 9px 0; text-decoration: none; font-size: var(--fs-body-s); }
+.cus-rank-list a:hover .cus-rank-name { text-decoration: underline; }
+.cus-rank-idx { width: 20px; height: 20px; border-radius: 5px; background: var(--surface-3); color: var(--ink-2);
+    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cus-rank-list li:first-child .cus-rank-idx { background: var(--brand); color: #fff; }
+.cus-rank-name { color: var(--ybg-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cus-rank-num { margin-left: auto; font-size: var(--fs-body-s); font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
+.cus-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
+    border-bottom: 1px solid var(--line-soft); }
+.cus-tip-list li:last-child { border-bottom: 0; }
+.cus-tip-list i { color: var(--brand); margin-top: 3px; }
+.cus-mini-dl { margin: 12px 0 0; }
+.cus-mini-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.cus-mini-dl > div:last-child { border-bottom: 0; }
+.cus-mini-dl dt { color: var(--ink-3); }
+.cus-mini-dl dd { margin: 0; color: var(--ybg-ink); font-weight: 600; }
+.cus-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+.cus-empty { text-align: center; padding: 46px 24px; color: var(--ink-3); }
+.cus-empty i { font-size: 30px; color: var(--mint); margin-bottom: 10px; }
+.cus-empty strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.cus-empty span { font-size: var(--fs-body-s); }
+.cus-empty-acts { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.cus-empty.is-sm { padding: 20px 12px; }
+.cus-empty.is-sm i { color: var(--ink-3); font-size: 22px; }
+</style>
+<script>
+function cusToggleCreate() {
+    var p = document.getElementById('cusCreatePanel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+    if (p.style.display === 'block') p.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+</script>
 </body></html>

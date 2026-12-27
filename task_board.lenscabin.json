@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 03:15",
+  "updated_at": "2026-12-27 12:35",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4870,6 +4870,33 @@
         "[2026-12-27 03:05] 线上端到端：建工单 → 建 3 张质检单（首检 50/0 合格、巡检 50/2 划痕 不合格、成品检 50/3 电镀瑕疵 返工）→ 不良数 2+3 自动回写工单 defective_qty=5 → 合格率 96.7%（修复前会算成 1.3%）/ 不良率 3.33% / 三阶段 0%·4%·6% → 工单列显示 WO 号可点 → 详情页含不良描述/批次号/同工单链路 → 超量不良数与 0 检验数均被拦截 → ?result=FAIL 筛选正确 → 清数据回 0/0/0。",
         "[2026-12-27 03:10] 新增 MerchantQcBoardTest 6 项，含单位错配专项断言（禁止 qcPass * 100.0 / qcTotal，必须走 goodQty）与「页面不得出现 >FINAL< / >PASS<」断言。",
         "[2026-12-27 03:15] 记账四件套 + 发版记录 docs/发版记录_20261227_品质管控重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-CUS-BOARD-1226",
+      "title": "客户档案重设计：真实归集累计交易 + 分层 + 详情只显本客户订单",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 12:35",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "客户档案",
+        "生产ERP",
+        "死字段修复",
+        "2026-12-27"
+      ],
+      "summary": "用户「客户管理也要重新设计」。线上 lc_merchant_customer / lc_merchant_sales_order 均 0 条；旧页 5 指标卡 + 隐藏单行表单 + 8 列表格 + 「只读」占位。查出五处真缺陷：① 实体上的 totalOrders/totalAmount 全项目零维护（grep setTotalOrders|setTotalAmount 在客户上下文零命中），列表「累计订单/累计金额」两列永远为 0、指标卡同理，而销售单有 customer_name 可真实归集；② 详情页「历史订单」列的是全厂订单（getSalesOrders(fId,null) 无过滤），旧模板注释自己写着「非该客户维度」；③ 详情页不校验 factoryId 可跨厂查看；④ 列表操作列是「只读」占位、/customers/{id} 进不去；⑤ 缺分层与账期分布等经营维度。落地：customers(status,settlement,q) 从销售单按客户名真实归集订单数与交易额（取消单计入单数不计金额）；分层（零交易=潜在/累计额≥全厂平均=核心/其余=活跃）；账期分布、客户交易排行 Top8、客单价与平均客单价；customerDetail 按 customerName 过滤订单 + 校验归属 + 不存在时 200 安全空态 + 交易 KPI + 订单状态分布；saveCustomer 同名去重；updateCustomer 校验归属。列表页整页重做（6 指标卡 + 6 字段新建表单 + 三维筛选 + 客户清单 + 右侧账期分布/排行/口径说明），详情页整页重做（5 交易 KPI + 档案编辑含状态开关 + 该客户订单链路 + 订单状态分布 + 档案信息）。",
+      "next_step": "线上客户/销售单恢复 0 条，页面显示真实空态；建档名与开单名一致时复验归集（本轮已用临时客户+销售单端到端验通）。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 12:04] 门禁全通过 tests=659 / bad=0 / new=0（WARN×2 授权窗口外+高峰），本地 jar 3a10e2e1…。",
+        "[2026-12-27 12:26] DEPLOY_TS=20261227-122622；merchant 3a10e2e139bdb8c640b224da6bbe40b987eaccea5b3514dce883d52ade854516（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-030307。",
+        "[2026-12-27 12:28] 线上端到端：建 2 客户（库中 total_orders/total_amount 仍 0，坐实死字段）+ 3 销售单 → 甲 2 单 ¥6280.00、乙 1 单 ¥160.00、真实订单 3、交易总额 ¥6440.00（修复前恒为 0）→ 详情页甲只显 SO…002/003、乙只显 SO…004（无串档）→ 同名客户被拦 → ?settlement=现结 筛选正确 → /999999 安全空态。",
+        "[2026-12-27 12:30] 清理时发现审核销售单会自动生成生产工单 + 6 道工序（reviewOrder → initProcesses），已连带删除；四张表恢复 0/0/0/0。",
+        "[2026-12-27 12:35] 新增 MerchantCustomerBoardTest 5 项，含「详情页必须按客户名过滤订单」断言；记账四件套 + 发版记录 docs/发版记录_20261227_客户档案重设计.md 落地。"
       ]
     }
   ]

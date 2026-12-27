@@ -1153,25 +1153,70 @@ public class MerchantErpController {
     // ===== 客户详情 =====
     @GetMapping("/customers/{id}")
     public String customerDetail(@PathVariable Long id, Model model) {
-        customerRepo.findById(id).ifPresent(c -> model.addAttribute("c", c));
-        model.addAttribute("orders", erpService.getSalesOrders(MerchantSessionUtils.currentFactoryId(), null));
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        MerchantCustomer found = customerRepo.findById(id).orElse(null);
+        MerchantCustomer c = (found != null && fId.equals(found.getFactoryId())) ? found : null;
+        model.addAttribute("c", c);
+        if (c != null) {
+            // 只取该客户的订单（旧版列的是全厂订单，语义完全错误）
+            List<MerchantSalesOrder> own = erpService.getSalesOrders(fId, null).stream()
+                    .filter(so -> c.getCustomerName().equals(nvl(so.getCustomerName())))
+                    .collect(Collectors.toList());
+            model.addAttribute("orders", own);
+            BigDecimal amount = own.stream()
+                    .filter(so -> !"CANCELLED".equals(so.getStatus()))
+                    .map(so -> so.getTotalAmount() != null ? so.getTotalAmount() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            int cancelled = (int) own.stream().filter(so -> "CANCELLED".equals(so.getStatus())).count();
+            long completed = own.stream().filter(so -> "COMPLETED".equals(so.getStatus())).count();
+            model.addAttribute("orderCount", own.size());
+            model.addAttribute("orderAmount", "¥" + amount.setScale(2, RoundingMode.HALF_UP));
+            model.addAttribute("orderAvg", "¥" + avgAmount(amount, (int) own.stream()
+                    .filter(so -> !"CANCELLED".equals(so.getStatus())).count()).setScale(2, RoundingMode.HALF_UP));
+            model.addAttribute("cancelledCount", cancelled);
+            model.addAttribute("completedCount", completed);
+            model.addAttribute("settlementLabel",
+                    SETTLEMENT_LABELS.getOrDefault(nvl(c.getSettlementPeriod(), "未设置"), nvl(c.getSettlementPeriod(), "未设置")));
+            model.addAttribute("statusLabel", "ACTIVE".equals(c.getStatus()) ? "合作中" : "已停用");
+            // 订单状态分布
+            Map<String, Integer> statusDist = new LinkedHashMap<>();
+            for (MerchantSalesOrder so : own) {
+                statusDist.merge(SALES_ORDER_STATUS_LABELS.getOrDefault(nvl(so.getStatus(), "QUOTING"), nvl(so.getStatus(), "报价中")),
+                        1, Integer::sum);
+            }
+            List<CusBucket> buckets = new ArrayList<>();
+            statusDist.forEach((name, v) -> buckets.add(new CusBucket(name, v)));
+            model.addAttribute("orderStatusBuckets", buckets);
+        }
         model.addAttribute("pageTitle", "客户详情");
         return "erp/customer-detail";
     }
 
     @PostMapping("/customers/update")
     public String updateCustomer(MerchantCustomer c, RedirectAttributes ra) {
-        erpService.getCustomers(MerchantSessionUtils.currentFactoryId()).stream()
-                .filter(cu -> cu.getId().equals(c.getId())).findFirst().ifPresent(existing -> {
-                    existing.setCustomerName(c.getCustomerName());
-                    existing.setContactPerson(c.getContactPerson());
-                    existing.setPhone(c.getPhone());
-                    existing.setSettlementPeriod(c.getSettlementPeriod());
-                    existing.setAddress(c.getAddress());
-                    existing.setRemark(c.getRemark());
-                    erpService.saveCustomer(existing);
-                });
-        ra.addFlashAttribute("success", "客户已更新");
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (c.getId() == null) {
+            ra.addFlashAttribute("error", "缺少客户 ID");
+            return "redirect:/merchant/erp/customers";
+        }
+        MerchantCustomer existing = customerRepo.findById(c.getId()).orElse(null);
+        if (existing == null || !fId.equals(existing.getFactoryId())) {
+            ra.addFlashAttribute("error", "客户不存在或不属于本厂");
+            return "redirect:/merchant/erp/customers";
+        }
+        if (c.getCustomerName() == null || c.getCustomerName().isBlank()) {
+            ra.addFlashAttribute("error", "请填写客户名称");
+            return "redirect:/merchant/erp/customers/" + c.getId();
+        }
+        existing.setCustomerName(c.getCustomerName().trim());
+        existing.setContactPerson(c.getContactPerson());
+        existing.setPhone(c.getPhone());
+        existing.setSettlementPeriod(c.getSettlementPeriod());
+        existing.setAddress(c.getAddress());
+        existing.setRemark(c.getRemark());
+        if (c.getStatus() != null && !c.getStatus().isBlank()) existing.setStatus(c.getStatus());
+        erpService.saveCustomer(existing);
+        ra.addFlashAttribute("success", "客户档案已更新");
         return "redirect:/merchant/erp/customers/" + c.getId();
     }
 
@@ -1537,10 +1582,68 @@ public class MerchantErpController {
         }
     }
 
+    /** 客户档案行：真实订单数与交易额从销售单归集，中文标签服务端算好。 */
+    public static class CusRow {
+        private final MerchantCustomer customer;
+        private final int realOrders;
+        private final int cancelled;
+        private final BigDecimal amount;
+        private final BigDecimal avg;
+        private final String settlementLabel;
+        private final String tier;
+        private final String tierLabel;
+        private final String statusLabel;
+        public CusRow(MerchantCustomer customer, int realOrders, int cancelled, BigDecimal amount,
+                      BigDecimal avg, String settlementLabel, String tier, String tierLabel, String statusLabel) {
+            this.customer = customer; this.realOrders = realOrders; this.cancelled = cancelled;
+            this.amount = amount; this.avg = avg; this.settlementLabel = settlementLabel;
+            this.tier = tier; this.tierLabel = tierLabel; this.statusLabel = statusLabel;
+        }
+        public MerchantCustomer getCustomer() { return customer; }
+        public int getRealOrders() { return realOrders; }
+        public int getCancelled() { return cancelled; }
+        public BigDecimal getAmount() { return amount; }
+        public BigDecimal getAvg() { return avg; }
+        public String getSettlementLabel() { return settlementLabel; }
+        public String getTier() { return tier; }
+        public String getTierLabel() { return tierLabel; }
+        public String getStatusLabel() { return statusLabel; }
+        public Long getId() { return customer.getId(); }
+        public String getCustomerName() { return customer.getCustomerName(); }
+        public String getContactPerson() { return customer.getContactPerson(); }
+        public String getPhone() { return customer.getPhone(); }
+        public String getAddress() { return customer.getAddress(); }
+        public String getRemark() { return customer.getRemark(); }
+    }
+
+    /** 客户维度分组计数（账期 / 订单状态分布）。 */
+    public static class CusBucket {
+        private final String name;
+        private final long count;
+        public CusBucket(String name, long count) { this.name = name; this.count = count; }
+        public String getName() { return name; }
+        public long getCount() { return count; }
+    }
+
+    /** 客户交易排行。 */
+    public static class CusRank {
+        private final Long customerId;
+        private final String customerName;
+        private final int orders;
+        private final BigDecimal amount;
+        public CusRank(Long customerId, String customerName, int orders, BigDecimal amount) {
+            this.customerId = customerId; this.customerName = customerName;
+            this.orders = orders; this.amount = amount;
+        }
+        public Long getCustomerId() { return customerId; }
+        public String getCustomerName() { return customerName; }
+        public int getOrders() { return orders; }
+        public BigDecimal getAmount() { return amount; }
+    }
+
     /** 质检记录行：工单号与中文标签都在服务端算好。 */
     public static class QcRow {
-        private final MerchantQualityInspection qc;
-        private final String orderNo;
+        private final MerchantQualityInspection qc;        private final String orderNo;
         private final String productName;
         private final String typeLabel;
         private final String resultLabel;
@@ -1713,33 +1816,158 @@ public class MerchantErpController {
     }
 
     // ===== 客户档案 =====
+    /** 结算账期中文名。 */
+    private static final Map<String, String> SETTLEMENT_LABELS = new LinkedHashMap<>();
+    static {
+        SETTLEMENT_LABELS.put("月结30天", "月结 30 天");
+        SETTLEMENT_LABELS.put("现结", "现结");
+        SETTLEMENT_LABELS.put("货到付款", "货到付款");
+    }
+
+    /** 销售订单状态中文名。 */
+    private static final Map<String, String> SALES_ORDER_STATUS_LABELS = new LinkedHashMap<>();
+    static {
+        SALES_ORDER_STATUS_LABELS.put("QUOTING", "报价中");
+        SALES_ORDER_STATUS_LABELS.put("REVIEW", "待审核");
+        SALES_ORDER_STATUS_LABELS.put("APPROVED", "已通过");
+        SALES_ORDER_STATUS_LABELS.put("IN_PRODUCTION", "生产中");
+        SALES_ORDER_STATUS_LABELS.put("SHIPPED", "已发货");
+        SALES_ORDER_STATUS_LABELS.put("COMPLETED", "已完成");
+        SALES_ORDER_STATUS_LABELS.put("CANCELLED", "已取消");
+    }
+
+    /**
+     * 客户档案看板：客户分层、账期分布、客户排行均按本厂全量统计。
+     * 累计订单数与累计交易额从销售单按客户名真实归集（实体上的 totalOrders/totalAmount
+     * 此前无任何维护逻辑，永远是 0，属死字段）。
+     */
     @GetMapping("/customers")
-    public String customers(Model model) {
-        List<MerchantCustomer> customers = erpService.getCustomers(MerchantSessionUtils.currentFactoryId());
-        model.addAttribute("customers", customers);
-        // 指标卡统计口径：全量客户档案（本厂全部）
-        long activeCount = customers.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
-        int totalOrders = customers.stream().mapToInt(c -> c.getTotalOrders()).sum();
-        BigDecimal totalAmount = customers.stream()
-                .map(c -> c.getTotalAmount() != null ? c.getTotalAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+    public String customers(String status, String settlement, String q, Model model) {
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantCustomer> all = erpService.getCustomers(fId);
+        List<MerchantSalesOrder> orders = erpService.getSalesOrders(fId, null);
+
+        // 按客户名归集真实订单与金额
+        Map<String, long[]> orderAgg = new LinkedHashMap<>();   // [订单数, 取消数]
+        Map<String, BigDecimal> amountAgg = new LinkedHashMap<>();
+        Map<String, List<MerchantSalesOrder>> ordersByCustomer = new LinkedHashMap<>();
+        for (MerchantSalesOrder so : orders) {
+            String name = nvl(so.getCustomerName());
+            if (name.isEmpty()) continue;
+            long[] a = orderAgg.computeIfAbsent(name, k -> new long[2]);
+            a[0]++;
+            if ("CANCELLED".equals(so.getStatus())) a[1]++;
+            BigDecimal amt = so.getTotalAmount() != null ? so.getTotalAmount() : BigDecimal.ZERO;
+            amountAgg.merge(name, amt, BigDecimal::add);
+            ordersByCustomer.computeIfAbsent(name, k -> new ArrayList<>()).add(so);
+        }
+        // 客户名 → 客户档案，便于把订单挂到具体客户上
+        Map<String, MerchantCustomer> customerByName = new LinkedHashMap<>();
+        for (MerchantCustomer c : all) customerByName.put(c.getCustomerName(), c);
+
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        int totalOrders = 0;
+        Map<String, Long> periodAgg = new LinkedHashMap<>();
+        List<CusRow> rows = new ArrayList<>();
+        String kw = q == null ? "" : q.trim().toLowerCase();
+        for (MerchantCustomer c : all) {
+            long[] a = orderAgg.getOrDefault(c.getCustomerName(), new long[2]);
+            BigDecimal amt = amountAgg.getOrDefault(c.getCustomerName(), BigDecimal.ZERO);
+            int realOrders = (int) a[0];
+            int cancelled = (int) a[1];
+            totalOrders += realOrders;
+            totalAmount = totalAmount.add(amt);
+            String period = c.getSettlementPeriod() == null || c.getSettlementPeriod().isBlank()
+                    ? "未设置" : c.getSettlementPeriod();
+            periodAgg.merge(period, 1L, Long::sum);
+            // 分层：有交易且金额 >= 均值 → 核心客户；有交易 → 活跃；无交易 → 潜在
+            String tier = realOrders == 0 ? "POTENTIAL" : (amt.compareTo(threshold(totalAmount, totalOrders, all.size())) >= 0 ? "CORE" : "ACTIVE");
+            String tierLabel = "POTENTIAL".equals(tier) ? "潜在客户" : "CORE".equals(tier) ? "核心客户" : "活跃客户";
+            if (status != null && !status.isBlank() && !status.equals(c.getStatus())) continue;
+            if (settlement != null && !settlement.isBlank() && !settlement.equals(period)) continue;
+            if (!kw.isEmpty()) {
+                String hay = String.join(" ", nvl(c.getCustomerName()), nvl(c.getContactPerson()),
+                        nvl(c.getPhone()), nvl(c.getAddress()), nvl(c.getRemark()));
+                if (!hay.toLowerCase().contains(kw)) continue;
+            }
+            rows.add(new CusRow(c, realOrders, cancelled, amt,
+                    avgAmount(amt, realOrders),
+                    SETTLEMENT_LABELS.getOrDefault(period, period),
+                    tier, tierLabel,
+                    "ACTIVE".equals(c.getStatus()) ? "合作中" : "已停用"));
+        }
+        rows.sort((a, b) -> b.amount.compareTo(a.amount));
+
+        List<CusBucket> periodBuckets = new ArrayList<>();
+        periodAgg.forEach((name, v) -> periodBuckets.add(new CusBucket(
+                SETTLEMENT_LABELS.getOrDefault(name, name), v)));
+        periodBuckets.sort((a, b) -> Long.compare(b.count, a.count));
+
+        List<CusRank> ranks = new ArrayList<>();
+        for (CusRow r : rows) {
+            ranks.add(new CusRank(r.getCustomer().getId(), r.getCustomer().getCustomerName(),
+                    r.getRealOrders(), r.getAmount()));
+        }
+        if (ranks.size() > 8) ranks = new ArrayList<>(ranks.subList(0, 8));
+
+        long activeCount = all.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
+        long noOrderCount = rows.stream().filter(r -> r.getRealOrders() == 0).count();
+
+        model.addAttribute("rows", rows);
+        model.addAttribute("customers", rows);
+        model.addAttribute("periodBuckets", periodBuckets);
+        model.addAttribute("ranks", ranks);
+        model.addAttribute("status", status);
+        model.addAttribute("settlement", settlement);
+        model.addAttribute("q", q);
+        model.addAttribute("totalOrders", totalOrders);
+        model.addAttribute("totalAmount", "¥" + totalAmount.setScale(2, RoundingMode.HALF_UP));
+        model.addAttribute("noOrderCount", noOrderCount);
+        model.addAttribute("avgAmount", "¥" + avgAmount(totalAmount, totalOrders).setScale(2, RoundingMode.HALF_UP));
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("客户总数", customers.size()),
-                ListStats.stat("正常合作", activeCount, "ok"),
-                ListStats.stat("停用/其他", customers.size() - activeCount, "warn"),
-                ListStats.stat("累计订单", totalOrders, "accent"),
-                ListStats.stat("累计金额", "¥" + totalAmount, "accent")
+                ListStats.stat("客户总数", all.size()),
+                ListStats.stat("合作中", activeCount, "ok"),
+                ListStats.stat("已停用", all.size() - activeCount, "warn"),
+                ListStats.stat("真实订单", totalOrders, "accent"),
+                ListStats.stat("交易总额", "¥" + totalAmount.setScale(2, RoundingMode.HALF_UP), "accent"),
+                ListStats.stat("零交易客户", noOrderCount, "danger")
         ));
         model.addAttribute("pageTitle", "客户档案");
         return "erp/customers";
     }
 
+    /** 客户客单价。 */
+    private static BigDecimal avgAmount(BigDecimal amount, int orders) {
+        if (orders <= 0) return BigDecimal.ZERO;
+        return amount.divide(BigDecimal.valueOf(orders), 2, RoundingMode.HALF_UP);
+    }
+
+    /** 核心客户阈值：单客户累计金额 ≥ 全厂平均客单价。 */
+    private static BigDecimal threshold(BigDecimal totalAmount, int totalOrders, int customerCount) {
+        if (customerCount <= 0 || totalOrders <= 0) return BigDecimal.ZERO;
+        return totalAmount.divide(BigDecimal.valueOf(customerCount), 2, RoundingMode.HALF_UP);
+    }
+
     @PostMapping("/customers/save")
     public String saveCustomer(MerchantCustomer c, RedirectAttributes ra) {
-        c.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        if (c.getCustomerName() == null || c.getCustomerName().isBlank()) {
+            ra.addFlashAttribute("error", "请填写客户名称");
+            return "redirect:/merchant/erp/customers";
+        }
+        // 同名客户不允许重复建档
+        boolean dup = erpService.getCustomers(fId).stream()
+                .anyMatch(x -> c.getCustomerName().trim().equals(x.getCustomerName()));
+        if (dup) {
+            ra.addFlashAttribute("error", "客户「" + c.getCustomerName().trim() + "」已存在，请直接编辑其档案");
+            return "redirect:/merchant/erp/customers";
+        }
+        c.setFactoryId(fId);
+        c.setCustomerName(c.getCustomerName().trim());
+        if (c.getSettlementPeriod() == null || c.getSettlementPeriod().isBlank()) c.setSettlementPeriod("月结30天");
+        if (c.getStatus() == null || c.getStatus().isBlank()) c.setStatus("ACTIVE");
         erpService.saveCustomer(c);
-        ra.addFlashAttribute("success", "客户保存成功");
+        ra.addFlashAttribute("success", "客户「" + c.getCustomerName() + "」已建档");
         return "redirect:/merchant/erp/customers";
     }
 
