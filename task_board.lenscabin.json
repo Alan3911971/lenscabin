@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 22:35",
+  "updated_at": "2026-12-28 02:15",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4982,6 +4982,32 @@
         "[2026-12-27 21:50] 线上验收抓到快捷问题「入库 50 副钛合金镜框」进 step 1 要求重输物料；step 0 剥离操作词/数量/单位词直接匹配物料并直达 step 3，「盘点全部」同样直达确认，补 Mockito 真实对话引擎单测；DEPLOY_TS=20261227-215053，jar 1e2f9573…。",
         "[2026-12-27 22:29] 线上验收抓到确认卡片状态下「重新开始」被 step 3 拦截返回「请回复确认」；全局重置提到所有 step 分支之前并补 step 3 重置断言；最终门禁 tests=673 / bad=0 / new=0、MONEY_OK 16/16、WARN×2，jar 113bd17c…。",
         "[2026-12-27 22:35] DEPLOY_TS=20261227-222353，production jar 113bd17c056844fa6de260186025d2b60311586d3f9b70dad3f097859725d6a0，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-222353。线上有态端到端：96.67% / 3.33% / 中文「划痕」「镜框原料」「待排产」/ 峰值 2026-12 / 销售总额 ¥3880.00 / 库存总值 ¥600.00（对话写库 5→25）；CSV BOM + 中文状态；报价 ¥388.00；一句话入库直达确认、step 3「重新开始」成功清空 session、盘点全部确认写库。精确清理八表归零，两页空态完整 </html>。记账四件套 + 发版记录 docs/发版记录_20261227_数据分析与AI助手重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-OUT-MERGE-1227",
+      "title": "总仓出库与出库管理合并：唯一出库入口 + 双视图工作台",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-28",
+      "updated": "2026-12-28 02:15",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "进销存",
+        "出库管理",
+        "菜单合并",
+        "2026-12-28"
+      ],
+      "summary": "用户「总仓出库要和出库管理合并」。线上 lc_transfer_order 1 条真实历史调拨单、lc_outbound_order 0 条；商家侧栏却有 3 个出库入口：总仓出库(/merchant/warehouse/outbound) 与配货出库与结算(/merchant/inventory/transfers?direction=outbound) 共用 lc_transfer_order（后者是超集），出库管理(/merchant/inventory/outbounds) 读 lc_outbound_order 且操作列只读占位；仪表盘快捷卡还指旧路由。落地：唯一「出库管理」入口，商家默认总仓出库视图（TransferOrder 全链路含 6 指标卡、门店结算汇总、新建/详情/取消/完成结算），可切门店出库单视图（OutboundOrder 按门店范围）；门店固定门店出库单并保留配货对账。MerchantOutboundController 重写为双事实表聚合；MerchantWarehouseController 全部旧路由 302 到合并页且 POST 仍走同一 TransferService；MerchantTransferController 商家请求与写操作直接单跳 302 到合并页；outbounds.html 整页重做为 pv2 青绿令牌、role=tablist 双视图、真实空态、success/error 提示条与 textContent 安全结算弹窗。",
+      "next_step": "线上数据已精确回到基线（真实历史调拨单保留），侧栏仅剩一个出库入口；后续如再新增出库类页面，统一挂到出库管理视图而非新开侧栏菜单。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-28 00:42] 首版 DEPLOY_TS=20261228-004233，jar 13b38692…；门禁 tests=678 / bad=0 / new=0、MONEY_OK 16/16、WARN×2（首轮门禁曾抓出私有 <style> 被 th:replace 吞掉与侧栏测试锁旧菜单，已修）。",
+        "[2026-12-28 01:26] 线上验收抓到商家写操作二次 302 会吞 flash；MerchantTransferController 写操作改直连 /merchant/inventory/outbounds?tab=warehouse 并补静态断言；DEPLOY_TS=20261228-012604，jar 976282fb…。",
+        "[2026-12-28 02:07] 再验发现公共 layout.html 不渲染 success/error，合并页按 wages.html 惯例补 flash 提示条；DEPLOY_TS=20261228-020746，jar 9cdcf6f3133da585f3c2be72ea1740c437906ea952905e1fa6367a161a299305，active/NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261228-020746。",
+        "[2026-12-28 02:15] 线上端到端：侧栏出库入口唯一（>总仓出库<、>配货出库与结算< 均 0）、.om-tabs 私有样式生效、真实历史单 DB1789466042025 与结算汇总正确；旧路由全部 302 直达合并页；临时总仓出库单建单→取消回滚（库存 8→7→8、流水精确增减）、门店出库单建单、建单/取消 flash 均即时显示；精确清理后五表回基线。新增 MerchantOutboundMergeTest 5 项，记账四件套 + 发版记录 docs/发版记录_20261227_总仓出库与出库管理合并.md 落地。"
       ]
     }
   ]

@@ -85,8 +85,9 @@ class MerchantSidebarHueTest {
     }
 
     /**
-     * 2026-12-26 角色边界回归：配货出库与结算归商家后台，门店后台只做「配货对账」。
-     * 两项曾对全角色渲染，商家后台才冒出「待确认入库」；此后门店侧入口统一收为配货对账。
+     * 2026-12-26 角色边界回归 + 2026-12-27 出库入口合并（LC-OUT-MERGE-1227）：
+     * 原「总仓出库」「配货出库与结算」均已并入唯一的「出库管理」；门店后台只保留
+     * 「配货对账」做本店对账与确认收货，不得出现商家配货出库入口。
      */
     @Test
     void transferMenu_isRoleScoped() throws Exception {
@@ -94,14 +95,16 @@ class MerchantSidebarHueTest {
         String reconcile = null, outbound = null;
         for (String line : layout.split("\\R")) {
             if (line.contains("nav-link") && line.contains("配货对账")) reconcile = line;
-            if (line.contains("nav-link") && line.contains("配货出库与结算")) outbound = line;
+            if (line.contains("nav-link") && line.contains("出库管理")) outbound = line;
         }
         assertNotNull(reconcile, "侧栏缺少门店的配货对账入口");
-        assertNotNull(outbound, "侧栏缺少商家的配货出库与结算入口");
+        assertNotNull(outbound, "侧栏缺少唯一的出库管理入口");
         assertTrue(reconcile.contains("session.merchantRole != 'FACTORY_ADMIN'"),
                 "配货对账是门店只读视角，必须对商家管理员隐藏");
-        assertTrue(outbound.contains("session.merchantRole == 'FACTORY_ADMIN'"),
-                "配货出库与结算台账必须只对商家管理员显示");
+        assertTrue(outbound.contains("/merchant/inventory/outbounds"),
+                "出库管理必须指向合并后的统一入口");
+        assertFalse(layout.contains(">配货出库与结算<"), "商家配货出库已并入出库管理，侧栏不得重复");
+        assertFalse(layout.contains(">总仓出库<"), "总仓出库已并入出库管理，侧栏不得重复");
         assertFalse(layout.contains(">待确认入库<"),
                 "门店侧栏不应再出现「待确认入库」独立入口，统一为「配货对账」");
     }

@@ -55,12 +55,13 @@ public class MerchantTransferController {
         Long storeId = MerchantSessionUtils.currentStoreId();
 
         // 2026-12-26 角色边界：配货出库与结算归商家后台；门店后台只做「配货对账」。
-        // 两条方向参数互相隔离，旧链接/手改参数都不会串到对方页面。
-        if (factoryAdmin && "inbound".equals(direction)) {
-            return "redirect:/merchant/inventory/transfers?direction=outbound"
-                    + (status != null && !status.isEmpty() ? "&status=" + status : "");
+        // 2026-12-27（LC-OUT-MERGE-1227）：商家后台的配货出库视图已并入「出库管理」，
+        // 本页现在只服务门店「配货对账」；商家访问旧 direction=outbound 一律 302 到合并页。
+        if (factoryAdmin) {
+            return "redirect:/merchant/inventory/outbounds?tab=warehouse"
+                    + (status != null && !status.isEmpty() ? "&whStatus=" + status : "");
         }
-        if (!factoryAdmin && "outbound".equals(direction)) {
+        if ("outbound".equals(direction)) {
             return "redirect:/merchant/inventory/transfers?direction=inbound"
                     + (status != null && !status.isEmpty() ? "&status=" + status : "");
         }
@@ -107,7 +108,7 @@ public class MerchantTransferController {
             pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
         }
 
-        String pageTitle = factoryAdmin ? "总仓出库" : "配货对账";
+        String pageTitle = "配货对账";
 
         // 商家后台：按目标门店汇总已确认调拨单的结算台账（全量口径，不受筛选影响）
         List<Map<String, Object>> storeSettlements = new ArrayList<>();
@@ -197,7 +198,7 @@ public class MerchantTransferController {
         model.addAttribute("stores", stores);
         model.addAttribute("fromStoreId", stores.isEmpty() ? null : stores.get(0).getId());
         model.addAttribute("factoryAdmin", true);
-        model.addAttribute("pageTitle", "总仓出库 - 新建出库单");
+        model.addAttribute("pageTitle", "出库管理 - 新建总仓出库单");
         return "transfer-create";
     }
 
@@ -224,7 +225,7 @@ public class MerchantTransferController {
             log.error("创建调拨单失败", e);
             ra.addFlashAttribute("error", "出库失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/transfers?direction=outbound";
+        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
     }
 
     /** 门店确认入库（商家后台不得代门店确认） */
@@ -232,7 +233,7 @@ public class MerchantTransferController {
     public String confirm(@PathVariable Long id, RedirectAttributes ra) {
         if (isFactoryAdmin()) {
             ra.addFlashAttribute("error", "确认收货由门店后台对账页操作，商家后台只负责配货出库与完成结算");
-            return "redirect:/merchant/inventory/transfers?direction=outbound";
+            return "redirect:/merchant/inventory/outbounds?tab=warehouse";
         }
         String operator = MerchantSessionUtils.currentUsername();
         try {
@@ -267,7 +268,7 @@ public class MerchantTransferController {
             log.error("完成结算失败", e);
             ra.addFlashAttribute("error", "完成结算失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/transfers?direction=outbound";
+        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
     }
 
     /** 取消配货出库单（仅商家后台；门店不得取消商家配货单） */
@@ -285,7 +286,7 @@ public class MerchantTransferController {
             log.error("取消调拨失败", e);
             ra.addFlashAttribute("error", "取消失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/transfers?direction=outbound";
+        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
     }
 
     /** 调拨单详情 */
@@ -309,7 +310,8 @@ public class MerchantTransferController {
         model.addAttribute("order", order);
         model.addAttribute("currentStoreId", storeId);
         model.addAttribute("factoryAdmin", factoryAdmin);
-        model.addAttribute("pageTitle", "调拨单详情 - " + order.getTransferNo());
+        model.addAttribute("pageTitle", (factoryAdmin ? "出库管理 - 出库单详情 - " : "配货对账 - 单据详情 - ")
+                + order.getTransferNo());
         return "transfer-detail";
     }
 }

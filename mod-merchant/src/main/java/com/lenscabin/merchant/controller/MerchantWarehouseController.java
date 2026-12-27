@@ -1,31 +1,31 @@
 package com.lenscabin.merchant.controller;
 
-import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.TransferOrder;
 import com.lenscabin.common.repository.StoreRepository;
-import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.TransferService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.List;
-
 /**
- * 商家后台 — 总仓出库管理（独立于门店后台）
- * FACTORY_ADMIN专用：管理所有门店仓库的出库调拨
+ * 商家后台 — 旧「总仓出库」路由兼容层
+ *
+ * <p>2026-12-27（LC-OUT-MERGE-1227）：总仓出库已与「出库管理」合并，
+ * 侧栏与仪表盘统一指向 /merchant/inventory/outbounds。本控制器保留旧 URL，
+ * 全部 302 到合并后的出库管理，保证 bookmark / 外部链接 / 历史表单不 404；
+ * POST 写路径仍走同一 TransferService，杜绝第二套业务口径。</p>
  */
 @Controller
 @RequestMapping("/merchant/warehouse")
 public class MerchantWarehouseController {
 
     private static final Logger log = LoggerFactory.getLogger(MerchantWarehouseController.class);
+    private static final String MERGED_LIST = "redirect:/merchant/inventory/outbounds?tab=warehouse";
+    private static final String MERGED_CREATE = "redirect:/merchant/inventory/transfers/create";
+    private static final String MERGED_DETAIL = "redirect:/merchant/inventory/transfers/";
 
     private final TransferService transferService;
     private final StoreRepository storeRepo;
@@ -35,54 +35,19 @@ public class MerchantWarehouseController {
         this.storeRepo = storeRepo;
     }
 
-    /** 总仓出库列表 */
+    /** 旧总仓出库列表 → 合并后的出库管理（总仓出库视图） */
     @GetMapping("/outbound")
-    public String outboundList(@RequestParam(required = false) String status,
-                               Model model) {
-        List<TransferOrder> all = transferService.getAllTransfers();
-
-        // 指标卡统计口径：全量总仓出库单（状态筛选之前），不随下方筛选条件变化
-        long statTotal = all.size();
-        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
-        long confirmedCount = all.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
-        long statCancelled = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
-        int statQty = all.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
-        BigDecimal statAmount = all.stream()
-                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
-
-        if (status != null && !status.isEmpty()) {
-            all = all.stream().filter(o -> status.equals(o.getStatus())).collect(java.util.stream.Collectors.toList());
-        }
-
-        model.addAttribute("orders", all);
-        model.addAttribute("status", status);
-        model.addAttribute("pendingCount", pendingCount);
-        model.addAttribute("confirmedCount", confirmedCount);
-        model.addAttribute("stats", ListStats.of(
-                ListStats.stat("出库单总数", statTotal),
-                ListStats.stat("待门店确认", pendingCount, "warn"),
-                ListStats.stat("已完成出库", confirmedCount, "ok"),
-                ListStats.stat("已取消", statCancelled),
-                ListStats.stat("出库总数量", statQty + " 件", "accent"),
-                ListStats.stat("出库总金额", "¥" + statAmount, "accent")
-        ));
-        model.addAttribute("pageTitle", "总仓出库");
-        return "warehouse-outbound";
+    public String outboundList() {
+        return MERGED_LIST;
     }
 
-    /** 新建总仓出库单页面 */
+    /** 旧新建总仓出库单页面 → 合并后的新建出库单 */
     @GetMapping("/outbound/create")
-    public String createForm(Model model) {
-        List<Store> stores = storeRepo.findAll();
-        model.addAttribute("stores", stores);
-        model.addAttribute("fromStoreId", stores.isEmpty() ? null : stores.get(0).getId());
-        model.addAttribute("pageTitle", "总仓出库 - 新建出库单");
-        return "warehouse-outbound-create";
+    public String createForm() {
+        return MERGED_CREATE;
     }
 
-    /** 保存总仓出库单 */
+    /** 旧保存总仓出库单（写路径仍走同一 TransferService） */
     @PostMapping("/outbound/save")
     public String save(@RequestParam Long fromStoreId,
                        @RequestParam Long toStoreId,
@@ -97,10 +62,10 @@ public class MerchantWarehouseController {
             log.error("总仓出库失败", e);
             ra.addFlashAttribute("error", "出库失败: " + e.getMessage());
         }
-        return "redirect:/merchant/warehouse/outbound";
+        return MERGED_LIST;
     }
 
-    /** 取消出库单 */
+    /** 旧取消出库单 */
     @PostMapping("/outbound/cancel/{id}")
     public String cancel(@PathVariable Long id, RedirectAttributes ra) {
         String operator = MerchantSessionUtils.currentUsername();
@@ -111,19 +76,12 @@ public class MerchantWarehouseController {
             log.error("取消出库单失败", e);
             ra.addFlashAttribute("error", "取消失败: " + e.getMessage());
         }
-        return "redirect:/merchant/warehouse/outbound";
+        return MERGED_LIST;
     }
 
-    /** 出库单详情 */
+    /** 旧出库单详情 */
     @GetMapping("/outbound/{id}")
-    public String detail(@PathVariable Long id, Model model) {
-        TransferOrder order = transferService.getAllTransfers().stream()
-                .filter(o -> o.getId().equals(id)).findFirst().orElse(null);
-        if (order == null) {
-            return "redirect:/merchant/warehouse/outbound";
-        }
-        model.addAttribute("order", order);
-        model.addAttribute("pageTitle", "出库单详情 - " + order.getTransferNo());
-        return "warehouse-outbound-detail";
+    public String detail(@PathVariable Long id) {
+        return MERGED_DETAIL + id;
     }
 }

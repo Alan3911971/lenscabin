@@ -101,15 +101,16 @@ class MerchantTransferRoleBoundaryTest {
         bindSession("FACTORY_ADMIN", 1L);
         when(transferService.getAllTransfers()).thenReturn(List.of());
 
-        Model model = new ExtendedModelMap();
-        assertEquals("transfers", controller.list(null, "outbound", model));
-        assertEquals("总仓出库", model.getAttribute("pageTitle"));
-        assertEquals(true, model.getAttribute("factoryAdmin"));
-        assertEquals("redirect:/merchant/inventory/transfers?direction=outbound",
+        // 2026-12-27（LC-OUT-MERGE-1227）：商家配货出库视图已并入「出库管理」，旧路由一律 302
+        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse",
+                controller.list(null, "outbound", new ExtendedModelMap()));
+        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse&whStatus=PENDING",
+                controller.list("PENDING", "outbound", new ExtendedModelMap()));
+        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse",
                 controller.list(null, "inbound", new ExtendedModelMap()));
 
         RedirectAttributesModelMap ra = new RedirectAttributesModelMap();
-        assertEquals("redirect:/merchant/inventory/transfers?direction=outbound",
+        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse",
                 controller.confirm(1L, ra));
         assertTrue(String.valueOf(ra.getFlashAttributes().get("error")).contains("门店后台"));
         verify(transferService, never()).confirmTransfer(anyLong(), any());
