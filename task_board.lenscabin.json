@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-27 14:40",
+  "updated_at": "2026-12-27 22:35",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -4953,6 +4953,35 @@
         "[2026-12-27 14:15] 验收抓到 flash 文案「已已确认」（\"」已\" + label），修为完整 label 并加 assertFalse 断言；重跑门禁 tests=664 / bad=0 / new=0。",
         "[2026-12-27 14:34] DEPLOY_TS=20261227-143412；merchant 4dd62040c270ef2e280738a38693ee8eef0cbcbeed9c5a13f8d8aaeeef183da2（线上与本地一致），active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-140946；复验提示为「张师傅 · 抛光」已确认、三态泳道 ¥150/¥160/¥180。",
         "[2026-12-27 14:38] 新增 MerchantWageBoardTest 5 项（含重复计算不翻倍断言、normalizeMonth 真实静态调用验 month 空值不 NPE、真实 Thymeleaf 渲染有数据/空库两场景）；清理 3 条工资 + 6 工序 + 1 工单，六张表回 0/0/0/0/0/0；记账四件套 + 发版记录 docs/发版记录_20261227_计件工资重设计.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-ANA-AI-1226",
+      "title": "数据分析 + AI助手重设计：事实表经营聚合 + 对话式库存助手全链路修复",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-27",
+      "updated": "2026-12-27 22:35",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "数据分析",
+        "AI助手",
+        "生产ERP",
+        "SpEL安全",
+        "状态机修复",
+        "2026-12-27"
+      ],
+      "summary": "用户「数据分析也要重新设计」和「AI助手也要重新设计继续弄完」。线上七张业务表全 0 条；数据分析旧页 75 行 4 孤立小卡，AI助手旧页 139 行 4 只读卡且标题叫「AI智能分析」。查出八处真缺陷：analytics.html:30 的 #numbers.maxValue 空库掩盖必炸 EL1008E、英文枚举码直出、CSV 无 BOM 且吐英文状态、inventoryChat 的确认分支死代码（step 3 ready 恒 false）、同页低库存口径打架、质检主因按质检单条数而非不良件数、报价 innerHTML 直插服务端文本、对话 step 1 空关键词 contains(\"\") 匹配全部物料与 parseInt 无溢出保护。上线真实验收又连抓三处：空库 Map 缺 key 的 quality.topDefect EL1008E 页面截断、快捷问题文案与 step 0 状态机割裂、step 3 状态下「重新开始」被提前拦截。落地：analytics() 重写为事实表经营聚合（6 指标卡 + 12 个月双轨趋势服务端算百分比 + 状态分布/库存 Top5/质量 Pareto/库存价值分类/口径说明）；exportProductionCsv 加 UTF-8 BOM + 中文状态 + csvCell 转义与 Content-Disposition；aiAgent() 聚合 6 指标卡/摘要/质量条形/排程补货质检建议，pageTitle 改「AI助手」；inventoryChat() 在引擎调用前用 session.step==3 && operation!=null 判定确认；ErpAiAgentService 统一不良件数与低库存口径、补中文映射、step 0 一句话直达确认、「重新开始」提到所有 step 分支之前；两页模板整页重做（青绿令牌、Map 下标访问、textContent 安全渲染、真实空态引导）。",
+      "next_step": "线上八张业务表已归零、两页空态完整；真实业务数据落库后再按同一口径复验有态渲染。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-27 20:48] 首版 DEPLOY_TS=20261227-204857，jar 278f235c…；门禁 tests=672 / bad=0 / new=0。",
+        "[2026-12-27 21:17] 线上空库验收抓到 quality.topDefect 点号访问缺 key 抛 EL1008E 导致 AI助手页截断；Service 固定 topDefect 占位 + 模板全改下标访问 + 测试移除 key 模拟；DEPLOY_TS=20261227-211720，jar 1b7530f8…。",
+        "[2026-12-27 21:50] 线上验收抓到快捷问题「入库 50 副钛合金镜框」进 step 1 要求重输物料；step 0 剥离操作词/数量/单位词直接匹配物料并直达 step 3，「盘点全部」同样直达确认，补 Mockito 真实对话引擎单测；DEPLOY_TS=20261227-215053，jar 1e2f9573…。",
+        "[2026-12-27 22:29] 线上验收抓到确认卡片状态下「重新开始」被 step 3 拦截返回「请回复确认」；全局重置提到所有 step 分支之前并补 step 3 重置断言；最终门禁 tests=673 / bad=0 / new=0、MONEY_OK 16/16、WARN×2，jar 113bd17c…。",
+        "[2026-12-27 22:35] DEPLOY_TS=20261227-222353，production jar 113bd17c056844fa6de260186025d2b60311586d3f9b70dad3f097859725d6a0，active / NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261227-222353。线上有态端到端：96.67% / 3.33% / 中文「划痕」「镜框原料」「待排产」/ 峰值 2026-12 / 销售总额 ¥3880.00 / 库存总值 ¥600.00（对话写库 5→25）；CSV BOM + 中文状态；报价 ¥388.00；一句话入库直达确认、step 3「重新开始」成功清空 session、盘点全部确认写库。精确清理八表归零，两页空态完整 </html>。记账四件套 + 发版记录 docs/发版记录_20261227_数据分析与AI助手重设计.md 落地。"
       ]
     }
   ]

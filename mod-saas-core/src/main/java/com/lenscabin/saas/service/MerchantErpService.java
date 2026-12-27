@@ -348,6 +348,10 @@ public class MerchantErpService {
         return s == null ? "" : s;
     }
 
+    private static String nvl(String s, String def) {
+        return s == null || s.isBlank() ? def : s;
+    }
+
     /** 月份归一：yyyyMM / yyyy-MM → yyyyMM；空 → 当前月；无法识别 → null。 */
     public static String normalizeMonth(String month) {
         if (month == null || month.isBlank()) {
@@ -856,19 +860,29 @@ public class MerchantErpService {
     /**
      * 生产报表CSV
      */
+    /** 生产报表 CSV：UTF-8 BOM（Excel 中文不乱码）+ 中文状态，口径与工单管理页同源。 */
     public String exportProductionCsv(Long factoryId) {
-        StringBuilder csv = new StringBuilder();
+        Map<String, String> statusLabels = Map.of(
+                "PENDING", "待排产", "RELEASED", "已下达", "IN_PROCESS", "生产中",
+                "COMPLETED", "已完成", "CLOSED", "已关闭", "CANCELLED", "已取消");
+        StringBuilder csv = new StringBuilder("\uFEFF");
         csv.append("工单号,产品,数量,完成数,不良数,状态,创建时间\n");
         for (MerchantWorkOrder wo : woRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId)) {
-            csv.append(wo.getWorkOrderNo()).append(",");
-            csv.append(wo.getProductName() != null ? wo.getProductName() : "").append(",");
+            csv.append(csvCell(wo.getWorkOrderNo())).append(",");
+            csv.append(csvCell(wo.getProductName())).append(",");
             csv.append(wo.getTotalQty()).append(",");
             csv.append(wo.getCompletedQty()).append(",");
             csv.append(wo.getDefectiveQty()).append(",");
-            csv.append(wo.getStatus()).append(",");
+            csv.append(statusLabels.getOrDefault(nvl(wo.getStatus()), nvl(wo.getStatus(), "未知"))).append(",");
             csv.append(wo.getCreatedAt() != null ? wo.getCreatedAt().toLocalDate().toString() : "").append("\n");
         }
         return csv.toString();
+    }
+
+    private static String csvCell(String s) {
+        if (s == null) return "";
+        String v = s.replace("\"", "\"\"");
+        return v.contains(",") || v.contains("\n") || v.contains("\"") ? "\"" + v + "\"" : v;
     }
 
     // ==================== 库存操作单据（审核流程） ====================

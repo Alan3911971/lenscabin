@@ -1,75 +1,255 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>数据分析</title>
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
-<head th:replace="~{layout :: head(~{::title})}"><title>数据分析</title></head>
+</head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
-<div th:replace="~{layout :: header(${pageTitle})}"></div>
-<div class="merchant-content pv2">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content pv2 an-page">
+        <div class="pv2-head">
+            <div class="pv2-head-titles">
+                <h1 class="pv2-title" th:text="${pageTitle}">数据分析</h1>
+                <p class="pv2-sub">从工单、质检、物料、销售与工资事实表实时归集；合格率与库存预警口径与对应业务页完全一致。</p>
+            </div>
+            <div class="an-head-actions">
+                <a class="an-link-btn is-ghost" th:href="@{/merchant/erp/agent}"><i class="fas fa-robot me-1"></i>AI助手</a>
+                <a class="an-link-btn" th:href="@{/merchant/erp/analytics/export}" download="production-report.csv"><i class="fas fa-file-csv me-1"></i>导出生产报表 CSV</a>
+            </div>
+        </div>
 
-    <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
-    <div class="pv2-head">
-      <div class="pv2-head-titles">
-        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
-      </div>
+        <!-- 指标卡：本厂全量实时归集，不受任何筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <div class="row g-3 an-grid">
+            <div class="col-xl-8">
+                <!-- 12 个月生产趋势：双轨对比，百分比服务端算好 -->
+                <section class="pv2-panel">
+                    <div class="card-header bg-white py-3 an-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-chart-line me-2"></i>近 12 个月生产趋势</h6>
+                            <span class="an-muted small">工单数与完工件数双轨对比；条长以各自峰值为满刻度</span></div>
+                        <span class="an-count" th:text="${rangeLabel}">—</span>
+                    </div>
+                    <div class="pv2-panel-bd">
+                        <div class="an-legend">
+                            <span class="an-lg-item"><i class="an-lg-dot is-orders"></i>工单数</span>
+                            <span class="an-lg-item"><i class="an-lg-dot is-qty"></i>完工件数</span>
+                            <span class="an-lg-peak" th:if="${peakOrders > 0}" th:text="|峰值 ${peakLabel}（${peakOrders} 单）|">峰值</span>
+                        </div>
+                        <div class="an-trend-head"><span>月份</span><span>工单数</span><span>完工件数</span></div>
+                        <ul class="an-trend-list" th:if="${!#lists.isEmpty(trend)}">
+                            <li class="an-trend-row" th:each="t : ${trend}">
+                                <span class="an-trend-month" th:text="${t.label}">2026-12</span>
+                                <span class="an-trend-cell">
+                                    <span class="an-trend-track"><i class="an-trend-fill is-orders" th:style="|width:${t.ordersPct}%|"></i></span>
+                                    <b class="an-trend-num" th:text="${t.orders}">0</b>
+                                </span>
+                                <span class="an-trend-cell">
+                                    <span class="an-trend-track"><i class="an-trend-fill is-qty" th:style="|width:${t.qtyPct}%|"></i></span>
+                                    <b class="an-trend-num" th:text="${t.qty}">0</b>
+                                </span>
+                            </li>
+                        </ul>
+                        <div th:if="${maxOrders == 0 and maxQty == 0}" class="an-empty is-sm">
+                            <i class="fas fa-chart-line"></i><span>近 12 个月还没有工单与完工记录</span>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <section class="pv2-panel an-sub-panel">
+                            <div class="card-header bg-white py-3 an-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-tasks me-2"></i>工单状态分布</h6></div>
+                            <div class="pv2-panel-bd">
+                                <ul class="an-bar-list" th:if="${!#lists.isEmpty(statusBars)}">
+                                    <li class="an-bar-row" th:each="b : ${statusBars}">
+                                        <div class="an-bar-top"><span class="an-bar-name" th:text="${b.name}">待排产</span>
+                                            <span class="an-bar-num" th:text="|${b.value} 单|">0 单</span></div>
+                                        <span class="an-bar-track"><i class="an-bar-fill is-brand" th:style="|width:${b.pct}%|"></i></span>
+                                    </li>
+                                </ul>
+                                <div th:if="${#lists.isEmpty(statusBars)}" class="an-empty is-sm"><i class="fas fa-tasks"></i><span>暂无工单</span></div>
+                                <p class="an-side-note">中文状态与工单管理页同源；点右上角可导出完整 CSV。</p>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="col-md-6">
+                        <section class="pv2-panel an-sub-panel">
+                            <div class="card-header bg-white py-3 an-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-boxes-stacked me-2"></i>库存金额 Top 5</h6>
+                                <span class="an-muted">按采购价×库存</span></div>
+                            <div class="pv2-panel-bd">
+                                <ul class="an-bar-list" th:if="${!#lists.isEmpty(topMaterials)}">
+                                    <li class="an-bar-row" th:each="b : ${topMaterials}">
+                                        <div class="an-bar-top"><span class="an-bar-name" th:text="${b.name}">物料</span>
+                                            <span class="an-bar-num" th:text="${b.value}">¥0.00</span></div>
+                                        <span class="an-bar-track"><i class="an-bar-fill is-amber" th:style="|width:${b.pct}%|"></i></span>
+                                    </li>
+                                </ul>
+                                <div th:if="${#lists.isEmpty(topMaterials)}" class="an-empty is-sm"><i class="fas fa-boxes-stacked"></i><span>暂无物料库存</span></div>
+                                <p class="an-side-note">最多 5 项；条长以金额最高的物料为满刻度。</p>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="pv2-panel an-side-panel">
+                    <div class="card-header bg-white py-3 an-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-shield-heart me-2"></i>质量分析</h6>
+                        <span class="an-muted" th:text="|${qcCount} 张质检单|">0 张</span></div>
+                    <div class="pv2-panel-bd">
+                        <div class="an-kpi-row">
+                            <div><span>检验件数</span><strong th:text="${inspected}">0</strong></div>
+                            <div><span>不良件数</span><strong class="is-danger" th:text="${defective}">0</strong></div>
+                            <div><span>合格率</span><strong class="is-ok" th:text="${passRate}">—</strong></div>
+                            <div><span>不良率</span><strong class="is-warn" th:text="${defectRate}">—</strong></div>
+                        </div>
+                        <ul class="an-bar-list" th:if="${!#lists.isEmpty(defectBars)}">
+                            <li class="an-bar-row" th:each="b : ${defectBars}">
+                                <div class="an-bar-top"><span class="an-bar-name" th:text="${b.name}">划痕</span>
+                                    <span class="an-bar-num" th:text="|${b.value}|">0 件</span></div>
+                                <span class="an-bar-track"><i class="an-bar-fill is-danger" th:style="|width:${b.pct}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(defectBars)}" class="an-empty is-sm"><i class="fas fa-shield-heart"></i><span>暂无不良分类记录</span></div>
+                        <p class="an-side-note">合格率 = (检验件数 − 不良件数) ÷ 检验件数，与质检页口径一致；分类按不良件数排序。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel an-side-panel">
+                    <div class="card-header bg-white py-3 an-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-layer-group me-2"></i>库存价值分类</h6>
+                        <span class="an-muted" th:text="${invTotal}">¥0.00</span></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="an-bar-list" th:if="${!#lists.isEmpty(categoryBars)}">
+                            <li class="an-bar-row" th:each="b : ${categoryBars}">
+                                <div class="an-bar-top"><span class="an-bar-name" th:text="${b.name}">镜框原料</span>
+                                    <span class="an-bar-num" th:text="${b.value}">¥0.00</span></div>
+                                <span class="an-bar-track"><i class="an-bar-fill" th:style="|width:${b.pct}%|"></i></span>
+                            </li>
+                        </ul>
+                        <div th:if="${#lists.isEmpty(categoryBars)}" class="an-empty is-sm"><i class="fas fa-layer-group"></i><span>暂无库存价值</span></div>
+                        <p class="an-side-note">分类中文名与物料库存页一致；未设采购价的物料按 ¥0 计。</p>
+                    </div>
+                </section>
+
+                <section class="pv2-panel an-side-panel">
+                    <div class="card-header bg-white py-3 an-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-circle-info me-2"></i>经营口径说明</h6></div>
+                    <div class="pv2-panel-bd">
+                        <ul class="an-tip-list">
+                            <li><i class="fas fa-chart-line"></i><span>趋势按工单创建月份统计，完工件数取工单已完工数量；百分比由服务端算好。</span></li>
+                            <li><i class="fas fa-shield-heart"></i><span>合格率、不良分类与质检页同源；库存预警 = 最低库存 &gt; 0 且当前库存 ≤ 最低库存。</span></li>
+                            <li><i class="fas fa-receipt"></i><span>销售总额按销售单归集，取消单不计金额；计件工资来自当月已报工工序。</span></li>
+                            <li><i class="fas fa-file-csv"></i><span>导出的 CSV 带 UTF-8 BOM 与中文状态，Excel 直接打开不乱码。</span></li>
+                        </ul>
+                        <dl class="an-mini-dl">
+                            <div><dt>销售订单</dt><dd th:text="|${salesOrders} 单|">0 单</dd></div>
+                            <div><dt>销售总额</dt><dd th:text="${salesAmt}">¥0.00</dd></div>
+                            <div><dt>计件工资</dt><dd th:text="${wageAmt}">¥0.00</dd></div>
+                            <div><dt>库存预警物料</dt><dd th:text="|${lowStockCount} 种|">0 种</dd></div>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <div class="an-empty an-empty-main" th:if="${maxOrders == 0 and maxQty == 0 and inspected == 0 and #lists.isEmpty(categoryBars)}">
+            <i class="fas fa-chart-pie d-block"></i>
+            <strong>还没有可分析的经营数据</strong>
+            <span>先建工单并报工、录质检与物料，图表会自动从真实数据生成。</span>
+            <div class="an-empty-acts">
+                <a class="an-link-btn" th:href="@{/merchant/erp/work-orders/create}"><i class="fas fa-plus me-1"></i>新建工单</a>
+                <a class="an-link-btn is-ghost" th:href="@{/merchant/erp/materials}"><i class="fas fa-boxes me-1"></i>物料库存</a>
+                <a class="an-link-btn is-ghost" th:href="@{/merchant/erp/qc}"><i class="fas fa-clipboard-check me-1"></i>品质管控</a>
+            </div>
+        </div>
     </div>
-
-<div class="row g-4">
-<!-- 月度生产趋势 -->
-<div class="col-md-6">
-<div class="card border-0 shadow-sm">
-<div class="card-header bg-white py-2 d-flex justify-content-between">
-<span class="fw-bold small"><i class="fas fa-chart-line me-1 text-primary"></i>月度生产趋势</span>
 </div>
-<div class="card-body">
-<div th:each="i : ${#numbers.sequence(0, trend.labels.size() - 1)}" th:if="${!trend.labels.isEmpty()}" class="d-flex align-items-center mb-1" style="font-size:12px;">
-<div style="width:70px;flex-shrink:0;" th:text="${trend.labels.get(i)}">月份</div>
-<div style="flex:1;height:18px;background:var(--surface-3);border-radius:4px;overflow:hidden;">
-<div style="height:100%;background:#4f46e5;border-radius:4px;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;"
-     th:style="${trend.values.get(i) != 0 ? 'width:' + (trend.values.get(i) * 100 / #numbers.maxValue(trend.values)) + '%;min-width:20px;' : 'width:0%;min-width:20px;'}">
-<span class="text-white small" th:text="${trend.values.get(i)}">0</span></div></div></div>
-<div th:if="${#lists.isEmpty(trend.labels)}" class="text-muted small text-center py-3">暂无数据</div>
-</div></div></div>
-
-<!-- 不良率统计 -->
-<div class="col-md-6">
-<div class="card border-0 shadow-sm">
-<div class="card-header bg-white py-2"><span class="fw-bold small"><i class="fas fa-exclamation-triangle me-1 text-danger"></i>不良率统计</span></div>
-<div class="card-body">
-<div class="row text-center mb-3">
-<div class="col-4"><div class="text-muted small">检验总数</div><div class="fs-4 fw-bold text-primary" th:text="${defect.totalInspected}">0</div></div>
-<div class="col-4"><div class="text-muted small">不良总数</div><div class="fs-4 fw-bold text-danger" th:text="${defect.totalDefective}">0</div></div>
-<div class="col-4"><div class="text-muted small">不良率</div><div class="fs-4 fw-bold text-warning" th:text="${defect.defectRate}">0%</div></div>
-</div>
-<div th:if="${!defect.byCategory.isEmpty()}">
-<div class="text-muted small mb-2">不良分类</div>
-<div th:each="e : ${defect.byCategory}" class="d-flex justify-content-between mb-1 small">
-<span th:text="${e.key}">SCRATCH</span><span class="badge bg-danger" th:text="${e.value}">0</span></div></div>
-<div th:if="${defect.byCategory.isEmpty()}" class="text-muted small text-center">暂无</div>
-</div></div></div>
-
-<!-- 库存价值 -->
-<div class="col-md-6">
-<div class="card border-0 shadow-sm">
-<div class="card-header bg-white py-2"><span class="fw-bold small"><i class="fas fa-dollar-sign me-1 text-success"></i>库存价值分布</span></div>
-<div class="card-body">
-<div class="fs-4 fw-bold text-success mb-3" th:text="|¥${inventoryValue.total}|">0</div>
-<div th:each="e : ${inventoryValue.byCategory}" class="d-flex justify-content-between mb-1 small">
-<span th:text="${e.key}">RAW_FRAME</span>
-<span th:text="|¥${e.value}|">0</span></div>
-</div></div></div>
-
-<!-- CSV导出 -->
-<div class="col-md-6">
-<div class="card border-0 shadow-sm">
-<div class="card-header bg-white py-2"><span class="fw-bold small"><i class="fas fa-download me-1 text-info"></i>报表导出</span></div>
-<div class="card-body text-center py-4">
-<a th:href="@{/merchant/erp/analytics/export}" class="btn btn-outline-primary"><i class="fas fa-file-csv me-1"></i>导出生产报表CSV</a>
-<p class="small text-muted mt-2">包含工单号/产品/数量/完成数/不良数/状态/创建时间</p>
-</div></div></div>
-</div>
-
-</div></div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.an-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.an-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.an-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
+    background: var(--brand); color: #fff; text-decoration: none; font-size: var(--fs-body-s); font-weight: 600;
+    border: 1px solid var(--brand); cursor: pointer; }
+.an-link-btn:hover { background: var(--brand-deep); color: #fff; }
+.an-link-btn.is-ghost { background: var(--surface); color: var(--brand-deep); border-color: var(--line-strong); }
+.an-link-btn.is-ghost:hover { background: var(--brand-soft); }
+.an-muted { color: var(--ink-3); }
+.an-panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.an-panel-hd h6 { font-size: var(--fs-h3); color: var(--ybg-ink); }
+.an-count { padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-deep);
+    font-size: var(--fs-body-s); font-weight: 700; white-space: nowrap; }
+
+.an-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px;
+    font-size: var(--fs-caption); color: var(--ink-2); }
+.an-lg-item { display: inline-flex; align-items: center; gap: 6px; }
+.an-lg-dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.an-lg-dot.is-orders { background: var(--brand); }
+.an-lg-dot.is-qty { background: var(--mint); }
+.an-lg-peak { margin-left: auto; color: var(--brand-deep); font-weight: 700; }
+.an-trend-head, .an-trend-row { display: grid; grid-template-columns: 76px 1fr 1fr; gap: 12px; align-items: center; }
+.an-trend-head { padding: 6px 0; font-size: var(--fs-caption); font-weight: 700; color: var(--ink-3);
+    border-bottom: 1px solid var(--line); }
+.an-trend-list { list-style: none; padding: 0; margin: 0; }
+.an-trend-row { padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.an-trend-row:last-child { border-bottom: 0; }
+.an-trend-month { font-size: var(--fs-caption); color: var(--ink-2); font-weight: 600; }
+.an-trend-cell { display: flex; align-items: center; gap: 8px; }
+.an-trend-track { flex: 1; height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.an-trend-fill { display: block; height: 100%; border-radius: 999px; transition: width 240ms ease; }
+.an-trend-fill.is-orders { background: var(--brand); }
+.an-trend-fill.is-qty { background: var(--mint); }
+.an-trend-num { width: 34px; text-align: right; font-size: var(--fs-caption); color: var(--ybg-ink); }
+
+.an-sub-panel, .an-side-panel { height: 100%; }
+.an-side-panel + .an-side-panel { margin-top: 14px; }
+.an-side-panel .pv2-panel-bd, .an-sub-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+.an-bar-list { list-style: none; padding: 0; margin: 0; }
+.an-bar-row { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+.an-bar-row:last-child { border-bottom: 0; }
+.an-bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.an-bar-name { font-size: var(--fs-body); color: var(--ybg-ink); font-weight: 600; }
+.an-bar-num { font-size: var(--fs-body-s); color: var(--brand-deep); font-weight: 700; white-space: nowrap; }
+.an-bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; display: block; }
+.an-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+.an-bar-fill.is-amber { background: var(--amber); }
+.an-bar-fill.is-danger { background: var(--danger); }
+.an-bar-fill.is-brand { background: var(--brand); }
+.an-side-note { margin: 10px 0 0; color: var(--ink-3); font-size: var(--fs-caption); }
+
+.an-kpi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+.an-kpi-row > div { padding: 9px 11px; border-radius: var(--r-btn); background: var(--surface-2); border: 1px solid var(--line); }
+.an-kpi-row span { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.an-kpi-row strong { display: block; margin-top: 3px; font-size: var(--fs-h3); color: var(--ybg-ink); }
+.an-kpi-row strong.is-danger { color: var(--danger); }
+.an-kpi-row strong.is-ok { color: var(--mint); }
+.an-kpi-row strong.is-warn { color: var(--amber); }
+
+.an-tip-list { list-style: none; padding: 0; margin: 0; }
+.an-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
+    border-bottom: 1px solid var(--line-soft); }
+.an-tip-list li:last-child { border-bottom: 0; }
+.an-tip-list i { color: var(--brand); margin-top: 3px; }
+.an-mini-dl { margin: 12px 0 0; }
+.an-mini-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body-s); }
+.an-mini-dl > div:last-child { border-bottom: 0; }
+.an-mini-dl dt { color: var(--ink-3); }
+.an-mini-dl dd { margin: 0; color: var(--ybg-ink); font-weight: 600; }
+
+.an-empty { text-align: center; padding: 30px 18px; color: var(--ink-3); }
+.an-empty i { font-size: 26px; color: var(--ink-3); margin-bottom: 6px; }
+.an-empty span { font-size: var(--fs-body-s); }
+.an-empty.is-sm { padding: 18px 12px; }
+.an-empty-main { margin-top: 14px; padding: 38px 24px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-card); }
+.an-empty-main i { font-size: 32px; color: var(--mint); margin-bottom: 10px; }
+.an-empty-main strong { display: block; font-size: var(--fs-h3); color: var(--ink-2); margin-bottom: 4px; }
+.an-empty-acts { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 767px) {
+    .an-trend-head, .an-trend-row { grid-template-columns: 64px 1fr 1fr; gap: 8px; }
+}
+</style>
 </body></html>

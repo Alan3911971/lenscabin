@@ -24,6 +24,17 @@ public class ErpAiAgentService {
 
     private static final Logger log = LoggerFactory.getLogger(ErpAiAgentService.class);
 
+    /** 不良分类中文映射：与质检页 QC_DEFECT_LABELS 完全一致，不得把英文码吐给 UI。 */
+    private static final Map<String, String> DEFECT_LABELS = Map.of(
+            "SCRATCH", "划痕", "PRISM", "光度偏差", "PLATING", "电镀瑕疵",
+            "ASSEMBLY", "装配缺陷", "OTHER", "其它");
+    private static final Map<String, String> PRIORITY_LABELS = Map.of(
+            "URGENT", "紧急", "HIGH", "优先", "NORMAL", "正常", "LOW", "较低");
+
+    private static String nvl(String s) {
+        return s == null ? "" : s;
+    }
+
     private final MerchantWorkOrderRepository woRepo;
     private final MerchantMaterialRepository materialRepo;
     private final MerchantQualityInspectionRepository qcRepo;
@@ -58,12 +69,15 @@ public class ErpAiAgentService {
                         .thenComparing(w -> w.getScheduledDate() != null ? w.getScheduledDate() : LocalDate.MAX))
                 .collect(Collectors.toList());
 
+        long lowStock = materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
+                .filter(m -> m.getMinStock() > 0 && m.getCurrentStock() <= m.getMinStock()).count();
         for (MerchantWorkOrder wo : sorted) {
             Map<String, Object> s = new LinkedHashMap<>();
+            s.put("workOrderId", wo.getId());
             s.put("workOrderNo", wo.getWorkOrderNo());
             s.put("productName", wo.getProductName());
             s.put("qty", wo.getTotalQty());
-            s.put("priority", wo.getPriority());
+            s.put("priority", PRIORITY_LABELS.getOrDefault(nvl(wo.getPriority()), "正常"));
             if (wo.getScheduledDate() != null) {
                 long daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), wo.getScheduledDate());
                 s.put("daysLeft", daysLeft);
@@ -71,14 +85,13 @@ public class ErpAiAgentService {
             } else {
                 s.put("urgency", "待定");
             }
-            // 检查所需物料库存
-            s.put("suggestion", generateScheduleSuggestion(wo));
+            s.put("suggestion", generateScheduleSuggestion(wo, lowStock));
             suggestions.add(s);
         }
         return suggestions;
     }
 
-    private String generateScheduleSuggestion(MerchantWorkOrder wo) {
+    private String generateScheduleSuggestion(MerchantWorkOrder wo, long lowStock) {
         StringBuilder sb = new StringBuilder();
         if ("URGENT".equals(wo.getPriority())) {
             sb.append("【紧急】建议立即排产");
@@ -87,8 +100,12 @@ public class ErpAiAgentService {
         } else {
             sb.append("建议按计划排产");
         }
-        if (wo.getCustomerName() != null) {
-            sb.append("，客户: ").append(wo.getCustomerName());
+        if (wo.getCustomerName() != null && !wo.getCustomerName().isBlank()) {
+            sb.append("，客户：").append(wo.getCustomerName());
+        }
+        // 齐套提醒：预警口径与物料库存页一致（minStock>0 && currentStock<=minStock）
+        if (lowStock > 0) {
+            sb.append("；当前有 ").append(lowStock).append(" 种物料低于预警，排产前请确认齐套");
         }
         return sb.toString();
     }
@@ -102,28 +119,35 @@ public class ErpAiAgentService {
         List<MerchantQualityInspection> qcs = qcRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId);
         Map<String, Object> analysis = new LinkedHashMap<>();
 
-        // 不良分类统计
-        Map<String, Long> defectByCategory = qcs.stream()
-                .filter(q -> q.getDefectCategory() != null)
-                .collect(Collectors.groupingBy(MerchantQualityInspection::getDefectCategory, Collectors.counting()));
+        // 不良分类统计：按不良件数而非质检单条数汇总，与质检页/数据分析页口径同源
+        Map<String, Long> defectQtyByCode = new LinkedHashMap<>();
+        for (MerchantQualityInspection q : qcs) {
+            if (q.getDefectCategory() == null || q.getDefectiveQty() <= 0) continue;
+            defectQtyByCode.merge(q.getDefectCategory(), (long) q.getDefectiveQty(), Long::sum);
+        }
+        Map<String, Long> defectByCategory = new LinkedHashMap<>();
+        defectQtyByCode.forEach((code, qty) ->
+                defectByCategory.put(DEFECT_LABELS.getOrDefault(code, code), qty));
         analysis.put("defectByCategory", defectByCategory);
 
-        // 找出最高不良分类
-        String topCategory = defectByCategory.entrySet().stream()
+        // 找出不良件数最高的分类
+        String topCode = defectQtyByCode.entrySet().stream()
                 .max(Map.Entry.comparingByValue())
                 .map(Map.Entry::getKey)
                 .orElse(null);
 
         String advice = null;
-        if (topCategory != null) {
-            advice = switch (topCategory) {
+        // 必须用固定 key 占位：SpEL 的 map.key 访问不存在的 key 会抛 EL1008E，空库也不能缺 key
+        String topDefect = topCode == null ? "—" : DEFECT_LABELS.getOrDefault(topCode, topCode);
+        analysis.put("topDefect", topDefect);
+        if (topCode != null) {
+            advice = switch (topCode) {
                 case "SCRATCH" -> "建议检查抛光工序和物料搬运流程，划痕不良偏高";
                 case "PRISM" -> "建议校准磨边设备，光度偏差不良偏高";
                 case "PLATING" -> "建议检查电镀/镀膜工序参数，电镀不良偏高";
                 case "ASSEMBLY" -> "建议加强组装工序培训，装配缺陷偏高";
-                default -> topCategory + "不良偏高，建议排查相关工序";
+                default -> DEFECT_LABELS.getOrDefault(topCode, topCode) + "不良偏高，建议排查相关工序";
             };
-            analysis.put("topDefect", topCategory);
         }
         analysis.put("advice", advice);
 
@@ -171,6 +195,12 @@ public class ErpAiAgentService {
      * 基于历史数据给出报价参考
      */
     public Map<String, Object> suggestPrice(Long factoryId, String productName) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (productName == null || productName.isBlank()) {
+            result.put("hasHistory", false);
+            result.put("suggestion", "请先输入产品名称，再查询历史报价");
+            return result;
+        }
         List<MerchantSalesOrder> completed = salesOrderRepo.findByFactoryIdAndStatusOrderByCreatedAtDesc(factoryId, "COMPLETED");
         // 找同类产品
         var similar = completed.stream()
@@ -178,7 +208,6 @@ public class ErpAiAgentService {
                         && (o.getProductName().contains(productName) || productName.contains(o.getProductName())))
                 .collect(Collectors.toList());
 
-        Map<String, Object> result = new LinkedHashMap<>();
         if (similar.isEmpty()) {
             result.put("hasHistory", false);
             result.put("suggestion", "无同类产品历史报价，建议参考成本价加合理利润定价");
@@ -219,18 +248,26 @@ public class ErpAiAgentService {
         int defective = all.stream().mapToInt(MerchantWorkOrder::getDefectiveQty).sum();
 
         StringBuilder sb = new StringBuilder();
-        sb.append("当前共 ").append(all.size()).append(" 个工单。");
-        if (pending > 0) sb.append("待排产 ").append(pending).append(" 个。");
-        if (inProcess > 0) sb.append("生产中 ").append(inProcess).append(" 个。");
-        if (completed > 0) sb.append("已完成 ").append(completed).append(" 个。");
-        if (defective > 0) sb.append("不良品累计 ").append(defective).append(" 件，需关注。");
+        if (all.isEmpty()) {
+            sb.append("暂无工单数据，先建工单并报工、录质检与物料后即可生成生产摘要。");
+        } else {
+            sb.append("当前共 ").append(all.size()).append(" 个工单。");
+            if (pending > 0) sb.append("待排产 ").append(pending).append(" 个。");
+            if (inProcess > 0) sb.append("生产中 ").append(inProcess).append(" 个。");
+            if (completed > 0) sb.append("已完成 ").append(completed).append(" 个。");
+            if (defective > 0) sb.append("不良品累计 ").append(defective).append(" 件，需关注。");
+        }
 
-        // 低库存
-        List<MerchantMaterial> lowStock = materialRepo.findByFactoryIdAndCurrentStockLessThanEqualAndMinStockGreaterThan(factoryId, 0, 0);
+        // 低库存：预警口径与物料库存页 / suggestReplenishment 完全一致
+        List<MerchantMaterial> lowStock = materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
+                .filter(m -> m.getMinStock() > 0 && m.getCurrentStock() <= m.getMinStock())
+                .collect(Collectors.toList());
         if (!lowStock.isEmpty()) {
             sb.append("低库存物料 ").append(lowStock.size()).append(" 种：");
             sb.append(lowStock.stream().map(MerchantMaterial::getMaterialName).collect(Collectors.joining("、")));
             sb.append("。");
+        } else if (all.isEmpty()) {
+            sb.append("物料库存暂无预警。");
         }
 
         return sb.toString();
@@ -264,22 +301,67 @@ public class ErpAiAgentService {
 
         int step = (int) session.get("step");
 
-        // --- Step 0: 识别操作类型 ---
+        // 全局重置必须放在任何 step 分支之前，否则确认卡片状态下点「重新开始」会被 step 3 拦截
+        if ("重新开始".equals(msg)) {
+            session.clear();
+            result.put("reply", "您好！请告诉我您想做什么？例如：\n- 入库50副钛合金镜框\n- 出库20副半框镜架\n- 盘点物料");
+            result.put("ready", false);
+            return result;
+        }
+
+        // --- Step 0: 识别操作类型；一句话已含物料与数量时直达确认，避免快捷问题还要重输 ---
         if (step == 0) {
-            if (msg.contains("入库") || msg.contains("进") || msg.contains("INBOUND")) {
-                session.put("operation", "INBOUND");
-                session.put("step", 1);
-                result.put("reply", "好的，入库操作。请告诉我物料名称或编码（如：钛合金镜框、MAT001）：");
-            } else if (msg.contains("出库") || msg.contains("出") || msg.contains("OUTBOUND")) {
-                session.put("operation", "OUTBOUND");
-                session.put("step", 1);
-                result.put("reply", "好的，出库操作。请告诉我物料名称或编码：");
-            } else if (msg.contains("盘点") || msg.contains("STOCKTAKE")) {
-                session.put("operation", "STOCKTAKE");
-                session.put("step", 1);
-                result.put("reply", "好的，盘点操作。请告诉我物料名称或编码（或输入【全部】盘点所有物料）：");
-            } else {
+            String op = null;
+            if (msg.contains("入库") || msg.contains("进") || msg.contains("INBOUND")) op = "INBOUND";
+            else if (msg.contains("出库") || msg.contains("出") || msg.contains("OUTBOUND")) op = "OUTBOUND";
+            else if (msg.contains("盘点") || msg.contains("STOCKTAKE")) op = "STOCKTAKE";
+            if (op == null) {
                 result.put("reply", "您好！请告诉我您想做什么？例如：\n- 入库50副钛合金镜框\n- 出库20副半框镜架\n- 盘点物料");
+                result.put("ready", false);
+                return result;
+            }
+            session.put("operation", op);
+            if ("STOCKTAKE".equals(op) && (msg.contains("全部") || msg.replaceAll("盘点|STOCKTAKE", "").trim().isEmpty())) {
+                session.put("materialId", -1L);
+                session.put("materialName", "全部物料");
+                session.put("qty", 0);
+                session.put("step", 3);
+                result.put("reply", prepareSummary(session, factoryId));
+                result.put("ready", true);
+                return result;
+            }
+            String clean = msg.replaceAll("入库|出库|盘点|进|出|INBOUND|OUTBOUND|STOCKTAKE", "")
+                    .replaceAll("[副片个盒卷件 \\t，,。.:：\\-]", "");
+            int qty = 0;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(clean);
+            if (m.find()) {
+                try { qty = Integer.parseInt(m.group(1)); }
+                catch (NumberFormatException ignored) { qty = 0; }
+                clean = clean.replace(m.group(1), "");
+            }
+            final String kw = clean;
+            List<MerchantMaterial> matches = kw.isEmpty() ? List.of()
+                    : materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
+                    .filter(x -> (x.getMaterialName() != null && x.getMaterialName().contains(kw))
+                            || (x.getMaterialCode() != null && x.getMaterialCode().equalsIgnoreCase(kw)))
+                    .collect(Collectors.toList());
+            if (matches.size() == 1 && qty > 0 && !"STOCKTAKE".equals(op)) {
+                MerchantMaterial x = matches.get(0);
+                session.put("materialId", x.getId());
+                session.put("materialName", x.getMaterialName());
+                session.put("qty", qty);
+                session.put("step", 3);
+                result.put("reply", prepareSummary(session, factoryId));
+                result.put("ready", true);
+                return result;
+            }
+            session.put("step", 1);
+            if (matches.size() > 1) {
+                result.put("reply", "找到多个匹配物料：" + matches.stream().map(MerchantMaterial::getMaterialName)
+                        .collect(Collectors.joining("、")) + "\n请精确输入物料名称：");
+            } else {
+                result.put("reply", "好的，" + ("INBOUND".equals(op) ? "入库" : "出库") +
+                        "操作。请告诉我物料名称或编码（如：钛合金镜框、MAT001）：");
             }
             result.put("ready", false);
             return result;
@@ -287,8 +369,11 @@ public class ErpAiAgentService {
 
         // --- Step 1: 识别物料 ---
         if (step == 1) {
-            List<MerchantMaterial> matches = materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
-                    .filter(m -> m.getMaterialName() != null && m.getMaterialName().contains(msg.replaceAll("\\d+", "").trim())
+            String keyword = msg.replaceAll("\\d+", "").trim();
+            // 空关键词不能走 contains("")，否则纯数字输入会匹配到全部物料
+            List<MerchantMaterial> matches = keyword.isEmpty() ? List.of()
+                    : materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
+                    .filter(m -> (m.getMaterialName() != null && m.getMaterialName().contains(keyword))
                             || (m.getMaterialCode() != null && m.getMaterialCode().equals(msg.trim())))
                     .collect(Collectors.toList());
 
@@ -306,7 +391,8 @@ public class ErpAiAgentService {
                 String qtyStr = msg.replaceAll("[^0-9]", "");
                 String namePart = msg.replaceAll("[0-9]", "").replace("入库", "").replace("出库", "").replace("盘点", "").trim();
                 if (!qtyStr.isEmpty()) {
-                    session.put("qty", Integer.parseInt(qtyStr));
+                    try { session.put("qty", Integer.parseInt(qtyStr)); }
+                    catch (NumberFormatException ignored) { session.put("qty", 0); }
                 }
                 if (!namePart.isEmpty()) {
                     matches = materialRepo.findByFactoryIdOrderByCategoryAsc(factoryId).stream()
@@ -342,13 +428,33 @@ public class ErpAiAgentService {
                 result.put("ready", false);
                 return result;
             }
-            session.put("qty", Integer.parseInt(qtyStr));
+            try {
+                session.put("qty", Integer.parseInt(qtyStr));
+            } catch (NumberFormatException e) {
+                result.put("reply", "数量超出范围，请输入不超过 2147483647 的整数：");
+                result.put("ready", false);
+                return result;
+            }
             session.put("step", 3);
             result.put("reply", prepareSummary(session, factoryId));
             result.put("ready", true);
             return result;
         }
 
+        // --- Step 3: 等待确认或修改 ---
+        if (step == 3) {
+            if ("修改".equals(msg)) {
+                session.put("step", 1);
+                session.put("materialId", null);
+                session.put("materialName", null);
+                session.put("qty", 0);
+                result.put("reply", "请重新输入物料名称或编码：");
+            } else {
+                result.put("reply", "请回复「确认」执行本次操作，或回复「修改」重新填写；如需切换操作类型请回复「重新开始」");
+            }
+            result.put("ready", false);
+            return result;
+        }
         result.put("reply", "请重新选择操作：入库、出库或盘点");
         result.put("ready", false);
         return result;

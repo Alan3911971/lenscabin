@@ -21,8 +21,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1839,6 +1841,38 @@ public class MerchantErpController {
         public BigDecimal getAvg() { return avg; }
     }
 
+    /** 经营分析月度趋势行：百分比服务端算好，模板不做算术。 */
+    public static class AnTrend {
+        private final String label;
+        private final long orders;
+        private final long qty;
+        private int ordersPct;
+        private int qtyPct;
+        public AnTrend(String label, long orders, long qty) {
+            this.label = label; this.orders = orders; this.qty = qty;
+        }
+        public String getLabel() { return label; }
+        public long getOrders() { return orders; }
+        public long getQty() { return qty; }
+        public int getOrdersPct() { return ordersPct; }
+        public int getQtyPct() { return qtyPct; }
+        public void setOrdersPct(int ordersPct) { this.ordersPct = ordersPct; }
+        public void setQtyPct(int qtyPct) { this.qtyPct = qtyPct; }
+    }
+
+    /** 经营分析条形分布行：中文名、显示值、占比。 */
+    public static class AnBar {
+        private final String name;
+        private final String value;
+        private final int pct;
+        public AnBar(String name, String value, int pct) {
+            this.name = name; this.value = value; this.pct = pct;
+        }
+        public String getName() { return name; }
+        public String getValue() { return value; }
+        public int getPct() { return pct; }
+    }
+
     /** 按工人分组的计件台账，展开后是工序明细行。 */
     public static class WageGroup {
         private final String name;
@@ -2262,19 +2296,165 @@ public class MerchantErpController {
     }
 
     // ===== 数据分析报表 =====
+    /** 工单状态中文映射（与工单管理页 stageDefs 同源）。 */
+    private static final Map<String, String> WO_STATUS_LABELS = new LinkedHashMap<>();
+    static {
+        WO_STATUS_LABELS.put("PENDING", "待排产");
+        WO_STATUS_LABELS.put("RELEASED", "已下达");
+        WO_STATUS_LABELS.put("IN_PROCESS", "生产中");
+        WO_STATUS_LABELS.put("COMPLETED", "已完成");
+        WO_STATUS_LABELS.put("CLOSED", "已关闭");
+        WO_STATUS_LABELS.put("CANCELLED", "已取消");
+    }
+
+    /**
+     * 经营分析：所有数据从 ERP 事实表实时归集，口径与质检页/物料库存页/客户档案页同源。
+     * 12 个月趋势的百分比在服务端算好 —— 模板禁止使用 Thymeleaf 不存在的 #numbers.maxValue。
+     */
     @GetMapping("/analytics")
     public String analytics(Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        model.addAttribute("trend", erpService.getMonthlyProductionTrend(fId));
-        model.addAttribute("defect", erpService.getDefectStats(fId));
-        model.addAttribute("inventoryValue", erpService.getInventoryValue(fId));
+        List<MerchantWorkOrder> wos = erpService.getWorkOrders(fId, null);
+        List<MerchantQualityInspection> qcs = erpService.getInspections(fId, null);
+        List<MerchantMaterial> mats = erpService.getMaterials(fId, null);
+        List<MerchantSalesOrder> sos = erpService.getSalesOrders(fId, null);
+        List<MerchantPieceRateWage> wages = erpService.getWages(fId, null);
+
+        // 近 12 个月趋势：工单数 + 完工件数
+        YearMonth now = YearMonth.now();
+        List<AnTrend> trend = new ArrayList<>();
+        for (int i = 11; i >= 0; i--) {
+            YearMonth ym = now.minusMonths(i);
+            long orders = 0, qty = 0;
+            for (MerchantWorkOrder w : wos) {
+                if (w.getCreatedAt() == null || !YearMonth.from(w.getCreatedAt()).equals(ym)) continue;
+                orders++;
+                qty += Math.max(0, w.getCompletedQty());
+            }
+            trend.add(new AnTrend(ym.toString(), orders, qty));
+        }
+        long maxOrders = trend.stream().mapToLong(AnTrend::getOrders).max().orElse(0);
+        long maxQty = trend.stream().mapToLong(AnTrend::getQty).max().orElse(0);
+        for (AnTrend t : trend) {
+            t.setOrdersPct(maxOrders > 0 ? (int) Math.round(t.getOrders() * 100.0 / maxOrders) : 0);
+            t.setQtyPct(maxQty > 0 ? (int) Math.round(t.getQty() * 100.0 / maxQty) : 0);
+        }
+        AnTrend peak = maxOrders > 0
+                ? trend.stream().filter(t -> t.getOrders() > 0).max(Comparator.comparingLong(AnTrend::getOrders)).orElse(null)
+                : null;
+
+        // 质量：合格率 = (检验件数 - 不良件数) / 检验件数，与质检页完全同源
+        long inspected = qcs.stream().mapToLong(q -> Math.max(0, q.getTotalQty())).sum();
+        long defective = qcs.stream().mapToLong(q -> Math.max(0, q.getDefectiveQty())).sum();
+        long good = Math.max(0, inspected - defective);
+        String passRate = inspected > 0 ? String.format("%.2f%%", good * 100.0 / inspected) : "—";
+        String defectRate = inspected > 0 ? String.format("%.2f%%", defective * 100.0 / inspected) : "—";
+        Map<String, BigDecimal> defectAgg = new LinkedHashMap<>();
+        for (MerchantQualityInspection q : qcs) {
+            if (q.getDefectCategory() == null || q.getDefectiveQty() <= 0) continue;
+            String label = QC_DEFECT_LABELS.getOrDefault(q.getDefectCategory(), q.getDefectCategory());
+            defectAgg.merge(label, BigDecimal.valueOf(q.getDefectiveQty()), BigDecimal::add);
+        }
+        List<AnBar> defectBars = barsOf(defectAgg, false);
+
+        // 库存价值与分类分布（中文分类，口径与物料库存页同源）
+        BigDecimal invTotal = BigDecimal.ZERO;
+        Map<String, BigDecimal> catAgg = new LinkedHashMap<>();
+        Map<String, BigDecimal> matValueAgg = new LinkedHashMap<>();
+        for (MerchantMaterial m : mats) {
+            BigDecimal val = m.getPurchasePrice() != null
+                    ? m.getPurchasePrice().multiply(BigDecimal.valueOf(Math.max(0, m.getCurrentStock())))
+                    : BigDecimal.ZERO;
+            String label = MATERIAL_CATEGORY_LABELS.getOrDefault(nvl(m.getCategory()), "未分类");
+            catAgg.merge(label, val, BigDecimal::add);
+            matValueAgg.merge(nvl(m.getMaterialName(), "未命名物料"), val, BigDecimal::add);
+            invTotal = invTotal.add(val);
+        }
+        long lowStockCount = mats.stream().filter(m -> m.getMinStock() > 0 && m.getCurrentStock() <= m.getMinStock()).count();
+
+        // 工单状态分布（中文）
+        Map<String, BigDecimal> statusAgg = new LinkedHashMap<>();
+        for (MerchantWorkOrder w : wos) {
+            String label = WO_STATUS_LABELS.getOrDefault(nvl(w.getStatus()), nvl(w.getStatus(), "未知"));
+            statusAgg.merge(label, BigDecimal.ONE, BigDecimal::add);
+        }
+        List<AnBar> statusBars = barsOf(statusAgg, false);
+
+        // 销售与工资
+        BigDecimal salesAmt = BigDecimal.ZERO;
+        long salesOrders = 0;
+        for (MerchantSalesOrder so : sos) {
+            if ("CANCELLED".equals(so.getStatus())) continue;
+            salesOrders++;
+            if (so.getTotalAmount() != null) salesAmt = salesAmt.add(so.getTotalAmount());
+        }
+        BigDecimal wageAmt = wages.stream().map(MerchantPieceRateWage::getTotalWage)
+                .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long qtyDone = wos.stream().mapToLong(w -> Math.max(0, w.getCompletedQty())).sum();
+        long woDone = wos.stream().filter(w -> "COMPLETED".equals(w.getStatus())).count();
+
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工单总数", wos.size()),
+                ListStats.stat("已完工单", woDone, "ok"),
+                ListStats.stat("完工总件数", qtyDone, "accent"),
+                ListStats.stat("质检合格率", passRate, "ok"),
+                ListStats.stat("库存总值", "¥" + fmtMoney(invTotal), "accent"),
+                ListStats.stat("销售总额", "¥" + fmtMoney(salesAmt), "accent")
+        ));
+        model.addAttribute("trend", trend);
+        model.addAttribute("maxOrders", maxOrders);
+        model.addAttribute("maxQty", maxQty);
+        model.addAttribute("peakLabel", peak == null ? "" : peak.getLabel());
+        model.addAttribute("peakOrders", peak == null ? 0 : peak.getOrders());
+        model.addAttribute("rangeLabel", trend.isEmpty() ? "—" : trend.get(0).getLabel() + " ~ " + trend.get(trend.size() - 1).getLabel());
+        model.addAttribute("defectBars", defectBars);
+        model.addAttribute("categoryBars", barsOf(catAgg, true));
+        model.addAttribute("statusBars", statusBars);
+        model.addAttribute("topMaterials", barsOf(matValueAgg, true).subList(0, Math.min(5, matValueAgg.size())));
+        model.addAttribute("inspected", inspected);
+        model.addAttribute("defective", defective);
+        model.addAttribute("passRate", passRate);
+        model.addAttribute("defectRate", defectRate);
+        model.addAttribute("qcCount", qcs.size());
+        model.addAttribute("invTotal", "¥" + fmtMoney(invTotal));
+        model.addAttribute("lowStockCount", lowStockCount);
+        model.addAttribute("salesOrders", salesOrders);
+        model.addAttribute("salesAmt", "¥" + fmtMoney(salesAmt));
+        model.addAttribute("wageAmt", "¥" + fmtMoney(wageAmt));
         model.addAttribute("pageTitle", "数据分析");
         return "erp/analytics";
     }
 
+    private static String fmtMoney(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /** 把聚合 Map 转成带占比的条形视图模型（按数值降序，百分比服务端算好）。 */
+    private static List<AnBar> barsOf(Map<String, BigDecimal> agg, boolean money) {
+        BigDecimal max = agg.values().stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        List<AnBar> bars = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> e : agg.entrySet()) {
+            int pct = max.compareTo(BigDecimal.ZERO) > 0
+                    ? e.getValue().multiply(BigDecimal.valueOf(100)).divide(max, 0, RoundingMode.HALF_UP).intValue()
+                    : 0;
+            String disp = money ? "¥" + fmtMoney(e.getValue()) : e.getValue().toPlainString();
+            bars.add(new AnBar(e.getKey(), disp, pct));
+        }
+        bars.sort((a, b) -> b.getPct() - a.getPct());
+        return bars;
+    }
+
+    private static List<AnBar> barsOfCount(Map<String, Long> agg) {
+        Map<String, BigDecimal> bd = new LinkedHashMap<>();
+        agg.forEach((k, v) -> bd.put(k, BigDecimal.valueOf(v)));
+        return barsOf(bd, false);
+    }
+
     @GetMapping("/analytics/export")
     @ResponseBody
-    public String exportCsv() {
+    public String exportCsv(jakarta.servlet.http.HttpServletResponse resp) {
+        resp.setContentType("text/csv;charset=UTF-8");
+        resp.setHeader("Content-Disposition", "attachment; filename=\"production-report.csv\"");
         return erpService.exportProductionCsv(MerchantSessionUtils.currentFactoryId());
     }
 
@@ -2523,15 +2703,30 @@ public class MerchantErpController {
         return html.toString();
     }
 
-    // ===== AI 智能分析 =====
+    // ===== AI 助手 =====
     @GetMapping("/agent")
     public String aiAgent(Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        model.addAttribute("schedule", aiAgent.suggestSchedule(fId));
-        model.addAttribute("quality", aiAgent.analyzeQuality(fId));
-        model.addAttribute("replenish", aiAgent.suggestReplenishment(fId));
-        model.addAttribute("summary", aiAgent.generateProductionSummary(fId));
-        model.addAttribute("pageTitle", "AI智能分析");
+        List<Map<String, Object>> schedule = aiAgent.suggestSchedule(fId);
+        Map<String, Object> quality = aiAgent.analyzeQuality(fId);
+        List<Map<String, Object>> replenish = aiAgent.suggestReplenishment(fId);
+        String summary = aiAgent.generateProductionSummary(fId);
+        @SuppressWarnings("unchecked")
+        Map<String, Long> defectCats = (Map<String, Long>) quality.getOrDefault("defectByCategory", Map.of());
+        model.addAttribute("schedule", schedule);
+        model.addAttribute("quality", quality);
+        model.addAttribute("qualityBars", barsOfCount(defectCats));
+        model.addAttribute("replenish", replenish);
+        model.addAttribute("summary", summary);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("待排产工单", schedule.size(), "warn"),
+                ListStats.stat("补货建议", replenish.size(), "danger"),
+                ListStats.stat("检验件数", quality.getOrDefault("totalInspected", 0), "accent"),
+                ListStats.stat("不良件数", quality.getOrDefault("totalDefective", 0), "warn"),
+                ListStats.stat("不良率", quality.getOrDefault("defectRate", "—"), "accent"),
+                ListStats.stat("质检单数", quality.getOrDefault("inspectionCount", 0), "ok")
+        ));
+        model.addAttribute("pageTitle", "AI助手");
         return "erp/agent";
     }
 
@@ -2553,14 +2748,21 @@ public class MerchantErpController {
         if (session == null) {
             session = new java.util.LinkedHashMap<>();
         }
+        // 确认必须在调用对话引擎前判定：step 3 的文本回复 ready 恒为 false，
+        // 旧代码 `message.equals("确认") && result.get("ready")` 永远进不来，确认分支是死代码。
+        boolean isConfirm = "确认".equals(message.trim())
+                && Integer.valueOf(3).equals(session.get("step"))
+                && session.get("operation") != null;
         Map<String, Object> result = aiAgent.processInventoryChat(fId, message, session);
+        result.put("operation", session.get("operation"));
+        result.put("materialName", session.get("materialName"));
+        result.put("qty", session.get("qty"));
         httpSession.setAttribute("inventoryChat", session);
 
-        // 用户确认 https://www.readclub.com
-        if ("确认".equals(message.trim()) && Boolean.TRUE.equals(result.get("ready"))) {
+        if (isConfirm) {
             String op = (String) session.get("operation");
             Long matId = (Long) session.get("materialId");
-            int qty = (int) session.get("qty");
+            int qty = session.get("qty") instanceof Number ? ((Number) session.get("qty")).intValue() : 0;
             try {
                 if (matId != null && matId > 0) {
                     erpService.recordTransaction(fId, matId, op, qty, null, "AI助手", "AI智能" + op);
@@ -2572,6 +2774,7 @@ public class MerchantErpController {
                 result.put("reply", "✅ 操作已完成！" + (matId != null && matId > 0 ?
                         "物料已" + ("INBOUND".equals(op) ? "入库" : "出库") : "盘点已记录"));
                 result.put("done", true);
+                result.put("ready", false);
                 httpSession.removeAttribute("inventoryChat");
             } catch (Exception e) {
                 result.put("reply", "❌ 操作失败: " + e.getMessage());
