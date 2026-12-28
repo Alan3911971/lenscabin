@@ -74,8 +74,14 @@ class MerchantOutboundMergeTest {
     private MerchantOutboundController controller(OutboundOrderRepository outboundRepo,
                                                    StoreRepository storeRepo,
                                                    TransferService transferService) {
-        return new MerchantOutboundController(outboundRepo, mock(StoreStaffRepository.class),
-                transferService, new MerchantStoreScope(storeRepo));
+        // 2026-12-28：统一新增出库页需要更多真实仓储；列表页回归只用到前四个依赖
+        return new MerchantOutboundController(outboundRepo, transferService,
+                new MerchantStoreScope(storeRepo), storeRepo,
+                mock(com.lenscabin.common.repository.FactoryWarehouseRepository.class),
+                mock(com.lenscabin.common.repository.FactoryRepository.class),
+                mock(com.lenscabin.common.repository.MerchantProductRepository.class),
+                mock(com.lenscabin.common.repository.StoreFrameInventoryRepository.class),
+                new com.fasterxml.jackson.databind.ObjectMapper());
     }
 
     private static TransferOrder transfer(Long id, String status, String settlement) {
@@ -207,7 +213,8 @@ class MerchantOutboundMergeTest {
         MerchantWarehouseController legacy = new MerchantWarehouseController(transferService, storeRepo);
 
         assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse", legacy.outboundList());
-        assertEquals("redirect:/merchant/inventory/transfers/create", legacy.createForm());
+        // 2026-12-28（LC-OUT-CREATE-1228）：旧新建入口直接跳统一新增出库页，不再二次 302
+        assertEquals("redirect:/merchant/inventory/outbounds/create?mode=TRANSFER_OUT", legacy.createForm());
         assertEquals("redirect:/merchant/inventory/transfers/7", legacy.detail(7L));
         assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse",
                 legacy.cancel(7L, new RedirectAttributesModelMap()));

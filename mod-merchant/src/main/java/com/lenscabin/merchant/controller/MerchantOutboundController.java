@@ -1,10 +1,19 @@
 package com.lenscabin.merchant.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.common.entity.Factory;
+import com.lenscabin.common.entity.FactoryWarehouse;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.OutboundOrder;
-import com.lenscabin.common.entity.StoreStaff;
+import com.lenscabin.common.entity.Store;
+import com.lenscabin.common.entity.StoreFrameInventory;
 import com.lenscabin.common.entity.TransferOrder;
+import com.lenscabin.common.repository.FactoryRepository;
+import com.lenscabin.common.repository.FactoryWarehouseRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.OutboundOrderRepository;
-import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.repository.StoreFrameInventoryRepository;
+import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.config.MerchantStoreScope;
@@ -22,22 +31,41 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 商家后台 — 出库管理（总仓出库 + 门店出库单统一入口）
+ * 商家后台 — 出库管理（总仓出库 + 门店出库单统一入口 / 统一新增出库页）。
  *
  * <p>2026-12-27（LC-OUT-MERGE-1227）：原「总仓出库」(/merchant/warehouse/outbound)、
  * 「配货出库与结算」(/merchant/inventory/transfers?direction=outbound) 与「出库管理」
- * (/merchant/inventory/outbounds) 三处入口并存，前两处共用 lc_transfer_order、后者用
- * lc_outbound_order，造成菜单重复、口径分散。合并到本页后：
- * - 商家管理员（FACTORY_ADMIN）：默认「总仓出库」视图（TransferOrder 全链路含结算汇总），
- *   可切换「门店出库单」视图（OutboundOrder）；
- * - 门店角色：仅「门店出库单」视图（本店范围），配货对账仍留在 /merchant/inventory/transfers?direction=inbound。
- * 旧路由均 302 到本页，保证仪表盘与历史书签不失效。</p>
+ * (/merchant/inventory/outbounds) 三处入口并存，合并到本页双视图；旧路由 302 兼容。</p>
+ *
+ * <p>2026-12-28（LC-OUT-CREATE-1228）：把「总仓出库」和「门店出库」的<b>新增</b>也合并成
+ * 唯一页面 /merchant/inventory/outbounds/create，用户诉求：出库方式、新建总仓库、
+ * 「选择出库门店，才可以选择接收方门店库」。</p>
+ *
+ * 线上实测（2026-12-28）：lc_factory_warehouse 1 条（WH-F1）、lc_store 4 家 ACTIVE、
+ * lc_outbound_order <b>0 条</b>、lc_transfer_order 1 条（from=1 旗舰店 → to=2）、
+ * lc_store_frame_inventory 10 条 / 2 家门店。旧新增页真实缺陷：
+ * ① outbound-create.html 用 /merchant/products/search-json 的零售价当出库单价，
+ *    商品搜索靠 innerHTML 拼接、outboundDate 是死字段、recipient 写进 createdBy、
+ *    空单可提交、无出库门店与接收方联动；
+ * ② transfer-create.html 商品名称 / 商品ID / 数量 / 成本价全靠手打（模板字符串 +
+ *    insertAdjacentHTML），出库门店与目标门店可同选，没有总仓概念；
+ * ③ 两处新增页并存，与已合并的列表页口径不一致。
+ *
+ * 现在：create() 服务端聚合本商家总仓、门店、各门店真实可出库库存池、指标卡与最近单据；
+ * save() 按「出库方式」分发到 TransferService（总仓配货）或 OutboundOrder（门店出库），
+ * 服务端强制「先出库门店、后接收方门店库」的级联与归属校验，逐项重算汇总并防重复提交。
  */
 @Controller
 @RequestMapping("/merchant/inventory/outbounds")
 public class MerchantOutboundController {
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private static final String MODE_TRANSFER = "TRANSFER_OUT";   // 总仓出库（配货到门店）→ TransferOrder
+    private static final String MODE_STORE = "STORE_OUT";         // 门店出库 → OutboundOrder
+
     private static final Map<String, String> WH_STATUS = Map.of(
             "PENDING", "待门店确认", "CONFIRMED", "已确认", "CANCELLED", "已取消");
     private static final Map<String, String> WH_STATUS_TONE = Map.of(
@@ -53,19 +81,46 @@ public class MerchantOutboundController {
     private static final Map<String, String> STORE_STATUS_TONE = Map.of(
             "PENDING", "warn", "APPROVED", "ok", "REJECTED", "danger", "CANCELLED", "");
 
+    private static Map<String, String> outboundTypes() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("SALE", "销售出库");
+        m.put("PROCESS_USE", "加工领用");
+        m.put("TRANSFER", "调拨出库");
+        m.put("STOCKTAKE_LOSS", "盘亏出库");
+        m.put("DAMAGE", "损耗出库");
+        return m;
+    }
+
+    private static final Map<String, String> OUTBOUND_TYPES = outboundTypes();
+
     private final OutboundOrderRepository outboundRepo;
-    private final StoreStaffRepository staffRepo;
     private final TransferService transferService;
     private final MerchantStoreScope storeScope;
+    private final StoreRepository storeRepo;
+    private final FactoryWarehouseRepository warehouseRepo;
+    private final FactoryRepository factoryRepo;
+    private final MerchantProductRepository productRepo;
+    private final StoreFrameInventoryRepository frameInvRepo;
+    private final ObjectMapper objectMapper;
 
     public MerchantOutboundController(OutboundOrderRepository outboundRepo,
-                                      StoreStaffRepository staffRepo,
                                       TransferService transferService,
-                                      MerchantStoreScope storeScope) {
+                                      MerchantStoreScope storeScope,
+                                      StoreRepository storeRepo,
+                                      FactoryWarehouseRepository warehouseRepo,
+                                      FactoryRepository factoryRepo,
+                                      MerchantProductRepository productRepo,
+                                      StoreFrameInventoryRepository frameInvRepo,
+                                      ObjectMapper objectMapper) {
         this.outboundRepo = outboundRepo;
-        this.staffRepo = staffRepo;
         this.transferService = transferService;
         this.storeScope = storeScope;
+        this.storeRepo = storeRepo;
+        this.warehouseRepo = warehouseRepo;
+        this.factoryRepo = factoryRepo;
+        this.productRepo = productRepo;
+        this.frameInvRepo = frameInvRepo;
+        this.objectMapper = objectMapper;
     }
 
     /** 合并后的出库管理主页：商家双视图，门店单视图 */
@@ -241,54 +296,414 @@ public class MerchantOutboundController {
         return "outbounds";
     }
 
+    // ==================== 商家总仓（与入库页共用 lc_factory_warehouse，一商家一总仓） ====================
+
+    /** 商家级总仓：一个商家有且只有一个（factory_id 唯一），幂等建档。 */
+    private FactoryWarehouse ensureTotalWarehouse() {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        if (factoryId == null) return null;
+        FactoryWarehouse w = warehouseRepo.findByFactoryId(factoryId).orElse(null);
+        if (w != null) return w;
+        Factory f = factoryRepo.findById(factoryId).orElse(null);
+        String base = f != null && !nvl(f.getFactoryName()).isEmpty() ? f.getFactoryName() : ("商家 #" + factoryId);
+        w = new FactoryWarehouse();
+        w.setFactoryId(factoryId);
+        w.setWarehouseName(base + "总仓");
+        w.setWarehouseCode("WH-F" + factoryId);
+        w.setStatus("ACTIVE");
+        w.setRemark("商家级总仓，随商家建档自动创建");
+        w.setCreatedAt(LocalDateTime.now());
+        return warehouseRepo.save(w);
+    }
+
+    /** 「新建总仓库」按钮：幂等；新建商家即拥有其唯一新总仓，重复点击不会建第二座。 */
+    @PostMapping("/warehouse/create")
+    public String createWarehouse(RedirectAttributes ra) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        FactoryWarehouse before = factoryId == null ? null
+                : warehouseRepo.findByFactoryId(factoryId).orElse(null);
+        FactoryWarehouse w = ensureTotalWarehouse();
+        if (w == null) {
+            ra.addFlashAttribute("error", "无法建立总仓：未识别到当前商家");
+        } else if (before != null) {
+            ra.addFlashAttribute("success", "本商家总仓已存在：" + w.getWarehouseName()
+                    + "（一个商家仅一个总仓）");
+        } else {
+            ra.addFlashAttribute("success", "已创建本商家总仓：" + w.getWarehouseName()
+                    + "（编码 " + nvl(w.getWarehouseCode(), "—") + "）");
+        }
+        return "redirect:/merchant/inventory/outbounds/create";
+    }
+
+    // ==================== 统一新增出库页 ====================
+
+    /** 本商家可选门店：商家管理员看全部 ACTIVE 门店，门店角色只看本店。 */
+    private List<Store> selectableStores() {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<Store> stores = factoryId != null
+                ? storeRepo.findByFactoryId(factoryId) : storeRepo.findAll();
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        List<Store> out = new ArrayList<>();
+        for (Store s : stores) {
+            if (s == null || !"ACTIVE".equals(nvl(s.getStatus()))) continue;
+            if (factoryId != null && !Objects.equals(s.getFactoryId(), factoryId)) continue;
+            if (scopeId != null && !Objects.equals(s.getId(), scopeId)) continue;
+            out.add(s);
+        }
+        return out;
+    }
+
+    /** 各门店真实可出库库存池（lc_store_frame_inventory × lc_merchant_product 商品主档）。 */
+    private List<Map<String, Object>> poolRows(List<Store> stores) {
+        List<Long> ids = stores.stream().map(Store::getId).collect(Collectors.toList());
+        List<StoreFrameInventory> invs = ids.isEmpty() ? List.of() : frameInvRepo.findByStoreIdIn(ids);
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantProduct> products = factoryId != null
+                ? productRepo.findByFactoryId(factoryId) : productRepo.findAll();
+        Map<Long, MerchantProduct> productMap = new HashMap<>();
+        for (MerchantProduct p : products) if (p != null && p.getId() != null) productMap.put(p.getId(), p);
+        Map<Long, String> storeNames = new HashMap<>();
+        for (Store s : stores) storeNames.put(s.getId(), nvl(s.getStoreName(), "门店 #" + s.getId()));
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (StoreFrameInventory inv : invs) {
+            if (inv == null || inv.getFrameId() == null) continue;
+            MerchantProduct p = productMap.get(inv.getFrameId());
+            if (p == null || !"ACTIVE".equals(nvl(p.getStatus())) || "mall_only".equals(nvl(p.getGoodsScope()))) continue;
+            int stock = inv.getQuantity() == null ? 0 : inv.getQuantity();
+            BigDecimal cost = p.getCostPrice();
+            boolean missing = cost == null || cost.signum() < 0;
+            String name = nvl(inv.getFrameName(), nvl(p.getName(), "商品 #" + p.getId()));
+            Map<String, Object> m = new HashMap<>();
+            m.put("storeId", inv.getStoreId());
+            m.put("storeName", storeNames.getOrDefault(inv.getStoreId(), "门店 #" + inv.getStoreId()));
+            m.put("id", p.getId());
+            m.put("name", name);
+            m.put("productCode", nvl(p.getProductCode(), "—"));
+            m.put("image", nvl(p.getMainImage()));
+            m.put("costValue", missing ? "" : cost.setScale(2, RoundingMode.HALF_UP).toPlainString());
+            m.put("costText", missing ? "待填成本价" : money(cost));
+            m.put("costMissing", missing);
+            m.put("retailText", money(p.getRetailPrice()));
+            m.put("stock", stock);
+            m.put("searchText", (name + " " + nvl(p.getProductCode())).toLowerCase());
+            rows.add(m);
+        }
+        return rows;
+    }
+
+    /** 最近出库单：合并两类真实单据，按时间倒序，供核对单价与数量。 */
+    private List<Map<String, Object>> recentOrders() {
+        List<Map<String, Object>> all = new ArrayList<>();
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        List<OutboundOrder> outs = scopeId != null
+                ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(scopeId)
+                : outboundRepo.findAllByOrderByCreatedAtDesc();
+        for (OutboundOrder o : outs) {
+            Map<String, Object> r = new HashMap<>();
+            r.put("orderNo", nvl(o.getOrderNo(), "—"));
+            r.put("modeLabel", "门店出库");
+            r.put("typeLabel", OUTBOUND_TYPES.getOrDefault(nvl(o.getOutboundType()), nvl(o.getOutboundType(), "—")));
+            r.put("statusLabel", STORE_STATUS.getOrDefault(nvl(o.getStatus()), nvl(o.getStatus(), "—")));
+            r.put("qtyText", nz(o.getTotalQty()) + " 件");
+            r.put("amountText", money(o.getTotalAmount()));
+            r.put("createdText", fmtTime(o.getCreatedAt()));
+            r.put("sortAt", o.getCreatedAt());
+            all.add(r);
+        }
+        if (scopeId == null) {
+            for (TransferOrder o : nzList(transferService.getAllTransfers())) {
+                Map<String, Object> r = new HashMap<>();
+                r.put("orderNo", nvl(o.getTransferNo(), "—"));
+                r.put("modeLabel", "总仓出库");
+                r.put("typeLabel", "配货出库");
+                r.put("statusLabel", WH_STATUS.getOrDefault(nvl(o.getStatus()), nvl(o.getStatus(), "—")));
+                r.put("qtyText", nz(o.getTotalQty()) + " 件");
+                r.put("amountText", money(o.getTotalAmount()));
+                r.put("createdText", fmtTime(o.getCreatedAt()));
+                r.put("sortAt", o.getCreatedAt());
+                all.add(r);
+            }
+        }
+        all.sort((a, b) -> {
+            LocalDateTime ta = (LocalDateTime) a.get("sortAt");
+            LocalDateTime tb = (LocalDateTime) b.get("sortAt");
+            if (ta == null && tb == null) return 0;
+            if (ta == null) return 1;
+            if (tb == null) return -1;
+            return tb.compareTo(ta);
+        });
+        return all.size() > 6 ? new ArrayList<>(all.subList(0, 6)) : all;
+    }
+
+    /**
+     * 唯一新增出库页：总仓出库与门店出库合并，服务端聚合真实数据，模板零聚合。
+     * mode=TRANSFER_OUT 预选「总仓出库」，便于列表页「新建总仓出库单」直达。
+     */
     @GetMapping("/create")
-    public String create(Model model) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        List<StoreStaff> staffList = storeId != null
-                ? staffRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
-                : List.of();
-        model.addAttribute("staffList", staffList);
-        model.addAttribute("pageTitle", "出库管理 - 新增门店出库单");
+    public String create(@RequestParam(required = false) String mode, Model model) {
+        List<Store> stores = selectableStores();
+        FactoryWarehouse total = ensureTotalWarehouse();
+        List<Map<String, Object>> pool = poolRows(stores);
+
+        List<Map<String, Object>> storeOpts = new ArrayList<>();
+        for (Store s : stores) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", s.getId());
+            m.put("name", nvl(s.getStoreName(), "门店 #" + s.getId()));
+            m.put("code", nvl(s.getStoreCode(), "—"));
+            m.put("label", nvl(s.getStoreName(), "门店 #" + s.getId()) + "（" + nvl(s.getStoreCode(), "无编码") + "）");
+            storeOpts.add(m);
+        }
+        List<Map<String, Object>> typeOpts = new ArrayList<>();
+        for (Map.Entry<String, String> e : OUTBOUND_TYPES.entrySet()) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("value", e.getKey());
+            m.put("label", e.getValue());
+            typeOpts.add(m);
+        }
+        Map<String, Object> totalCard = new HashMap<>();
+        totalCard.put("exists", total != null);
+        totalCard.put("name", total != null ? nvl(total.getWarehouseName()) : "尚未建立总仓");
+        totalCard.put("code", total != null ? nvl(total.getWarehouseCode(), "—") : "—");
+        totalCard.put("status", total != null ? nvl(total.getStatus(), "ACTIVE") : "—");
+        totalCard.put("factoryId", MerchantSessionUtils.currentFactoryId());
+
+        model.addAttribute("obStores", storeOpts);
+        model.addAttribute("obTypes", typeOpts);
+        model.addAttribute("obPool", pool);
+        model.addAttribute("obTotal", totalCard);
+        model.addAttribute("obMode", MODE_TRANSFER.equals(mode) ? MODE_TRANSFER : MODE_STORE);
+        model.addAttribute("obRecent", recentOrders());
+        model.addAttribute("todayText", LocalDateTime.now().format(DATE_FMT));
+        model.addAttribute("factoryAdmin", MerchantSessionUtils.viewAllStores());
+        model.addAttribute("pageTitle", "新增出库");
+
+        // 指标卡：全量真实数据（筛选与页面交互之前），不随下拉变化
+        Set<Long> distinctProducts = new HashSet<>();
+        int stockTotal = 0;
+        for (Map<String, Object> p : pool) {
+            distinctProducts.add(Long.valueOf(p.get("id").toString()));
+            stockTotal += (Integer) p.get("stock");
+        }
+        long pending = outboundRepo.findAllByOrderByCreatedAtDesc().stream()
+                .filter(o -> "PENDING".equals(o.getStatus())).count();
+        BigDecimal historyCost = BigDecimal.ZERO;
+        for (OutboundOrder o : outboundRepo.findAllByOrderByCreatedAtDesc()) {
+            historyCost = historyCost.add(nvl(o.getTotalAmount()));
+        }
+        for (TransferOrder o : nzList(transferService.getAllTransfers())) {
+            historyCost = historyCost.add(nvl(o.getTotalAmount()));
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("可出库门店", stores.size()),
+                ListStats.stat("可出库商品", distinctProducts.size(), distinctProducts.isEmpty() ? "warn" : "ok"),
+                ListStats.stat("门店库存总量", stockTotal + " 件", "accent"),
+                ListStats.stat("待审核出库单", pending, "warn"),
+                ListStats.stat("历史出库成本", money(historyCost), "accent")
+        ));
         return "outbound-create";
     }
 
+    // ==================== 保存（统一写路径） ====================
+
+    /**
+     * 服务端重算明细：不信前端合计，逐项校验商品归属、门店可出库库存、数量与成本价。
+     * 输出键同时兼容 TransferService（productId/quantity/costPrice/productName）与
+     * OutboundOrder 明细（unitPrice/qty/name）。
+     */
+    private List<Map<String, Object>> parseItems(String itemsJson, Long fromStoreId) throws Exception {
+        List<Map<String, Object>> raw = objectMapper.readValue(nvl(itemsJson, "[]"),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
+        Map<Long, Integer> stockMap = new HashMap<>();
+        Map<Long, String> invName = new HashMap<>();
+        for (StoreFrameInventory inv : frameInvRepo.findByStoreId(fromStoreId)) {
+            if (inv == null || inv.getFrameId() == null) continue;
+            stockMap.put(inv.getFrameId(), inv.getQuantity() == null ? 0 : inv.getQuantity());
+            invName.put(inv.getFrameId(), nvl(inv.getFrameName()));
+        }
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantProduct> products = factoryId != null
+                ? productRepo.findByFactoryId(factoryId) : productRepo.findAll();
+        Map<Long, MerchantProduct> productMap = new HashMap<>();
+        for (MerchantProduct p : products) if (p != null && p.getId() != null) productMap.put(p.getId(), p);
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map<String, Object> src : raw) {
+            if (src == null) continue;
+            Object idObj = src.get("productId") != null ? src.get("productId") : src.get("id");
+            Object qtyObj = src.get("qty") != null ? src.get("qty") : src.get("quantity");
+            Object priceObj = src.get("unitPrice") != null ? src.get("unitPrice")
+                    : (src.get("costPrice") != null ? src.get("costPrice") : src.get("price"));
+            if (idObj == null) continue;
+            Long productId = Long.valueOf(idObj.toString());
+            int qty = qtyObj == null ? 0 : Integer.parseInt(qtyObj.toString());
+            if (qty <= 0) throw new IllegalArgumentException("出库数量必须大于 0");
+            MerchantProduct p = productMap.get(productId);
+            if (p == null || !"ACTIVE".equals(nvl(p.getStatus())) || "mall_only".equals(nvl(p.getGoodsScope()))) {
+                throw new IllegalArgumentException("商品不在可出库范围：" + productId);
+            }
+            Integer available = stockMap.get(productId);
+            String name = nvl(invName.get(productId), nvl(p.getName(), "商品 #" + productId));
+            if (available == null) throw new IllegalArgumentException("出库门店库存中不存在：" + name);
+            if (qty > available) throw new IllegalArgumentException("库存不足：" + name + " 当前 " + available + " 件");
+            BigDecimal price = priceObj == null || priceObj.toString().isEmpty()
+                    ? null : new BigDecimal(priceObj.toString());
+            if (price == null) price = p.getCostPrice();
+            if (price == null || price.signum() < 0) throw new IllegalArgumentException("出库单价不能为空或负数：" + name);
+            price = price.setScale(2, RoundingMode.HALF_UP);
+
+            Map<String, Object> it = new LinkedHashMap<>();
+            it.put("productId", productId);
+            it.put("id", productId);
+            it.put("productName", name);
+            it.put("name", name);
+            it.put("productCode", nvl(p.getProductCode()));
+            it.put("image", nvl(p.getMainImage()));
+            it.put("costPrice", price);
+            it.put("unitPrice", price);
+            it.put("price", price);
+            it.put("quantity", qty);
+            it.put("qty", qty);
+            items.add(it);
+        }
+        return items;
+    }
+
+    /** 校验仓库/门店归属：只认本商家 ACTIVE 门店，杜绝伪造其它商家 id。 */
+    private Store resolveStore(Long id) {
+        if (id == null) return null;
+        Store s = storeRepo.findById(id).orElse(null);
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        if (s == null || !"ACTIVE".equals(nvl(s.getStatus()))) return null;
+        if (factoryId != null && !Objects.equals(s.getFactoryId(), factoryId)) return null;
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        if (scopeId != null && !Objects.equals(s.getId(), scopeId)) return null;
+        return s;
+    }
+
     @PostMapping("/save")
-    public String save(@RequestParam(required = false) String recipient,
-                       @RequestParam(required = false) String outboundDate,
+    public String save(@RequestParam(required = false) String outboundMode,
+                       @RequestParam(required = false) Long fromStoreId,
+                       @RequestParam(required = false) Long toStoreId,
                        @RequestParam(required = false) String outboundType,
                        @RequestParam(required = false) String itemsJson,
                        @RequestParam(required = false) String remark,
                        RedirectAttributes ra) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        OutboundOrder o = new OutboundOrder();
-        o.setStoreId(storeId);
-        String orderNo = "CK" + System.currentTimeMillis();
-        o.setOrderNo(orderNo);
-        o.setOutboundType(outboundType != null && !outboundType.isEmpty() ? outboundType : "SALE");
-        o.setCreatedBy(recipient);
-        o.setStatus("PENDING");
-        o.setItemsJson(itemsJson);
-        o.setRemark(remark);
-        o.setCreatedAt(LocalDateTime.now());
-        try {
-            if (itemsJson != null && !itemsJson.isEmpty()) {
-                com.fasterxml.jackson.databind.JsonNode items = new com.fasterxml.jackson.databind.ObjectMapper().readTree(itemsJson);
-                int totalQty = 0;
-                BigDecimal totalAmount = BigDecimal.ZERO;
-                for (com.fasterxml.jackson.databind.JsonNode item : items) {
-                    int qty = item.has("quantity") ? item.get("quantity").asInt(1) : 1;
-                    BigDecimal price = item.has("price") ? BigDecimal.valueOf(item.get("price").asDouble(0)) : BigDecimal.ZERO;
-                    totalQty += qty;
-                    totalAmount = totalAmount.add(price.multiply(BigDecimal.valueOf(qty)));
-                }
-                o.setTotalQty(totalQty);
-                o.setTotalAmount(totalAmount);
-            }
-        } catch (Exception ignored) {
-            // 无效 itemsJson 不阻断建单，由明细页核对
+        String mode = MODE_TRANSFER.equals(outboundMode) ? MODE_TRANSFER : MODE_STORE;
+        String back = "redirect:/merchant/inventory/outbounds/create"
+                + (MODE_TRANSFER.equals(mode) ? "?mode=TRANSFER_OUT" : "");
+
+        // ① 级联硬闸门：必须先选出库门店，才允许选择接收方门店库
+        Store from = resolveStore(fromStoreId);
+        if (from == null) {
+            ra.addFlashAttribute("error", "请先选择出库门店，再选择接收方门店库");
+            return back;
         }
+        String type = OUTBOUND_TYPES.containsKey(nvl(outboundType)) ? outboundType : "SALE";
+        boolean needReceiver = MODE_TRANSFER.equals(mode) || "TRANSFER".equals(type);
+        if (!needReceiver) {
+            toStoreId = null;   // 非调拨类不写接收方
+        } else if (toStoreId == null) {
+            ra.addFlashAttribute("error", "请先选择接收方门店库");
+            return back;
+        } else if (toStoreId.equals(from.getId())) {
+            ra.addFlashAttribute("error", "接收方门店库不能与出库门店相同");
+            return back;
+        } else if (resolveStore(toStoreId) == null) {
+            ra.addFlashAttribute("error", "接收方门店库无效：请选择本商家的门店仓");
+            return back;
+        }
+
+        // ② 明细逐项重算，不信前端合计
+        List<Map<String, Object>> items;
+        try {
+            items = parseItems(itemsJson, from.getId());
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", "保存失败：" + e.getMessage());
+            return back;
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "保存失败：出库商品数据格式不正确");
+            return back;
+        }
+        if (items.isEmpty()) {
+            ra.addFlashAttribute("error", "请先选择至少一个出库商品");
+            return back;
+        }
+        int totalQty = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (Map<String, Object> it : items) {
+            int qty = ((Number) it.get("qty")).intValue();
+            BigDecimal price = (BigDecimal) it.get("unitPrice");
+            totalQty += qty;
+            totalAmount = totalAmount.add(price.multiply(BigDecimal.valueOf(qty)));
+        }
+        String normalizedJson;
+        try {
+            normalizedJson = objectMapper.writeValueAsString(items);
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "保存失败：明细序列化异常");
+            return back;
+        }
+
+        // ③ 防双击/重复提交：10 秒内同方式、同出库门店、同接收方、同明细的待确认单复用
+        LocalDateTime threshold = LocalDateTime.now().minusSeconds(10);
+        if (MODE_TRANSFER.equals(mode)) {
+            for (TransferOrder o : nzList(transferService.getAllTransfers())) {
+                if ("PENDING".equals(o.getStatus())
+                        && Objects.equals(o.getFromStoreId(), from.getId())
+                        && Objects.equals(o.getToStoreId(), toStoreId)
+                        && normalizedJson.equals(nvl(o.getItemsJson()))
+                        && o.getCreatedAt() != null && o.getCreatedAt().isAfter(threshold)) {
+                    ra.addFlashAttribute("success", "已存在相同配货出库单 " + o.getTransferNo() + "，未重复创建");
+                    return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+                }
+            }
+        } else {
+            for (OutboundOrder o : outboundRepo.findAllByOrderByCreatedAtDesc()) {
+                if ("PENDING".equals(o.getStatus())
+                        && Objects.equals(o.getStoreId(), from.getId())
+                        && Objects.equals(o.getToStoreId(), toStoreId)
+                        && Objects.equals(o.getOutboundType(), type)
+                        && normalizedJson.equals(nvl(o.getItemsJson()))
+                        && o.getCreatedAt() != null && o.getCreatedAt().isAfter(threshold)) {
+                    ra.addFlashAttribute("success", "已存在相同出库单 " + o.getOrderNo() + "，未重复创建");
+                    return "redirect:/merchant/inventory/outbounds?tab=store";
+                }
+            }
+        }
+
+        String operator = nvl(MerchantSessionUtils.currentUsername(), "系统");
+        if (MODE_TRANSFER.equals(mode)) {
+            // 总仓出库（配货到门店）：沿用唯一 TransferService 写路径，真实扣减出库门店库存
+            try {
+                TransferOrder order = transferService.createTransfer(
+                        from.getId(), toStoreId, normalizedJson, nvl(remark), operator);
+                ra.addFlashAttribute("success", "总仓出库成功，单号 " + order.getTransferNo()
+                        + "（" + totalQty + " 件 / " + money(totalAmount) + "），等待目标门店确认收货");
+            } catch (Exception e) {
+                ra.addFlashAttribute("error", "出库失败：" + e.getMessage());
+                return back;
+            }
+            return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+        }
+
+        // 门店出库：保存即写入真实汇总（旧版 retailPrice 当进价、汇总为 NULL 的缺陷根治）
+        OutboundOrder o = new OutboundOrder();
+        o.setOrderNo("CK" + System.currentTimeMillis());
+        o.setStoreId(from.getId());
+        o.setToStoreId(toStoreId);
+        o.setOutboundType(type);
+        o.setStatus("PENDING");
+        o.setItemsJson(normalizedJson);
+        o.setRemark(nvl(remark));
+        o.setCreatedBy(operator);
+        o.setTotalQty(totalQty);
+        o.setTotalAmount(totalAmount);
+        o.setCreatedAt(LocalDateTime.now());
         outboundRepo.save(o);
-        ra.addFlashAttribute("success", "门店出库单已创建：" + orderNo);
+        ra.addFlashAttribute("success", "出库单已创建：" + o.getOrderNo()
+                + "（" + totalQty + " 件 / " + money(totalAmount) + "）");
         return "redirect:/merchant/inventory/outbounds?tab=store";
     }
 
@@ -305,6 +720,14 @@ public class MerchantOutboundController {
 
     private static int nz(Integer v) {
         return v == null ? 0 : v;
+    }
+
+    private static String nvl(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static String nvl(String s, String fallback) {
+        return s == null || s.isEmpty() ? fallback : s;
     }
 
     private static String nz(String v, String fallback) {
@@ -325,6 +748,10 @@ public class MerchantOutboundController {
 
     private static String fmt(LocalDateTime t) {
         return t == null ? "-" : t.format(DT);
+    }
+
+    private static String fmtTime(LocalDateTime t) {
+        return t == null ? "—" : t.format(TIME_FMT);
     }
 
     private static <T> List<T> nzList(List<T> list) {

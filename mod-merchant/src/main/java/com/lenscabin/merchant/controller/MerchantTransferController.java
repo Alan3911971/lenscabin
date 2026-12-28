@@ -187,19 +187,17 @@ public class MerchantTransferController {
         return "transfers";
     }
 
-    /** 创建配货出库单页面（仅商家后台） */
+    /**
+     * 创建配货出库单页面 → 2026-12-28（LC-OUT-CREATE-1228）统一新增出库页。
+     * 总仓出库与门店出库的「新增」合并为唯一入口，保留本路由做 302 兼容。
+     */
     @GetMapping("/create")
     public String create(Model model, RedirectAttributes ra) {
         if (!isFactoryAdmin()) {
             ra.addFlashAttribute("error", "配货出库由商家后台操作，门店后台仅可配货对账");
             return "redirect:/merchant/inventory/transfers?direction=inbound";
         }
-        List<Store> stores = storeRepo.findAll();
-        model.addAttribute("stores", stores);
-        model.addAttribute("fromStoreId", stores.isEmpty() ? null : stores.get(0).getId());
-        model.addAttribute("factoryAdmin", true);
-        model.addAttribute("pageTitle", "出库管理 - 新建总仓出库单");
-        return "transfer-create";
+        return "redirect:/merchant/inventory/outbounds/create?mode=TRANSFER_OUT";
     }
 
     /** 保存调拨出库单 */
@@ -215,7 +213,7 @@ public class MerchantTransferController {
         }
         if (fromStoreId == null) {
             ra.addFlashAttribute("error", "请选择出库门店");
-            return "redirect:/merchant/inventory/transfers/create";
+            return "redirect:/merchant/inventory/outbounds/create?mode=TRANSFER_OUT";
         }
         String operator = MerchantSessionUtils.currentUsername();
         try {
