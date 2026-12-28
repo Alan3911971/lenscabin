@@ -2,21 +2,34 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
   <title th:text="|${pageTitle} - LensCabin|">入库管理</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2">
+  <div class="merchant-content pv2 ib-list-page">
     <div class="pv2-head">
       <div class="pv2-head-titles">
-        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+        <h1 class="pv2-title" th:text="${pageTitle}">入库管理</h1>
+        <p class="pv2-sub">按门店汇总入库单；待审核单完成入库后才会累加商品库存。</p>
+      </div>
+      <div class="ib-head-acts">
+        <a th:href="@{/merchant/inventory/inbounds/create}" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i>新增入库</a>
       </div>
     </div>
 
-    <!-- 指标卡：口径为全量入库单，不受下方筛选影响 -->
+    <!-- 指标卡：口径为全量入库单（筛选之前），不随筛选条件变化 -->
     <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+    <!-- 公共 layout.html 不渲染 flash，页面按 wages.html 惯例自行渲染 -->
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+      <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+      <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+      <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+      <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+    </div>
 
     <div class="pv2-panel pv2-filters">
       <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
@@ -44,14 +57,13 @@
           <div class="col-md-3">
             <label class="form-label small">搜索</label>
             <div class="input-group input-group-sm">
-              <input type="text" name="keyword" class="form-control" placeholder="入库单号" th:value="${keyword}">
+              <input type="text" name="keyword" class="form-control" placeholder="入库单号 / 供应商" th:value="${keyword}">
               <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
             </div>
           </div>
           <div class="col-md-5 text-end">
             <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
-            <a th:href="@{/merchant/inventory/inbounds}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
-            <a th:href="@{/merchant/inventory/inbounds/create}" class="btn btn-success btn-sm"><i class="fas fa-plus me-1"></i>新增入库</a>
+            <a th:href="@{/merchant/inventory/inbounds}" class="btn btn-outline-secondary btn-sm">重置</a>
           </div>
         </form>
       </div>
@@ -63,45 +75,72 @@
         <div class="table-responsive">
           <table class="table table-hover admin-table mb-0">
             <thead>
-              <tr><th th:if="${viewAllStores == true}">门店</th><th>入库单号</th><th>类型</th><th>来源</th><th>数量</th><th>金额</th><th>状态</th><th>制单人</th><th>制单时间</th><th style="width:96px">操作</th></tr>
+              <tr>
+                <th th:if="${viewAllStores == true}">门店</th>
+                <th>入库单号</th><th>类型</th><th>入库仓库</th><th>来源</th><th>数量</th><th>入库成本</th>
+                <th>状态</th><th>制单人</th><th>制单时间</th><th style="width:110px">操作</th>
+              </tr>
             </thead>
             <tbody>
-              <tr th:each="o : ${orders}">
-                <td th:if="${viewAllStores == true}" class="small" th:text="${storeNames[o.storeId]} ?: ('门店 #' + ${o.storeId})">门店</td>
-                <td class="small font-monospace" th:text="${o.orderNo}">-</td>
-                <td th:switch="${o.inboundType}">
-                  <span th:case="'PURCHASE'" class="badge bg-primary">采购入库</span>
-                  <span th:case="'TRANSFER'" class="badge bg-info">调拨入库</span>
-                  <span th:case="'RETURN'" class="badge bg-warning">退货入库</span>
-                  <span th:case="'STOCKTAKE_PROFIT'" class="badge bg-success">盘盈入库</span>
-                  <span th:case="*" class="badge bg-secondary">-</span>
-                </td>
-                <td th:text="${o.supplierName} ?: '-'">-</td>
-                <td th:text="${o.totalQty} ?: '0'">0</td>
-                <td class="fw-bold" th:text="${o.totalAmount} ?: '0'">0</td>
-                <td th:switch="${o.status}">
-                  <span th:case="'PENDING'" class="badge bg-warning">待审核</span>
-                  <span th:case="'APPROVED'" class="badge bg-success">已入库</span>
-                  <span th:case="'REJECTED'" class="badge bg-danger">已驳回</span>
-                  <span th:case="*" class="badge bg-secondary">-</span>
-                </td>
-                <td th:text="${o.createdBy} ?: '-'">-</td>
-                <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')} ?: '-'">-</td>
+              <tr th:each="r : ${rows}">
+                <td th:if="${viewAllStores == true}" class="small" th:text="${r['storeName']}">门店</td>
+                <td class="small font-monospace" th:text="${r['orderNo']}">-</td>
+                <td th:text="${r['typeLabel']}">-</td>
+                <td><span th:text="${r['warehouseName']}">-</span><span class="ib-wh-type" th:text="${r['warehouseTypeLabel']}">-</span></td>
+                <td th:text="${r['supplierName']}">-</td>
+                <td th:text="${r['qtyText']}">0 件</td>
+                <td class="fw-bold" th:text="${r['amountText']}">¥0.00</td>
+                <td><span class="badge" th:classappend="${r['statusClass']}" th:text="${r['statusLabel']}">-</span></td>
+                <td th:text="${r['createdBy']}">-</td>
+                <td class="small text-muted" th:text="${r['createdText']}">-</td>
                 <td>
-                  <span class="row-actions">
-                    <span class="row-readonly" title="入库单为只读列表，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-                  </span>
+                  <!-- 2026-12-28：后端早有 complete()，旧页只有「只读」占位，待审核单永远无法完成入库 -->
+                  <form th:if="${r['canComplete']}" method="post" th:action="@{'/merchant/inventory/inbounds/complete/' + ${r['id']}}"
+                        onsubmit="return confirm('确认完成入库？将按明细数量累加商品库存。')">
+                    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="fas fa-check me-1"></i>完成入库</button>
+                  </form>
+                  <span th:unless="${r['canComplete']}" class="text-muted small">已归档</span>
                 </td>
               </tr>
-              <tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无入库单</td></tr>
+              <tr th:if="${#lists.isEmpty(rows)}">
+                <td colspan="11" class="text-center py-4">
+                  <div class="ib-list-empty">
+                    <i class="fas fa-file-circle-plus"></i>
+                    <strong>暂无入库单</strong>
+                    <span>当前筛选条件下没有入库单；可点「新增入库」从真实商品池建单，或「重置」查看全部。</span>
+                  </div>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
+    <section class="pv2-panel ib-list-note" aria-label="入库口径说明">
+      <div class="pv2-panel-bd">
+        <strong><i class="fas fa-circle-info me-2"></i>口径</strong>
+        <span>总仓以商家为单位（一商家一总仓），门店仓按「每个门店都是独立仓库」并列；数量与入库成本由服务端逐项重算（Σ 进价 × 数量），进价取商品成本价或采购人手填值；「待审核」单据不增加库存，点「完成入库」后才累加。</span>
+      </div>
+    </section>
   </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+.ib-list-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.ib-head-acts { display: flex; align-items: center; }
+.ib-head-acts .btn { background: var(--brand); border-color: var(--brand); color: #fff !important; }
+.ib-head-acts .btn:hover { background: var(--brand-deep); border-color: var(--brand-deep); color: #fff !important; }
+.ib-list-empty { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--ink-3); }
+.ib-list-empty i { font-size: 24px; color: var(--brand); }
+.ib-list-empty strong { font-size: var(--fs-body-s); color: var(--ink-2); }
+.ib-list-empty span { font-size: var(--fs-caption); max-width: 420px; line-height: 1.6; }
+.ib-list-note { margin-top: 14px; }
+.ib-list-note .pv2-panel-bd { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    font-size: var(--fs-body-s); color: var(--ink-2); }
+.ib-list-note strong { color: var(--brand-deep); }
+.ib-wh-type { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px;
+    background: var(--brand-soft); color: var(--brand-deep); font-size: var(--fs-caption); font-weight: 700; }
+</style>
 </body>
 </html>

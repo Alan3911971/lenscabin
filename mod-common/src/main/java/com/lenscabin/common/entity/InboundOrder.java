@@ -29,6 +29,15 @@ public class InboundOrder {
     private Long fromStoreId;         // 调拨来源门店（调拨入库）
     private Long supplierId;          // 供应商ID（采购入库）
 
+    // 2026-12-28（LC-INB-BOARD-1228）：入库仓库归属。
+    // TOTAL = 商家总仓（lc_factory_warehouse，一商家一总仓）；STORE = 门店仓（lc_store，每个门店一个独立仓库）。
+    // warehouseName 是单据快照，仓库改名不影响历史单据显示。
+    @Column(length = 20)
+    private String warehouseType;
+    private Long warehouseId;
+    @Column(length = 100)
+    private String warehouseName;
+
     @Column(length = 200)
     private String supplierName;      // 供应商名称
 

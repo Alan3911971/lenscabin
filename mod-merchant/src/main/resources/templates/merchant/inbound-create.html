@@ -1,122 +1,182 @@
 ﻿<!DOCTYPE html>
-<!--
-  列表页标准块（2026-12-17）本轮跳过：本页是「新增入库单」表单页，不是列表页。
-  页内无可聚合的全量列表数据（staffList 只是「采购人」下拉数据源，明细表是前端 JS 临时拼的已选商品行，
-  保存前不落库），强行加指标卡只会给出没有业务含义的数字，故加注释说明后跳过（详见页内同说明）。
--->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
   <title th:text="|${pageTitle} - LensCabin|">新增入库</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2 pv2-form">
+  <div class="merchant-content pv2 pv2-form ib-page">
     <div class="pv2-head">
       <div class="pv2-head-titles">
-        <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+        <h1 class="pv2-title" th:text="${pageTitle}">新增入库</h1>
+        <p class="pv2-sub">从真实商品池选货建单；单价默认取商品成本价，服务端重算汇总，审核完成后才增加库存。</p>
       </div>
     </div>
 
-    <!--
-      列表页标准块（2026-12-17）本轮跳过：本页是「新增入库单」表单页，不是列表页。
-      页内没有可聚合的全量列表数据（staffList 只是「采购人」下拉的数据源，
-      表格是前端 JS 临时拼出来的「已选商品」行，保存前并不落库），
-      强行加指标卡只会给出没有业务含义的数字，故按规范加注释说明后跳过。
-      其余 11 个列表页均已补齐「指标卡 + 规范筛选区 + 详情操作列」。
-    -->
+    <!-- 指标卡：口径为全厂真实商品池与真实入库单，由 Controller 聚合，不随页面交互变化 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
-    <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+      <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+      <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+      <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+      <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+    </div>
 
-    <!-- 上面：入库信息 -->
     <div class="pv2-panel">
-      <div class="sx"><span class="sx-n">1</span><span class="sx-t">入库信息</span><span class="sx-d">先确定单据头</span><span class="sx-line"></span></div>
       <div class="pv2-panel-bd is-flush">
-        <form method="post" th:action="@{/merchant/inventory/inbounds/save}" class="row g-3">
-          <div class="col-md-3">
-            <label class="form-label small">订单号（自动生成）</label>
-            <input type="text" class="form-control form-control-sm bg-light" value="保存后自动生成" readonly>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label small">供应商</label>
-            <input type="text" name="supplierName" class="form-control form-control-sm" placeholder="请输入供应商名称（输入后自动保存）">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">采购人</label>
-            <select name="purchaser" class="form-select form-select-sm">
-              <option value="">请选择采购人</option>
-              <option th:each="s : ${staffList}" th:value="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}" th:text="${s.realName != null && !s.realName.isEmpty() ? s.realName : s.username}">-</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">入库日期</label>
-            <input type="date" name="inboundDate" class="form-control form-control-sm" th:value="${#temporals.format(T(java.time.LocalDate).now(), 'yyyy-MM-dd')}">
-          </div>
-          <div class="col-md-2">
-            <label class="form-label small">入库方式</label>
-            <select name="inboundType" class="form-select form-select-sm">
-              <option value="PURCHASE">采购入库</option>
-              <option value="TRANSFER">调拨入库</option>
-              <option value="RETURN">退货入库</option>
-              <option value="STOCKTAKE_PROFIT">盘盈入库</option>
-            </select>
+        <form method="post" th:action="@{/merchant/inventory/inbounds/save}" id="ibForm" onsubmit="return validateForm()">
+          <!-- ① 入库信息 -->
+          <div class="ib-sec">
+            <div class="sx"><span class="sx-n">1</span><span class="sx-t">入库信息</span><span class="sx-d">先确定单据头</span><span class="sx-line"></span></div>
+            <div class="row g-3">
+              <div class="col-md-2">
+                <label class="form-label small">入库单号</label>
+                <input type="text" class="form-control form-control-sm bg-light" value="保存后自动生成" readonly>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small">供应商 <span class="ib-req">*</span></label>
+                <input type="text" name="supplierName" id="ibSupplier" class="form-control form-control-sm"
+                       list="ibSupplierHistory" placeholder="采购入库必填；可直接选历史供应商" autocomplete="off">
+                <datalist id="ibSupplierHistory">
+                  <option th:each="s : ${ibSuppliers}" th:value="${s}"></option>
+                </datalist>
+                <div class="ib-hint">调拨 / 退货 / 盘盈入库可不填</div>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small">采购人</label>
+                <select name="purchaser" class="form-select form-select-sm">
+                  <option value="">默认当前账号</option>
+                  <option th:each="s : ${ibStaff}" th:value="${s}" th:text="${s}">-</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small">入库方式</label>
+                <select name="inboundType" id="ibType" class="form-select form-select-sm" onchange="syncSupplierRequired()">
+                  <option value="PURCHASE">采购入库</option>
+                  <option value="TRANSFER">调拨入库</option>
+                  <option value="RETURN">退货入库</option>
+                  <option value="STOCKTAKE_PROFIT">盘盈入库</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small">入库仓库</label>
+                <select name="warehouse" class="form-select form-select-sm">
+                  <option th:each="w : ${ibWarehouses}" th:value="${w['value']}" th:text="${w['label']}">商家总仓</option>
+                </select>
+                <div class="ib-hint">默认本商家总仓</div>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small">制单日期</label>
+                <!-- 2026-12-28：InboundOrder 无入库日期列，旧版「入库日期」是死字段；改为只读展示服务器日期 -->
+                <input type="text" class="form-control form-control-sm bg-light" th:value="${todayText}" readonly>
+                <div class="ib-hint">以服务器保存时间为准</div>
+              </div>
+            </div>
+
+            <!-- 商家级总仓信息卡：一商家一总仓；新建商家即拥有其新总仓 -->
+            <div class="ib-wh-card">
+              <div class="ib-wh-icon"><i class="fas fa-warehouse"></i></div>
+              <div class="ib-wh-main">
+                <div class="ib-wh-name" th:text="${ibTotal['name']}">商家总仓</div>
+                <div class="ib-wh-meta">
+                  <span th:text="|编码 ${ibTotal['code']}|">编码 —</span>
+                  <span th:text="|所属商家 #${ibTotal['factoryId']}|">所属商家</span>
+                  <span th:text="|状态 ${ibTotal['status']}|">状态 ACTIVE</span>
+                </div>
+                <div class="ib-wh-note">总仓库以商家为单位：一个商家有且只有一个总仓，新建一个商家就是该商家的新总仓；门店仓沿用「每个门店都是独立仓库」口径并列可选。</div>
+              </div>
+              <form th:unless="${ibTotal['exists']}" method="post" th:action="@{/merchant/inventory/inbounds/warehouse/create}">
+                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="fas fa-plus me-1"></i>新建总仓</button>
+              </form>
+            </div>
           </div>
 
-          <!-- 隐藏字段：商品JSON -->
+          <!-- 隐藏字段：明细 JSON 由前端组装、后端逐项重算校验 -->
           <input type="hidden" name="itemsJson" id="itemsJson" value="[]">
 
-          <!-- 下面：商品列表 -->
-          <div class="col-12">
-            <div class="card border-0 bg-light">
-              <div class="card-body py-2">
-                <div class="sx"><span class="sx-n">2</span><span class="sx-t">入库商品</span><span class="sx-d">从商品库查询选择</span><span class="sx-line"></span></div>
-                <!-- 已选商品列表 -->
-                <div class="table-responsive mb-2">
-                  <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">
-                    <thead class="table-light">
-                      <tr>
-                        <th style="width:50px">图片</th>
-                        <th>商品名称</th>
-                        <th style="width:100px">单价</th>
-                        <th style="width:100px">数量</th>
-                        <th style="width:100px">小计</th>
-                        <th style="width:80px">操作</th>
-                      </tr>
-                    </thead>
-                    <tbody id="selectedProductsBody">
-                      <tr><td colspan="6" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>
-                    </tbody>
-                    <tfoot>
-                      <tr class="table-light">
-                        <td colspan="4" class="text-end fw-bold">合计：</td>
-                        <td class="fw-bold text-danger" id="totalAmount">¥0.00</td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
-                  </table>
+          <!-- ② 入库商品 -->
+          <div class="ib-sec">
+            <div class="sx"><span class="sx-n">2</span><span class="sx-t">入库商品</span><span class="sx-d">从真实商品池选择，单价取成本价</span><span class="sx-line"></span></div>
+            <div class="row g-3">
+              <!-- 左：商品池 -->
+              <div class="col-lg-5">
+                <div class="ib-box">
+                  <div class="ib-box-hd">
+                    <span class="ib-box-t"><i class="fas fa-boxes-stacked me-1"></i>可入库商品</span>
+                    <span class="ib-box-n" th:text="|${#lists.size(ibProducts)} 个|">0 个</span>
+                  </div>
+                  <div class="ib-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="ibSearch" class="form-control form-control-sm" placeholder="搜索商品名称 / 编码" oninput="filterPool(this.value)" autocomplete="off">
+                  </div>
+                  <div class="ib-pool" id="ibPool">
+                    <div th:if="${#lists.isEmpty(ibProducts)}" class="ib-empty">
+                      <i class="fas fa-box-open"></i>
+                      <strong>暂无可入库商品</strong>
+                      <span>请先在「商品管理」维护上架（ACTIVE）且非商城专用的商品，再回来建入库单。</span>
+                    </div>
+                    <div th:each="p : ${ibProducts}" class="ib-pool-row"
+                         th:data-id="${p['id']}" th:data-name="${p['name']}" th:data-code="${p['productCode']}"
+                         th:data-image="${p['image']}" th:data-cost="${p['costValue']}"
+                         th:data-missing="${p['costMissing']}" th:data-search="${p['searchText']}">
+                      <img th:if="${p['image'] != null and !p['image'].isEmpty()}" th:src="${p['image']}" alt="" class="ib-thumb">
+                      <span th:unless="${p['image'] != null and !p['image'].isEmpty()}" class="ib-thumb is-empty"><i class="fas fa-image"></i></span>
+                      <span class="ib-pool-main">
+                        <span class="ib-pool-name" th:text="${p['name']}">商品</span>
+                        <span class="ib-pool-meta" th:text="|${p['productCode']} · 库存 ${p['stock']} 件 · 零售 ${p['retailText']}|">编码</span>
+                      </span>
+                      <span class="ib-pool-side">
+                        <span class="ib-cost" th:classappend="${p['costMissing']} ? 'is-missing' : ''" th:text="${p['costText']}">¥0.00</span>
+                        <button type="button" class="ib-add" onclick="addProduct(this)" th:attr="aria-label=${'添加 ' + p['name']}"><i class="fas fa-plus"></i></button>
+                      </span>
+                    </div>
+                    <div id="ibNoMatch" class="ib-empty is-hidden">
+                      <i class="fas fa-search"></i><strong>没有匹配的商品</strong><span>换个关键词试试，或先维护商品编码。</span>
+                    </div>
+                  </div>
                 </div>
-                <!-- 商品搜索 -->
-                <div class="input-group input-group-sm mb-2" style="max-width:500px">
-                  <span class="input-group-text"><i class="fas fa-search"></i></span>
-                  <input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="searchProducts(this.value)">
-                </div>
-                <div id="searchResults" style="max-height:200px;overflow-y:auto;">
-                  <div class="text-center text-muted small py-2">输入关键词搜索商品</div>
+              </div>
+              <!-- 右：已选明细 -->
+              <div class="col-lg-7">
+                <div class="ib-box">
+                  <div class="ib-box-hd">
+                    <span class="ib-box-t"><i class="fas fa-list-check me-1"></i>已选明细</span>
+                    <span class="ib-box-n" id="ibSelCount">0 项</span>
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-sm ib-table mb-0">
+                      <thead>
+                        <tr><th>商品</th><th style="width:110px">进价（¥）</th><th style="width:92px">数量</th><th style="width:96px">小计</th><th style="width:48px"></th></tr>
+                      </thead>
+                      <tbody id="selectedProductsBody"></tbody>
+                    </table>
+                  </div>
+                  <div id="ibEmptyRow" class="ib-empty">
+                    <i class="fas fa-hand-pointer"></i>
+                    <strong>还没有选择入库商品</strong>
+                    <span>从左侧商品池点「＋」添加；成本价未维护的商品需手填进价。</span>
+                  </div>
+                  <div class="ib-total">
+                    <span>合计数量 <b id="totalQty">0 件</b></span>
+                    <span>入库成本 <b id="totalAmount">¥0.00</b></span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 备注 -->
-          <div class="col-12">
+          <!-- ③ 备注 -->
+          <div class="ib-sec">
             <div class="sx"><span class="sx-n">3</span><span class="sx-t">备注</span><span class="sx-d">选填</span><span class="sx-line"></span></div>
             <label class="form-label small">备注</label>
-            <textarea name="remark" class="form-control form-control-sm" rows="2" placeholder="请输入备注信息"></textarea>
+            <textarea name="remark" class="form-control form-control-sm" rows="2" placeholder="如：供应商批次、送货单号、验收说明"></textarea>
           </div>
 
-          <!-- 保存按钮（吸底操作条） -->
           <div class="col-12">
             <div class="sx-foot">
               <span class="sx-l">入库合计 <b id="footTotalAmount">¥0.00</b></span>
@@ -130,105 +190,274 @@
       </div>
     </div>
 
+    <!-- 真实数据参考：最近入库单，不是假数字 -->
+    <section class="pv2-panel ib-recent-panel" aria-label="最近入库单">
+      <div class="card-header bg-white py-3 prod-panel-hd">
+        <h6 class="mb-0 fw-bold"><i class="fas fa-clock-rotate-left me-2"></i>最近入库单</h6>
+        <span class="small" style="color:var(--ink-3)">真实单据，供核对进价与数量</span>
+      </div>
+      <div class="pv2-panel-bd is-flush">
+        <div th:if="${#lists.isEmpty(ibRecent)}" class="ib-empty is-roomy">
+          <i class="fas fa-file-circle-plus"></i><strong>还没有入库单</strong><span>保存本单后，这里会显示真实的最近单据。</span>
+        </div>
+        <div th:unless="${#lists.isEmpty(ibRecent)}" class="table-responsive">
+          <table class="table table-sm ib-table mb-0">
+            <thead><tr><th>入库单号</th><th>方式</th><th>数量</th><th>成本</th><th>状态</th><th>制单时间</th></tr></thead>
+            <tbody>
+              <tr th:each="r : ${ibRecent}">
+                <td class="small font-monospace" th:text="${r['orderNo']}">-</td>
+                <td th:text="${r['typeLabel']}">-</td>
+                <td th:text="${r['qtyText']}">0 件</td>
+                <td class="fw-bold" th:text="${r['amountText']}">¥0.00</td>
+                <td th:text="${r['statusLabel']}">-</td>
+                <td class="small" style="color:var(--ink-3)" th:text="${r['createdText']}">-</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 口径说明：把服务端真实口径写清楚，避免「零售价当进价」「保存即加库存」的误解 -->
+    <section class="pv2-panel ib-note-panel" aria-label="入库口径说明">
+      <div class="pv2-panel-bd">
+        <h6 class="ib-note-h"><i class="fas fa-circle-info me-2"></i>入库口径说明</h6>
+        <ul class="ib-note-list">
+          <li><b>单价口径</b>：默认取商品 <code>costPrice</code>（成本价），不是零售价；未维护成本价的商品必须手填进价，服务端会拒绝空值或负数。</li>
+          <li><b>汇总口径</b>：入库成本 = Σ(进价 × 数量)，由服务端逐项重算写入 <code>totalQty</code> / <code>totalAmount</code>，不采信前端合计。</li>
+          <li><b>库存口径</b>：保存后为「待审核」，<b>不会</b>增加库存；在入库管理点「完成入库」后按明细数量累加 <code>MerchantProduct.stock</code>。</li>
+          <li><b>商品范围</b>：仅本厂 ACTIVE 且非商城专用（<code>mall_only</code>）的商品可入库；服务端二次校验商品归属。</li>
+          <li><b>日期口径</b>：单据日期取服务器保存时间 <code>createdAt</code>；页面「制单日期」仅作展示（实体无独立入库日期列）。</li>
+          <li><b>仓库口径</b>：总仓以商家为单位（<code>lc_factory_warehouse.factory_id</code> 唯一），一个商家仅一个总仓，新建商家即拥有其新总仓；门店仓来自本商家 ACTIVE 门店，服务端校验归属。</li>
+          <li><b>防重复</b>：10 秒内同门店、同仓库、同供应商、同明细的待审核单不会重复创建。</li>
+        </ul>
+      </div>
+    </section>
   </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
+<style>
+/* 新增入库工作台：沿用全站 pv2 青绿令牌；私有样式放在 body 末尾，避免被 th:replace 的 head 吞掉 */
+.ib-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
+.ib-sec { padding: 18px 20px 4px; }
+.ib-sec + .ib-sec { border-top: 1px dashed var(--line); margin-top: 14px; }
+.ib-req { color: var(--danger); font-weight: 700; }
+.ib-hint { margin-top: 3px; font-size: var(--fs-caption); color: var(--ink-3); }
+.ib-wh-card { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; padding: 11px 14px;
+    border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: var(--r-btn, 8px);
+    background: var(--brand-softer); }
+.ib-wh-icon { width: 36px; height: 36px; border-radius: 8px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--brand-soft); color: var(--brand-deep); font-size: 16px; flex: 0 0 auto; }
+.ib-wh-main { min-width: 0; flex: 1; }
+.ib-wh-name { font-size: var(--fs-body-s); font-weight: 700; color: var(--ybg-ink); }
+.ib-wh-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2px; font-size: var(--fs-caption); color: var(--ink-3); }
+.ib-wh-note { margin-top: 5px; font-size: var(--fs-caption); color: var(--ink-2); line-height: 1.6; }
+.ib-box { border: 1px solid var(--line); border-radius: var(--r-btn, 8px); background: var(--surface); overflow: hidden; height: 100%; }
+.ib-box-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.ib-box-t { font-size: var(--fs-body-s); font-weight: 700; color: var(--ybg-ink); }
+.ib-box-n { font-size: var(--fs-caption); font-weight: 700; color: var(--brand-deep); }
+.ib-search { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); color: var(--ink-3); }
+.ib-pool { max-height: 318px; overflow-y: auto; }
+.ib-pool-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
+.ib-pool-row:last-child { border-bottom: 0; }
+.ib-pool-row:hover { background: var(--brand-softer); }
+.ib-thumb { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--line); }
+.ib-thumb.is-empty { display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-3); }
+.ib-pool-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ib-pool-name { font-size: var(--fs-body-s); font-weight: 600; color: var(--ybg-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-pool-meta { font-size: var(--fs-caption); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-pool-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.ib-cost { font-size: var(--fs-body-s); font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
+.ib-cost.is-missing { color: var(--amber); font-size: var(--fs-caption); }
+.ib-add { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand);
+    color: #fff !important; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ib-add:hover { background: var(--brand-deep); color: #fff !important; }
+.ib-add:focus-visible, .ib-rm:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ib-table { font-size: var(--fs-body-s); }
+.ib-table thead th { background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-caption);
+    font-weight: 700; border-color: var(--line); white-space: nowrap; padding: 9px 10px; }
+.ib-table tbody td { padding: 9px 10px; color: var(--ink-2); border-color: var(--line-soft); vertical-align: middle; }
+.ib-sel-name { display: block; font-weight: 600; color: var(--ybg-ink); }
+.ib-sel-meta { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.ib-num { width: 88px; }
+.ib-price-miss { border-color: var(--amber) !important; }
+.ib-rm { border: 0; background: transparent; color: var(--danger); cursor: pointer; padding: 4px 6px; }
+.ib-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+    padding: 22px 14px; color: var(--ink-3); }
+.ib-empty.is-roomy { padding: 30px 14px; }
+.ib-empty.is-hidden { display: none; }
+.ib-empty i { font-size: 22px; color: var(--brand); margin-bottom: 2px; }
+.ib-empty strong { font-size: var(--fs-body-s); color: var(--ink-2); }
+.ib-empty span { font-size: var(--fs-caption); max-width: 340px; line-height: 1.6; }
+.ib-total { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    padding: 11px 12px; background: var(--brand-softer); border-top: 1px solid var(--line);
+    font-size: var(--fs-body-s); color: var(--ink-2); }
+.ib-total b { font-size: 16px; font-weight: 800; color: var(--brand-deep); font-variant-numeric: tabular-nums; }
+.ib-recent-panel, .ib-note-panel { margin-top: 14px; }
+.ib-note-h { font-size: var(--fs-h3); color: var(--ybg-ink); font-weight: 700; margin: 0 0 10px; }
+.ib-note-list { margin: 0; padding-left: 20px; }
+.ib-note-list li { font-size: var(--fs-body-s); color: var(--ink-2); line-height: 1.8; }
+.ib-note-list code { color: var(--brand-deep); background: var(--brand-soft); padding: 1px 5px; border-radius: 4px; font-size: var(--fs-caption); }
+@media (max-width: 991px) { .ib-pool { max-height: 260px; } }
+</style>
 <script>
-// ===== 商品选择 =====
+// ===== 新增入库：商品池选择（服务端渲染数据，前端只用 DOM API/textContent，禁止 innerHTML 拼服务端文本） =====
 var selectedProducts = [];
-var searchTimer = null;
 
-function searchProducts(keyword) {
-  clearTimeout(searchTimer);
-  if (!keyword || keyword.trim().length < 1) {
-    document.getElementById('searchResults').innerHTML = '<div class="text-center text-muted small py-2">输入关键词搜索商品</div>';
-    return;
+function filterPool(keyword) {
+  var kw = (keyword || '').trim().toLowerCase();
+  var rows = document.querySelectorAll('#ibPool .ib-pool-row');
+  var visible = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var hay = rows[i].getAttribute('data-search') || '';
+    var show = kw === '' || hay.indexOf(kw) >= 0;
+    rows[i].style.display = show ? '' : 'none';
+    if (show) visible++;
   }
-  searchTimer = setTimeout(function() {
-    fetch('/merchant/products/search-json?keyword=' + encodeURIComponent(keyword))
-      .then(function(r) { return r.json(); })
-      .then(function(products) {
-        var el = document.getElementById('searchResults');
-        if (!products || products.length === 0) {
-          el.innerHTML = '<div class="text-center text-muted small py-2">未找到匹配商品</div>';
-          return;
-        }
-        var html = '';
-        products.forEach(function(p) {
-          var safeName = p.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-          html += '<div class="d-flex align-items-center justify-content-between p-1 border-bottom">' +
-            '<div class="small"><img src="' + (p.mainImage||'') + '" style="width:28px;height:28px;border-radius:4px;object-fit:cover;"> ' +
-            '<span class="fw-bold">' + safeName + '</span> <span class="text-muted">¥' + p.price + '</span></div>' +
-            '<button type="button" class="btn btn-sm btn-outline-primary" data-pid="' + p.id + '" data-pname="' + safeName + '" data-price="' + p.price + '" data-image="' + (p.mainImage||'') + '" onclick="addProduct(this)"><i class="fas fa-plus"></i></button>' +
-            '</div>';
-        });
-        el.innerHTML = html;
-      })
-      .catch(function(e) { document.getElementById('searchResults').innerHTML = '<div class="text-danger small">搜索失败</div>'; });
-  }, 300);
+  var noMatch = document.getElementById('ibNoMatch');
+  if (noMatch) noMatch.classList.toggle('is-hidden', !(rows.length > 0 && visible === 0));
 }
 
 function addProduct(btn) {
-  var pid = btn.dataset.pid;
-  var pname = btn.dataset.pname;
-  var price = parseFloat(btn.dataset.price);
-  var image = btn.dataset.image;
-  
-  // 检查是否已添加
-  var existing = selectedProducts.find(function(p) { return p.id == pid; });
+  var row = btn.closest('.ib-pool-row');
+  var id = row.getAttribute('data-id');
+  var costRaw = row.getAttribute('data-cost');
+  var existing = null;
+  for (var i = 0; i < selectedProducts.length; i++) {
+    if (String(selectedProducts[i].productId) === String(id)) { existing = selectedProducts[i]; break; }
+  }
   if (existing) {
-    existing.quantity += 1;
+    existing.qty += 1;
   } else {
-    selectedProducts.push({ id: pid, name: pname, price: price, image: image, quantity: 1 });
+    selectedProducts.push({
+      productId: id,
+      name: row.getAttribute('data-name') || '',
+      productCode: row.getAttribute('data-code') || '',
+      image: row.getAttribute('data-image') || '',
+      unitPrice: costRaw === '' ? '' : parseFloat(costRaw),
+      costMissing: row.getAttribute('data-missing') === 'true',
+      qty: 1
+    });
   }
   renderSelectedProducts();
 }
 
 function removeProduct(pid) {
-  selectedProducts = selectedProducts.filter(function(p) { return p.id != pid; });
+  selectedProducts = selectedProducts.filter(function (p) { return String(p.productId) !== String(pid); });
   renderSelectedProducts();
 }
 
-function updateQuantity(pid, quantity) {
-  var p = selectedProducts.find(function(p) { return p.id == pid; });
-  if (p) {
-    p.quantity = parseInt(quantity) || 1;
-    if (p.quantity < 1) p.quantity = 1;
+function updateQty(pid, value) {
+  var q = parseInt(value, 10);
+  if (isNaN(q) || q < 1) q = 1;
+  for (var i = 0; i < selectedProducts.length; i++) {
+    if (String(selectedProducts[i].productId) === String(pid)) { selectedProducts[i].qty = q; break; }
   }
   renderSelectedProducts();
+}
+
+function updatePrice(pid, value) {
+  var v = value === '' ? '' : parseFloat(value);
+  for (var i = 0; i < selectedProducts.length; i++) {
+    if (String(selectedProducts[i].productId) === String(pid)) {
+      selectedProducts[i].unitPrice = (typeof v === 'number' && !isNaN(v)) ? v : '';
+      break;
+    }
+  }
+  updateTotals();
 }
 
 function renderSelectedProducts() {
   var tbody = document.getElementById('selectedProductsBody');
-  if (selectedProducts.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>';
-    document.getElementById('itemsJson').value = '[]';
-    document.getElementById('totalAmount').textContent = '¥0.00';
-    var foot=document.getElementById('footTotalAmount');
-    if(foot){foot.textContent='¥0.00';}
-    return;
-  }
-  var html = '';
-  var total = 0;
-  selectedProducts.forEach(function(p) {
-    var subtotal = p.price * p.quantity;
-    total += subtotal;
-    html += '<tr>' +
-      '<td><img src="' + p.image + '" style="width:36px;height:36px;object-fit:cover;border-radius:4px;"></td>' +
-      '<td class="small">' + p.name + '</td>' +
-      '<td class="small">¥' + p.price.toFixed(2) + '</td>' +
-      '<td><input type="number" class="form-control form-control-sm" value="' + p.quantity + '" min="1" style="width:80px" onchange="updateQuantity(' + p.id + ', this.value)"></td>' +
-      '<td class="small">¥' + subtotal.toFixed(2) + '</td>' +
-      '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeProduct(' + p.id + ')"><i class="fas fa-trash"></i></button></td>' +
-      '</tr>';
+  while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+  var emptyRow = document.getElementById('ibEmptyRow');
+  emptyRow.classList.toggle('is-hidden', selectedProducts.length > 0);
+  selectedProducts.forEach(function (p) {
+    var tr = document.createElement('tr');
+    var tdName = document.createElement('td');
+    var name = document.createElement('span');
+    name.className = 'ib-sel-name'; name.textContent = p.name;
+    var meta = document.createElement('span');
+    meta.className = 'ib-sel-meta'; meta.textContent = p.productCode || '无编码';
+    tdName.appendChild(name); tdName.appendChild(meta);
+    var tdPrice = document.createElement('td');
+    var price = document.createElement('input');
+    price.type = 'number'; price.min = '0'; price.step = '0.01'; price.className = 'form-control form-control-sm ib-num';
+    price.value = p.unitPrice === '' ? '' : p.unitPrice;
+    if (p.unitPrice === '' || isNaN(p.unitPrice)) price.classList.add('ib-price-miss');
+    price.setAttribute('aria-label', p.name + ' 进价');
+    price.onchange = (function (pid) { return function () { updatePrice(pid, this.value); }; })(p.productId);
+    tdPrice.appendChild(price);
+    var tdQty = document.createElement('td');
+    var qty = document.createElement('input');
+    qty.type = 'number'; qty.min = '1'; qty.step = '1'; qty.className = 'form-control form-control-sm ib-num';
+    qty.value = p.qty; qty.setAttribute('aria-label', p.name + ' 数量');
+    qty.onchange = (function (pid) { return function () { updateQty(pid, this.value); }; })(p.productId);
+    tdQty.appendChild(qty);
+    var tdSub = document.createElement('td');
+    var sub = p.unitPrice === '' || isNaN(p.unitPrice) ? 0 : p.unitPrice * p.qty;
+    tdSub.className = 'fw-bold'; tdSub.textContent = '¥' + sub.toFixed(2);
+    var tdAct = document.createElement('td');
+    var rm = document.createElement('button');
+    rm.type = 'button'; rm.className = 'ib-rm'; rm.title = '移除';
+    rm.setAttribute('aria-label', '移除 ' + p.name);
+    rm.onclick = (function (pid) { return function () { removeProduct(pid); }; })(p.productId);
+    var ico = document.createElement('i'); ico.className = 'fas fa-trash'; rm.appendChild(ico);
+    tdAct.appendChild(rm);
+    tr.appendChild(tdName); tr.appendChild(tdPrice); tr.appendChild(tdQty); tr.appendChild(tdSub); tr.appendChild(tdAct);
+    tbody.appendChild(tr);
   });
-  tbody.innerHTML = html;
-  document.getElementById('totalAmount').textContent = '¥' + total.toFixed(2);
-  var foot=document.getElementById('footTotalAmount');
-  if(foot){foot.textContent='¥' + total.toFixed(2);}
-  // 更新隐藏字段
-  document.getElementById('itemsJson').value = JSON.stringify(selectedProducts);
+  updateTotals();
 }
+
+function updateTotals() {
+  var qty = 0, amount = 0;
+  selectedProducts.forEach(function (p) {
+    qty += p.qty;
+    if (typeof p.unitPrice === 'number' && !isNaN(p.unitPrice)) amount += p.unitPrice * p.qty;
+  });
+  document.getElementById('totalQty').textContent = qty + ' 件';
+  document.getElementById('totalAmount').textContent = '¥' + amount.toFixed(2);
+  document.getElementById('footTotalAmount').textContent = '¥' + amount.toFixed(2);
+  document.getElementById('ibSelCount').textContent = selectedProducts.length + ' 项';
+  var payload = selectedProducts.map(function (p) {
+    return { productId: p.productId, unitPrice: p.unitPrice, qty: p.qty };
+  });
+  document.getElementById('itemsJson').value = JSON.stringify(payload);
+}
+
+function syncSupplierRequired() {
+  var purchase = document.getElementById('ibType').value === 'PURCHASE';
+  var input = document.getElementById('ibSupplier');
+  if (input) input.setAttribute('required', purchase ? 'required' : '');
+  if (!purchase) input.removeAttribute('required');
+}
+
+function validateForm() {
+  if (selectedProducts.length === 0) {
+    alert('请先从左侧商品池选择至少一个入库商品');
+    return false;
+  }
+  for (var i = 0; i < selectedProducts.length; i++) {
+    var p = selectedProducts[i];
+    if (p.unitPrice === '' || typeof p.unitPrice !== 'number' || isNaN(p.unitPrice) || p.unitPrice < 0) {
+      alert('「' + p.name + '」未维护成本价，请手填进价');
+      return false;
+    }
+    if (!p.qty || p.qty < 1) { alert('「' + p.name + '」入库数量必须大于 0'); return false; }
+  }
+  if (document.getElementById('ibType').value === 'PURCHASE'
+      && !document.getElementById('ibSupplier').value.trim()) {
+    alert('采购入库必须填写供应商');
+    return false;
+  }
+  updateTotals();
+  return true;
+}
+
+syncSupplierRequired();
+renderSelectedProducts();
 </script>
 </body>
 </html>

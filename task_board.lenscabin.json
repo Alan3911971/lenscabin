@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-28 09:05",
+  "updated_at": "2026-12-28 10:25",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -5034,6 +5034,34 @@
         "[2026-12-28 08:40] 四处模板内联样式全部锁定各态文字色并补激活态 hover 反馈；新增 MerchantLinkButtonContrastTest 4 项，专项与 MerchantCustomGlassesTest 5 项回归通过。",
         "[2026-12-28 08:59] 门禁 SUMMARY tests=682 reports=89 bad=0 new=0、MONEY_OK 16/16、WARN×2，结论「全部通过 ⇒ 可以发版」；jar b1518bb569d961078183147d409db985b25316f64c0380cf28651af529433539。",
         "[2026-12-28 09:05] DEPLOY_TS=20261228-085932，active/NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261228-085932。线上验收：全局 important 与 v3 同色令牌复核、四页 200 完整 </html>、修复规则上线且旧规则消失；hover 1.00:1→7.56:1，常态 5.23:1、幽灵/激活态 6.77:1、激活态 hover 5.23:1 全达 AA；?custom=1 激活态与三个按钮目标 200。未创建临时业务数据。记账四件套 + 发版记录 docs/发版记录_20261228_链接按钮hover文字对比度修复.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-INB-BOARD-1228",
+      "title": "新增入库页重设计 + 商家级总仓：成本价口径、服务端重算与完成入库闭环",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-28",
+      "updated": "2026-12-28 10:25",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "进销存",
+        "入库管理",
+        "商家总仓",
+        "成本价口径",
+        "表单重设计",
+        "2026-12-28"
+      ],
+      "summary": "用户「入库管理新增入库页面重新设计」→「入库总仓库新建总仓库」→ 澄清「这个总仓库是以商家为单位的总仓库，新建一个新的商家就是一个商家的新的总仓库」，确认仓库需求与本轮重设计一起上线。核实线上 lc_inbound_order 4 条（id=1/2 的 total_qty/total_amount 全 NULL、3 条 PENDING）、lc_merchant_product 41 个（30 个有 cost_price）、lc_factory 1 家、lc_store 4 家，且系统从未建模仓库（全站口径为「每个门店都是一个独立仓库」）。查出真缺陷：save() 不写汇总、把 /products/search-json 返回的 retailPrice 当入库进价（实体 totalAmount 是入库成本）、「入库日期」是死字段（实体无该列）、空单与非法明细可提交、complete() 有后端实现但列表页操作列只有「只读」占位导致待审核单永远无法完成入库且库存不增加、商家级总仓未建模。落地：新增 FactoryWarehouse（lc_factory_warehouse.factory_id unique，一商家一总仓，WH-F{factoryId}，新建商家后首次进入入库管理由 ensureTotalWarehouse() 幂等建档 + POST /warehouse/create 显式幂等入口）；InboundOrder 加 warehouseType/warehouseId/warehouseName；门店仓沿用 lc_store 并列可选。MerchantInboundController 重写：create() 服务端聚合商品池（ACTIVE 且非 mall_only）/成本价/供应商历史/最近单据/5 指标卡；save() 逐项重算 totalQty/totalAmount（Σ 进价×数量，进价取 costPrice 或手填）、校验商品与仓库归属、防重复；complete() 同口径累加 MerchantProduct.stock；list() 输出中文标签与 ¥ 金额并提供「完成入库」按钮。两页模板整页重做（pv2 令牌、sx 分区、总仓信息卡、仓库下拉、真实空态、口径说明、textContent 安全渲染、私有 style 放 scripts 之后）。",
+      "next_step": "线上商家总仓 1 条（WH-F1 / Demo眼镜工厂总仓）为真实业务数据须保留；后续若 admin 侧新建商家时要即时建档，可复用 ensureTotalWarehouse 的口径，但当前「新建商家后首次进入入库管理即建档」已满足一商家一总仓。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-28 09:30] 核实根因：save 不写汇总、零售价当进价、入库日期死字段、complete 无 UI 入口；用户澄清总仓为商家级且一商家一总仓。",
+        "[2026-12-28 09:50] 新增 FactoryWarehouse 实体/Repository 与入库单仓库字段；Controller 重写聚合、重算、校验、幂等、仓库归属；两页模板重做；新增 MerchantInboundBoardTest 9 项，专项与 MerchantFormHierarchyTest 共 13 项通过。",
+        "[2026-12-28 10:16] 门禁 SUMMARY tests=691 reports=90 bad=0 new=0、MONEY_OK 16/16、WARN×2，结论「全部通过 ⇒ 可以发版」；jar c36e073b90918af71313bffacf716655b3503ec5a5680089bdd9c5479f0cbcde。",
+        "[2026-12-28 10:25] DEPLOY_TS=20261228-101600，active/NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261228-101600。线上验收：ddl-auto=update 自动建表加列（0/0→1/1）、自动建档 WH-F1/Demo眼镜工厂总仓、两页完整 </html>；临时单保存 3 件/¥540.00/TOTAL:1 与 flash 正确，complete 后库存 130→133；紧凑双提交只建 1 单；/warehouse/create 幂等。精确清理 5 张临时单并恢复库存 130，保留总仓 1 条与原有 4 张真实入库单。记账四件套 + 发版记录 docs/发版记录_20261228_新增入库页重设计与商家总仓.md 落地。"
       ]
     }
   ]
