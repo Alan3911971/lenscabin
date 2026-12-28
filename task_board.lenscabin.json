@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-28 02:15",
+  "updated_at": "2026-12-28 09:05",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -5008,6 +5008,32 @@
         "[2026-12-28 01:26] 线上验收抓到商家写操作二次 302 会吞 flash；MerchantTransferController 写操作改直连 /merchant/inventory/outbounds?tab=warehouse 并补静态断言；DEPLOY_TS=20261228-012604，jar 976282fb…。",
         "[2026-12-28 02:07] 再验发现公共 layout.html 不渲染 success/error，合并页按 wages.html 惯例补 flash 提示条；DEPLOY_TS=20261228-020746，jar 9cdcf6f3133da585f3c2be72ea1740c437906ea952905e1fa6367a161a299305，active/NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261228-020746。",
         "[2026-12-28 02:15] 线上端到端：侧栏出库入口唯一（>总仓出库<、>配货出库与结算< 均 0）、.om-tabs 私有样式生效、真实历史单 DB1789466042025 与结算汇总正确；旧路由全部 302 直达合并页；临时总仓出库单建单→取消回滚（库存 8→7→8、流水精确增减）、门店出库单建单、建单/取消 flash 均即时显示；精确清理后五表回基线。新增 MerchantOutboundMergeTest 5 项，记账四件套 + 发版记录 docs/发版记录_20261227_总仓出库与出库管理合并.md 落地。"
+      ]
+    },
+    {
+      "id": "LC-BTN-CONTRAST-1228",
+      "title": "链接按钮 hover 文字对比度修复：全局 a:hover !important 撞上 v3 同色令牌",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-28",
+      "updated": "2026-12-28 09:05",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "可访问性",
+        "对比度",
+        "CSS层叠",
+        "2026-12-28"
+      ],
+      "summary": "用户「生产管理里面定制眼镜按钮鼠标放上去按钮文字颜色看不清了」+「请继续完成未完成的任务」。核实线上 /merchant/production 200 完整、按钮为 a.prod-link-btn，但 theme.css 有 a{color:var(--text)!important} 与 a:hover{color:var(--accent-hi)!important}，压过页内无-important 的 color:#fff；theme-ybg-v3.css 的 --accent-hi 与 --brand-deep 同为 #0A5F54（前者注释写明是「给白字当底色」），hover 时深青绿底+同色深青绿字对比度 1.00:1、文字完全隐形，常态近黑字压 --brand 仅 3.42:1。排查确认同源 <a> 按钮共 4 处：production.html .prod-link-btn、erp/work-orders.html .wo-link-btn、erp/kanban.html .kb-icon-btn、platform-shop.html .mps-btn.primary（其 hover 直接写 background:var(--accent-hi,#0A5F54)），且 .prod-link-btn.is-active 排在 :hover 之后同特异性导致激活态无 hover 反馈。修法：不改 theme.css 全局链接规则（服务白底普通文本链接，改了波及全站），按项目惯例在按钮组件层用更高特异性 + !important 显式锁定各态文字色，并补 .prod-link-btn.is-active:hover 反馈；新增 MerchantLinkButtonContrastTest 4 项（根因留痕、各态 important、4 处同源覆盖、Java 实算 WCAG 对比度锁死 1.00:1/3.42:1 反例与各态 ≥4.5:1）。",
+      "next_step": "线上四页修复规则已生效、对比度全达 AA；后续新增 <a> 做的实心按钮时，color 必须带 !important 并逐态核对与 --accent-hi/--brand-deep 的撞色风险。GitHub 备份分支推送仍待网络/代理恢复，NAS 为唯一真源。",
+      "notes": [
+        "[2026-12-28 08:20] 核实根因：全局 a:hover important + v3 --accent-hi==--brand-deep==#0A5F54；hover 对比度 1.00:1，常态 3.42:1；同源按钮 4 处。",
+        "[2026-12-28 08:40] 四处模板内联样式全部锁定各态文字色并补激活态 hover 反馈；新增 MerchantLinkButtonContrastTest 4 项，专项与 MerchantCustomGlassesTest 5 项回归通过。",
+        "[2026-12-28 08:59] 门禁 SUMMARY tests=682 reports=89 bad=0 new=0、MONEY_OK 16/16、WARN×2，结论「全部通过 ⇒ 可以发版」；jar b1518bb569d961078183147d409db985b25316f64c0380cf28651af529433539。",
+        "[2026-12-28 09:05] DEPLOY_TS=20261228-085932，active/NRestarts=0，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261228-085932。线上验收：全局 important 与 v3 同色令牌复核、四页 200 完整 </html>、修复规则上线且旧规则消失；hover 1.00:1→7.56:1，常态 5.23:1、幽灵/激活态 6.77:1、激活态 hover 5.23:1 全达 AA；?custom=1 激活态与三个按钮目标 200。未创建临时业务数据。记账四件套 + 发版记录 docs/发版记录_20261228_链接按钮hover文字对比度修复.md 落地。"
       ]
     }
   ]
