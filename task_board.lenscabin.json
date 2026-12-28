@@ -1,9 +1,39 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-28 12:30",
+  "updated_at": "2026-12-28 14:55",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
+    {
+      "id": "LC-OUT-FLOW-1228",
+      "title": "出库流向合并组件 + 新增出库页按钮/控件显示修复",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-28",
+      "updated": "2026-12-28 14:55",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "进销存",
+        "出库管理",
+        "出库流向",
+        "合并组件",
+        "按钮显示修复",
+        "响应式",
+        "WCAG AA",
+        "2026-12-28"
+      ],
+      "summary": "用户「出库新增出库页面，有的按钮显示不全，选择门店和接收门店库合并」。浏览器实渲染核实真因：出库信息区 col-md-2/2/2/3/2/1 单行密排，col-md-1 把制单日期 2026-12-28 截成 2026-12-；，col-md-2/3 装不下「总仓出库（配货到门店）」与长门店名，hint 折行致基线不齐；动作按钮无 flex/nowrap 保护、.ob-add 仅 28px；.sx-foot 被 col-12 包住导致 form:has(> .sx-foot) 的 76px 留白失效；两个门店选择器分散在两列看不出级联。落地：出库信息区改 col-md-3 × 4 等宽 + .ob-meta-row；新增合并组件「出库流向」(obFlow)：① 出库门店 → 箭头 → ② 接收方门店库，步骤锁定态 is-locked、状态条 obFlowStatus、syncFlowStatus() 联动，窄屏纵向堆叠且箭头 rotate(90deg)；保留 fromStoreId/toStoreId 与全部既有 id，服务端硬闸门、syncReceiver() 排除同门店、syncPool() 换门店清明细不变；按钮 flex:0 0 auto + white-space:nowrap + min-height:32px，.ob-add 36px、.ob-rm 32px（WCAG 2.2 AA 2.5.8）；.sx-foot 改 form 直接子元素；pv2-sub/sx-d/口径说明同步。新增 MerchantOutboundCreateBoardTest 1 项（16→17）并补渲染断言。",
+      "next_step": "后续若再改新增出库页表单，先跑浏览器实渲染而非只读 HTML 判断截断；ob-flow 组件的两个 select name 属后端契约，不得随意改名。部署务必「先备份线上 jar → scp 新 jar → 重启」，否则 deploy_merchant.sh 会备份到新版本。",
+      "notes": [
+        "[2026-12-28 13:00] 浏览器实渲染定位：col-md-1 截断制单日期、窄列裁掉长选项、hint 折行；用户口语「按钮显示不全」实为表单控件被窄栅格裁切。",
+        "[2026-12-28 13:20] outbound-create.html 重设计出库信息区与 ob-flow 合并组件；专项 17 项全绿、模板风险 0 处、JS node --check 通过。",
+        "[2026-12-28 14:25] 门禁 SUMMARY tests=708 reports=91 bad=0 baseline=0 new=0 fixed=0、MONEY_OK files=2 assertions=16、WARN×2「全部通过 ⇒ 可以发版」；jar a4670349…（98735384 B）。",
+        "[2026-12-28 14:35] DEPLOY_TS=20261228-143321，active/NRestarts=0、12.945s 启动、重启后无 ERROR；补真正回滚点 .bak-20261228-143321-pre（1175f4a6…，旧模板无 ob-flow）。线上实渲染：制单日期完整、长选项完整、吸底两按钮完整不遮挡；DOM 快照 toStoreId 默认 disabled；选出库门店后步骤②解锁 + 商品池 5 个；切总仓出库后接收方必填且排除同门店；无 fromStoreId 带 toStoreId 的 POST 302 且 flash 正确、未建单。业务基线 outbound=0/transfer=1/factory_wh=1/inv_log=2 未变，无临时数据需清理。"
+      ]
+    },
     {
       "id": "LC-OUT-CREATE-1228",
       "title": "统一新增出库页重设计 + 出库方式 + 商家总仓 + 出库门店→接收方门店库级联",

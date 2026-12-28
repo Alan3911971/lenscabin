@@ -209,6 +209,37 @@ class MerchantOutboundCreateBoardTest {
     }
 
     @Test
+    void template_mergesStoreFlowAndProtectsButtonsFromClipping() throws Exception {
+        String tpl = readRepo("mod-merchant/src/main/resources/templates/merchant/outbound-create.html");
+        // 合并组件：两个 select 同属 ob-flow，且按 ① → ② 顺序，接收方默认锁定
+        assertTrue(tpl.contains("id=\"obFlow\""), "缺少合并后的出库流向组件");
+        assertTrue(tpl.contains("class=\"ob-flow-body\""), "缺少流向链布局");
+        assertTrue(tpl.contains("id=\"obFlowStatus\""), "缺少流向状态提示");
+        assertTrue(tpl.contains("function syncFlowStatus()"), "缺少流向状态联动");
+        assertTrue(tpl.contains("syncFlowStatus();"), "syncReceiver 未联动流向状态");
+        int flow = tpl.indexOf("id=\"obFlow\"");
+        int flowEnd = tpl.indexOf("<!-- 商家级总仓信息卡", flow);
+        assertTrue(flowEnd > flow, "流向组件未闭合在总仓卡之前");
+        String flowBlock = tpl.substring(flow, flowEnd);
+        assertTrue(flowBlock.contains("name=\"fromStoreId\""), "出库门店未并入流向组件");
+        assertTrue(flowBlock.contains("name=\"toStoreId\""), "接收方门店库未并入流向组件");
+        assertTrue(flowBlock.indexOf("name=\"fromStoreId\"") < flowBlock.indexOf("name=\"toStoreId\""),
+                "流向顺序应为出库门店 → 接收方门店库");
+        assertTrue(flowBlock.contains("id=\"obToStep\""), "接收方步骤缺少锁定态容器");
+        assertTrue(flowBlock.contains("disabled"), "接收方未默认禁用");
+        // 显示不全修复：不再用 col-md-1 密排、动作按钮防挤压、窄屏箭头转向、吸底条直属 form
+        assertFalse(tpl.contains("col-md-1"), "仍存在会把只读值截断的 col-md-1");
+        assertTrue(tpl.contains("ob-meta-row"), "缺少等宽元数据行");
+        assertTrue(tpl.contains("flex: 0 0 auto; white-space: nowrap"), "动作按钮缺少防挤压/防折行保护");
+        assertTrue(tpl.contains("min-width: 36px"), "添加按钮触控目标不足");
+        assertTrue(tpl.contains("transform: rotate(90deg)"), "窄屏流向箭头未转向");
+        assertFalse(tpl.contains("class=\"col-12\""), "吸底条仍被 col-12 包裹，留白规则不生效");
+        assertTrue(tpl.contains("吸底操作条必须是 form 直接子元素"), "吸底条层级契约未标注");
+        String js = tpl.replaceAll("(?s)<!--.*?-->", "").replaceAll("(?m)//.*$", "");
+        assertFalse(js.contains("innerHTML"), "仍在用 innerHTML 拼接内容");
+    }
+
+    @Test
     void listPage_andLegacyRoutes_pointToUnifiedCreate() throws Exception {
         String list = readRepo("mod-merchant/src/main/resources/templates/merchant/outbounds.html");
         assertTrue(list.contains("/merchant/inventory/outbounds/create(mode='TRANSFER_OUT')"),
@@ -431,6 +462,9 @@ class MerchantOutboundCreateBoardTest {
         assertTrue(html.contains("请先选择出库门店"), "接收方未默认提示先选出库门店");
         assertTrue(html.contains("商务钛金方形眼镜") && html.contains("¥180.00"), "未渲染真实门店库存池");
         assertTrue(html.contains("出库口径说明"), "缺少口径说明");
+        assertTrue(html.contains("出库流向") && html.contains("① 请先选择出库门店"), "未渲染合并后的出库流向组件");
+        assertTrue(html.contains("id=\"obToStore\"") && html.contains("disabled"), "接收方门店库未默认锁定");
+        assertFalse(html.contains("col-md-1"), "仍存在会截断只读值的窄栅格");
         assertFalse(html.contains(">PENDING<") || html.contains(">STORE_OUT<"), "模板仍吐英文状态码");
     }
 

@@ -11,7 +11,7 @@
     <div class="pv2-head">
       <div class="pv2-head-titles">
         <h1 class="pv2-title" th:text="${pageTitle}">新增出库</h1>
-        <p class="pv2-sub">总仓出库与门店出库共用一个入口：先选出库方式，再选出库门店，之后才能选接收方门店库；单价默认取商品成本价，服务端重算汇总。</p>
+        <p class="pv2-sub">总仓出库与门店出库共用一个入口：先选出库方式，再在「出库流向」里依次确定出库门店与接收方门店库；单价默认取商品成本价，服务端重算汇总。</p>
       </div>
     </div>
 
@@ -32,13 +32,13 @@
         <form method="post" th:action="@{/merchant/inventory/outbounds/save}" id="obForm" onsubmit="return validateForm()">
           <!-- ① 出库信息 -->
           <div class="ob-sec">
-            <div class="sx"><span class="sx-n">1</span><span class="sx-t">出库信息</span><span class="sx-d">出库方式 → 出库门店 → 接收方门店库</span><span class="sx-line"></span></div>
-            <div class="row g-3">
-              <div class="col-md-2">
+            <div class="sx"><span class="sx-n">1</span><span class="sx-t">出库信息</span><span class="sx-d">出库方式 → 出库流向（出库门店 + 接收方门店库）</span><span class="sx-line"></span></div>
+            <div class="row g-3 ob-meta-row">
+              <div class="col-md-3">
                 <label class="form-label small">出库单号</label>
                 <input type="text" class="form-control form-control-sm bg-light" value="保存后自动生成" readonly>
               </div>
-              <div class="col-md-2">
+              <div class="col-md-3">
                 <label class="form-label small">出库方式 <span class="ob-req">*</span></label>
                 <select name="outboundMode" id="obMode" class="form-select form-select-sm" onchange="syncMode()">
                   <option value="STORE_OUT">门店出库</option>
@@ -47,33 +47,44 @@
                 <input type="hidden" id="obInitialMode" th:value="${obMode}">
                 <div class="ob-hint" id="obModeHint">登记门店出库单，保存后为待审核</div>
               </div>
-              <div class="col-md-2">
-                <label class="form-label small">出库门店 <span class="ob-req">*</span></label>
-                <select name="fromStoreId" id="obFromStore" class="form-select form-select-sm" onchange="syncReceiver()">
-                  <option value="">请选择出库门店</option>
-                  <option th:each="s : ${obStores}" th:value="${s['id']}" th:text="${s['name']}">门店</option>
-                </select>
-                <div class="ob-hint">本商家 ACTIVE 门店，服务端二次校验归属</div>
-              </div>
-              <div class="col-md-3">
-                <label class="form-label small">接收方门店库 <span class="ob-req" id="obToReq" style="display:none">*</span></label>
-                <select name="toStoreId" id="obToStore" class="form-select form-select-sm" disabled>
-                  <option value="">请先选择出库门店</option>
-                  <option th:each="s : ${obStores}" th:value="${s['id']}" th:text="${s['label']}"
-                          th:data-store="${s['id']}">门店仓</option>
-                </select>
-                <div class="ob-hint" id="obToHint">选择出库门店后才可选，且不能与出库门店相同</div>
-              </div>
-              <div class="col-md-2" id="obTypeWrap">
+              <div class="col-md-3" id="obTypeWrap">
                 <label class="form-label small">门店出库类型</label>
                 <select name="outboundType" id="obType" class="form-select form-select-sm" onchange="syncMode()">
                   <option th:each="t : ${obTypes}" th:value="${t['value']}" th:text="${t['label']}">销售出库</option>
                 </select>
                 <div class="ob-hint">选「调拨出库」时须指定接收方门店库</div>
               </div>
-              <div class="col-md-1">
+              <div class="col-md-3">
                 <label class="form-label small">制单日期</label>
                 <input type="text" class="form-control form-control-sm bg-light" th:value="${todayText}" readonly>
+              </div>
+            </div>
+
+            <!-- 出库流向（合并组件）：出库门店与接收方门店库收敛到同一控件，级联顺序 ① → ② -->
+            <div class="ob-flow" id="obFlow">
+              <div class="ob-flow-hd">
+                <span class="ob-flow-title"><i class="fas fa-right-left me-1"></i>出库流向 <span class="ob-req">*</span></span>
+                <span class="ob-flow-status" id="obFlowStatus" role="status" aria-live="polite">① 请先选择出库门店</span>
+              </div>
+              <div class="ob-flow-body">
+                <div class="ob-flow-step" id="obFromStep">
+                  <div class="ob-flow-k"><span class="ob-flow-n">1</span>出库门店 <span class="ob-req">*</span></div>
+                  <select name="fromStoreId" id="obFromStore" class="form-select form-select-sm" onchange="syncReceiver()" aria-label="出库门店">
+                    <option value="">请选择出库门店</option>
+                    <option th:each="s : ${obStores}" th:value="${s['id']}" th:text="${s['name']}">门店</option>
+                  </select>
+                  <div class="ob-hint">本商家 ACTIVE 门店；决定下方可出库商品池，服务端二次校验归属</div>
+                </div>
+                <div class="ob-flow-arrow is-idle" id="obFlowArrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></div>
+                <div class="ob-flow-step is-locked" id="obToStep">
+                  <div class="ob-flow-k"><span class="ob-flow-n">2</span>接收方门店库 <span class="ob-req" id="obToReq" style="display:none">*</span></div>
+                  <select name="toStoreId" id="obToStore" class="form-select form-select-sm" disabled aria-label="接收方门店库">
+                    <option value="">请先选择出库门店</option>
+                    <option th:each="s : ${obStores}" th:value="${s['id']}" th:text="${s['label']}"
+                            th:data-store="${s['id']}">门店仓</option>
+                  </select>
+                  <div class="ob-hint" id="obToHint">选择出库门店后才可选，且不能与出库门店相同</div>
+                </div>
               </div>
             </div>
 
@@ -182,14 +193,13 @@
             <textarea name="remark" class="form-control form-control-sm" rows="2" placeholder="如：配货批次、物流单号、出库原因"></textarea>
           </div>
 
-          <div class="col-12">
-            <div class="sx-foot">
-              <span class="sx-l">出库合计 <b id="footTotalAmount">¥0.00</b></span>
-              <span class="sx-r">
-                <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm ob-back"><i class="fas fa-arrow-left me-1"></i>返回出库管理</a>
-                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存出库单</button>
-              </span>
-            </div>
+          <!-- 吸底操作条必须是 form 直接子元素，form-v2-hierarchy.css 的留白规则才会生效 -->
+          <div class="sx-foot">
+            <span class="sx-l">出库合计 <b id="footTotalAmount">¥0.00</b></span>
+            <span class="sx-r">
+              <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm ob-back"><i class="fas fa-arrow-left me-1"></i>返回出库管理</a>
+              <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存出库单</button>
+            </span>
           </div>
         </form>
       </div>
@@ -234,7 +244,7 @@
         <ul class="ob-note-list">
           <li><b>唯一入口</b>：总仓出库与门店出库的「新增」已合并到本页，出库管理列表仍是唯一入口；旧「新建总仓出库单」地址自动跳转到本页。</li>
           <li><b>出库方式</b>：「总仓出库（配货到门店）」落 <code>lc_transfer_order</code>，走配货链路（真实扣减出库门店库存、门店确认收货、结算汇总）；「门店出库」落 <code>lc_outbound_order</code>，按门店出库类型登记。</li>
-          <li><b>级联规则</b>：必须先选「出库门店」，接收方门店库才会启用；接收方自动排除已选出库门店，服务端同样强校验，且只认本商家 ACTIVE 门店。</li>
+          <li><b>级联规则</b>：「出库流向」把出库门店与接收方门店库合并为一个组件，按 ① → ② 顺序填写；必须先选「出库门店」，接收方门店库才会解锁；接收方自动排除已选出库门店，服务端同样强校验，且只认本商家 ACTIVE 门店。</li>
           <li><b>接收方必填</b>：总仓出库必然需要接收方门店库；门店出库类型为「调拨出库」时也需要，其余类型不写接收方。</li>
           <li><b>商品池口径</b>：来自所选门店 <code>lc_store_frame_inventory</code> 的真实库存，换门店会清空已选明细；仅本商家 ACTIVE 且非商城专用的商品可出库。</li>
           <li><b>单价口径</b>：默认取商品 <code>costPrice</code>（成本价），不是零售价；未维护成本价的商品必须手填，服务端拒绝空值或负数。</li>
@@ -254,6 +264,37 @@
 .ob-sec + .ob-sec { border-top: 1px dashed var(--line); margin-top: 14px; }
 .ob-req { color: var(--danger); font-weight: 700; }
 .ob-hint { margin-top: 3px; font-size: var(--fs-caption); color: var(--ink-3); }
+/* 出库信息从 2/2/2/3/2/1 单行密排改为 3/3/3/3 等宽：只读值与长选项不再被截断 */
+.ob-meta-row > [class*="col-"] { min-width: 0; }
+.ob-meta-row .form-control, .ob-meta-row .form-select { width: 100%; min-width: 0; }
+.ob-meta-row .ob-hint { min-height: 16px; }
+/* 合并组件「出库流向」：出库门店 → 接收方门店库，一条流向链，步骤锁定态表达级联 */
+.ob-flow { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); overflow: hidden; }
+.ob-flow-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 14px; background: var(--brand-softer); border-bottom: 1px solid var(--line); }
+.ob-flow-title { font-size: var(--fs-body-s); font-weight: 700; color: var(--ybg-ink); white-space: nowrap; }
+.ob-flow-status { font-size: var(--fs-caption); font-weight: 700; color: var(--brand-deep); text-align: right; }
+.ob-flow-body { display: grid; grid-template-columns: minmax(0,1fr) 40px minmax(0,1fr);
+    align-items: stretch; gap: 12px; padding: 14px; }
+.ob-flow-step { min-width: 0; padding: 12px 14px; border: 1px solid var(--line);
+    border-radius: var(--r-btn, 8px); background: var(--surface-2);
+    transition: opacity var(--transition-fast, 150ms ease); }
+.ob-flow-step.is-locked { opacity: .6; }
+.ob-flow-step.is-locked .form-select { cursor: not-allowed; }
+.ob-flow-step .form-select { width: 100%; min-width: 0; margin-top: 8px; }
+.ob-flow-step .ob-hint { min-height: 16px; }
+.ob-flow-k { display: flex; align-items: center; gap: 6px; font-size: var(--fs-caption);
+    font-weight: 700; color: var(--ink-2); }
+.ob-flow-n { width: 18px; height: 18px; border-radius: 6px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; flex: 0 0 auto; }
+.ob-flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--brand); font-size: 18px; }
+.ob-flow-arrow.is-idle { color: var(--ink-3); }
+.ob-flow-arrow i { transition: transform var(--transition-fast, 150ms ease); }
+/* 动作按钮恒定尺寸、文本不折行；触控目标 ≥ 32px（WCAG 2.2 AA 2.5.8 要求 24px） */
+.ob-page .btn:not(.btn-close) { flex: 0 0 auto; white-space: nowrap; min-height: 32px; }
+.ob-page .sx-foot .sx-r { flex-wrap: wrap; justify-content: flex-end; }
+.ob-wh-card > .btn { flex: 0 0 auto; }
 .ob-wh-card { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; padding: 11px 14px;
     border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: var(--r-btn, 8px);
     background: var(--brand-softer); }
@@ -283,7 +324,7 @@
 .ob-pool-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .ob-cost { font-size: var(--fs-body-s); font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
 .ob-cost.is-missing { color: var(--amber); font-size: var(--fs-caption); }
-.ob-add { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand);
+.ob-add { width: 36px; height: 36px; min-width: 36px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand);
     color: #fff !important; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .ob-add:hover { background: var(--brand-deep); color: #fff !important; }
 .ob-add:focus-visible, .ob-rm:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -295,7 +336,8 @@
 .ob-sel-meta { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
 .ob-num { width: 88px; }
 .ob-price-miss { border-color: var(--amber) !important; }
-.ob-rm { border: 0; background: transparent; color: var(--danger); cursor: pointer; padding: 4px 6px; }
+.ob-rm { border: 0; background: transparent; color: var(--danger); cursor: pointer;
+    padding: 4px 6px; min-width: 32px; min-height: 32px; }
 .ob-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
     padding: 22px 14px; color: var(--ink-3); }
 .ob-empty.is-roomy { padding: 30px 14px; }
@@ -315,7 +357,15 @@
 /* 链接按钮 hover：全局 a:hover important 会把文字压成同色，这里显式锁定可辨字色 */
 .ob-back, .ob-back:hover, .ob-back:focus { color: var(--ink-2) !important; }
 .ob-back:hover { color: var(--brand-deep) !important; }
-@media (max-width: 991px) { .ob-pool { max-height: 260px; } }
+@media (max-width: 991px) {
+  .ob-pool { max-height: 260px; }
+  /* 窄屏：流向链纵向堆叠，箭头旋转 90°，吸底条转静态流避免遮挡备注区 */
+  .ob-flow-body { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .ob-flow-arrow { min-height: 22px; }
+  .ob-flow-arrow i { transform: rotate(90deg); }
+  .ob-page .sx-foot { position: static; }
+  .ob-flow-hd { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
 </style>
 <script>
 // ===== 统一新增出库：服务端渲染真实数据，前端只用 DOM API/textContent，禁止 innerHTML 拼服务端文本 =====
@@ -336,6 +386,22 @@ function syncMode() {
       ? '落 lc_transfer_order，必须选择接收方门店库'
       : '登记门店出库单，保存后为待审核';
   syncReceiver();
+}
+
+/** 合并组件状态：① 未选出库门店 → ② 待选/已选接收方，锁定态与箭头同步 */
+function syncFlowStatus() {
+  var fromId = document.getElementById('obFromStore').value;
+  var to = document.getElementById('obToStore');
+  var status = document.getElementById('obFlowStatus');
+  var step = document.getElementById('obToStep');
+  var arrow = document.getElementById('obFlowArrow');
+  var required = needReceiver();
+  step.classList.toggle('is-locked', !fromId || to.disabled);
+  arrow.classList.toggle('is-idle', !fromId);
+  if (!fromId) status.textContent = '① 请先选择出库门店';
+  else if (required && !to.value) status.textContent = '② 请选择接收方门店库';
+  else if (required) status.textContent = '出库门店 → 接收方门店库 已确定';
+  else status.textContent = '出库门店已确定（本类型无需接收方）';
 }
 
 /** 级联核心：未选出库门店时接收方禁用；选出后启用并排除同门店 */
@@ -369,6 +435,7 @@ function syncReceiver() {
   req.style.display = required ? '' : 'none';
   to.setAttribute('required', required && !!fromId ? 'required' : '');
   if (!(required && !!fromId)) to.removeAttribute('required');
+  syncFlowStatus();
   syncPool();
 }
 
