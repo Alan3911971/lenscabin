@@ -58,8 +58,7 @@ public class MerchantTransferController {
         // 2026-12-27（LC-OUT-MERGE-1227）：商家后台的配货出库视图已并入「出库管理」，
         // 本页现在只服务门店「配货对账」；商家访问旧 direction=outbound 一律 302 到合并页。
         if (factoryAdmin) {
-            return "redirect:/merchant/inventory/outbounds?tab=warehouse"
-                    + (status != null && !status.isEmpty() ? "&whStatus=" + status : "");
+            return "redirect:/merchant/inventory/outbounds";
         }
         if ("outbound".equals(direction)) {
             return "redirect:/merchant/inventory/transfers?direction=inbound"
@@ -223,7 +222,7 @@ public class MerchantTransferController {
             log.error("创建调拨单失败", e);
             ra.addFlashAttribute("error", "出库失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+        return "redirect:/merchant/inventory/outbounds";
     }
 
     /** 门店确认入库（商家后台不得代门店确认） */
@@ -231,7 +230,7 @@ public class MerchantTransferController {
     public String confirm(@PathVariable Long id, RedirectAttributes ra) {
         if (isFactoryAdmin()) {
             ra.addFlashAttribute("error", "确认收货由门店后台对账页操作，商家后台只负责配货出库与完成结算");
-            return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+            return "redirect:/merchant/inventory/outbounds";
         }
         String operator = MerchantSessionUtils.currentUsername();
         try {
@@ -266,7 +265,7 @@ public class MerchantTransferController {
             log.error("完成结算失败", e);
             ra.addFlashAttribute("error", "完成结算失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+        return "redirect:/merchant/inventory/outbounds";
     }
 
     /** 取消配货出库单（仅商家后台；门店不得取消商家配货单） */
@@ -284,7 +283,7 @@ public class MerchantTransferController {
             log.error("取消调拨失败", e);
             ra.addFlashAttribute("error", "取消失败: " + e.getMessage());
         }
-        return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+        return "redirect:/merchant/inventory/outbounds";
     }
 
     /** 调拨单详情 */

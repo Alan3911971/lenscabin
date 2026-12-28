@@ -37,6 +37,8 @@ import java.util.stream.Collectors;
  * 「配货出库与结算」(/merchant/inventory/transfers?direction=outbound) 与「出库管理」
  * (/merchant/inventory/outbounds) 三处入口并存，合并到本页双视图；旧路由 302 兼容。</p>
  *
+ * <p>2026-12-28（LC-OUT-UNIFY-1228）：列表页也收敛为<b>唯一列表</b>，不再有「总仓出库 / 门店出库单」两个 tab；两张事实表归一到统一行模型 rows，共用指标卡、筛选、空态与操作列，按创建时间倒序。</p>
+ *
  * <p>2026-12-28（LC-OUT-CREATE-1228）：把「总仓出库」和「门店出库」的<b>新增</b>也合并成
  * 唯一页面 /merchant/inventory/outbounds/create，用户诉求：出库方式、新建总仓库、
  * 「选择出库门店，才可以选择接收方门店库」。</p>
@@ -123,177 +125,216 @@ public class MerchantOutboundController {
         this.objectMapper = objectMapper;
     }
 
-    /** 合并后的出库管理主页：商家双视图，门店单视图 */
+    /**
+     * 出库管理主页 —— 唯一列表（LC-OUT-UNIFY-1228）。
+     *
+     * <p>总仓配货出库（TransferOrder）与门店出库单（OutboundOrder）此前分列
+     * 「总仓出库 / 门店出库单」两个 tab，用户仍需在两个视图间切换。现在把两张事实表
+     * 归一到同一行模型 rows，共用一套指标卡 / 筛选 / 空态 / 操作列，按创建时间倒序展示；
+     * 结算汇总仍只统计已确认配货单。tab 参数保留仅为兼容旧链接，不再决定视图。</p>
+     */
     @GetMapping("")
     public String list(@RequestParam(required = false) String tab,
-                       @RequestParam(required = false) String whStatus,
-                       @RequestParam(required = false) String whKeyword,
+                       @RequestParam(required = false) String source,
                        @RequestParam(required = false) String outboundType,
                        @RequestParam(required = false) String status,
                        @RequestParam(required = false) String keyword,
                        Model model) {
         boolean factoryAdmin = MerchantSessionUtils.viewAllStores();
         Long scopeId = MerchantSessionUtils.scopeStoreId();
-        String activeTab = factoryAdmin && "store".equals(tab) ? "store" : (factoryAdmin ? "warehouse" : "store");
 
-        // ── 视图 A：总仓出库（TransferOrder，仅商家管理员） ────────────────────
-        if (factoryAdmin) {
-            List<TransferOrder> whAll = nzList(transferService.getAllTransfers());
-            long whPending = whAll.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
-            long whConfirmed = whAll.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
-            long whCancelled = whAll.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
-            int whQty = whAll.stream().mapToInt(o -> nz(o.getTotalQty())).sum();
-            BigDecimal whAmount = whAll.stream()
-                    .map(o -> nvl(o.getTotalAmount()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add)
-                    .setScale(2, RoundingMode.HALF_UP);
-            model.addAttribute("warehouseStats", ListStats.of(
-                    ListStats.stat("出库单总数", whAll.size()),
-                    ListStats.stat("待门店确认", whPending, "warn"),
-                    ListStats.stat("已确认出库", whConfirmed, "ok"),
-                    ListStats.stat("已取消", whCancelled),
-                    ListStats.stat("出库总数量", whQty + " 件", "accent"),
-                    ListStats.stat("出库总金额", money(whAmount), "accent")
-            ));
+        // ── 事实表 A：总仓配货出库（仅商家管理员） ──────────────────────────
+        List<TransferOrder> whAll = factoryAdmin ? nzList(transferService.getAllTransfers()) : List.of();
+        // ── 事实表 B：门店出库单（按门店范围取数） ──────────────────────────
+        List<OutboundOrder> stAll = scopeId != null
+                ? nzList(outboundRepo.findByStoreIdOrderByCreatedAtDesc(scopeId))
+                : nzList(outboundRepo.findAllByOrderByCreatedAtDesc());
 
-            // 门店结算汇总（全量已确认单据，不受列表筛选影响）
-            Map<Long, Map<String, Object>> grouped = new LinkedHashMap<>();
-            BigDecimal pendingSettlement = BigDecimal.ZERO;
-            BigDecimal settledTotal = BigDecimal.ZERO;
-            for (TransferOrder o : whAll) {
-                if (!"CONFIRMED".equals(o.getStatus())) continue;
-                BigDecimal total = nvl(o.getTotalAmount());
-                BigDecimal settled = "SETTLED".equals(o.getSettlementStatus())
-                        ? total : o.getSettledAmountSafe();
-                Long sid = o.getToStoreId();
-                Map<String, Object> row = grouped.get(sid);
-                if (row == null) {
-                    row = new LinkedHashMap<>();
-                    row.put("storeId", sid);
-                    row.put("storeName", nz(o.getToStoreName(), "门店 #" + sid));
-                    row.put("orderCount", 0);
-                    row.put("totalAmount", BigDecimal.ZERO);
-                    row.put("settledAmount", BigDecimal.ZERO);
-                    grouped.put(sid, row);
-                }
-                row.put("orderCount", ((Integer) row.get("orderCount")) + 1);
-                row.put("totalAmount", ((BigDecimal) row.get("totalAmount")).add(total));
-                row.put("settledAmount", ((BigDecimal) row.get("settledAmount")).add(settled));
-                settledTotal = settledTotal.add(settled);
-                pendingSettlement = pendingSettlement.add(total.subtract(settled).max(BigDecimal.ZERO));
+        // ── 门店结算汇总：仅已确认配货单计入，不受列表筛选影响 ──────────────
+        Map<Long, Map<String, Object>> grouped = new LinkedHashMap<>();
+        BigDecimal pendingSettlement = BigDecimal.ZERO;
+        BigDecimal settledTotal = BigDecimal.ZERO;
+        for (TransferOrder o : whAll) {
+            if (!"CONFIRMED".equals(o.getStatus())) continue;
+            BigDecimal total = nvl(o.getTotalAmount());
+            BigDecimal settled = "SETTLED".equals(o.getSettlementStatus())
+                    ? total : o.getSettledAmountSafe();
+            Long sid = o.getToStoreId();
+            Map<String, Object> row = grouped.get(sid);
+            if (row == null) {
+                row = new LinkedHashMap<>();
+                row.put("storeId", sid);
+                row.put("storeName", nz(o.getToStoreName(), "门店 #" + sid));
+                row.put("orderCount", 0);
+                row.put("totalAmount", BigDecimal.ZERO);
+                row.put("settledAmount", BigDecimal.ZERO);
+                grouped.put(sid, row);
             }
-            for (Map<String, Object> row : grouped.values()) {
-                row.put("totalText", money((BigDecimal) row.get("totalAmount")));
-                row.put("settledText", money((BigDecimal) row.get("settledAmount")));
-                row.put("dueText", money(((BigDecimal) row.get("totalAmount"))
-                        .subtract((BigDecimal) row.get("settledAmount")).max(BigDecimal.ZERO)));
-            }
-            model.addAttribute("storeSettlements", new ArrayList<>(grouped.values()));
-            model.addAttribute("pendingSettlementTotal", money(pendingSettlement));
-            model.addAttribute("settledTotal", money(settledTotal));
-
-            List<TransferOrder> whList = whAll;
-            if (whStatus != null && !whStatus.isEmpty()) {
-                whList = whList.stream().filter(o -> whStatus.equals(o.getStatus())).collect(Collectors.toList());
-            }
-            if (whKeyword != null && !whKeyword.trim().isEmpty()) {
-                String kw = whKeyword.trim().toLowerCase();
-                whList = whList.stream().filter(o ->
-                        contains(o.getTransferNo(), kw) || contains(o.getFromStoreName(), kw)
-                                || contains(o.getToStoreName(), kw)).collect(Collectors.toList());
-            }
-            List<Map<String, Object>> whRows = new ArrayList<>();
-            for (TransferOrder o : whList) {
-                Map<String, Object> r = new LinkedHashMap<>();
-                r.put("id", o.getId());
-                r.put("transferNo", nz(o.getTransferNo(), "-"));
-                r.put("fromStoreName", nz(o.getFromStoreName(), "门店 #" + o.getFromStoreId()));
-                r.put("toStoreName", nz(o.getToStoreName(), "门店 #" + o.getToStoreId()));
-                r.put("qty", nz(o.getTotalQty()));
-                r.put("amount", money(nvl(o.getTotalAmount())));
-                r.put("statusLabel", WH_STATUS.getOrDefault(o.getStatus(), "-"));
-                r.put("statusTone", WH_STATUS_TONE.getOrDefault(o.getStatus(), ""));
-                r.put("settlementLabel", settlementLabel(o));
-                r.put("due", o.getDueAmount().setScale(2, RoundingMode.HALF_UP).toPlainString());
-                r.put("dueText", money(o.getDueAmount()));
-                r.put("createdAt", fmt(o.getCreatedAt()));
-                whRows.add(r);
-            }
-            model.addAttribute("warehouseRows", whRows);
-            model.addAttribute("warehouseCount", whAll.size());
-            model.addAttribute("whStatus", whStatus);
-            model.addAttribute("whKeyword", whKeyword);
-        } else {
-            model.addAttribute("warehouseCount", 0);
-            model.addAttribute("storeSettlements", List.of());
-            model.addAttribute("pendingSettlementTotal", money(BigDecimal.ZERO));
-            model.addAttribute("settledTotal", money(BigDecimal.ZERO));
-            model.addAttribute("warehouseRows", List.of());
+            row.put("orderCount", ((Integer) row.get("orderCount")) + 1);
+            row.put("totalAmount", ((BigDecimal) row.get("totalAmount")).add(total));
+            row.put("settledAmount", ((BigDecimal) row.get("settledAmount")).add(settled));
+            settledTotal = settledTotal.add(settled);
+            pendingSettlement = pendingSettlement.add(total.subtract(settled).max(BigDecimal.ZERO));
         }
+        for (Map<String, Object> row : grouped.values()) {
+            row.put("totalText", money((BigDecimal) row.get("totalAmount")));
+            row.put("settledText", money((BigDecimal) row.get("settledAmount")));
+            row.put("dueText", money(((BigDecimal) row.get("totalAmount"))
+                    .subtract((BigDecimal) row.get("settledAmount")).max(BigDecimal.ZERO)));
+        }
+        model.addAttribute("storeSettlements", new ArrayList<>(grouped.values()));
+        model.addAttribute("pendingSettlementTotal", money(pendingSettlement));
+        model.addAttribute("settledTotal", money(settledTotal));
 
-        // ── 视图 B：门店出库单（OutboundOrder，按门店范围取数） ────────────────
-        List<OutboundOrder> all = scopeId != null
-                ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(scopeId)
-                : outboundRepo.findAllByOrderByCreatedAtDesc();
-        List<OutboundOrder> list = all;
-        if (outboundType != null && !outboundType.isEmpty()) {
-            list = list.stream().filter(o -> outboundType.equals(o.getOutboundType())).collect(Collectors.toList());
-        }
-        if (status != null && !status.isEmpty()) {
-            list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
-        }
-        if (keyword != null && !keyword.trim().isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            list = list.stream().filter(o -> contains(o.getOrderNo(), kw)
-                    || contains(o.getRelatedOrderNo(), kw)).collect(Collectors.toList());
-        }
-
-        long totalCount = all.size();
-        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
-        long approvedCount = all.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
-        long cancelledCount = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
-        int totalQty = all.stream().mapToInt(o -> nz(o.getTotalQty())).sum();
-        BigDecimal totalAmount = all.stream()
-                .map(o -> nvl(o.getTotalAmount()))
+        // ── 统一指标卡（筛选前全量口径，两类单据合并统计） ──────────────────
+        long pending = whAll.stream().filter(o -> "PENDING".equals(o.getStatus())).count()
+                + stAll.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long done = whAll.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count()
+                + stAll.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
+        long cancelled = whAll.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count()
+                + stAll.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        int totalQty = whAll.stream().mapToInt(o -> nz(o.getTotalQty())).sum()
+                + stAll.stream().mapToInt(o -> nz(o.getTotalQty())).sum();
+        BigDecimal totalAmount = whAll.stream().map(o -> nvl(o.getTotalAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .add(stAll.stream().map(o -> nvl(o.getTotalAmount()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add))
                 .setScale(2, RoundingMode.HALF_UP);
-
-        List<Map<String, Object>> storeRows = new ArrayList<>();
-        for (OutboundOrder o : list) {
-            Map<String, Object> r = new LinkedHashMap<>();
-            r.put("id", o.getId());
-            r.put("orderNo", nz(o.getOrderNo(), "-"));
-            r.put("storeName", nz(storeScope.namesOf(List.of(o.getStoreId())).get(o.getStoreId()),
-                    "门店 #" + o.getStoreId()));
-            r.put("typeLabel", STORE_TYPE.getOrDefault(o.getOutboundType(), "-"));
-            r.put("typeTone", STORE_TYPE_TONE.getOrDefault(o.getOutboundType(), ""));
-            r.put("relatedOrderNo", nz(o.getRelatedOrderNo(), "-"));
-            r.put("qty", nz(o.getTotalQty()));
-            r.put("amount", money(totalAmount(o)));
-            r.put("statusLabel", STORE_STATUS.getOrDefault(o.getStatus(), "-"));
-            r.put("statusTone", STORE_STATUS_TONE.getOrDefault(o.getStatus(), ""));
-            r.put("createdBy", nz(o.getCreatedBy(), "-"));
-            r.put("createdAt", fmt(o.getCreatedAt()));
-            storeRows.add(r);
-        }
-        model.addAttribute("storeRows", storeRows);
-        model.addAttribute("storeCount", all.size());
-        model.addAttribute("viewAllStores", scopeId == null);
         model.addAttribute("stats", ListStats.of(
-                ListStats.stat("出库单总数", totalCount),
-                ListStats.stat("待审核", pendingCount, "warn"),
-                ListStats.stat("已出库", approvedCount, "ok"),
-                ListStats.stat("已取消", cancelledCount),
+                ListStats.stat("出库单总数", whAll.size() + stAll.size()),
+                ListStats.stat("待处理", pending, "warn"),
+                ListStats.stat("已完成", done, "ok"),
+                ListStats.stat("已取消", cancelled),
                 ListStats.stat("出库总数量", totalQty + " 件", "accent"),
-                ListStats.stat("出库成本金额", money(totalAmount), "accent")
+                ListStats.stat("出库总金额", money(totalAmount), "accent")
         ));
+
+        // ── 统一行：两张事实表归一到同一张表 ────────────────────────────────
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (TransferOrder o : whAll) rows.add(transferRow(o));
+        for (OutboundOrder o : stAll) rows.add(storeRow(o));
+
+        String kw = keyword == null ? "" : keyword.trim().toLowerCase();
+        List<Map<String, Object>> filtered = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            if (source != null && !source.isEmpty() && !source.equals(r.get("source"))) continue;
+            if (outboundType != null && !outboundType.isEmpty()
+                    && !("STORE".equals(r.get("source")) && outboundType.equals(r.get("typeCode")))) continue;
+            if (status != null && !status.isEmpty() && !status.equals(r.get("statusGroup"))) continue;
+            if (!matchesRow(r, kw)) continue;
+            filtered.add(r);
+        }
+        filtered.sort(Comparator.comparing(r -> (String) r.get("sortKey"), Comparator.reverseOrder()));
+
+        model.addAttribute("rows", filtered);
+        model.addAttribute("rowCount", filtered.size());
+        model.addAttribute("totalOrders", whAll.size() + stAll.size());
+        model.addAttribute("source", source);
         model.addAttribute("outboundType", outboundType);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
         model.addAttribute("factoryAdmin", factoryAdmin);
-        model.addAttribute("activeTab", activeTab);
+        model.addAttribute("viewAllStores", scopeId == null);
         model.addAttribute("pageTitle", "出库管理");
         return "outbounds";
+    }
+
+    /** 总仓配货出库行：与门店出库单共用同一套 key，模板不做分支。 */
+    private Map<String, Object> transferRow(TransferOrder o) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        String statusLabel = WH_STATUS.getOrDefault(o.getStatus(), "-");
+        r.put("source", "TRANSFER");
+        r.put("sourceLabel", "总仓出库");
+        r.put("sourceTone", "accent");
+        r.put("id", o.getId());
+        r.put("orderNo", nz(o.getTransferNo(), "-"));
+        r.put("typeCode", "TRANSFER");
+        r.put("typeLabel", "配货到门店");
+        r.put("typeTone", "accent");
+        r.put("fromStoreName", nz(o.getFromStoreName(), "门店 #" + o.getFromStoreId()));
+        r.put("toStoreName", nz(o.getToStoreName(), "门店 #" + o.getToStoreId()));
+        r.put("relatedOrderNo", "-");
+        r.put("qty", nz(o.getTotalQty()));
+        r.put("amount", money(nvl(o.getTotalAmount())));
+        r.put("statusGroup", statusGroup(o.getStatus()));
+        r.put("statusLabel", statusLabel);
+        r.put("statusTone", WH_STATUS_TONE.getOrDefault(o.getStatus(), ""));
+        r.put("settlementLabel", settlementLabel(o));
+        r.put("due", o.getDueAmount().setScale(2, RoundingMode.HALF_UP).toPlainString());
+        r.put("dueText", money(o.getDueAmount()));
+        r.put("createdBy", "-");
+        r.put("createdAt", fmt(o.getCreatedAt()));
+        r.put("sortKey", sortKey(o.getCreatedAt(), o.getId()));
+        r.put("detailUrl", "/merchant/inventory/transfers/" + o.getId());
+        r.put("canCancel", "待门店确认".equals(statusLabel));
+        r.put("canSettle", "已确认".equals(statusLabel) && "待结算".equals(settlementLabel(o)));
+        return r;
+    }
+
+    /** 门店出库单行：与总仓配货出库共用同一套 key，模板不做分支。 */
+    private Map<String, Object> storeRow(OutboundOrder o) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        String storeName = nz(storeScope.namesOf(List.of(o.getStoreId())).get(o.getStoreId()),
+                "门店 #" + o.getStoreId());
+        String toName = o.getToStoreId() == null ? "—"
+                : nz(storeScope.namesOf(List.of(o.getToStoreId())).get(o.getToStoreId()),
+                        "门店 #" + o.getToStoreId());
+        r.put("source", "STORE");
+        r.put("sourceLabel", "门店出库");
+        r.put("sourceTone", "");
+        r.put("id", o.getId());
+        r.put("orderNo", nz(o.getOrderNo(), "-"));
+        r.put("typeCode", nvl(o.getOutboundType()));
+        r.put("typeLabel", STORE_TYPE.getOrDefault(o.getOutboundType(), "-"));
+        r.put("typeTone", STORE_TYPE_TONE.getOrDefault(o.getOutboundType(), ""));
+        r.put("fromStoreName", storeName);
+        r.put("toStoreName", toName);
+        r.put("relatedOrderNo", nz(o.getRelatedOrderNo(), "-"));
+        r.put("qty", nz(o.getTotalQty()));
+        r.put("amount", money(totalAmount(o)));
+        r.put("statusGroup", statusGroup(o.getStatus()));
+        r.put("statusLabel", STORE_STATUS.getOrDefault(o.getStatus(), "-"));
+        r.put("statusTone", STORE_STATUS_TONE.getOrDefault(o.getStatus(), ""));
+        r.put("settlementLabel", "—");
+        r.put("due", "0.00");
+        r.put("dueText", "¥0.00");
+        r.put("createdBy", nz(o.getCreatedBy(), "-"));
+        r.put("createdAt", fmt(o.getCreatedAt()));
+        r.put("sortKey", sortKey(o.getCreatedAt(), o.getId()));
+        r.put("detailUrl", "");
+        r.put("canCancel", false);
+        r.put("canSettle", false);
+        return r;
+    }
+
+    /** 两类单据状态码归一到统一筛选维度：PENDING / DONE / CANCELLED / REJECTED。 */
+    private static String statusGroup(String code) {
+        if (code == null) return "";
+        switch (code) {
+            case "CONFIRMED":
+            case "APPROVED": return "DONE";
+            case "PENDING": return "PENDING";
+            case "CANCELLED": return "CANCELLED";
+            case "REJECTED": return "REJECTED";
+            default: return code;
+        }
+    }
+
+    private static boolean matchesRow(Map<String, Object> r, String kw) {
+        if (kw.isEmpty()) return true;
+        for (String k : List.of("orderNo", "fromStoreName", "toStoreName",
+                "createdBy", "relatedOrderNo", "typeLabel", "sourceLabel")) {
+            Object v = r.get(k);
+            if (v != null && v.toString().toLowerCase().contains(kw)) return true;
+        }
+        return false;
+    }
+
+    private static final DateTimeFormatter SORT_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    private static String sortKey(LocalDateTime t, Long id) {
+        return (t == null ? "00000000000000" : t.format(SORT_FMT))
+                + String.format("%010d", id == null ? 0L : id);
     }
 
     // ==================== 商家总仓（与入库页共用 lc_factory_warehouse，一商家一总仓） ====================
@@ -594,6 +635,12 @@ public class MerchantOutboundController {
         String back = "redirect:/merchant/inventory/outbounds/create"
                 + (MODE_TRANSFER.equals(mode) ? "?mode=TRANSFER_OUT" : "");
 
+        // ①' 角色硬闸门：总仓配货出库仅商家管理员；门店角色不得绕过页面伪造 TRANSFER_OUT
+        if (MODE_TRANSFER.equals(mode) && !MerchantSessionUtils.viewAllStores()) {
+            ra.addFlashAttribute("error", "总仓出库（配货到门店）由商家后台操作，门店后台仅可登记本店出库单");
+            return "redirect:/merchant/inventory/outbounds/create";
+        }
+
         // ① 级联硬闸门：必须先选出库门店，才允许选择接收方门店库
         Store from = resolveStore(fromStoreId);
         if (from == null) {
@@ -656,7 +703,7 @@ public class MerchantOutboundController {
                         && normalizedJson.equals(nvl(o.getItemsJson()))
                         && o.getCreatedAt() != null && o.getCreatedAt().isAfter(threshold)) {
                     ra.addFlashAttribute("success", "已存在相同配货出库单 " + o.getTransferNo() + "，未重复创建");
-                    return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+                    return "redirect:/merchant/inventory/outbounds";
                 }
             }
         } else {
@@ -668,7 +715,7 @@ public class MerchantOutboundController {
                         && normalizedJson.equals(nvl(o.getItemsJson()))
                         && o.getCreatedAt() != null && o.getCreatedAt().isAfter(threshold)) {
                     ra.addFlashAttribute("success", "已存在相同出库单 " + o.getOrderNo() + "，未重复创建");
-                    return "redirect:/merchant/inventory/outbounds?tab=store";
+                    return "redirect:/merchant/inventory/outbounds";
                 }
             }
         }
@@ -685,7 +732,7 @@ public class MerchantOutboundController {
                 ra.addFlashAttribute("error", "出库失败：" + e.getMessage());
                 return back;
             }
-            return "redirect:/merchant/inventory/outbounds?tab=warehouse";
+            return "redirect:/merchant/inventory/outbounds";
         }
 
         // 门店出库：保存即写入真实汇总（旧版 retailPrice 当进价、汇总为 NULL 的缺陷根治）
@@ -704,7 +751,7 @@ public class MerchantOutboundController {
         outboundRepo.save(o);
         ra.addFlashAttribute("success", "出库单已创建：" + o.getOrderNo()
                 + "（" + totalQty + " 件 / " + money(totalAmount) + "）");
-        return "redirect:/merchant/inventory/outbounds?tab=store";
+        return "redirect:/merchant/inventory/outbounds";
     }
 
     // ── 工具方法 ──────────────────────────────────────────────────────────

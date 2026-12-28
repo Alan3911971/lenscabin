@@ -1,9 +1,38 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-28 14:55",
+  "updated_at": "2026-12-28 22:38",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
+    {
+      "id": "LC-OUT-UNIFY-1228",
+      "title": "出库管理双视图收敛为唯一列表 + 角色边界硬闸门",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy",
+      "created_at": "2026-12-28",
+      "updated": "2026-12-28 22:38",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "商家后台",
+        "进销存",
+        "出库管理",
+        "唯一列表",
+        "双表聚合",
+        "状态码归一",
+        "角色边界",
+        "2026-12-28"
+      ],
+      "summary": "用户「出库管理里面里面没有改好」→ 确认选择「两个视图没合并」。此前 LC-OUT-MERGE-1227 合了菜单、LC-OUT-CREATE-1228 合了新增页，列表仍是 tab=warehouse/tab=store 双视图（activeTab 分发 + 两个 th:block 各带一套指标卡/筛选/列表/空态）。落地：MerchantOutboundController.list() 重写为统一聚合，TransferOrder 与 OutboundOrder 同时取数并归一到统一行模型 rows（transferRow/storeRow 共用同一套 Map key），statusGroup() 归到 PENDING/DONE/CANCELLED/REJECTED，sortKey()=yyyyMMddHHmmss+id 保证稳定倒序；统一 6 指标卡（筛选前全量口径）+ source/outboundType/status/keyword 四维筛选 + 统一空态与操作列；门店结算汇总仍只统计 CONFIRMED 配货单且仅商家管理员可见。outbounds.html 整页重做为唯一列表（10 列、.om-btn 防挤压），tab 参数保留兼容但被忽略，MerchantTransferController 6 处 / MERGED_LIST / save() / 仪表盘快捷卡全部去掉 ?tab=。线上首轮验收发现唯一引导卡把「新建总仓出库单」暴露给门店角色，补 th:if factoryAdmin + save() 对 TRANSFER_OUT 的 !viewAllStores() 硬闸门（隐藏 UI 不算校验）。",
+      "next_step": "后续改出库列表只维护统一行模型 rows 的 key 集合；新增来源表须同时提供 statusGroup/sortKey/detailUrl/canCancel/canSettle。合并类需求要一路合到数据模型与 URL 参数，并全仓扫测试断言；部署按「先备份 -pre、再 scp、再重启」。",
+      "notes": [
+        "[2026-12-28 16:15] 核实：列表页两个 tab 仍存在，两套指标卡/筛选/列表/空态；用户确认诉求为「两个视图没合并」。线上基线 outbound=0/transfer=1/factory_wh=1/inv_log=2。",
+        "[2026-12-28 17:00] list() 重写为统一聚合 + outbounds.html 整页重做；路由去掉 ?tab=；专项 23 项全绿；门禁首轮 3e 棘轮抓出 MerchantTransferRoleBoundaryTest 旧断言，改测试不改产品。",
+        "[2026-12-28 21:00] 线上首轮验收发现门店角色可见「新建总仓出库单」且 save() 无商家管理员闸门；补模板 th:if factoryAdmin + 服务端 TRANSFER_OUT 硬闸门，新增绕过页面提交的回归测试，专项 28 项全绿。",
+        "[2026-12-28 22:35] 门禁终轮 tests=710/bad=0/new=0、MONEY_OK 16/16、WARN×1「可以发版」；jar 9ac6332c…（98735550 B）。DEPLOY_TS=20261228-223346，active/NRestarts=0/11.857s 启动、重启后无 ERROR；真回滚点 .bak-20261228-222801-pre。线上：统一列表 200 无 tablist，两个旧 tab 落同一页；source/status/keyword 筛选正确；门店角色不显示商家级按钮与配货单，伪造 TRANSFER_OUT 302+flash 正确且未建单；旧路由 302 无 tab；基线未变，无需清理。"
+      ]
+    },
     {
       "id": "LC-OUT-FLOW-1228",
       "title": "出库流向合并组件 + 新增出库页按钮/控件显示修复",

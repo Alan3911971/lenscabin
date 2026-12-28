@@ -82,6 +82,18 @@ class MerchantOutboundCreateBoardTest {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
+    /** 门店角色会话：LC-OUT-UNIFY-1228 角色边界用，viewAllStores()=false、scopeStoreId()=1。 */
+    private void bindStoreSession() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("merchantRole", "MANAGER");
+        session.setAttribute("storeId", 1L);
+        session.setAttribute("factoryId", 1L);
+        session.setAttribute("merchantUser", "store-user");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(session);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    }
+
     private static Store store(long id, String name, long factoryId) {
         Store s = new Store();
         s.setId(id);
@@ -375,7 +387,7 @@ class MerchantOutboundCreateBoardTest {
         RedirectAttributesModelMap ra = new RedirectAttributesModelMap();
         String view = r.controller.save("STORE_OUT", 1L, null, "SALE",
                 "[{\"productId\":2,\"qty\":2},{\"productId\":6,\"unitPrice\":120.00,\"qty\":3}]", "备注", ra);
-        assertEquals("redirect:/merchant/inventory/outbounds?tab=store", view);
+        assertEquals("redirect:/merchant/inventory/outbounds", view);
 
         ArgumentCaptor<OutboundOrder> cap = ArgumentCaptor.forClass(OutboundOrder.class);
         verify(r.outbound).save(cap.capture());
@@ -409,6 +421,21 @@ class MerchantOutboundCreateBoardTest {
     }
 
     @Test
+    void save_transferOut_rejectsStoreRoleEvenWhenBypassingPage() throws Exception {
+        // 统一列表把「新建总仓出库单」入口暴露到了唯一页，服务端必须独立拦截，不能只靠隐藏按钮
+        bindStoreSession();
+        Rig r = new Rig(); r.base();
+        RedirectAttributesModelMap ra = new RedirectAttributesModelMap();
+        String view = r.controller.save("TRANSFER_OUT", 1L, 2L, null,
+                "[{\"productId\":2,\"qty\":1}]", "", ra);
+        assertEquals("redirect:/merchant/inventory/outbounds/create", view);
+        assertTrue(String.valueOf(ra.getFlashAttributes().get("error")).contains("商家后台"),
+                "门店角色伪造 TRANSFER_OUT 应给出角色错误提示");
+        verify(r.transfers, never()).createTransfer(anyLong(), anyLong(), anyString(), anyString(), anyString());
+        verify(r.outbound, never()).save(any());
+    }
+
+    @Test
     void save_transferOut_callsTransferServiceAndRedirectsToWarehouseTab() throws Exception {
         bindSession();
         Rig r = new Rig(); r.base();
@@ -419,7 +446,7 @@ class MerchantOutboundCreateBoardTest {
         RedirectAttributesModelMap ra = new RedirectAttributesModelMap();
         String view = r.controller.save("TRANSFER_OUT", 1L, 2L, null,
                 "[{\"productId\":2,\"qty\":2}]", "", ra);
-        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse", view);
+        assertEquals("redirect:/merchant/inventory/outbounds", view);
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
         verify(r.transfers).createTransfer(eq(1L), eq(2L), json.capture(), eq(""), eq("admin"));
         assertTrue(json.getValue().contains("\"quantity\":2"), "明细未按 TransferService 口径输出 quantity");
@@ -442,7 +469,7 @@ class MerchantOutboundCreateBoardTest {
 
         RedirectAttributesModelMap ra2 = new RedirectAttributesModelMap();
         String view = r.controller.save("STORE_OUT", 1L, null, "SALE", payload, "", ra2);
-        assertEquals("redirect:/merchant/inventory/outbounds?tab=store", view);
+        assertEquals("redirect:/merchant/inventory/outbounds", view);
         assertTrue(String.valueOf(ra2.getFlashAttributes().get("success")).contains("未重复创建"));
         verify(r.outbound, times(1)).save(any());   // 10 秒窗口内只有第一次真正建单
     }

@@ -4,7 +4,6 @@ import com.lenscabin.common.entity.OutboundOrder;
 import com.lenscabin.common.entity.TransferOrder;
 import com.lenscabin.common.repository.OutboundOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
-import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.merchant.config.MerchantStoreScope;
 import com.lenscabin.merchant.controller.MerchantOutboundController;
 import com.lenscabin.merchant.controller.MerchantWarehouseController;
@@ -20,13 +19,13 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.math.BigDecimal;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,14 +33,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * 出库入口合并回归测试（2026-12-27，LC-OUT-MERGE-1227）。
+ * 出库入口合并回归测试（2026-12-27 LC-OUT-MERGE-1227 / 2026-12-28 LC-OUT-UNIFY-1228）。
  *
  * <p>合并前：侧栏「总仓出库」(/merchant/warehouse/outbound -> TransferOrder)、
  * 「配货出库与结算」(/merchant/inventory/transfers?direction=outbound -> 同一张 TransferOrder)
  * 与「出库管理」(/merchant/inventory/outbounds -> OutboundOrder) 三处入口并存，
- * 菜单重复、两套口径、两套视觉。合并后只保留「出库管理」一个入口，商家双视图、
- * 门店单视图，旧路由全部 302 到合并页；锁死菜单唯一性、双表聚合、中文标签、
- * 角色边界与真实 Thymeleaf 渲染。</p>
+ * 菜单重复、两套口径、两套视觉。合并后只保留「出库管理」一个入口。</p>
+ *
+ * <p>2026-12-28（LC-OUT-UNIFY-1228）：此前列表页仍是「总仓出库 / 门店出库单」两个 tab，
+ * 用户仍需切换视图；本轮把两张事实表归一到统一行模型 rows，同一套指标卡、筛选、空态与
+ * 操作列，按创建时间倒序。锁死菜单唯一性、单列表聚合、中文标签、角色边界与真实渲染。</p>
  */
 class MerchantOutboundMergeTest {
 
@@ -116,6 +117,16 @@ class MerchantOutboundMergeTest {
         return o;
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> rows(Model model) {
+        return (List<Map<String, Object>>) model.getAttribute("rows");
+    }
+
+    private static Map<String, Object> findRow(List<Map<String, Object>> list, String orderNo) {
+        return list.stream().filter(r -> orderNo.equals(r.get("orderNo")))
+                .findFirst().orElseThrow(() -> new AssertionError("统一列表缺少单据 " + orderNo));
+    }
+
     @Test
     void sidebar_hasSingleOutboundEntryAndNoDuplicateMenus() throws Exception {
         String layout = readRepo("mod-merchant/src/main/resources/templates/merchant/layout.html");
@@ -129,13 +140,14 @@ class MerchantOutboundMergeTest {
         assertTrue(layout.contains(">配货对账<"), "门店「配货对账」入口应保留");
 
         String dash = readRepo("mod-merchant/src/main/resources/templates/merchant/merchant-dashboard.html");
-        assertTrue(dash.contains("/merchant/inventory/outbounds(tab='warehouse')"),
-                "仪表盘快捷卡仍指向旧总仓出库路由");
+        assertTrue(dash.contains("@{/merchant/inventory/outbounds}"),
+                "仪表盘快捷卡应指向统一出库管理列表");
+        assertFalse(dash.contains("tab='warehouse'"), "仪表盘仍带旧视图 tab 参数");
         assertFalse(dash.contains("/merchant/warehouse/outbound"), "仪表盘仍含旧路由");
     }
 
     @Test
-    void factoryAdmin_defaultWarehouseTab_aggregatesBothTablesWithChineseLabels() throws Exception {
+    void factoryAdmin_unifiedList_aggregatesBothTablesWithChineseLabels() throws Exception {
         bindSession("FACTORY_ADMIN", 1L);
         OutboundOrderRepository outboundRepo = mock(OutboundOrderRepository.class);
         StoreRepository storeRepo = mock(StoreRepository.class);
@@ -148,34 +160,94 @@ class MerchantOutboundMergeTest {
 
         Model model = new ExtendedModelMap();
         String view = controller(outboundRepo, storeRepo, transferService)
-                .list(null, null, null, null, null, null, model);
+                .list(null, null, null, null, null, model);
 
         assertEquals("outbounds", view);
-        assertEquals("warehouse", model.getAttribute("activeTab"));
+        assertNull(model.getAttribute("activeTab"), "统一列表不应再有视图切换状态");
         assertEquals(true, model.getAttribute("factoryAdmin"));
+        assertEquals(3, model.getAttribute("totalOrders"));
+
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> whRows = (List<Map<String, Object>>) model.getAttribute("warehouseRows");
-        assertEquals(2, whRows.size(), "总仓出库视图应展示全部 TransferOrder");
-        assertEquals("已确认", whRows.get(0).get("statusLabel"));
-        assertEquals("待结算", whRows.get(0).get("settlementLabel"));
-        assertEquals("¥100.00", whRows.get(0).get("dueText"));
-        assertEquals("100.00", whRows.get(0).get("due"));
-        assertEquals("待门店确认", whRows.get(1).get("statusLabel"));
-        assertEquals("—", whRows.get(1).get("settlementLabel"));
+        List<Map<String, Object>> list = rows(model);
+        assertEquals(3, list.size(), "统一列表应同时展示两张事实表的单据");
+        assertEquals("CK202612270008", list.get(0).get("orderNo"), "应按创建时间倒序");
+        for (int i = 1; i < list.size(); i++) {
+            assertTrue(((String) list.get(i - 1).get("sortKey"))
+                            .compareTo((String) list.get(i).get("sortKey")) >= 0,
+                    "统一列表未按创建时间倒序");
+        }
+        Map<String, Object> store = findRow(list, "CK202612270008");
+        assertEquals("门店出库", store.get("sourceLabel"));
+        assertEquals("销售出库", store.get("typeLabel"));
+        assertEquals("已出库", store.get("statusLabel"));
+        assertEquals("DONE", store.get("statusGroup"));
+        assertEquals("¥48.00", store.get("amount"));
+        Map<String, Object> whConfirmed = findRow(list, "TR202612270001");
+        assertEquals("总仓出库", whConfirmed.get("sourceLabel"));
+        assertEquals("配货到门店", whConfirmed.get("typeLabel"));
+        assertEquals("已确认", whConfirmed.get("statusLabel"));
+        assertEquals("待结算", whConfirmed.get("settlementLabel"));
+        assertEquals("¥100.00", whConfirmed.get("dueText"));
+        assertEquals("100.00", whConfirmed.get("due"));
+        assertEquals(true, whConfirmed.get("canSettle"));
+        assertEquals("/merchant/inventory/transfers/1", whConfirmed.get("detailUrl"));
+        Map<String, Object> whPending = findRow(list, "TR202612270002");
+        assertEquals("待门店确认", whPending.get("statusLabel"));
+        assertEquals("—", whPending.get("settlementLabel"));
+        assertEquals(true, whPending.get("canCancel"));
+
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> settlement = (List<Map<String, Object>>) model.getAttribute("storeSettlements");
         assertEquals(1, settlement.size(), "结算汇总只统计已确认单据");
         assertEquals("¥100.00", settlement.get(0).get("dueText"));
         assertEquals("¥100.00", model.getAttribute("pendingSettlementTotal"));
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> storeRows = (List<Map<String, Object>>) model.getAttribute("storeRows");
-        assertEquals(1, storeRows.size(), "门店出库单数据应同时聚合供切换视图使用");
-        assertEquals("销售出库", storeRows.get(0).get("typeLabel"));
-        assertEquals("已出库", storeRows.get(0).get("statusLabel"));
+        List<Object> stats = (List<Object>) model.getAttribute("stats");
+        assertEquals(6, stats.size(), "统一指标卡应为 6 项");
     }
 
     @Test
-    void factoryAdmin_storeTabAndStoreRole_keepScopeBoundary() throws Exception {
+    void unifiedList_filtersBySourceTypeStatusAndKeyword() throws Exception {
+        bindSession("FACTORY_ADMIN", 1L);
+        OutboundOrderRepository outboundRepo = mock(OutboundOrderRepository.class);
+        StoreRepository storeRepo = mock(StoreRepository.class);
+        TransferService transferService = mock(TransferService.class);
+        when(transferService.getAllTransfers()).thenReturn(List.of(transfer(1L, "CONFIRMED", "SETTLED")));
+        when(outboundRepo.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(outbound(8L, "SALE", "PENDING")));
+        when(storeRepo.findById(1L)).thenReturn(java.util.Optional.empty());
+
+        // 出库方式 = 门店出库
+        Model m1 = new ExtendedModelMap();
+        controller(outboundRepo, storeRepo, transferService).list(null, "STORE", null, null, null, m1);
+        assertEquals(1, rows(m1).size());
+        assertEquals("CK202612270008", rows(m1).get(0).get("orderNo"));
+
+        // 出库类型 = 销售出库（只对门店出库单生效）
+        Model m2 = new ExtendedModelMap();
+        controller(outboundRepo, storeRepo, transferService).list(null, null, "SALE", null, null, m2);
+        assertEquals(1, rows(m2).size());
+        assertEquals("CK202612270008", rows(m2).get(0).get("orderNo"));
+
+        // 归一化状态 = DONE，应命中 CONFIRMED / APPROVED 两种原始码
+        Model m3 = new ExtendedModelMap();
+        controller(outboundRepo, storeRepo, transferService).list(null, null, null, "DONE", null, m3);
+        assertEquals(1, rows(m3).size());
+        assertEquals("TR202612270001", rows(m3).get(0).get("orderNo"));
+
+        // 关键词命中门店名
+        Model m4 = new ExtendedModelMap();
+        controller(outboundRepo, storeRepo, transferService).list(null, null, null, null, "旗舰店", m4);
+        assertEquals(1, rows(m4).size());
+        assertEquals("TR202612270001", rows(m4).get(0).get("orderNo"));
+
+        // 旧 tab 参数被忽略，仍返回同一列表
+        Model m5 = new ExtendedModelMap();
+        controller(outboundRepo, storeRepo, transferService).list("warehouse", null, null, null, null, m5);
+        assertEquals(2, rows(m5).size());
+    }
+
+    @Test
+    void storeRole_keepScopeBoundary() throws Exception {
         bindSession("FACTORY_ADMIN", 1L);
         OutboundOrderRepository outboundRepo = mock(OutboundOrderRepository.class);
         StoreRepository storeRepo = mock(StoreRepository.class);
@@ -185,10 +257,9 @@ class MerchantOutboundMergeTest {
         when(storeRepo.findById(1L)).thenReturn(java.util.Optional.empty());
 
         Model model = new ExtendedModelMap();
-        controller(outboundRepo, storeRepo, transferService)
-                .list("store", null, null, null, null, null, model);
-        assertEquals("store", model.getAttribute("activeTab"));
+        controller(outboundRepo, storeRepo, transferService).list("store", null, null, null, null, model);
         assertEquals(true, model.getAttribute("viewAllStores"));
+        assertEquals(2, rows(model).size(), "tab 被忽略后仍展示两类单据");
 
         // 门店角色：只能看本店 OutboundOrder，绝不触碰 TransferService
         clearInvocations(transferService);
@@ -198,10 +269,11 @@ class MerchantOutboundMergeTest {
                 .thenReturn(List.of(outbound(9L, "SALE", "PENDING")));
         Model storeModel = new ExtendedModelMap();
         controller(storeOutboundRepo, storeRepo, transferService)
-                .list("warehouse", null, null, null, null, null, storeModel);
-        assertEquals("store", storeModel.getAttribute("activeTab"), "门店不能切到总仓出库视图");
+                .list("warehouse", null, null, null, null, storeModel);
         assertEquals(false, storeModel.getAttribute("factoryAdmin"));
-        assertEquals(0, storeModel.getAttribute("warehouseCount"));
+        assertEquals(1, rows(storeModel).size(), "门店角色只看本店出库单");
+        assertEquals("门店出库", rows(storeModel).get(0).get("sourceLabel"));
+        assertEquals("¥0.00", storeModel.getAttribute("pendingSettlementTotal"));
         verifyNoInteractions(transferService);
     }
 
@@ -212,11 +284,11 @@ class MerchantOutboundMergeTest {
         StoreRepository storeRepo = mock(StoreRepository.class);
         MerchantWarehouseController legacy = new MerchantWarehouseController(transferService, storeRepo);
 
-        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse", legacy.outboundList());
+        assertEquals("redirect:/merchant/inventory/outbounds", legacy.outboundList());
         // 2026-12-28（LC-OUT-CREATE-1228）：旧新建入口直接跳统一新增出库页，不再二次 302
         assertEquals("redirect:/merchant/inventory/outbounds/create?mode=TRANSFER_OUT", legacy.createForm());
         assertEquals("redirect:/merchant/inventory/transfers/7", legacy.detail(7L));
-        assertEquals("redirect:/merchant/inventory/outbounds?tab=warehouse",
+        assertEquals("redirect:/merchant/inventory/outbounds",
                 legacy.cancel(7L, new RedirectAttributesModelMap()));
         verify(transferService).cancelTransfer(eq(7L), any());
 
@@ -227,34 +299,33 @@ class MerchantOutboundMergeTest {
         String tr = readRepo("mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantTransferController.java");
         assertFalse(tr.contains("redirect:/merchant/inventory/transfers?direction=outbound"),
                 "商家写操作仍二次重定向，会吞掉 flash 成功提示");
+        assertFalse(tr.contains("?tab="), "旧重定向仍带视图 tab 参数");
+
+        String ctrl = readRepo("mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantOutboundController.java");
+        assertFalse(ctrl.contains("?tab="), "新控制器不应再产出 tab 参数");
+        assertFalse(ctrl.contains("activeTab"), "新控制器不应再有视图切换状态");
     }
 
     @Test
-    void mergedPage_renderWithRealEngine() throws Exception {
+    void unifiedPage_renderWithRealEngine() throws Exception {
         Map<String, Object> vars = new HashMap<>();
         vars.put("pageTitle", "出库管理");
         vars.put("factoryAdmin", true);
-        vars.put("activeTab", "warehouse");
         vars.put("viewAllStores", true);
-        vars.put("warehouseCount", 1);
-        vars.put("storeCount", 1);
         vars.put("pendingSettlementTotal", "¥100.00");
         vars.put("settledTotal", "¥0.00");
-        vars.put("whStatus", "");
-        vars.put("whKeyword", "");
+        vars.put("source", "");
         vars.put("outboundType", "");
         vars.put("status", "");
         vars.put("keyword", "");
         vars.put("success", "配货单已取消，库存已回滚，单号: TR202612270001");
-        vars.put("warehouseStats", com.lenscabin.common.util.ListStats.of(
-                com.lenscabin.common.util.ListStats.stat("出库单总数", 1),
-                com.lenscabin.common.util.ListStats.stat("待门店确认", 0, "warn"),
-                com.lenscabin.common.util.ListStats.stat("已确认出库", 1, "ok"),
-                com.lenscabin.common.util.ListStats.stat("已取消", 0),
-                com.lenscabin.common.util.ListStats.stat("出库总数量", "10 件", "accent"),
-                com.lenscabin.common.util.ListStats.stat("出库总金额", "¥100.00", "accent")));
         vars.put("stats", com.lenscabin.common.util.ListStats.of(
-                com.lenscabin.common.util.ListStats.stat("出库单总数", 1)));
+                com.lenscabin.common.util.ListStats.stat("出库单总数", 2),
+                com.lenscabin.common.util.ListStats.stat("待处理", 0, "warn"),
+                com.lenscabin.common.util.ListStats.stat("已完成", 2, "ok"),
+                com.lenscabin.common.util.ListStats.stat("已取消", 0),
+                com.lenscabin.common.util.ListStats.stat("出库总数量", "14 件", "accent"),
+                com.lenscabin.common.util.ListStats.stat("出库总金额", "¥148.00", "accent")));
         Map<String, Object> settlement = new HashMap<>();
         settlement.put("storeName", "旗舰店");
         settlement.put("orderCount", 1);
@@ -262,66 +333,71 @@ class MerchantOutboundMergeTest {
         settlement.put("settledText", "¥0.00");
         settlement.put("dueText", "¥100.00");
         vars.put("storeSettlements", List.of(settlement));
-        Map<String, Object> wh = new HashMap<>();
-        wh.put("id", 1L);
-        wh.put("transferNo", "TR202612270001");
-        wh.put("fromStoreName", "总仓");
-        wh.put("toStoreName", "旗舰店");
-        wh.put("qty", 10);
-        wh.put("amount", "¥100.00");
-        wh.put("statusLabel", "已确认");
-        wh.put("statusTone", "ok");
-        wh.put("settlementLabel", "待结算");
-        wh.put("due", "100.00");
-        wh.put("dueText", "¥100.00");
-        wh.put("createdAt", "2026-12-27 10:00");
-        vars.put("warehouseRows", List.of(wh));
-        Map<String, Object> sr = new HashMap<>();
-        sr.put("id", 8L);
-        sr.put("orderNo", "CK202612270008");
-        sr.put("storeName", "总仓");
-        sr.put("typeLabel", "销售出库");
-        sr.put("typeTone", "danger");
-        sr.put("relatedOrderNo", "SO-1");
-        sr.put("qty", 4);
-        sr.put("amount", "¥48.00");
-        sr.put("statusLabel", "已出库");
-        sr.put("statusTone", "ok");
-        sr.put("createdBy", "店员甲");
-        sr.put("createdAt", "2026-12-27 11:00");
-        vars.put("storeRows", List.of(sr));
+        vars.put("rows", List.of(unifiedRow("TRANSFER", "TR202612270001", "已确认", "待结算", true, false, true),
+                unifiedRow("STORE", "CK202612270008", "已出库", "—", false, false, false)));
 
         String html = render("outbounds", vars);
-        assertTrue(html.contains("</html>"), "合并页渲染截断");
-        assertTrue(html.contains("总仓出库") && html.contains("门店出库单"), "缺少双视图标签");
-        assertTrue(html.contains("role=\"tablist\""), "缺少无障碍标签语义");
-        assertTrue(html.contains("TR202612270001") && html.contains("¥100.00"), "未渲染总仓出库行");
-        assertFalse(html.contains("CK202612270008"), "总仓视图不应混入门店出库单行");
+        assertTrue(html.contains("</html>"), "统一列表页渲染截断");
+        assertFalse(html.contains("role=\"tablist\""), "不应再有双视图标签");
+        assertTrue(html.contains("出库单列表"), "缺少统一列表标题");
+        // 两类单据必须出现在同一张表里
+        assertTrue(html.contains("TR202612270001") && html.contains("CK202612270008"),
+                "统一列表未同时渲染总仓出库与门店出库单");
+        assertTrue(html.contains("总仓出库") && html.contains("门店出库"), "缺少出库方式标识");
         assertTrue(html.contains("完成结算"), "缺少结算入口");
         assertTrue(html.contains("库存已回滚"), "缺少操作成功 flash 提示条");
+        assertFalse(html.contains(">CONFIRMED<") || html.contains(">APPROVED<"), "模板仍吐英文状态码");
+        assertTrue(html.contains("出库单号") && html.contains("接收方门店库"), "统一表头缺失");
+
         String tpl = readRepo("mod-merchant/src/main/resources/templates/merchant/outbounds.html");
         assertFalse(tpl.contains("innerHTML"), "结算弹窗禁止 innerHTML");
         assertTrue(tpl.contains("textContent"), "结算弹窗应使用 textContent 安全渲染");
-        assertFalse(html.contains(">CONFIRMED<") || html.contains(">APPROVED<"), "模板仍吐英文状态码");
+        assertFalse(tpl.contains("om-tabs") || tpl.contains("activeTab")
+                || tpl.contains("warehouseRows") || tpl.contains("storeRows"),
+                "模板仍残留双视图结构");
+        assertTrue(tpl.contains("th:if=\"${factoryAdmin}\" th:href=\"@{/merchant/inventory/outbounds/create(mode='TRANSFER_OUT')}\""),
+                "商家级「新建总仓出库单」入口必须按角色隐藏");
 
-        // 切换到门店出库单视图：渲染 OutboundOrder 行与中文标签
-        vars.put("activeTab", "store");
-        String storeHtml = render("outbounds", vars);
-        assertTrue(storeHtml.contains("</html>"), "门店出库单视图渲染截断");
-        assertTrue(storeHtml.contains("CK202612270008") && storeHtml.contains("销售出库"),
-                "门店出库单视图未渲染行");
-        assertTrue(storeHtml.contains("已出库"), "门店出库单未渲染中文状态");
-
-        // 空态：门店角色单视图完整渲染
-        vars.put("factoryAdmin", false);
-        vars.put("activeTab", "store");
-        vars.put("storeRows", List.of());
-        vars.put("warehouseRows", List.of());
+        // 空态：无单据时完整渲染引导
+        vars.put("rows", List.of());
         vars.put("storeSettlements", List.of());
+        vars.put("factoryAdmin", false);
         String emptyHtml = render("outbounds", vars);
         assertTrue(emptyHtml.contains("</html>"), "空态页面渲染截断");
-        assertTrue(emptyHtml.contains("暂无门店出库单"), "缺少真实空态引导");
-        assertFalse(emptyHtml.contains("role=\"tablist\""), "门店不应显示双视图标签");
+        assertTrue(emptyHtml.contains("暂无出库单"), "缺少真实空态引导");
+        assertFalse(emptyHtml.contains("role=\"tablist\""), "空态不应出现双视图标签");
+        assertFalse(emptyHtml.contains("新建总仓出库单"), "门店角色不应看到商家级总仓出库入口");
+    }
+
+    private static Map<String, Object> unifiedRow(String source, String orderNo, String statusLabel,
+                                                   String settlementLabel, boolean detail, boolean canCancel,
+                                                   boolean canSettle) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("source", source);
+        r.put("sourceLabel", "TRANSFER".equals(source) ? "总仓出库" : "门店出库");
+        r.put("id", 1L);
+        r.put("orderNo", orderNo);
+        r.put("typeCode", "TRANSFER".equals(source) ? "TRANSFER" : "SALE");
+        r.put("typeLabel", "TRANSFER".equals(source) ? "配货到门店" : "销售出库");
+        r.put("typeTone", "TRANSFER".equals(source) ? "accent" : "danger");
+        r.put("fromStoreName", "总仓");
+        r.put("toStoreName", "旗舰店");
+        r.put("relatedOrderNo", "SO-1");
+        r.put("qty", 10);
+        r.put("amount", "¥100.00");
+        r.put("statusGroup", "DONE");
+        r.put("statusLabel", statusLabel);
+        r.put("statusTone", "ok");
+        r.put("settlementLabel", settlementLabel);
+        r.put("due", "100.00");
+        r.put("dueText", "¥100.00");
+        r.put("createdBy", "店员甲");
+        r.put("createdAt", "2026-12-27 10:00");
+        r.put("sortKey", "202612271000000000000001");
+        r.put("detailUrl", detail ? "/merchant/inventory/transfers/1" : "");
+        r.put("canCancel", canCancel);
+        r.put("canSettle", canSettle);
+        return r;
     }
 
     private static Path templatesDir() {

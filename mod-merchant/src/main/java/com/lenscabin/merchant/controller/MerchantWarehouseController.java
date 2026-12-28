@@ -23,7 +23,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class MerchantWarehouseController {
 
     private static final Logger log = LoggerFactory.getLogger(MerchantWarehouseController.class);
-    private static final String MERGED_LIST = "redirect:/merchant/inventory/outbounds?tab=warehouse";
+    private static final String MERGED_LIST = "redirect:/merchant/inventory/outbounds";
     private static final String MERGED_CREATE = "redirect:/merchant/inventory/outbounds/create?mode=TRANSFER_OUT";
     private static final String MERGED_DETAIL = "redirect:/merchant/inventory/transfers/";
 
