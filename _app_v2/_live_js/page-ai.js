@@ -70,7 +70,8 @@
     pollTimer: null,       // 通用 Agent 任务轮询句柄
     shelfBusy: false,      // 上架确认中，防连点（不可逆写操作）
     intent: '',            // 进销存类型锁（''=自动判断 / INBOUND / OUTBOUND / STOCKTAKE / GOODS / PRODUCT_SHELF）
-    productDraft: null     // 「商品上架」表单当前草稿（识别结果，未落库）
+    productDraft: null,    // 「商品上架」表单当前草稿（识别结果，未落库）
+    pendingMsg: ''         // 从入口屏带进会话的一句话（不依赖 screens.js 的 EXTRA 传参）
   };
 
   /* 进销存类型：中文名 + 该类型下 AI 只做这件事的口径 */
@@ -1524,9 +1525,11 @@
         for (var k = 0; k < hist.length; k++) push(hist[k].role, esc(hist[k].text));
       }
     }
-    if (p.msg) {
-      /* 从选 Agent 屏带过来的那句话，直接当用户输入发出去 */
-      setTimeout(function () { sendText(p.msg); }, 0);
+    var pending = p.msg || S.pendingMsg || '';
+    S.pendingMsg = '';
+    if (pending) {
+      /* 从入口屏带过来的那句话，直接当用户输入发出去 */
+      setTimeout(function () { sendText(pending); }, 0);
     }
   }
 
@@ -1559,6 +1562,7 @@
     jumper.setAttribute('data-agent-chat', agentCode || 'ORDER');
     if (msg) jumper.setAttribute('data-msg', msg);
     else jumper.removeAttribute('data-msg');
+    S.pendingMsg = msg || '';
     jumper.click();
   }
 
@@ -1577,20 +1581,59 @@
     redirJumper.click();
   }
 
+  /* 输入短语按关键词进入对应真实 Agent（前端分流，不假装 AI 已理解语义） */
+  function routeByText(v) {
+    var rules = [
+      [/卖得|营收|销售|业绩|数据|图表|多少单/, 'DATA'],
+      [/召回|会员|顾客|客户|联系|回访/, 'CONCIERGE'],
+      [/补货|库存|进货|批次|盘点|入库|出库|上架/, 'GOODS'],
+      [/营销|活动|文案|推广|促销/, 'MARKETING'],
+      [/诊断|异常|归因/, 'OPERATIONS'],
+      [/退款|补偿|话术|客服/, 'SERVICE'],
+      [/拆给|汇总|安排/, 'CHIEF']
+    ];
+    for (var i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(v)) return rules[i][1];
+    }
+    return 'ORDER';
+  }
+
   function wirePick() {
     var screen = el('s-aipick');
     if (!screen) return;
 
-    /* 1) 预览稿写「12 · 需授权 1」，两处都不是真实数据 → 换成真实口径 */
-    var em = screen.querySelector('.grp em');
-    if (em) em.textContent = 'App 内可对话 7 个 · 可查询 4 个';
+    /* 1) 能力口径由 APP_AGENTS 实时计算，不写死「可对话 7 · 可查询 4」 */
+    var chatN = 0, readonlyN = 0;
+    Object.keys(APP_AGENTS).forEach(function (k) {
+      var kind = APP_AGENTS[k].kind;
+      if (kind === 'ENGINE' || kind === 'ORDER') chatN++;
+      else if (kind === 'REDIRECT') readonlyN++;
+    });
+    var cap = screen.querySelector('#ai5Cap');
+    if (cap) {
+      cap.textContent = 'App 内可对话 ' + chatN + ' 个 · 本店只读 ' + readonlyN +
+        ' 个；输入或快捷语按关键词进入对应 Agent';
+    }
 
-    /* 2) 网格按能力分流：ENGINE/ORDER 进会话，REDIRECT 跳只读屏，UNAVAILABLE 置灰 */
-    var cards = screen.querySelectorAll('.ag[data-agent]');
+    /* 2) Agent 行按能力分流：ENGINE/ORDER 进会话，REDIRECT 跳只读屏，UNAVAILABLE 置灰 */
+    var cards = screen.querySelectorAll('[data-agent]');
     for (var i = 0; i < cards.length; i++) {
       (function (card) {
         var key = card.getAttribute('data-agent');
         var spec = APP_AGENTS[key];
+        var badge = card.querySelector('.ai5-kind');
+        if (badge) {
+          if (spec && (spec.kind === 'ENGINE' || spec.kind === 'ORDER')) {
+            badge.className = 'ai5-kind';
+            badge.textContent = '可对话';
+          } else if (spec && spec.kind === 'REDIRECT') {
+            badge.className = 'ai5-kind readonly';
+            badge.textContent = '只读';
+          } else {
+            badge.className = 'ai5-kind desktop';
+            badge.textContent = '电脑端';
+          }
+        }
         if (!spec || spec.kind === 'UNAVAILABLE') card.classList.add('off');
         card.addEventListener('click', function () {
           if (!spec) {
@@ -1613,29 +1656,29 @@
       })(cards[i]);
     }
 
-    /* 3) 快捷语：开单相关的仍进开单链路，其余要先选 Agent */
-    var chips = screen.querySelectorAll('.ask .chips span');
+    /* 3) 快捷语：每个都带真实路由与短语，不再拦一句「先选 Agent」 */
+    var chips = screen.querySelectorAll('.ai5-chip[data-route]');
     for (var j = 0; j < chips.length; j++) {
       (function (chip) {
-        var text = (chip.textContent || '').trim();
-        var orderish = text.indexOf('验光') >= 0 || text.indexOf('开单') >= 0;
-        if (!orderish) chip.style.opacity = '.6';
         chip.addEventListener('click', function () {
-          if (orderish) { S.currentAgent = 'ORDER'; goChat('', 'ORDER'); pickFile('cam'); return; }
-          toastMsg('先选一个 Agent 再发这句话');
+          var route = chip.getAttribute('data-route') || 'ORDER';
+          var prompt = chip.getAttribute('data-prompt') || '';
+          S.currentAgent = route;
+          goChat(prompt, route);
+          if (chip.getAttribute('data-camera') === '1') pickFile('cam');
         });
       })(chips[j]);
     }
 
-    /* 4) 输入框：说的话带进会话直接发 */
-    var inp = screen.querySelector('.ask .in input');
-    var go = screen.querySelector('.ask .in .go');
+    /* 4) 输入框：按关键词进入对应 Agent 并带上原话 */
+    var inp = screen.querySelector('#ai5Ask');
+    var go = screen.querySelector('#ai5Send');
     function submitAsk() {
       var v = inp ? String(inp.value || '').trim() : '';
       if (inp) inp.value = '';
-      var cur = APP_AGENTS[S.currentAgent];
-      var chatCode = cur && (cur.kind === 'ENGINE' || cur.kind === 'ORDER') ? S.currentAgent : 'ORDER';
-      goChat(v, chatCode);
+      var route = v ? routeByText(v) : 'ORDER';
+      S.currentAgent = route;
+      goChat(v, route);
     }
     if (go) go.addEventListener('click', submitAsk);
     if (inp) {
@@ -1644,7 +1687,7 @@
       });
     }
 
-    /* 5) 顶部「历史」：/ai/drafts 只能给最近草稿，按钮文案改成真实含义 */
+    /* 5) 顶部「最近草稿」：/ai/drafts 只能给最近草稿，按钮文案用真实含义 */
     var hist = screen.querySelector('[data-act="aipick-hist"]');
     if (hist) {
       hist.textContent = '最近草稿';

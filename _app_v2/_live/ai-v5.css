@@ -1,0 +1,277 @@
+/* ===================================================================
+   LensCabin 试镜舱店员端 · AI 入口页 v5「浅色工具台」（LC-APP-AIPICK-V5-1229）
+   -------------------------------------------------------------------
+   从零重做底部导航中间 AI 按钮进入的 #s-aipick 屏：
+     · 与工作台首页 v5 同一套浅色工具台语言：浅灰画布 + 纯白卡片 + 1px 细描边，
+       品牌青绿只做主 CTA 与状态点缀，不再有深绿顶栏 + 深绿提问头糊成一片；
+     · 首屏动作优先：一句话输入 + 4 个可直接执行的快捷语 + 3 个常用 Agent，
+       其余 Agent 收敛到场景分组，不再一上来平铺 12 张等高卡；
+     · 全新 ai5- 类名空间，全部选择器限定 #s-aipick；
+       绕开共享层 .ask / .ag .st / .topbar 的 !important 污染（旧绿色尖塔）；
+     · 能力口径由 JS 按 APP_AGENTS 实时计算，不写死数量。
+   可及性：WCAG AA、触控 ≥44px、:focus-visible、prefers-reduced-motion。
+   =================================================================== */
+
+#s-aipick{
+  --ai5-brand:#0e7a6b;
+  --ai5-brand-deep:#0a5f54;
+  --ai5-brand-soft:#e8f5f2;
+  --ai5-brand-edge:#cde9e3;
+
+  --ai5-ink:#101d28;
+  --ai5-ink-2:#435664;
+  --ai5-ink-3:#526472;
+
+  --ai5-canvas:#f4f6f7;
+  --ai5-card:#ffffff;
+  --ai5-line:#e4eaed;
+  --ai5-line-2:#eef2f4;
+
+  --ai5-amber:#8d5500;
+  --ai5-amber-soft:#fff4e2;
+  --ai5-blue:#1e5cb3;
+  --ai5-blue-soft:#eaf2fd;
+  --ai5-steel:#4b5b6b;
+  --ai5-steel-soft:#eef2f5;
+
+  --ai5-r:14px;
+  --ai5-r-lg:16px;
+  --ai5-sh:0 1px 2px rgba(16,29,40,.04), 0 6px 16px -12px rgba(16,29,40,.22);
+  --ai5-ease:cubic-bezier(.32,.72,.35,1);
+}
+
+/* ---------- 顶栏：覆盖共享层 v14/v17 深绿渐变与阴影 ---------- */
+#s-aipick .topbar.ai5-bar{
+  display:flex !important; align-items:center !important; justify-content:center !important;
+  min-height:56px; padding:6px 14px !important;
+  background:var(--ai5-card) !important;
+  border-bottom:1px solid var(--ai5-line) !important;
+  box-shadow:none !important;
+}
+#s-aipick .topbar.ai5-bar .ai5-bar-in{
+  display:flex; align-items:center; gap:10px; width:100%; max-width:520px;
+}
+#s-aipick .topbar.ai5-bar h1{
+  flex:1; margin:0; font-size:16px !important; font-weight:740 !important;
+  letter-spacing:-.01em !important; color:var(--ai5-ink) !important;
+}
+#s-aipick .topbar.ai5-bar .back{
+  width:34px; height:34px; min-height:34px; flex:none;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--ai5-canvas) !important; border:1px solid var(--ai5-line) !important;
+  color:var(--ai5-ink-2) !important; box-shadow:none !important;
+  border-radius:10px !important; font-size:18px; line-height:1; cursor:pointer;
+}
+#s-aipick .topbar.ai5-bar .act{
+  min-height:44px; padding:0 10px; flex:none;
+  display:inline-flex; align-items:center; justify-content:center;
+  color:var(--ai5-brand-deep) !important; font-size:12.5px !important; font-weight:650 !important;
+  white-space:nowrap; cursor:pointer;
+}
+
+/* ---------- 滚动区与宽屏内容约束 ---------- */
+#s-aipick .scroll{
+  background:var(--ai5-canvas) !important;
+  padding:0 0 96px !important;
+  -webkit-overflow-scrolling:touch;
+}
+#s-aipick .ai5-wrap{
+  width:100%; max-width:520px; margin:0 auto; padding:14px 14px 28px;
+}
+
+/* ---------- 通用区块头 ---------- */
+#s-aipick .ai5-sec{
+  display:flex; align-items:center; gap:8px; margin:20px 0 9px; min-height:22px;
+}
+#s-aipick .ai5-sec:first-child{ margin-top:4px; }
+#s-aipick .ai5-sec h2{
+  margin:0; font-size:13px; font-weight:720; letter-spacing:.01em; color:var(--ai5-ink-2);
+}
+#s-aipick .ai5-sec em{
+  font-style:normal; font-size:11px; font-weight:500; color:var(--ai5-ink-3);
+}
+#s-aipick .ai5-sec .ai5-more{
+  margin-left:auto; font-size:12px; font-weight:650; color:var(--ai5-brand-deep);
+  text-decoration:none; min-height:44px; display:inline-flex; align-items:center;
+}
+
+/* ===================================================================
+   1. 首屏主角：一句话开干（白底细线卡，不再深绿大块）
+   =================================================================== */
+#s-aipick .ai5-compose{
+  background:var(--ai5-card); border:1px solid var(--ai5-line);
+  border-radius:var(--ai5-r-lg); box-shadow:var(--ai5-sh);
+  padding:16px 15px 14px;
+}
+#s-aipick .ai5-eyebrow{
+  display:inline-flex; align-items:center; gap:6px;
+  font-size:11px; font-weight:650; color:var(--ai5-brand-deep);
+  background:var(--ai5-brand-soft); border:1px solid var(--ai5-brand-edge);
+  padding:3px 9px; border-radius:999px;
+}
+#s-aipick .ai5-eyebrow i{
+  width:5px; height:5px; border-radius:50%; background:var(--ai5-brand);
+}
+#s-aipick .ai5-compose h2{
+  margin:10px 0 12px; font-size:19px; font-weight:760;
+  letter-spacing:-.02em; line-height:1.3; color:var(--ai5-ink);
+}
+#s-aipick .ai5-input-row{
+  display:flex; align-items:center; gap:8px;
+  border:1px solid var(--ai5-line); border-radius:12px;
+  background:var(--ai5-canvas); padding:4px 4px 4px 12px;
+}
+#s-aipick .ai5-input-row:focus-within{
+  border-color:var(--ai5-brand); background:var(--ai5-card);
+  box-shadow:0 0 0 3px rgba(14,122,107,.10);
+}
+#s-aipick .ai5-input-row input{
+  flex:1; min-width:0; height:44px; border:0; outline:0;
+  background:transparent; color:var(--ai5-ink); font:inherit; font-size:13px;
+}
+#s-aipick .ai5-input-row input::placeholder{ color:var(--ai5-ink-3); }
+#s-aipick .ai5-send{
+  flex:none; width:44px; height:44px; border:0; border-radius:10px;
+  background:var(--ai5-brand); color:#fff; font-size:18px; font-weight:700;
+  cursor:pointer; transition:background .16s var(--ai5-ease);
+}
+#s-aipick .ai5-send:hover{ background:var(--ai5-brand-deep); }
+#s-aipick .ai5-chips{
+  display:flex; flex-wrap:wrap; gap:7px; margin-top:12px;
+}
+#s-aipick .ai5-chip{
+  min-height:44px; padding:0 12px;
+  display:inline-flex; align-items:center; gap:6px;
+  border:1px solid var(--ai5-line); border-radius:10px;
+  background:var(--ai5-card); color:var(--ai5-ink-2);
+  font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
+  transition:border-color .16s var(--ai5-ease), color .16s var(--ai5-ease);
+}
+#s-aipick .ai5-chip:hover, #s-aipick .ai5-chip:focus-visible{
+  border-color:var(--ai5-brand); color:var(--ai5-brand-deep);
+}
+#s-aipick .ai5-chip b{
+  font-size:11px; font-weight:700; color:var(--ai5-brand-deep);
+  background:var(--ai5-brand-soft); border-radius:6px; padding:2px 5px;
+}
+
+/* 能力口径：由 wirePick 按 APP_AGENTS 实时写入 */
+#s-aipick .ai5-cap{
+  margin-top:10px; font-size:11px; font-weight:500; color:var(--ai5-ink-3);
+  line-height:1.5;
+}
+
+/* ===================================================================
+   2. 常用 Agent：3 张，主 CTA 青绿实底
+   =================================================================== */
+#s-aipick .ai5-feats{
+  display:flex; flex-direction:column; gap:8px;
+}
+#s-aipick .ai5-feat{
+  position:relative; width:100%; min-height:66px;
+  display:flex; align-items:center; gap:11px; text-align:left;
+  padding:11px 13px; border:1px solid var(--ai5-line);
+  border-radius:var(--ai5-r); background:var(--ai5-card);
+  box-shadow:var(--ai5-sh); font:inherit; cursor:pointer;
+  transition:transform .16s var(--ai5-ease), border-color .16s var(--ai5-ease);
+}
+#s-aipick .ai5-feat:hover{ border-color:var(--ai5-brand-edge); }
+#s-aipick .ai5-feat:active{ transform:translateY(1px); }
+#s-aipick .ai5-feat .ai5-ic{
+  flex:none; width:36px; height:36px; border-radius:10px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--ai5-brand-soft); color:var(--ai5-brand-deep);
+  font-size:15px; font-weight:750;
+}
+#s-aipick .ai5-feat .ai5-tx{ flex:1; min-width:0; }
+#s-aipick .ai5-feat .ai5-tx b{
+  display:block; font-size:14px; font-weight:720; color:var(--ai5-ink); line-height:1.3;
+}
+#s-aipick .ai5-feat .ai5-tx small{
+  display:block; margin-top:3px; font-size:11.5px; font-weight:500;
+  color:var(--ai5-ink-2); line-height:1.4;
+}
+#s-aipick .ai5-feat .ai5-arrow{
+  flex:none; font-size:17px; font-weight:600; color:var(--ai5-ink-3);
+}
+#s-aipick .ai5-feat.primary{
+  background:var(--ai5-brand); border-color:var(--ai5-brand);
+}
+#s-aipick .ai5-feat.primary .ai5-ic{
+  background:rgba(255,255,255,.18); color:#fff;
+}
+#s-aipick .ai5-feat.primary .ai5-tx b,
+#s-aipick .ai5-feat.primary .ai5-tx small,
+#s-aipick .ai5-feat.primary .ai5-arrow{ color:#fff; }
+
+/* ===================================================================
+   3. 场景分组：其余 Agent 收敛为紧凑列表行
+   =================================================================== */
+#s-aipick .ai5-fold{
+  background:var(--ai5-card); border:1px solid var(--ai5-line);
+  border-radius:var(--ai5-r); box-shadow:var(--ai5-sh);
+  margin-bottom:10px; overflow:hidden;
+}
+#s-aipick .ai5-fold summary{
+  display:flex; align-items:center; gap:8px;
+  min-height:44px; padding:0 13px; cursor:pointer; list-style:none;
+  font-size:13px; font-weight:700; color:var(--ai5-ink);
+  background:var(--ai5-card);
+}
+#s-aipick .ai5-fold summary::-webkit-details-marker{ display:none; }
+#s-aipick .ai5-fold summary::before{
+  content:'›'; font-size:16px; color:var(--ai5-ink-3);
+  transform:rotate(90deg); transition:transform .16s var(--ai5-ease);
+}
+#s-aipick .ai5-fold[open] summary::before{ transform:rotate(0deg); }
+#s-aipick .ai5-fold summary .ai5-n{
+  margin-left:auto; font-size:11px; font-weight:500; color:var(--ai5-ink-3);
+}
+#s-aipick .ai5-rows{ border-top:1px solid var(--ai5-line-2); }
+#s-aipick .ai5-row{
+  width:100%; min-height:56px; display:flex; align-items:center; gap:10px;
+  padding:9px 13px; border:0; border-bottom:1px solid var(--ai5-line-2);
+  background:var(--ai5-card); text-align:left; font:inherit; cursor:pointer;
+}
+#s-aipick .ai5-row:last-child{ border-bottom:0; }
+#s-aipick .ai5-row:active{ background:var(--ai5-canvas); }
+#s-aipick .ai5-row.off{ opacity:.55; cursor:not-allowed; }
+#s-aipick .ai5-row .ai5-ic{
+  flex:none; width:30px; height:30px; border-radius:9px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--ai5-steel-soft); color:var(--ai5-steel);
+  font-size:13px; font-weight:720;
+}
+#s-aipick .ai5-row .ai5-tx{ flex:1; min-width:0; }
+#s-aipick .ai5-row .ai5-tx b{
+  display:block; font-size:13px; font-weight:680; color:var(--ai5-ink); line-height:1.3;
+}
+#s-aipick .ai5-row .ai5-tx small{
+  display:block; margin-top:2px; font-size:11px; font-weight:500;
+  color:var(--ai5-ink-2); line-height:1.4;
+}
+#s-aipick .ai5-kind{
+  flex:none; font-size:10px; font-weight:650; padding:3px 7px;
+  border-radius:999px; border:1px solid var(--ai5-brand-edge);
+  background:var(--ai5-brand-soft); color:var(--ai5-brand-deep); white-space:nowrap;
+}
+#s-aipick .ai5-kind.readonly{
+  background:var(--ai5-blue-soft); border-color:#cddff8; color:var(--ai5-blue);
+}
+#s-aipick .ai5-kind.desktop{
+  background:var(--ai5-amber-soft); border-color:#f4dfba; color:var(--ai5-amber);
+}
+
+/* ---------- 4. 能力边界：一行说清，不再占大段灰块 ---------- */
+#s-aipick .ai5-foot{
+  margin-top:14px; padding:0 4px;
+  font-size:11px; line-height:1.6; color:var(--ai5-ink-3);
+}
+
+/* ---------- 焦点与减弱动效 ---------- */
+#s-aipick :focus-visible{
+  outline:2px solid var(--ai5-brand); outline-offset:2px;
+}
+@media (prefers-reduced-motion: reduce){
+  #s-aipick *{ transition:none !important; animation:none !important; }
+}
