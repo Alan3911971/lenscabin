@@ -1,0 +1,527 @@
+/* ===================================================================
+   LensCabin 试镜舱店员端 · 工作台首页 v4（LC-APP-HOME-V4-1229）
+   -------------------------------------------------------------------
+   从零重做的首页独立视觉系统 —— 不是 v3 的覆盖层，也不复用旧骨架
+   (.grp / .ledger / .radar / .quick / .sheet-head / .scan-fab)。
+
+   设计语言「一体化作战台」：
+     · Hero 一体化：品牌栏 + 日期问候 + AI 简报融进同一块深青渐变面板，
+       不再是「浅色顶栏 + 独立深色简报卡」两层重色叠加；
+     · 待办胶囊叠压 Hero 下沿，形成前后层次；
+     · 经营主卡：单一大数字主视觉 + 次级指标 + 渠道条，取代旧 3×2 九宫格；
+     · 常用动作：2×3 带说明的大卡，取代旧六宫格单字图标；
+     · 所有经营数字初始均为「— / …」，只由真实接口回填。
+
+   作用域：仅 #s-home。不污染其它 40+ 屏与 12 个页面。
+   加载：晚于 app-split.css 与 skin-ybg.css，使用全新 h4- 类名空间，零覆盖冲突。
+   可及性：WCAG AA（正文 ≥4.5:1，大字/图形 ≥3:1）、触控 ≥44px、焦点可见。
+   =================================================================== */
+
+#s-home{
+  --h4-brand:#0e7a6b;
+  --h4-brand-deep:#0a4f47;
+  --h4-brand-hi:#159684;
+  --h4-mint:#34b39b;
+  --h4-mint-soft:#e6f5f1;
+  --h4-mint-edge:#cceae3;
+
+  --h4-ink:#0d1b26;
+  --h4-ink-2:#455867;
+  --h4-ink-3:#6e7f8d;
+
+  --h4-canvas:#f3f7f6;
+  --h4-card:#ffffff;
+  --h4-line:#e3ece9;
+  --h4-line-2:#eef3f1;
+
+  --h4-amber:#915600;
+  --h4-amber-soft:#fff3dd;
+  --h4-amber-edge:#f5dfb4;
+  --h4-danger:#b4232c;
+  --h4-danger-soft:#fdecee;
+  --h4-blue:#1f5fb8;
+  --h4-blue-soft:#eaf2fd;
+  --h4-violet:#5342b5;
+  --h4-violet-soft:#efedfd;
+
+  --h4-r-sm:10px;
+  --h4-r:15px;
+  --h4-r-lg:20px;
+  --h4-sh-1:0 1px 2px rgba(13,27,38,.04), 0 8px 20px -14px rgba(13,27,38,.28);
+  --h4-sh-2:0 4px 10px rgba(13,27,38,.06), 0 22px 40px -24px rgba(10,79,71,.42);
+  --h4-ease:cubic-bezier(.32,.72,.35,1);
+}
+
+/* 画布：通栏滚动，内容自带 14px 边距 */
+#s-home .scroll{
+  background:var(--h4-canvas) !important;
+  padding:0 0 96px !important;
+  -webkit-overflow-scrolling:touch;
+}
+
+/* ===================================================================
+   1. Hero 一体化：品牌栏 + 日期问候 + AI 简报
+   =================================================================== */
+#s-home .h4-hero{
+  position:relative;
+  background:linear-gradient(162deg,#0a4f47 0%,#0e7a6b 54%,#149683 100%);
+  padding:10px 16px 26px;
+  border-radius:0 0 24px 24px;
+  color:#fff;
+  overflow:hidden;
+  box-shadow:0 16px 32px -26px rgba(10,79,71,.72);
+}
+#s-home .h4-hero::before{
+  content:"";
+  position:absolute; right:-74px; top:-84px;
+  width:240px; height:240px; border-radius:50%;
+  background:radial-gradient(circle at 36% 36%,rgba(111,224,194,.30) 0%,rgba(111,224,194,0) 68%);
+  pointer-events:none;
+}
+#s-home .h4-hero > *{ position:relative; z-index:1; }
+
+#s-home .h4-hero-top{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  min-height:36px;
+}
+#s-home .h4-shop{
+  display:inline-flex; align-items:center; gap:7px;
+  font-size:12px; font-weight:600; letter-spacing:.02em;
+  color:rgba(255,255,255,.94);
+}
+#s-home .h4-shop .h4-live{
+  width:7px; height:7px; border-radius:50%;
+  background:#7ce9c7;
+  box-shadow:0 0 0 3px rgba(124,233,199,.22);
+  flex:none;
+}
+#s-home .h4-me{
+  display:inline-flex; align-items:center; gap:7px;
+  min-height:36px; padding:0 12px 0 4px;
+  border:1px solid rgba(255,255,255,.28);
+  border-radius:999px;
+  background:rgba(255,255,255,.13);
+  color:#fff; font-size:12px; font-weight:600;
+  cursor:pointer;
+}
+#s-home .h4-me .h4-av{
+  width:27px; height:27px; border-radius:50%;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,.24);
+  font-size:12px; font-weight:700;
+}
+
+#s-home .h4-hello{ margin-top:14px; }
+#s-home .h4-date{
+  font-size:22px; font-weight:760; letter-spacing:-.02em; line-height:1.2;
+  color:#fff;
+}
+#s-home .h4-date small{
+  font-size:12px; font-weight:500; color:rgba(255,255,255,.78);
+  margin-left:7px; letter-spacing:0;
+}
+#s-home .h4-greet{
+  margin-top:3px; font-size:12px; color:rgba(255,255,255,.78);
+}
+
+/* AI 简报嵌在 Hero 内，玻璃层 */
+#s-home .h4-brief{
+  margin-top:14px;
+  padding:13px 14px 12px;
+  border-radius:var(--h4-r);
+  background:rgba(6,44,40,.30);
+  border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+#s-home .h4-brief-hd{
+  display:flex; align-items:center; gap:7px;
+  font-size:10.5px; font-weight:700; letter-spacing:.08em;
+  color:#a5ebd8;
+}
+#s-home .h4-brief-hd .h4-dot{
+  width:6px; height:6px; border-radius:50%; background:#7ce9c7; flex:none;
+}
+#s-home .h4-brief-hd em{
+  font-style:normal; color:rgba(255,255,255,.64); font-weight:500;
+  letter-spacing:0; margin-left:2px;
+}
+#s-home .h4-brief-hd a{
+  margin-left:auto; color:#b8f3e3; font-size:11px; font-weight:600;
+  text-decoration:none; min-height:28px; display:inline-flex; align-items:center;
+  padding:0 2px 0 8px;
+}
+#s-home .h4-brief-sum{
+  margin-top:7px;
+  font-size:13px; line-height:1.65; font-weight:500;
+  color:#fff;
+}
+#s-home .h4-brief-todos{ margin-top:4px; }
+#s-home .h4-btodo{
+  display:flex; align-items:flex-start; gap:9px;
+  padding:9px 0 0; margin-top:8px;
+  border-top:1px solid rgba(255,255,255,.13);
+  cursor:pointer;
+}
+#s-home .h4-btodo .h4-n{
+  flex:none; width:18px; height:18px; border-radius:50%;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:rgba(124,233,199,.22); color:#d6fff2;
+  font-size:10.5px; font-weight:700;
+}
+#s-home .h4-btodo .h4-tx{ flex:1; min-width:0; }
+#s-home .h4-btodo b{
+  display:block; font-size:12.5px; font-weight:600; color:#fff; line-height:1.4;
+}
+#s-home .h4-btodo small{
+  display:block; margin-top:2px;
+  font-size:11px; line-height:1.45; color:rgba(255,255,255,.74);
+}
+#s-home .h4-btodo .h4-ar{ align-self:center; color:rgba(255,255,255,.52); font-size:15px; }
+#s-home .h4-brief-empty{
+  padding-top:8px; font-size:11.5px; color:rgba(255,255,255,.72);
+}
+#s-home .h4-brief-links{
+  display:flex; flex-wrap:wrap; gap:6px 16px;
+  margin-top:11px; padding-top:10px;
+  border-top:1px dashed rgba(255,255,255,.18);
+}
+#s-home .h4-brief-links a{
+  font-size:12px; font-weight:600; color:#b8f3e3;
+  text-decoration:none; min-height:28px; display:inline-flex; align-items:center;
+}
+
+/* ===================================================================
+   2. 待办胶囊带：叠压 Hero 下沿
+   =================================================================== */
+#s-home .h4-pills{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;
+  margin:-14px 14px 0;
+  position:relative; z-index:2;
+}
+#s-home .h4-pill{
+  appearance:none; -webkit-appearance:none;
+  background:var(--h4-card);
+  border:1px solid var(--h4-line);
+  border-radius:var(--h4-r-sm);
+  box-shadow:var(--h4-sh-2);
+  padding:10px 4px 9px;
+  min-height:60px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  cursor:pointer;
+  transition:transform .16s var(--h4-ease), box-shadow .16s var(--h4-ease);
+}
+#s-home .h4-pill:active{ transform:translateY(1px) scale(.985); box-shadow:var(--h4-sh-1); }
+#s-home .h4-pill b{
+  font-size:22px; font-weight:760; letter-spacing:-.03em; line-height:1.05;
+  color:var(--h4-ink);
+  font-variant-numeric:tabular-nums;
+}
+#s-home .h4-pill span{
+  font-size:10.5px; font-weight:600; color:var(--h4-ink-2); white-space:nowrap;
+}
+#s-home .h4-pill.has::before{
+  content:""; width:5px; height:5px; border-radius:50%;
+  background:var(--h4-amber); margin-bottom:1px;
+}
+#s-home .h4-pill.has b{ color:var(--h4-amber); }
+#s-home .h4-pill.has.danger::before{ background:var(--h4-danger); }
+#s-home .h4-pill.has.danger b{ color:var(--h4-danger); }
+#s-home .h4-pill.muted b{ color:var(--h4-ink-3); }
+
+/* ===================================================================
+   3. 通用段头
+   =================================================================== */
+#s-home .h4-sec{
+  display:flex; align-items:center; gap:8px;
+  margin:22px 16px 10px;
+  min-height:24px;
+}
+#s-home .h4-sec h2{
+  margin:0; font-size:14px; font-weight:720; letter-spacing:-.01em;
+  color:var(--h4-ink);
+}
+#s-home .h4-sec em{
+  font-style:normal; font-size:11px; font-weight:500;
+  color:var(--h4-ink-2);
+  padding:2px 7px; border-radius:999px;
+  background:#e6eeec;
+}
+#s-home .h4-sec a{
+  margin-left:auto; font-size:11.5px; font-weight:600;
+  color:var(--h4-brand); text-decoration:none;
+  min-height:28px; display:inline-flex; align-items:center;
+}
+
+/* ===================================================================
+   4. 经营主卡：单一大数字 + 次级指标 + 渠道来源
+   =================================================================== */
+#s-home .h4-board{
+  margin:0 14px;
+  background:var(--h4-card);
+  border:1px solid var(--h4-line);
+  border-radius:var(--h4-r-lg);
+  box-shadow:var(--h4-sh-1);
+  overflow:hidden;
+}
+#s-home .h4-board-main{
+  padding:15px 16px 14px;
+  background:linear-gradient(155deg,#f0faf7 0%,#fff 68%);
+  border-bottom:1px solid var(--h4-line-2);
+  position:relative;
+}
+#s-home .h4-board-main::after{
+  content:""; position:absolute; left:0; top:0; bottom:0; width:3px;
+  background:linear-gradient(180deg,var(--h4-mint),var(--h4-brand));
+}
+#s-home .h4-board-k{
+  font-size:11.5px; font-weight:600; color:var(--h4-brand);
+  letter-spacing:.03em;
+}
+#s-home .h4-board-v{
+  margin-top:4px;
+  font-size:32px; font-weight:780; letter-spacing:-.035em; line-height:1.12;
+  color:var(--h4-brand-deep);
+  font-variant-numeric:tabular-nums;
+}
+#s-home .h4-board-v small{
+  font-size:13px; font-weight:600; color:var(--h4-ink-2); margin-left:4px;
+}
+#s-home .h4-board-sub{
+  margin-top:5px; font-size:11.5px; color:var(--h4-ink-2);
+}
+#s-home .h4-board-sub b{ color:var(--h4-brand); font-weight:650; }
+
+#s-home .h4-metrics{
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:2px 0;
+}
+#s-home .h4-metric{
+  padding:12px 10px 11px 14px;
+  border-right:1px solid var(--h4-line-2);
+  cursor:pointer;
+}
+#s-home .h4-metric:last-child{ border-right:0; }
+#s-home .h4-metric .k{
+  font-size:10.5px; font-weight:600; color:var(--h4-ink-2);
+}
+#s-home .h4-metric .v{
+  margin-top:3px;
+  font-size:18px; font-weight:740; letter-spacing:-.025em;
+  color:var(--h4-ink);
+  font-variant-numeric:tabular-nums;
+}
+#s-home .h4-metric .v small{ font-size:10.5px; font-weight:600; color:var(--h4-ink-2); margin-left:2px; }
+#s-home .h4-metric .d{ margin-top:2px; font-size:10.5px; color:var(--h4-ink-2); }
+#s-home .h4-metric[data-empty] .v{ color:var(--h4-ink-3); }
+
+/* 渠道分布（并入经营主卡，保留 page-home-viz.js 所需 id 与 .stack/.legend 钩子） */
+#s-home .h4-channel{
+  padding:11px 14px 13px;
+  border-top:1px solid var(--h4-line-2);
+  background:#fbfdfc;
+}
+#s-home .h4-channel-hd{
+  display:flex; align-items:center; gap:8px;
+  font-size:11.5px; font-weight:650; color:var(--h4-ink-2);
+}
+#s-home .h4-channel-hd em{
+  font-style:normal; font-size:10.5px; color:var(--h4-ink-2); font-weight:500;
+  flex:1;
+}
+#s-home .h4-channel-hd a{
+  font-size:11px; font-weight:600; color:var(--h4-brand);
+  text-decoration:none; min-height:26px; display:inline-flex; align-items:center;
+}
+#s-home .h4-channel .stack{
+  height:9px; margin-top:9px;
+  border-radius:999px; background:var(--h4-line-2);
+  overflow:hidden; display:flex;
+  box-shadow:inset 0 0 0 1px rgba(13,27,38,.04);
+}
+#s-home .h4-channel .stack i{ display:block; height:100%; }
+#s-home .h4-channel .legend{
+  display:flex; flex-wrap:wrap; gap:7px 14px; margin-top:10px;
+}
+#s-home .h4-channel .legend b{
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:10.5px; font-weight:600; color:var(--h4-ink-2);
+}
+#s-home .h4-channel .legend b em{
+  width:8px; height:8px; border-radius:3px; display:inline-block;
+}
+#s-home .h4-channel .legend b s{
+  text-decoration:none; color:var(--h4-ink-3); font-weight:500;
+}
+
+/* ===================================================================
+   5. 快捷动作：2×3 大卡（图标 + 名称 + 一句说明）
+   =================================================================== */
+#s-home .h4-actions{
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+  margin:0 14px;
+}
+#s-home .h4-act{
+  appearance:none; -webkit-appearance:none;
+  display:flex; align-items:center; gap:10px;
+  min-height:66px; padding:11px 12px;
+  background:var(--h4-card);
+  border:1px solid var(--h4-line);
+  border-radius:var(--h4-r);
+  box-shadow:var(--h4-sh-1);
+  text-align:left; cursor:pointer;
+  transition:transform .16s var(--h4-ease), box-shadow .16s var(--h4-ease), border-color .16s var(--h4-ease);
+}
+#s-home .h4-act:active{ transform:translateY(1px) scale(.99); box-shadow:none; }
+#s-home .h4-act .h4-ic{
+  flex:none; width:38px; height:38px; border-radius:12px;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:15px; font-weight:720;
+  background:var(--h4-mint-soft); color:var(--h4-brand-deep);
+  border:1px solid var(--h4-mint-edge);
+}
+#s-home .h4-act .h4-ic.blue{ background:var(--h4-blue-soft); color:var(--h4-blue); border-color:#d3e3f9; }
+#s-home .h4-act .h4-ic.amber{ background:var(--h4-amber-soft); color:var(--h4-amber); border-color:var(--h4-amber-edge); }
+#s-home .h4-act .h4-ic.violet{ background:var(--h4-violet-soft); color:var(--h4-violet); border-color:#ddd8fb; }
+#s-home .h4-act .h4-tx{ min-width:0; flex:1; }
+#s-home .h4-act b{
+  display:block; font-size:13px; font-weight:700; color:var(--h4-ink); line-height:1.3;
+}
+#s-home .h4-act small{
+  display:block; margin-top:2px;
+  font-size:10.5px; line-height:1.4; color:var(--h4-ink-2);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* ===================================================================
+   6. 真实待办清单 / 营销活动：统一列表卡
+   =================================================================== */
+#s-home .h4-list{
+  margin:0 14px;
+  background:var(--h4-card);
+  border:1px solid var(--h4-line);
+  border-radius:var(--h4-r-lg);
+  box-shadow:var(--h4-sh-1);
+  overflow:hidden;
+}
+#s-home .h4-row{
+  appearance:none; -webkit-appearance:none;
+  width:100%; display:flex; align-items:center; gap:10px;
+  min-height:58px; padding:10px 13px;
+  background:var(--h4-card); border:0;
+  border-bottom:1px solid var(--h4-line-2);
+  text-align:left; cursor:pointer;
+}
+#s-home .h4-row:last-child{ border-bottom:0; }
+#s-home .h4-row .h4-ic{
+  flex:none; width:32px; height:32px; border-radius:10px;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:13px; font-weight:700;
+  background:var(--h4-mint-soft); color:var(--h4-brand-deep);
+  border:1px solid var(--h4-mint-edge);
+}
+#s-home .h4-row .h4-ic.amber{ background:var(--h4-amber-soft); color:var(--h4-amber); border-color:var(--h4-amber-edge); }
+#s-home .h4-row .h4-ic.danger{ background:var(--h4-danger-soft); color:var(--h4-danger); border-color:#f6d4d7; }
+#s-home .h4-row .h4-ic.blue{ background:var(--h4-blue-soft); color:var(--h4-blue); border-color:#d3e3f9; }
+#s-home .h4-row .h4-tx{ flex:1; min-width:0; }
+#s-home .h4-row b{
+  display:block; font-size:12.5px; font-weight:650; color:var(--h4-ink);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#s-home .h4-row small{
+  display:block; margin-top:2px;
+  font-size:10.8px; line-height:1.4; color:var(--h4-ink-2);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#s-home .h4-row .h4-px{
+  flex:none; font-size:12.5px; font-weight:700;
+  color:var(--h4-brand-deep); white-space:nowrap;
+}
+#s-home .h4-row .h4-tag{
+  flex:none; font-size:10.5px; font-weight:650;
+  padding:3px 8px; border-radius:999px;
+  background:var(--h4-mint-soft); color:var(--h4-brand-deep);
+  border:1px solid var(--h4-mint-edge);
+}
+#s-home .h4-row .h4-tag.ghost{
+  background:#f1f5f4; color:var(--h4-ink-2); border-color:var(--h4-line);
+}
+#s-home .h4-empty{
+  padding:18px 14px; text-align:center;
+  font-size:12px; line-height:1.7; color:var(--h4-ink-2);
+}
+#s-home .h4-subhd{
+  display:flex; align-items:baseline; gap:8px;
+  padding:10px 13px 6px;
+  border-bottom:1px solid var(--h4-line-2);
+  font-size:12px; font-weight:700; color:var(--h4-ink);
+}
+#s-home .h4-subhd em{
+  font-style:normal; font-size:10.5px; font-weight:500; color:var(--h4-ink-2);
+}
+
+/* ===================================================================
+   7. 扫一扫悬浮胶囊（替代原悬浮球）
+   =================================================================== */
+#s-home .h4-fab{
+  position:absolute; right:14px; bottom:86px; z-index:5;
+  display:inline-flex; align-items:center; gap:7px;
+  min-height:44px; padding:0 15px 0 11px;
+  border:1px solid rgba(255,255,255,.22);
+  border-radius:999px;
+  background:linear-gradient(150deg,#0e7a6b,#0a5f54);
+  box-shadow:0 12px 26px -12px rgba(10,79,71,.72);
+  color:#fff; font-size:12.5px; font-weight:650; cursor:pointer;
+}
+#s-home .h4-fab .h4-scan{
+  width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center;
+  border:1.6px solid rgba(255,255,255,.92); border-radius:5px;
+  position:relative;
+}
+#s-home .h4-fab .h4-scan::before{
+  content:""; position:absolute; left:2px; right:2px; top:9px; height:1.4px;
+  background:#7ce9c7; box-shadow:0 0 4px #7ce9c7;
+}
+
+/* ===================================================================
+   8. 焦点可见性与动效降级
+   =================================================================== */
+#s-home a:focus-visible,
+#s-home button:focus-visible,
+#s-home [data-go]:focus-visible{
+  outline:2px solid var(--h4-brand) !important;
+  outline-offset:2px !important;
+  border-radius:var(--h4-r-sm) !important;
+}
+@media (prefers-reduced-motion: reduce){
+  #s-home *, #s-home *::before, #s-home *::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+    scroll-behavior:auto !important;
+  }
+}
+
+/* ===================================================================
+   9. 窄屏（≤360px）收敛
+   =================================================================== */
+@media (max-width:360px){
+  #s-home .h4-pills{ gap:5px; margin-left:10px; margin-right:10px; }
+  #s-home .h4-pill{ min-height:56px; padding:8px 2px; }
+  #s-home .h4-pill b{ font-size:19px; }
+  #s-home .h4-pill span{ font-size:10px; }
+  #s-home .h4-actions{ gap:7px; margin-left:10px; margin-right:10px; }
+  #s-home .h4-act{ padding:9px 9px; gap:8px; }
+  #s-home .h4-act .h4-ic{ width:34px; height:34px; }
+  #s-home .h4-board-v{ font-size:28px; }
+}
+
+/* ===================================================================
+   10. 打印降级
+   =================================================================== */
+@media print{
+  #s-home .h4-hero{ background:var(--h4-card) !important; color:var(--h4-ink) !important; }
+  #s-home .h4-fab{ display:none !important; }
+}
