@@ -1,9 +1,39 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-29 11:10",
+  "updated_at": "2026-12-29 13:30",
   "hermes_wake": true,
   "notes": "2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
+    {
+      "id": "LC-APP-HOME-IA-1229",
+      "title": "店员端 App 首页信息架构 v2 重做 + 营销段接真实数据",
+      "status": "done",
+      "priority": "P1",
+      "owner": "pixelui-designer",
+      "created_at": "2026-12-29",
+      "updated": "2026-12-29 13:30",
+      "progress": "100",
+      "tags": [
+        "已上线",
+        "店员端App",
+        "工作台首页",
+        "信息架构",
+        "三段式",
+        "真实营销数据",
+        "回归修复",
+        "真源对账",
+        "2026-12-29"
+      ],
+      "summary": "用户「试镜舱店员端首页要重新设计」→ 核实上一轮视觉层（LC-APP-HOME-V3-1229，11:02 上线）已生效、非缓存问题；确认选择「三段式重排」+「删假数据接真实接口」。核实到三类真缺陷：① 上一轮 home-v3.css 对 .quick/.ledger.kpi4 写 display:grid !important，样式表 !important 盖过 JS 内联 display:none，使 page-home.js 演示段隐藏逻辑失效，线上漏出 5 个指向 403 屏的孤儿营销按钮；② 营销区 4 行写死演示数据（依视路 ¥169 等）却标「3 在跑 · 1 待审」；③ 后端早有 GET /merchant/api/app/marketing/activities（类级 @RequireAppRole(MANAGER)，导购 403）且前端 AppApi.marketingActivities 已暴露，只是首页没接。落地：home.html 重排 s-home 为 今日必办 → 经营概览（雷达+订单来源并入同卡）→ 营销活动 → 快捷动作，删除待我审批/内容与到店/.quick.q5/.mkline 与全部假数据，保留 vizSum/homeViz 回填契约并引入 page-home-mkt.js?v=20261229ia；新增 page-home-mkt.js 接真实接口，失败/403/异常整段不渲染、无活动显示诚实空态；page-home.js 退役 DEMO 隐藏机制、radarEm 兼容新旧标题、insertTodo 锚点改 .quick.q6；home-v3.css 移除两处 display:!important 并补 .mkrow/.mksec-hd/.mkempty/.viz-hd。共享层一行未动。附带修正真源：线上 37 个 js、本地 _live_js 原仅 8 个，从线上只读拉全量 md5 对账补齐 27 个 → 36 个一一对应并纳入版本管理。",
+      "next_step": "后续改店员端首页：分组标题已改为「今日必办/经营概览/营销活动/快捷动作」，page-home-viz.js 的 218 行历史 hierarchy 补丁按旧标题文字（经营雷达/常用）重排 DOM，建议下轮单独退役只留前 60 行渠道图渲染；静态契约与发布预检必须先剥注释再判定；改视觉层前先查该页有无 JS 在改 display。",
+      "notes": [
+        "[2026-12-29 12:00] 核实上一轮视觉层已生效，确认本轮为信息架构重做；定位 display:!important 回归、5 个孤儿按钮、4 行假数据、无接口演示段、真实营销接口未接线。",
+        "[2026-12-29 12:20] home.html 三段式重排 + 删假数据；新增 page-home-mkt.js 接 marketing/activities；page-home.js 退役 DEMO 隐藏并修 radarEm/insertTodo；home-v3.css 回归修复与新增样式。",
+        "[2026-12-29 12:35] 线上 37 个 js / 本地 8 个真源缺口补齐，36 个 md5 一一对应并纳入版本管理；StoreAppHomeVisualTest 7→12 项，4 次断言假阳性均因命中说明旧缺陷的注释，改为剥注释后判定（发布脚本同样修）。",
+        "[2026-12-29 12:45] 门禁 tests=723/bad=0/new=0、MONEY_OK 16/16、WARN×3（含 jar 未变属预期）⇒ 可以发版；deploy_app_homeia_20261229.sh --apply 发布，备份 _bak_20261229ia/，4 文件线上与本地 md5 一致、共享层未变、HTTP 200。",
+        "[2026-12-29 12:55] 线上实渲染：KPI 19/0/2/3、雷达营收 2224、今日待办 26、快捷动作六格、悬浮球全部正确；营销段与 5 个孤儿按钮均未出现（导购 403 整段不渲染）；假数据清零、结构顺序正确、完整 html。无临时数据需清理。"
+      ]
+    },
     {
       "id": "LC-APP-HOME-V3-1229",
       "title": "店员端 App 工作台首页视觉重设计（品牌青绿升级）",
