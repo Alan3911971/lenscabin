@@ -306,6 +306,70 @@ class MerchantOutboundMergeTest {
         assertFalse(ctrl.contains("activeTab"), "新控制器不应再有视图切换状态");
     }
 
+    /** 按钮顺序规范 v1（LC-OUT-BTN-ORDER-1229）：正向主操作 → 中性/查看 → 破坏性 → 只读占位。 */
+    @Test
+    void buttonGroups_followUnifiedOrderContract() throws Exception {
+        String tpl = readRepo("mod-merchant/src/main/resources/templates/merchant/outbounds.html");
+
+        // 顺序由 DOM 固定，不得用 CSS order 翻转（否则视觉次序与 Tab 次序不一致）
+        assertFalse(java.util.regex.Pattern.compile("(?m)^\\s*order\\s*:").matcher(tpl).find(),
+                "按钮顺序不得靠 CSS order 翻转");
+        assertFalse(tpl.contains("row-actions"), "行操作按钮必须并入统一 .om-actions 容器");
+        assertTrue(tpl.contains("class=\"om-actions om-actions-end\"")
+                        && tpl.contains("class=\"om-actions om-actions-row\""),
+                "缺少筛选区 / 行操作列的统一按钮容器");
+
+        // ① 引导卡：主操作「新增出库」在前，次要「新建总仓出库单」在后
+        assertTrue(tpl.indexOf("<i class=\"fas fa-plus me-1\"></i>新增出库")
+                        < tpl.indexOf("<i class=\"fas fa-warehouse me-1\"></i>新建总仓出库单"),
+                "引导卡应主操作优先");
+
+        // ② 筛选区：筛选 → 重置
+        int filter = tpl.indexOf("class=\"om-actions om-actions-end\"");
+        assertTrue(filter > 0);
+        assertTrue(tpl.indexOf("<i class=\"fas fa-filter me-1\"></i>筛选", filter)
+                        < tpl.indexOf(">重置</a>", filter),
+                "筛选区应「筛选」在前、「重置」收尾");
+
+        // ③ 行操作列：详情 → 完成结算 → 取消 → 只读占位
+        int row = tpl.indexOf("class=\"om-actions om-actions-row\"");
+        assertTrue(row > 0);
+        assertTrue(tpl.indexOf("class=\"row-act is-primary\"", row) < tpl.indexOf("data-settle-btn", row),
+                "行操作列应「详情」在「完成结算」之前");
+        assertTrue(tpl.indexOf("data-settle-btn", row) < tpl.indexOf("fas fa-times me-1", row),
+                "行操作列应正向主操作「完成结算」在破坏性「取消」之前");
+        assertTrue(tpl.indexOf("fas fa-times me-1", row) < tpl.indexOf("class=\"row-readonly\"", row),
+                "只读占位应排在所有操作按钮之后");
+
+        // ④ 结算弹窗：主操作 → 取消收尾
+        assertTrue(tpl.indexOf(">确认完成结算</button>") < tpl.indexOf("id=\"settleCancel\""),
+                "结算弹窗应主操作优先、取消收尾");
+
+        // 真实 Thymeleaf 渲染：让详情 / 完成结算 / 取消同时出现，验证条件渲染后顺序仍成立
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("pageTitle", "出库管理");
+        vars.put("factoryAdmin", true);
+        vars.put("viewAllStores", true);
+        vars.put("pendingSettlementTotal", "¥0.00");
+        vars.put("settledTotal", "¥0.00");
+        vars.put("source", "");
+        vars.put("outboundType", "");
+        vars.put("status", "");
+        vars.put("keyword", "");
+        vars.put("stats", List.of());
+        vars.put("storeSettlements", List.of());
+        vars.put("rows", List.of(unifiedRow("TRANSFER", "TR202612270001", "待门店确认", "—", true, true, true)));
+        String html = render("outbounds", vars);
+        assertTrue(html.contains("</html>"));
+        int hr = html.indexOf("class=\"om-actions om-actions-row\"");
+        assertTrue(hr > 0, "渲染结果缺少统一行操作容器");
+        assertTrue(html.indexOf("class=\"row-act is-primary\"", hr) < html.indexOf("data-settle-btn", hr));
+        assertTrue(html.indexOf("data-settle-btn", hr) < html.indexOf("fas fa-times me-1", hr));
+        assertTrue(html.indexOf("<i class=\"fas fa-plus me-1\"></i>新增出库")
+                        < html.indexOf("<i class=\"fas fa-warehouse me-1\"></i>新建总仓出库单"));
+        assertTrue(html.indexOf(">确认完成结算</button>") < html.indexOf("id=\"settleCancel\""));
+    }
+
     @Test
     void unifiedPage_renderWithRealEngine() throws Exception {
         Map<String, Object> vars = new HashMap<>();

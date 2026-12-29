@@ -10,6 +10,12 @@
     .om-guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
     .om-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .om-btn { flex: 0 0 auto; white-space: nowrap; min-height: 32px; }
+    /* 按钮顺序规范 v1（LC-OUT-BTN-ORDER-1229）：正向主操作 → 中性/查看 → 破坏性 → 只读占位。
+       所有按钮组共用 .om-actions 容器与 gap，顺序由 DOM 固定，不靠 CSS order 翻转视觉与 Tab 次序。 */
+    .om-actions-end { justify-content: flex-end; }
+    .om-actions-row { gap: 8px; }
+    .om-actions-row .row-act { margin-right: 0; min-height: 32px; }
+    .om-actions-row form { margin: 0; }
     .om-src { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
       font-weight: 600; white-space: nowrap; }
     .om-src-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--text-3); }
@@ -51,12 +57,13 @@
           <h6 class="mb-1"><i class="fas fa-warehouse me-2 om-tone-accent"></i>出库管理</h6>
           <p class="text-muted small mb-0">每个门店都是独立仓库，总仓以商家为单位。统一新增出库页：先选出库方式，再选出库门店，之后才能选接收方门店库 → 出库即扣减库存 → 目标门店确认收货后自动入库 → 线下收款后完成结算。</p>
         </div>
+        <!-- 按钮顺序规范 v1：正向主操作优先 → 中性/次要居中 → 破坏性垫后 → 只读占位收尾 -->
         <div class="om-actions">
-          <a th:if="${factoryAdmin}" th:href="@{/merchant/inventory/outbounds/create(mode='TRANSFER_OUT')}" class="btn btn-outline-secondary btn-sm om-btn">
-            <i class="fas fa-warehouse me-1"></i>新建总仓出库单
-          </a>
           <a th:href="@{/merchant/inventory/outbounds/create}" class="btn btn-primary btn-sm om-btn">
             <i class="fas fa-plus me-1"></i>新增出库
+          </a>
+          <a th:if="${factoryAdmin}" th:href="@{/merchant/inventory/outbounds/create(mode='TRANSFER_OUT')}" class="btn btn-outline-secondary btn-sm om-btn">
+            <i class="fas fa-warehouse me-1"></i>新建总仓出库单
           </a>
         </div>
       </div>
@@ -135,8 +142,10 @@
             </div>
           </div>
           <div class="col-md-3 text-end">
-            <button type="submit" class="btn btn-primary btn-sm om-btn me-2"><i class="fas fa-filter me-1"></i>筛选</button>
-            <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm om-btn">重置</a>
+            <div class="om-actions om-actions-end">
+              <button type="submit" class="btn btn-primary btn-sm om-btn"><i class="fas fa-filter me-1"></i>筛选</button>
+              <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm om-btn">重置</a>
+            </div>
           </div>
         </form>
       </div>
@@ -197,17 +206,11 @@
                 </td>
                 <td class="small text-muted" th:text="${r['createdAt']}">-</td>
                 <td>
-                  <span class="row-actions" th:if="${r['detailUrl']}">
-                    <a th:href="${r['detailUrl']}" class="row-act is-primary" title="查看详情">
+                  <!-- 顺序规范 v1：查看详情(主) → 完成结算(正向推进) → 取消(破坏性) → 只读(占位收尾) -->
+                  <div class="om-actions om-actions-row">
+                    <a th:if="${r['detailUrl'] != ''}" th:href="${r['detailUrl']}" class="row-act is-primary" title="查看详情">
                       <i class="fas fa-eye"></i><span>详情</span>
                     </a>
-                  </span>
-                  <span class="om-actions">
-                    <form th:if="${r['canCancel']}"
-                          th:action="@{'/merchant/inventory/transfers/cancel/' + ${r['id']}}" method="post"
-                          onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
-                      <button class="btn btn-sm btn-outline-danger om-btn"><i class="fas fa-times me-1"></i>取消</button>
-                    </form>
                     <button type="button" class="btn btn-sm btn-success om-btn"
                             th:if="${r['canSettle']}"
                             data-settle-btn
@@ -217,9 +220,14 @@
                             th:data-store="${r['toStoreName']}">
                       <i class="fas fa-check-double me-1"></i>完成结算
                     </button>
+                    <form th:if="${r['canCancel']}"
+                          th:action="@{'/merchant/inventory/transfers/cancel/' + ${r['id']}}" method="post"
+                          onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
+                      <button class="btn btn-sm btn-outline-danger om-btn"><i class="fas fa-times me-1"></i>取消</button>
+                    </form>
                     <span class="row-readonly" th:unless="${r['detailUrl'] != '' or r['canCancel'] == true or r['canSettle'] == true}"
                           title="门店出库单为只读列表，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
-                  </span>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -253,9 +261,10 @@
         <input id="settleRemark" type="text" name="remark" class="form-control form-control-sm" placeholder="如：12月货款已到账">
       </div>
       <div class="small text-muted mb-3">仅登记结算流水与核销本单，不自动扣款或改动钱包、积分；结清后不可重复结算。</div>
+      <!-- 顺序规范 v1：主操作优先，次要「取消」收尾 -->
       <div class="d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="settleCancel">取消</button>
         <button type="submit" class="btn btn-sm btn-success">确认完成结算</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="settleCancel">取消</button>
       </div>
     </form>
   </div>
