@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f4f7f7">
+<title>加工台 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:#ebedf0;padding:30px 22px 60px}
+.badge{font-size:10.5px;padding:2px 8px;border-radius:9px;font-weight:600}
+.badge.p{background:#34b39b;color:#fff}
+.badge.k{background:#0e7a6b;color:#fff}
+.screen{width:375px;height:812px;background:#f4f7f7;border-radius:22px;overflow:hidden;position:relative;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);border:8px solid #0f1728}
+
+.topbar{position:absolute;top:0;left:0;right:0;height:52px;background:#f4f7f7;
+  border-bottom:1px solid #ebedf0;display:flex;align-items:center;padding:0 12px;z-index:20}
+.topbar h1{font-size:17px;font-weight:600;flex:1;color:#0f1728}
+.topbar .tt{font-size:20px;color:#6a717d;cursor:pointer}
+
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#f4f7f7;
+  position:absolute;top:52px;left:0;right:0;z-index:15;border-bottom:1px solid #ebedf0}
+.chips::-webkit-scrollbar{height:0}
+.chip{flex-shrink:0;padding:5px 11px;border-radius:16px;font-size:12px;background:#fff;
+  border:1px solid #ebedf0;color:#475467;cursor:pointer}
+.chip.on{background:#34b39b;color:#fff;border-color:#3b86f6;font-weight:500}
+.chip .c{opacity:.8;font-size:10.5px;margin-left:2px}
+
+.scroll{position:absolute;top:96px;left:0;right:0;bottom:56px;overflow-y:auto;padding:10px 10px 6px}
+.scroll.full{top:52px}
+.scroll::-webkit-scrollbar{width:0}
+
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:56px;background:#f4f7f7;
+  border-top:1px solid #ebedf0;display:flex}
+.tabbar .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:10.5px;color:#6a717d;cursor:pointer}
+.tabbar .t .ic{font-size:20px;line-height:1}
+.tabbar .t.on{color:#34b39b;font-weight:600}
+
+/* 门店加工台定位条 */
+.bench{background:linear-gradient(140deg,#0e7a6b,#115e59);border-radius:12px;padding:11px 12px;
+  margin-bottom:10px;color:#fff}
+.bench .t1{font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px;margin-bottom:7px}
+.bench .rule{font-size:10.5px;line-height:1.7;background:rgba(255,255,255,.14);border-radius:8px;
+  padding:8px 9px}
+.bench .rule b{color:#fde68a}
+.bench .cnt{display:flex;gap:8px;margin-top:9px}
+.bench .cnt .c{flex:1;text-align:center;background:rgba(255,255,255,.13);border-radius:8px;padding:6px 3px}
+.bench .cnt .c .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.bench .cnt .c .l{font-size:9.5px;opacity:.88}
+.pcode{margin-top:5px;display:inline-flex;align-items:center;gap:6px;background:#e9f6f2;
+  border:1px solid #cfe9e2;border-radius:8px;padding:3px 8px}
+.pcode b{font-size:13px;color:#0e7a6b;letter-spacing:1.2px;font-variant-numeric:tabular-nums}
+.pcode span{font-size:10.5px;color:#7d8b87}
+
+/* 加工任务卡 */
+.pc{background:#fff;border-radius:10px;padding:10px 11px;margin-bottom:8px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.pc .ph{display:flex;align-items:flex-start;gap:7px;margin-bottom:7px}
+.pc .who{flex:1;min-width:0}
+.pc .who .nm{font-size:14px;font-weight:600;color:#0f1728;display:flex;align-items:center;gap:5px}
+.pc .who .sub{font-size:12px;color:#6a717d;margin-top:1px}
+
+.src{background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:7px 9px;
+  font-size:12px;color:#075985;line-height:1.65;margin-bottom:7px}
+.src .lv{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:8px;margin-right:5px;
+  font-weight:700;vertical-align:1px}
+.lv-item{background:#34b39b;color:#fff}
+.lv-cat{background:#0e7490;color:#fff}
+.lv-def{background:#c77700;color:#fff}
+
+.pc .rx{font-size:12px;color:#475467;background:#f4f7f7;border-radius:8px;padding:7px 9px;
+  margin-bottom:7px;line-height:1.6}
+.pc .rx .t{font-size:10.5px;color:#6a717d;margin-bottom:3px}
+.pc .rx .eyes{display:flex;gap:7px}
+.pc .rx .eye{flex:1}
+.pc .rx .eye .el{font-size:9.5px;color:#6a717d}
+.pc .rx .eye .ev{font-size:12px;font-weight:600;color:#0f1728;font-variant-numeric:tabular-nums}
+.pc .rx .eye .ev.miss{color:#d92d20;font-weight:500}
+.pc .rx .pd{font-size:10.5px;color:#6a717d;margin-top:4px}
+
+/* 工序进度：门店内部四道工序 */
+.steps{display:flex;align-items:center;margin:7px 0 8px}
+.steps .s{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+.steps .s .d{width:19px;height:19px;border-radius:50%;background:#ebedf0;color:#475467;
+  display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;z-index:2}
+.steps .s .t{font-size:9.5px;color:#6a717d;text-align:center;line-height:1.3}
+.steps .s.done .d{background:#0e7a6b;color:#fff}
+.steps .s.done .t{color:#115e59;font-weight:600}
+.steps .s.now .d{background:#34b39b;color:#fff;box-shadow:0 0 0 3px #bfdbfe}
+.steps .s.now .t{color:#0a5f54;font-weight:700}
+.steps .s.err .d{background:#d92d20;color:#fff}
+.steps .s.err .t{color:#d62c1f;font-weight:600}
+.steps .s::before{content:'';position:absolute;top:9px;left:-50%;width:100%;height:2px;
+  background:#ebedf0;z-index:1}
+.steps .s:first-child::before{display:none}
+.steps .s.done::before{background:#0e7a6b}
+
+/* 加工人分配 */
+.assign{display:flex;align-items:center;gap:8px;background:#f4f7f7;border:1px solid #ebedf0;
+  border-radius:8px;padding:8px 9px;margin-bottom:7px}
+.assign .who2{font-size:14px}
+.assign .tx{flex:1}
+.assign .tx .t{font-size:13px;font-weight:600;color:#0f1728}
+.assign .tx .d{font-size:10.5px;color:#6a717d;margin-top:1px}
+.assign .chg{font-size:12px;color:#34b39b;cursor:pointer;padding:5px 8px;
+  border:1px solid #bfdbfe;border-radius:8px;background:#fff}
+
+.pc .acts{display:flex;gap:6px}
+.pc .acts .b{flex:1;height:31px;border:0;border-radius:8px;font-size:12px;cursor:pointer;
+  font-family:inherit;background:#f4f4f5;color:#475467;font-weight:500}
+.pc .acts .b.pri{background:#0e7a6b;color:#fff}
+.pc .acts .b.grn{background:#0e7a6b;color:#fff}
+.pc .acts .b.dan{background:#fff1f0;color:#d62c1f}
+.pc .acts .b.blu{background:#34b39b;color:#fff}
+
+.tag{font-size:9.5px;padding:1px 6px;border-radius:8px;font-weight:600;white-space:nowrap}
+.tg-ship{background:#eaf2fd;color:#0a5f54}
+.tg-store{background:#e9f5f2;color:#0a5f54}
+.tg-self{background:#fff6e6;color:#a56200}
+.tg-err{background:#fff1f0;color:#d62c1f}
+.tg-wait{background:#f4f7f7;color:#475467}
+.tg-urgent{background:#fde68a;color:#a56200}
+
+.skip{background:#fff;border-radius:10px;padding:10px 11px;margin-bottom:8px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.skip .why{background:#f4f7f7;border:1px solid #ebedf0;border-radius:8px;padding:7px 9px;
+  font-size:12px;color:#475467;line-height:1.65;margin-top:7px}
+.skip .why b{color:#0f1728}
+
+/* 外包（可选项，默认关闭） */
+.out{background:#fff;border:1.5px dashed #98a2b3;border-radius:10px;padding:11px;margin-bottom:8px}
+.out .oh{font-size:12px;font-weight:700;color:#475467;margin-bottom:8px;
+  display:flex;align-items:center;gap:6px}
+.swrow{display:flex;align-items:center;gap:9px;padding:9px 10px;background:#f4f7f7;
+  border-radius:8px;margin-bottom:8px}
+.swrow .l{flex:1}
+.swrow .l .t{font-size:13px;color:#0f1728;font-weight:600}
+.swrow .l .d{font-size:10.5px;color:#6a717d;margin-top:2px;line-height:1.5}
+.tg2{width:44px;height:25px;border-radius:12px;background:#ebedf0;position:relative;
+  cursor:pointer;transition:background .2s;flex-shrink:0}
+.tg2.on{background:#c77700}
+.tg2 i{position:absolute;top:2.5px;left:2.5px;width:20px;height:20px;border-radius:50%;background:#fff;
+  transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg2.on i{transform:translateX(19px)}
+
+.mini-toast{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(0,0,0,.84);
+  color:#fff;font-size:13px;padding:9px 16px;border-radius:8px;z-index:40;display:none;
+  max-width:84%;text-align:center;line-height:1.5}
+
+  font-size:13px;line-height:1.85;color:#ebedf0}
+
+/* ===== 以下为「演示稿 → 真实 App」的适配层 =====
+   只改尺寸与滚动容器；设计稿的视觉规则（配色/间距/字号/圆角/阴影）全部保留原样 */
+html,body{height:100%;margin:0}
+body{background:var(--bg, #f4f7f7);padding:0;overflow:hidden}
+.app{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.screen{width:100%!important;height:100%!important;border-radius:0!important;
+  border:0!important;box-shadow:none!important;display:flex;flex-direction:column}
+.topbar{flex:none}
+.scroll{flex:1;height:auto!important;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.tabbar{flex:none}
+.mini-toast{max-width:80%;white-space:pre-line}
+/* 长标识不换行会撑破卡片（真实视口比设计稿 375px 略宽） */
+.card,.ocard,.sec,.info,.r,.note{overflow-wrap:anywhere;word-break:break-word}
+code{white-space:normal;word-break:break-all}
+
+/* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+        .pfs{width:100%;margin-bottom:8px;height:38px;border:1px solid #ebedf0;border-radius:10px;background:#fff;font-size:14px;color:#14161a;padding:0 10px;box-sizing:border-box}
+    </style>
+<link rel="stylesheet" href="app.css?v=20261212pull">
+
+<link rel="stylesheet" href="native.css?v=20261201spec13">
+
+<style id="v50-processing">
+html body .topbar {
+  background:linear-gradient(180deg,#e9f5f2 0%,#f1faf7 70%,#f5f9ff 100%) !important;
+  border-bottom:1px solid #b7ddd6 !important;
+  justify-content:center !important;
+}
+html body .topbar h1 {
+  font-size:14px !important; font-weight:750 !important; color:#0f1728 !important;
+  flex:0 1 auto !important; text-align:center; letter-spacing:.2px;
+}
+html body .chips { padding:9px 12px !important; }
+</style>
+<style id="v51-proc">
+html body .steps .s .d {
+  display:flex !important; align-items:center !important; justify-content:center !important;
+  font-size:10.5px !important; font-weight:700 !important; line-height:1 !important;
+  background:#eef1f7 !important; color:#8b93a5 !important;
+}
+html body .steps .s.done .d { background:#0e7a6b !important; color:#fff !important; }
+html body .steps .s.now .d { background:#0e7a6b !important; color:#fff !important;
+  box-shadow:0 0 0 3px #d8e9e4 !important; }
+html body .steps .s.now .d::after {
+  content:''; width:6px; height:6px; border-radius:50%; background:#fff;
+}
+html body .steps .s.done::before { background:#0e7a6b !important; }
+html body .steps .s::before { background:#e6eaf2 !important; }
+html body .steps .s.now .t { color:#233a8f !important; }
+html body .steps .s.done .t { color:#0e7a6b !important; }
+</style>
+<style id="v52-topsync">
+/* 对齐 app-split v17 的页头规范：17.5px 左对齐 + 同款渐变/投影 */
+html body .topbar {
+  background:linear-gradient(180deg,#e9f5f2 0%,#f0f9f6 62%,#f3faf8 100%) !important;
+  box-shadow:0 6px 14px -12px rgba(23,32,60,.5) !important;
+  justify-content:flex-start !important;
+}
+html body .topbar h1 {
+  font-size:17px !important; font-weight:750 !important; letter-spacing:-.2px !important;
+  color:#0f1728 !important; text-align:left !important; flex:1 1 auto !important;
+}
+</style>
+<style id="v56-proc">
+html body .cnt .c .l { color:#a8b8d8 !important; }
+html body .cnt .c .v { color:#fff !important; font-weight:750 !important; }
+</style>
+<link rel="stylesheet" href="skin-ybg.css?v=20261201spec14">
+</head>
+<body data-nav="待办">
+<div class="app">
+<div class="view v1" data-view="v1" style="display:flex"><div class="screen" id="sc1">
+    <div class="topbar">
+      <h1>加工台</h1>
+    </div>
+
+    <div class="chips">
+      <span class="chip on">待送厂 <span class="c">—</span></span>
+      <span class="chip">已送厂 <span class="c">—</span></span>
+      <span class="chip">工厂接单 <span class="c">—</span></span>
+      <span class="chip">加工中 <span class="c">—</span></span>
+      <span class="chip">待取镜 <span class="c">—</span></span>
+    </div>
+
+    <div class="scroll">
+      <div class="bench">
+        <div class="t1">🏪 加工厂作业台</div>
+        <div class="rule">
+          加工单从<b>门店开单那边过来</b>，按商品设置里的「需要加工」勾选入队<br>
+          （<b>选中=需要，取消=不需要</b>）。<br>
+          这里是<b>加工厂作业台</b>，工厂接单、报工、交付；门店只看得到进度。<br>
+          <span style="opacity:.8">接单、加工、完工在加工厂端操作，这里只看进度。</span>
+        </div>
+        <div class="cnt">
+          <div class="c"><div class="v">4</div><div class="l">加工中</div></div>
+          <div class="c"><div class="v">3</div><div class="l">在岗师傅</div></div>
+          <div class="c"><div class="v">0</div><div class="l">外发在厂</div></div>
+        </div>
+      </div>
+
+      <!--
+        这里原来写死了三张示例卡：「陈静 · 顾客在等 · 已等 3 小时」
+        「李芳 · 处方待确认 · 已等 2 天」以及一条"外包不加价"提示。
+        JS 会用真实加工队列替换它们，但接口慢或失败的那一刻，
+        店员看到的是**捏造的顾客和捏造的等待时长** ——
+        会让他误判优先级、把真实急单排到假单后面。
+        现在只留加载位，数据一律来自 /merchant/api/app/processing。
+      -->
+      <div class="sk" data-sk><div class="sk-card"><div class="sk-row"><div class="sk-dot"></div><div class="sk-grow"><div class="sk-line w50"></div><div class="sk-line sm w30"></div></div></div><div class="sk-line w80"></div></div><div class="sk-card"><div class="sk-row"><div class="sk-dot"></div><div class="sk-grow"><div class="sk-line w50"></div><div class="sk-line sm w30"></div></div></div><div class="sk-line w80"></div></div><div class="sk-card"><div class="sk-row"><div class="sk-dot"></div><div class="sk-grow"><div class="sk-line w50"></div><div class="sk-line sm w30"></div></div></div><div class="sk-line w80"></div></div></div>
+
+    </div>
+
+    <div class="tabbar">
+      <div class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</div>
+      <div class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</div>
+      <div class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</div>
+      <!-- ★ 这里原本是第5 项「加工台」，只有 on 没有 onclick（点了没反应）。
+           但全 App 只有 5 个导航位，且「待办」里已经能进加工台，
+           保留它会让底栏变成 6 项、和其他页不一致，且那个死按钮会误导店员。
+           改为标准的「记录」，本页从待办进入，不再占底栏位。 -->
+      <div class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</div>
+      <div class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</div>
+    </div>
+    <div class="mini-toast" id="mt1"></div>
+  </div></div></div>
+
+</div>
+
+<script src="app.js?v=20261201spec13"></script>
+<script>
+
+function toast(el, msg){
+  var sc = el.closest('.screen') || document.querySelector('.screen');
+  var t = sc.querySelector('.mini-toast');
+  if (!t) { t=document.createElement('div'); t.className='mini-toast'; sc.appendChild(t); }
+  if (t._tm) { clearTimeout(t._tm); t._tm=null; }
+  t.textContent=''; t.style.display='block';
+  void t.offsetWidth;
+  t.textContent = msg;
+  t._tm = setTimeout(function(){ t.textContent=''; t.style.display='none'; }, 1700);
+}
+
+function tgFlip(el){
+  var on = el.classList.toggle('on');
+  var t = document.getElementById('swT3');
+  var d = document.getElementById('swD3');
+  var of = document.getElementById('outF');
+  var ow = document.getElementById('ownF');
+  if (on) {
+    t.textContent = '🚚 是 · 转给外协厂';
+    d.textContent = '本厂做不了 · 需填外协厂与原因';
+    of.style.display = '';
+    ow.style.display = 'none';
+    toast(el, '切换为外包 · 需补齐外包信息');
+  } else {
+    t.textContent = '🏭 否 · 本厂加工';
+    d.textContent = '默认。本厂师傅磨边装配';
+    of.style.display = 'none';
+    ow.style.display = '';
+    toast(el, '切回本厂加工');
+  }
+}
+
+function okOut(){
+  var who = document.getElementById('who3');
+  var cost = document.getElementById('cost3');
+  var why = document.getElementById('why3');
+  var ok = document.getElementById('ok3');
+  var miss = [];
+  if (!who.value.trim()) miss.push('外包方');
+  if (!cost.value.trim()) miss.push('单价');
+  if (isNaN(parseFloat(cost.value))) miss.push('单价得是数字');
+  if (!why.value) miss.push('原因');
+  /* 外包方不能填演示数据里那条唯一记录 */
+  if (who.value.indexOf('Demo眼镜工厂') > -1) {
+    toast(ok, '⛔「Demo眼镜工厂」是系统演示数据，不是真实外包方，换个真名');
+    return;
+  }
+  if (miss.length) {
+    /* 不禁用按钮，点了明确说差什么（禁用点了没反应= 静默失败） */
+    toast(ok, '还差：' + miss.join(' / '));
+    return;
+  }
+  toast(ok, '已标记为外包，记得登记寄出并跟踪');
+}
+
+window.__READY = true;
+
+</script>
+<script>
+/* ======================================================================
+ * 加工台 · 数据层（新增）
+ * 设计稿的 DOM / class / onclick 一行未改（含 .pc 卡片、.steps 四步进度条、
+ * .assign 分配块、.src 商品开关来源标注、.bench 门店说明、okOut 外包校验）。
+ * 只做：填真实加工队列、处方缺失如实标"轴位?"、分配/开工/外包走真实接口。
+ *
+ * 加工判据（不变）：商品列表里的「需要加工」勾选框。加工本身外发到加工厂，
+ * 2026-12-01 用户口径：加工台是独立的、给加工厂用的，可绑定商家进来；数据从门店开单打通。
+ * ====================================================================== */
+(function () {
+  'use strict';
+  /* 2026-10-21：加工卡的「开工 / 完成 / 分配 / 详情」是渲染出来的内联 onclick，
+     函数在本 IIFE 内 → 挂 window，否则点了完全没反应 */
+  window.advance = advance;
+  window.assignDlg = assignDlg;
+  window.openDetail = openDetail;
+  var F = AppFmt;
+  if (!AppToken.get()) { AppGo('login.html'); return; }
+
+  var sc = document.getElementById('sc1');
+  var box = sc.querySelector('.scroll');
+  var CUR = null;                 // 当前选中订单
+  /* 2026-10-22：补录处方要按 id 回查这一单（预填已有度数、显示顾客名），
+     加工台列表是本地按 filter 过滤的，把服务端返回的全量留一份。 */
+  var ROWS = [];
+  var qid = new URLSearchParams(location.search).get('id');
+  var filter = 'PENDING';
+
+  /* 加工状态枚举 → 库里真实取值（MerchantProcessingController.PROCESSING_STATUS_PROGRESS） */
+  /* 2026-12-01 按真实流程重排（用户口径：门店备料 → 送厂 → 工厂接单 → 加工 → 完工 → 取镜）
+     SENT / ACCEPTED 是新增的两段在途，原来只能全塞在 PENDING 里。 */
+  var PF = [];   /* 本店绑定的加工厂（默认厂在前），派单时可选 */
+var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
+  var STEP_CN = {
+    'PENDING': '待送厂', 'SENT': '已送厂', 'ACCEPTED': '工厂接单',
+    'PROCESSING': '加工中', 'QC': '质检', 'READY': '待取镜',
+    'PRESCRIPTION_PENDING': '验光单待确认'
+  };
+  /* 库里脏值：processing_status 混进了中文「已发货」2 条 */
+  function stepOf(o) {
+    var s = o.processingStatus;
+    if (!s) return 'PENDING';
+    return STEPS.indexOf(s) >= 0 ? s : 'OTHER';
+  }
+
+  /* 处方摘要：任一球镜为空就说"处方未录入"，轴位缺失单独标"轴位?" */
+  function rxParts(o) {
+    if (o.leftSph === null && o.rightSph === null) return null;
+    var od = o.rightSph === null ? '<span class="miss">未录入</span>'
+          : F.esc(F.rxEye(o.rightSph, o.rightCyl, o.rightAxis));
+    var os = o.leftSph === null ? '<span class="miss">未录入</span>'
+          : F.esc(F.rxEye(o.leftSph, o.leftCyl, o.leftAxis));
+    var pd = (o.leftPd !== null && o.leftPd !== undefined) ? o.leftPd : o.rightPd;
+    return { od: od, os: os, pd: pd === null || pd === undefined ? '—' : pd };
+  }
+
+  /* 四步进度条：按库里真实 processing_status 定位，不自己编 */
+  function stepsHtml(cur) {
+    var idx = STEPS.indexOf(cur);
+    if (idx < 0) idx = 0;
+    var html = '';
+    for (var i = 0; i < STEPS.length; i++) {
+      var cls = i < idx ? 'done' : (i === idx ? 'now' : '');
+      html += '<div class="s ' + cls + '"><div class="d">' + (i < idx ? '✓' : '') + '</div>' +
+        '<div class="t">' + (STEP_CN[STEPS[i]] || STEPS[i]) + '</div></div>';
+    }
+    return html;
+  }
+
+  /* 2026-12-01：按钮跟着真实流程走，一格一个动作，不再用「有没有加工人」推断到哪一步 */
+  function actBtn(o) {
+    var st = stepOf(o);
+    if (st === 'PENDING') {
+      /* 2026-12-01：一店可挂多家厂。绑了多家就给下拉选送哪家（默认厂预选）；
+         只绑一家就直接送，按钮上带厂名，免得店员不知道送去了哪。 */
+      if (PF.length > 1) {
+        var op = '';
+        for (var pi = 0; pi < PF.length; pi++) {
+          var pf = PF[pi];
+          op += '<option value="' + pf.id + '"' + (pf.isDefault ? ' selected' : '') + '>' +
+                F.esc(pf.name) + '</option>';
+        }
+        return '<select class="pfs" id="pf' + o.id + '">' + op + '</select>' +
+               '<button class="b pri" onclick="ship(' + o.id + ')">派单送厂</button>';
+      }
+      return '<button class="b pri" onclick="ship(' + o.id + ')">派单送厂' +
+             (PF.length === 1 ? ' · ' + F.esc(PF[0].name) : '') + '</button>';
+    }
+    if (st === 'SENT')     return '<button class="b" disabled>已送厂，等工厂接单</button>';
+    if (st === 'ACCEPTED') return '<button class="b" disabled>工厂已接单，等开工</button>';
+    if (st === 'PROCESSING') return '<button class="b" disabled>加工厂在磨</button>';
+    if (st === 'READY')    return '<button class="b pri" onclick="pickup(' + o.id + ')">已取回 · 交付客人</button>';
+    return '<button class="b" onclick="assignDlg(' + o.id + ')">分配师傅</button>';
+  }
+
+  function card(o) {
+    var el = document.createElement('div');
+    el.className = 'pc';
+    var st = stepOf(o);
+    var tag = st === 'OTHER'
+      ? '<span class="tag tg-err">状态异常</span>'
+      : (o.processingStatus === 'PROCESSING' ? '<span class="tag tg-store">到店</span>' : '');
+    var urgent = o.urgent ? ' <span class="tag tg-urgent">顾客在等</span>' : '';
+    var rx = rxParts(o);
+    var mine = o.processorName;
+
+    // 注意：need_processing 勾选框在**商品表**（lc_merchant_product）上，订单表没有这两列。
+    // 所以这里如实说明判定依据，不假装订单上带着这个标记。
+    var src = '';
+    if (o.frameName) {
+      src += '<span class="lv lv-item">商品</span><b>' + F.esc(o.frameName) + '</b>';
+    }
+    if (o.lensName) {
+      src += (src ? ' &nbsp;·&nbsp; ' : '') +
+             '<span class="lv lv-cat">镜片</span>' + F.esc(o.lensName);
+    }
+    if (src) {
+      src += '<span class="srchint">进加工队列的依据：该商品在商品表勾了「需要加工」</span>';
+    }
+
+    el.innerHTML =
+      '<div class="ph"><div class="who"><div class="nm">' + F.esc(F.dash(o.consumerName)) +
+        tag + urgent + '</div>' +
+        '<div class="sub">' + F.ago(o.createdAt) + '下单 · ' +
+          F.esc(F.dash(o.deliveryMode)) + ' · ' + F.esc(F.money0(o.actualPayAmount)) +
+          (o.orderNo ? ' · ' + F.esc(o.orderNo) : '') + '</div>' +
+        (o.pickupCode ? '<div class="pcode">取件码 <b>' + F.esc(o.pickupCode) +
+          '</b><span>门店取镜时报这个码</span></div>' : '') +
+        '</div></div>' +
+      (src ? '<div class="src">' + src + '</div>' : '') +
+      '<div class="assign"><div class="who2">' + (mine ? '👓' : '⏳') + '</div>' +
+        '<div class="tx"><div class="t"' + (mine ? '' : ' style="color:#a56200"') + '>' +
+          (mine ? F.esc(mine) + (o.outsourced ? '（外协）' : '')
+                : '未分配师傅') + '</div>' +
+          '<div class="d">' +
+            (mine
+              ? (o.processingStartAt ? '开工 ' + F.ago(o.processingStartAt) : '已分配') +
+                (o.processWage ? ' · 工费 ' + F.esc(F.money(o.processWage)) + '/副' : '')
+              : '已排队 ' + F.ago(o.createdAt)) +
+          '</div></div>' +
+        '<div class="chg" onclick="assignDlg(' + o.id + ')">' + (mine ? '换人' : '分配') + '</div></div>' +
+      '<div class="steps">' + stepsHtml(st) + '</div>' +
+      '<div class="acts">' +
+        '<button class="b" data-oid="' + o.id + '" onclick="toggleRx(this,' + o.id + ')">查看详情</button>' +
+        actBtn(o) +
+      '</div>';
+    return el;
+  }
+
+  /* 顶部 chips 数字同步真实分布 */
+  function paintChips(dist) {
+    var chips = sc.querySelectorAll('.chips .chip');
+    /* ★ 2026-10-22 修：map 顺序原来与 HTML 标记顺序相反（首项是处方待确认），
+       导致「高亮」和「点到的筛选值」都错位。这里按标记顺序一一对应：
+       待开工 / 加工中 / 质检 / 待交付 / 处方待确认 */
+    var map = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
+    var names = ['待送厂', '已送厂', '工厂接单', '加工中', '待取镜'];
+    for (var i = 0; i < chips.length && i < 5; i++) {
+      var v = dist[map[i]];
+      chips[i].innerHTML = names[i] + ' <span class="c">' +
+        (v === null || v === undefined ? '—' : v) + '</span>';
+      chips[i].classList.toggle('on', filter === map[i]);
+      chips[i].style.cursor = 'pointer';
+      chips[i].setAttribute('data-f', map[i]);
+      chips[i].onclick = function () { filter = this.getAttribute('data-f'); load(); };
+    }
+  }
+
+  function paintBench(counts, staffCnt, outsourced) {
+    var bench = sc.querySelector('.bench');
+    if (!bench) return;
+    var vs = bench.querySelectorAll('.cnt .v');
+    if (vs[0]) vs[0].textContent = counts.PROCESSING === null || counts.PROCESSING === undefined ? '—' : counts.PROCESSING;
+    if (vs[1]) vs[1].textContent = staffCnt === null || staffCnt === undefined ? '—' : staffCnt;
+    if (vs[2]) vs[2].textContent = (outsourced === null || outsourced === undefined) ? '—' : outsourced;
+  }
+
+  function load() {
+    Promise.all([
+      /* ★ 2026-10-22 修：后端 /processing 只认 processingStatus，传 status 会被忽略 →
+         以前无论点哪个筛选条，列表都是全量 61 条。这里一次取全量（60），
+         用 counts 画筛选条、本地按 filter 过滤列表，切换筛选不再打服务端。 */
+      AppApi.processing({ size: 60 }),
+      AppApi.staff(),
+      AppApi.procFactories().catch(function () { return { success: false, list: [] }; })
+    ]).then(function (res) {
+      var r = res[0], st = res[1];
+      PF = (res[2] && res[2].list) ? res[2].list : [];
+      if (!r.success) {
+        var bench0 = sc.querySelector('.bench');
+        var olds0 = [];
+        var n0 = box.firstChild;
+        while (n0) { var nx0 = n0.nextSibling; if (n0 !== bench0) olds0.push(n0); n0 = nx0; }
+        olds0.forEach(function (e) { box.removeChild(e); });
+        box.querySelectorAll('.pc').forEach(function (e) { e.remove(); });
+        var e0 = document.createElement('div');
+        e0.style.cssText = 'background:#fff;border:1px dashed #ebedf0;border-radius:10px;' +
+          'padding:22px 14px;text-align:center;color:#475467;font-size:12px;line-height:1.7';
+        e0.innerHTML = '<div style="font-size:20px;margin-bottom:5px">📡</div>' +
+          '<b style="color:#52525b">加载失败</b><br>' +
+          '<span style="font-size:12px;color:#98a2b3">' + F.esc(r.message || '网络异常') + ' —— 下拉重试</span>';
+        box.appendChild(e0);
+        toast(sc, r.message || '加载失败');
+        return;
+      }
+      var allRows = r.list || [];
+      ROWS = allRows;
+      var list = allRows.filter(function (o) {
+        return String(o.processingStatus || '') === filter;
+      });
+      paintChips(r.counts || {});
+      paintBench(r.counts || {}, (st && st.success && st.list) ? st.list.length : null, r.outsourcedCount);
+
+      // 清掉设计稿假卡片，只留 .bench
+      var bench = sc.querySelector('.bench');
+      var olds = [];
+      var n = box.firstChild;
+      while (n) { var nx = n.nextSibling; if (n !== bench) olds.push(n); n = nx; }
+      olds.forEach(function (e) { box.removeChild(e); });
+      // 双保险：设计稿的三张 .pc 示例卡必须全部清掉
+      box.querySelectorAll('.pc').forEach(function (e) { e.remove(); });
+
+      if (!list.length) {
+        var e = document.createElement('div');
+        e.style.cssText = 'background:#fff;border:1px dashed #ebedf0;border-radius:10px;' +
+          'padding:22px 14px;text-align:center;color:#475467;font-size:12px;line-height:1.7';
+        e.innerHTML = '<div style="font-size:20px;margin-bottom:5px">📭</div>' +
+          '<b style="color:#52525b">没有' + (STEP_CN[filter] || '该状态') + '的加工单</b><br>' +
+          '<span style="font-size:12px;color:#98a2b3">门店开单后会自动进入加工队列</span>';
+        box.appendChild(e);
+        window.__READY = true;
+        return;
+      }
+      list.forEach(function (o) { box.appendChild(card(o)); });
+      window.__READY = true;
+    });
+  }
+
+  /* ---------- 分配加工人 ----------
+     ★ 2026-10-21：原来用 window.prompt，WebView 壳没有 WebChromeClient → 真机上弹不出来，
+       点「分配」完全没反应（浏览器里正常）。改成站内输入弹层。 */
+  function assignDlg(id) {
+    AppApi.staff().then(function (r) {
+      var names = (r && r.success && r.list)
+        ? r.list.map(function (x) { return x.realName || x.username; })
+        : [];
+      AppPrompt({
+        title: '分配给师傅',
+        message: names.length
+          ? '当前在岗：' + names.join(' / ')
+          : '还没有可分配的师傅 —— 先在后台加人并设为在岗',
+        placeholder: '加工师傅姓名'
+      }).then(function (v) {
+        if (!v || !v.trim()) return;
+        AppApi.assignProcessor({ orderId: id, processorName: v.trim() }).then(function (res) {
+          if (res.success) { toast(sc, '已分配给 ' + v.trim()); load(); }
+          else toast(sc, res.message || '分配失败');
+        });
+      });
+    });
+  }
+
+  /* ---------- 推进加工状态 ---------- */
+  // ★ 2026-10-21 修：原实现里两个前置校验只 toast 不 return，
+  //   拦完仍会继续往下走 doAdvance —— 用户看到「⛔ 先分配加工人再开工」的同时，
+  //   状态其实已经被推进了。改为口径统一的拦截：
+  //   拿不到该单信息 → 直接拦（不猜）；加工人为空 / 处方为空 → 拦。
+  function advance(id, to, fid) {
+    if (to !== 'PROCESSING') { doAdvance(id, to, fid); return; }
+    AppApi.processing({ status: 'PROCESSING', size: 60 }).then(function (r) {
+      var o = (r.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!o) { toast(sc, '⛔ 没查到这一单，无法开工（可能状态已变，下拉刷新）'); return; }
+      if (!o.processorName) { toast(sc, '⛔ 先分配师傅再开工'); return; }
+      // 2026-12-01：去掉"处方未录入不能开工"。
+      //   加工只管装配，处方属开单环节；库里 PRESCRIPTION_PENDING 一条都没有，
+      //   这条拦截实际把所有没录度数的单永久卡在"待开工"。
+      doAdvance(id, to, fid);
+    });
+  }
+  /* 取镜核销：顾客来拿眼镜时确认，取件码可填空（门店当面确认时不必强制扫码） */
+  function pickup(id) {
+    AppPrompt({
+      title: '已取回 · 交付客人',
+      message: '这单已从加工厂取回、包装好交到客人手上了？确认后订单结案。取件码是报给加工厂的，这里不用填。',
+      placeholder: '备注（可留空）'
+    }).then(function (v) {
+      if (v === null) return;
+      AppApi.completeOrder(id, { pickupCode: (v || '').trim() }).then(function (r) {
+        if (r.success) { toast(sc, r.message || '已确认取镜'); load(); }
+        else toast(sc, r.message || '核销失败');
+      });
+    });
+  }
+  window.pickup = pickup;
+
+  /* 派单送厂：页面上有选厂下拉就按选中的送，没有就走后端默认厂 */
+  function ship(id) {
+    var sel = document.getElementById('pf' + id);
+    advance(id, 'SENT', sel ? sel.value : null);
+  }
+  window.ship = ship;
+
+  function doAdvance(id, to, fid) {
+    var body = { orderId: id, processingStatus: to };
+    if (fid) body.procFactoryId = Number(fid);   /* 指定送哪家厂；不带=后端取默认厂 */
+    AppApi.assignProcessor(body).then(function (r) {
+      if (r.success) {
+        toast(sc, '已更新为「' + (STEP_CN[to] || to) + '」'
+          + (to === 'READY' ? '，订单已转待交付' : ''));
+        load();
+      } else toast(sc, r.message || '更新失败');
+    });
+  }
+
+  /* ---------- 验光单：核对（只读） ----------
+     ★ 2026-10-22 的历史：这里曾经是可编辑表单 + 保存，把开单的活搬到加工台做，
+       还会把「验光单待确认」自动推成「待开工」，等于兼职开单状态机。
+     ★ 2026-12-01 口径：度数由开单那边填好，加工这边只需要核对。
+     ★ 2026-12-01 二修：原来用全屏 fixed 遮罩弹窗，实测这个 WebView 里整层不绘制
+       （elementFromPoint 能命中、computed style 全对，画面却只出顶部一条），
+       点「查看详情」等于点了个寂寞。改为卡片内就地展开 .rxin 面板，不依赖 overlay。 */
+  function hasRx(o) {
+    return !!(o && (o.leftSph !== null && o.leftSph !== undefined
+                 || o.rightSph !== null && o.rightSph !== undefined));
+  }
+
+  function rxCssOnce() {
+    if (document.getElementById('_rxCss')) return;
+    var st = document.createElement('style');
+    st.id = '_rxCss';
+    st.textContent = [
+      '.rxin{margin-top:10px;background:#f3f9f7;border:1px solid #d9ece6;border-radius:12px;padding:12px 13px 11px}',
+      '.rxin-h{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;color:#0d2b27}',
+      '.rxin-x{font-size:12px;font-weight:600;color:#0e7a6b;background:#e3f2ee;border-radius:9px;padding:3px 9px}',
+      '.rxin-sub{font-size:12px;color:#8b909a;margin:3px 0 8px}',
+      '.rxin-head{display:flex;align-items:center;padding-bottom:3px}',
+      '.rxin-lab{width:74px;flex:none;font-size:12px;color:#6d7480}',
+      '.rxin-th{flex:1;text-align:center;font-size:10.5px;font-weight:600;color:#0e7a6b}',
+      '.rxin-row{display:flex;align-items:center;padding:7px 0}',
+      '.rxin-row+.rxin-row{border-top:1px solid #e6f0ed}',
+      '.rxin-v{flex:1;text-align:center;font-size:14px;font-weight:600;color:#0d2b27;font-variant-numeric:tabular-nums}',
+      '.rxin-note{font-size:10.5px;color:#8b909a;line-height:1.6;margin-top:7px}'
+    ].join('');
+    document.head.appendChild(st);
+  }
+
+  function rxInner(o, id) {
+    /* 度数按验光单写法出：球镜/散光两位小数、正数带 +，轴位取整，瞳距一位小数。
+       库里 -2.5 直接渲染会变成「-2.5」「-2」，加工师傅看着不像一张验光单。 */
+    function v(k, d, plus) {
+      var x = o ? o[k] : null;
+      if (x === null || x === undefined || String(x).trim() === '') return '—';
+      var n = Number(x);
+      if (isNaN(n)) return String(x);
+      var s = n.toFixed(d);
+      if (plus && n > 0) s = '+' + s;
+      return s;
+    }
+    function row(lab, r, l) {
+      return '<div class="rxin-row"><div class="rxin-lab">' + lab + '</div>' +
+        '<div class="rxin-v">' + F.esc(r) + '</div>' +
+        '<div class="rxin-v">' + F.esc(l) + '</div></div>';
+    }
+    var empty = !hasRx(o);
+    return '<div class="rxin-h"><span>核对验光单</span><span class="rxin-x">收起</span></div>' +
+      '<div class="rxin-sub">' +
+        F.esc(o ? (F.dash(o.consumerName) + ' · ' + F.dash(o.orderNo)) : '订单 #' + id) + '</div>' +
+      '<div class="rxin-head"><div class="rxin-lab"></div>' +
+        '<div class="rxin-th">右眼 OD</div><div class="rxin-th">左眼 OS</div></div>' +
+      row('球镜 SPH', v('rightSph', 2, true), v('leftSph', 2, true)) +
+      row('散光 CYL', v('rightCyl', 2, true), v('leftCyl', 2, true)) +
+      row('轴位 AXIS', v('rightAxis', 0, false), v('leftAxis', 0, false)) +
+      row('瞳距 PD', v('rightPd', 1, false), v('leftPd', 1, false)) +
+      '<div class="rxin-note">' + (empty
+        ? '这单还没录验光单，度数在开单时录入，这里没有不影响加工。'
+        : '度数由开单时录入，这里只核对；要改请回开单那边改。') + '</div>';
+  }
+
+  function rxCloseAll() {
+    var ps = document.querySelectorAll('.rxin');
+    for (var i = 0; i < ps.length; i++) {
+      var p = ps[i], card = p.parentNode;
+      var b = card ? card.querySelector('button[data-oid]') : null;
+      if (b) b.textContent = '查看详情';
+      if (p.parentNode) p.parentNode.removeChild(p);
+    }
+  }
+
+  function toggleRx(btn, id) {
+    var card = btn && btn.closest ? btn.closest('.pc') : null;
+    if (!card) return;
+    var openNow = btn.getAttribute('data-open') === '1';   // 再点一次收起
+    rxCloseAll();
+    if (openNow) return;
+    var o = null;
+    for (var i = 0; i < ROWS.length; i++) {
+      if (String(ROWS[i].id) === String(id)) { o = ROWS[i]; break; }
+    }
+    rxCloseAll();
+    rxCssOnce();
+    var d = document.createElement('div');    d.className = 'rxin';
+    d.innerHTML = rxInner(o, id);
+    var acts = card.querySelector('.acts');
+    if (acts) acts.parentNode.insertBefore(d, acts.nextSibling);
+    else card.appendChild(d);
+    btn.setAttribute('data-open', '1');
+    btn.textContent = '收起核对';
+    /* 卡片贴着屏幕底时，展开的面板会落在视野外，点完像没反应——滚一下让它露出来 */
+    try { d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    d.querySelector('.rxin-x').onclick = function () { rxCloseAll(); };
+  }
+  window.toggleRx = toggleRx;
+
+  function openDetail(id) {
+    var b = document.querySelector('button[data-oid="' + id + '"]');
+    if (b) toggleRx(b, id);
+  }
+
+  /* 保留设计稿的 okOut：它校验「外包方/单价/原因」三样必填，
+     这里只在最后一步接真实接口（改动的只是"提交去哪"，不是校验逻辑）。 */
+  var _okOut = okOut;
+  okOut = function () {
+    if (!CUR) { toast(sc, '没有选中的加工单'); return; }
+    _okOut();
+    var who = document.getElementById('who3');
+    var cost = document.getElementById('cost3');
+    var why = document.getElementById('why3');
+    if (!who || !who.value.trim() || !cost.value.trim() || !why.value) return;
+    AppApi.outsource({
+      orderId: CUR.id,
+      outsourced: true,
+      outsourcedTo: who.value.trim(),
+      outsourceCost: cost.value.trim(),
+      outsourceReason: why.options[why.selectedIndex] ? why.options[why.selectedIndex].text : ''
+    }).then(function (r) {
+      if (r.success) toast(sc, '已标记为外包，记得登记寄出并跟踪');
+      else toast(sc, r.message || '提交失败');
+    });
+  };
+
+  load();
+})();
+
+</script>
+<script src="skshim.js?v=20261201sk"></script>
+<script src="skstate.js?v=20261201state"></script>
+</body>
+</html>

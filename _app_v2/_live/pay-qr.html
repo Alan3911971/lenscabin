@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>订单收款码</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#eef3fb 0%,#f6f8fc 220px,#f6f8fc 100%);
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    padding:34px 18px 44px; }
+  .brand { font-size:12px; color:#98a2b3; letter-spacing:1.2px; margin-bottom:14px; }
+  .card { background:#fff; border-radius:22px; width:100%; max-width:380px;
+    padding:24px 22px 20px; text-align:center; border:1px solid #ebedf0;
+    box-shadow:0 22px 46px -32px rgba(23,32,60,.55); }
+
+  .t { font-size:13px; color:#8d94a4; letter-spacing:.5px; }
+  .amt { font-size:30px; font-weight:750; color:#0f1728; letter-spacing:-1.6px;
+    margin:10px 0 0; line-height:1.1; }
+  .amt small { font-size:20px; font-weight:600; color:#4a5568; margin-right:2px;
+    letter-spacing:0; }
+  .amt .dash { color:#c9cfdc; font-weight:600; letter-spacing:0; }
+  .sub { font-size:12px; color:#a3aaba; margin:7px 0 18px; }
+
+  .qrw { width:232px; height:232px; margin:0 auto; border-radius:18px; background:#fff;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 0 1px #ebedf0, 0 14px 32px -26px rgba(23,32,60,.7); }
+  #qrbox { width:208px; height:208px; display:flex; align-items:center; justify-content:center; }
+  #qrbox img, #qrbox canvas { display:block; }
+  .skel { font-size:12px; color:#b3bac8; }
+  .skel i { display:block; width:26px; height:26px; margin:0 auto 10px; border-radius:50%;
+    border:2.5px solid #e3e9f5; border-top-color:#0e7a6b; animation:spin .9s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .state { margin:18px auto 0; font-size:13px; padding:8px 16px; border-radius:22px;
+    display:inline-block; }
+  .st-wait { background:#fff7e6; color:#a9741a; }
+  .st-ok { background:#e9f7f0; color:#0a7d5a; font-weight:600; }
+  .st-err { background:#fdecec; color:#c0392b; }
+
+  .tip { font-size:12px; color:#98a2b3; margin-top:16px; line-height:1.8; }
+  .ord { font-size:10.5px; color:#c0c6d2; margin-top:16px; padding-top:14px;
+    border-top:1px solid #f4f6fa; word-break:break-all; }
+
+  /* 异常态 */
+  .empty { padding:20px 6px 8px; }
+  .empty .ic { width:54px; height:54px; border-radius:18px; margin:0 auto;
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+    font-weight:700; background:#fdecec; color:#c0392b; }
+  .empty b { display:block; font-size:17px; color:#0f1728; margin-top:15px; }
+  .empty p { font-size:12px; color:#98a2b3; line-height:1.85; margin-top:8px; }
+  .empty .code { font-size:10.5px; color:#c0c6d2; margin-top:14px;
+    padding-top:14px; border-top:1px solid #f4f6fa; word-break:break-all; }
+</style>
+<link rel="stylesheet" href="pageskin.css?v=20261201spec13">
+<link rel="stylesheet" href="skin-ybg.css?v=20261201spec14">
+</head>
+<body>
+<div class="brand">LENSCABIN · 门店收款</div>
+
+<div class="card" id="card">
+  <div class="t">微信扫码支付</div>
+  <div class="amt" id="amt"><small>&yen;</small><span class="dash" id="amtv">—</span></div>
+  <div class="sub" id="sub">订单收款码</div>
+  <div class="qrw" id="qrw">
+    <div id="qrbox"><span class="skel"><i></i>正在生成收款码</span></div>
+  </div>
+  <div class="state st-wait" id="state">正在生成收款码</div>
+  <div class="tip" id="tip">请用微信「扫一扫」扫上方二维码<br>支付完成后本页自动更新</div>
+  <div class="ord" id="ord"></div>
+</div>
+
+<script src="/storeapp/qrcode.min.js"></script>
+<script>
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var orderId = qs.get('orderId');
+  var siteId = qs.get('siteId') || '1';
+  var card = document.getElementById('card');
+  var stateEl = document.getElementById('state');
+  var amtEl = document.getElementById('amtv');
+  var ordEl = document.getElementById('ord');
+
+  function setState(cls, text) { stateEl.className = 'state ' + cls; stateEl.textContent = text; }
+  function yuan(fen) { return (Number(fen) / 100).toFixed(2); }
+
+  /* 异常态：整卡换成说明，不留「¥--」「生成中」「红色胶囊」三件套 */
+  function empty(title, desc, code) {
+    card.innerHTML =
+      '<div class="empty">' +
+        '<div class="ic">!</div>' +
+        '<b>' + title + '</b>' +
+        '<p>' + desc + '</p>' +
+        (code ? '<div class="code">' + code + '</div>' : '') +
+      '</div>';
+  }
+
+  if (!orderId) {
+    empty('没有订单号',
+          '收款码要从一张具体单据打开。<br>请回到单据页点「收款」重新进入。',
+          '缺少 orderId 参数');
+    return;
+  }
+
+  ordEl.textContent = '订单号 ' + orderId + ' · siteId ' + siteId;
+
+  fetch('/api/payment/wechat/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ siteId: Number(siteId), orderId: Number(orderId) })
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || d.success !== true) {
+      empty('收款码没生成出来',
+            ((d && (d.message || d.error)) || '接口没有返回原因。') +
+            '<br>可以回单据页重试，或让店员用电脑端收款。',
+            '订单号 ' + orderId);
+      return;
+    }
+    amtEl.textContent = yuan(d.amount);
+    amtEl.className = '';
+    var box = document.getElementById('qrbox');
+    box.innerHTML = '';
+    new QRCode(box, { text: d.codeUrl, width: 208, height: 208 });
+    ordEl.textContent = '订单号 ' + orderId + ' · 单据 ' + d.outTradeNo;
+    setState('st-wait', '等待扫码支付');
+
+    var timer = setInterval(function () {
+      fetch('/api/v1/orders/detail?orderId=' + orderId).then(function (r) { return r.json(); }).then(function (o) {
+        var st = o && (o.order && o.order.status || o.status);
+        if (st === 'PAID' || st === 'PENDING_PROCESS' || st === 'PROCESSING' || st === 'COMPLETED') {
+          clearInterval(timer);
+          setState('st-ok', '支付成功 ✓ 订单已收款');
+          document.getElementById('tip').innerHTML = '已收到款项，可以关掉本页<br>店员那边会同步看到这单';
+        }
+      }).catch(function () {});
+    }, 3000);
+    setTimeout(function () { clearInterval(timer); }, 600000);
+  }).catch(function (e) {
+    empty('收款码没生成出来',
+          '网络请求失败：' + e + '<br>检查网络后刷新本页。',
+          '订单号 ' + orderId);
+  });
+})();
+</script>
+<script src="skstate.js?v=20261201state"></script>
+</body>
+</html>

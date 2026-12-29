@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AI 积分</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f7f7;min-height:100vh;padding-bottom:32px;color:#0f1728}
+  .nav{position:sticky;top:0;z-index:10;background:#fff;height:48px;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid #eee}
+  .nav .back{width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#333;cursor:pointer}
+  .nav .tt{flex:1;text-align:center;font-size:17px;font-weight:600;margin-right:32px}
+  .wrap{padding:14px}
+  .card{background:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 2px 12px rgba(0,0,0,.04);margin-bottom:12px}
+  .lbl{font-size:12px;color:#6a717d}
+  .bal{font-size:30px;font-weight:700;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+  .bal small{font-size:17px;font-weight:500;color:#6a717d;margin-left:4px}
+  .hint{font-size:12px;color:#6a717d;line-height:1.7;margin-top:8px}
+  .warn{background:#fff7e6;color:#b8860b}
+  .danger{background:#fdecec;color:#c0392b}
+  .chip{display:inline-block;padding:3px 9px;border-radius:22px;font-size:12px;margin-top:8px}
+  .sec{background:#fff;border-radius:16px;overflow:hidden;margin-bottom:12px}
+  .sh{padding:14px 16px 8px;font-size:13px;font-weight:600;color:#333;display:flex;align-items:center}
+  .sh .sub{font-weight:400;color:#98a2b3;font-size:12px;margin-left:auto}
+  .row{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid #f2f3f5;font-size:14px}
+  .row:last-child{border-bottom:0}
+  .row .k{flex:1;color:#333}
+  .row .v{font-weight:600;font-variant-numeric:tabular-nums}
+  .row .s{font-size:12px;color:#98a2b3;margin-top:2px}
+  .log .l{display:flex;padding:11px 16px;border-bottom:1px solid #f2f3f5;font-size:13px;align-items:center}
+  .log .l:last-child{border-bottom:0}
+  .log .m{flex:1;min-width:0}
+  .log .m .a{font-size:13px;color:#333}
+  .log .m .b{font-size:12px;color:#98a2b3;margin-top:2px}
+  .log .c{font-weight:700;font-variant-numeric:tabular-nums}
+  .plus{color:#0a7d5a}
+  .minus{color:#c0392b}
+  .empty{padding:26px;text-align:center;color:#b0b5bd;font-size:13px}
+  .buy{display:block;width:100%;background:#0e7a6b;color:#fff;border:0;border-radius:12px;padding:14px;font-size:14px;font-weight:600;margin-top:4px}
+  /* 套餐 */
+  .pkg{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid #f2f3f5}
+  .pkg:last-child{border-bottom:0}
+  .pkg .n{flex:1}
+  .pkg .n .t1{font-size:14px;font-weight:600}
+  .pkg .n .t2{font-size:12px;color:#98a2b3;margin-top:3px}
+  .pkg .p{text-align:right;margin-right:12px}
+  .pkg .p .y{font-size:14px;font-weight:700;color:#0e7a6b;font-variant-numeric:tabular-nums}
+  .pkg .p .y small{font-size:12px;font-weight:500}
+  .pkg .go{background:#0e7a6b;color:#fff;border:0;border-radius:22px;padding:8px 16px;font-size:13px;font-weight:600}
+  /* 支付弹层 */
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:100}
+  .mask.on{display:flex}
+  .dialog{background:#fff;border-radius:18px;width:300px;padding:22px 20px;text-align:center}
+  .dialog .dt{font-size:17px;font-weight:600}
+  .dialog .da{font-size:13px;color:#6a717d;margin-top:6px}
+  #qrBox{width:208px;height:208px;margin:16px auto 10px;display:flex;align-items:center;justify-content:center}
+  #qrBox img,#qrBox canvas{width:208px;height:208px}
+  .dialog .ds{font-size:12px;color:#0e7a6b;min-height:18px}
+  .dialog .dc{margin-top:14px;width:100%;background:#f2f3f5;color:#555;border:0;border-radius:12px;padding:12px;font-size:14px}
+</style>
+<link rel="stylesheet" href="pageskin.css?v=20261201spec13">
+
+<style id="v43-credit">
+/* v43-credit 积分页：余额卡深蓝 hero + 页头渐变 + 16px 分区卡 */
+html body .nav {
+  height:54px !important;
+  background:linear-gradient(180deg,#e9f5f2 0%,#f0f9f6 100%) !important;
+  border-bottom:1px solid #e5f1ed !important;
+}
+html body .nav .tt { font-size:17px !important; font-weight:700 !important;
+  color:#0f1728 !important; letter-spacing:-.2px !important; }
+html body .nav .back { font-size:24px !important; color:#0f1728 !important; }
+
+html body .wrap > .card {
+  background:linear-gradient(158deg,#0a5f54 0%,#0e7a6b 55%,#0e7a6b 100%) !important;
+  border:0 !important; border-radius:22px !important;
+  padding:18px 18px 16px !important;
+  box-shadow:0 24px 44px -30px rgba(23,32,60,.95) !important;
+}
+html body .wrap > .card .lbl {
+  color:rgba(255,255,255,.62) !important; font-size:12px !important; letter-spacing:.3px !important;
+}
+html body .wrap > .card .bal {
+  color:#fff !important; font-size:30px !important; font-weight:750 !important;
+  letter-spacing:-2px !important; line-height:1.15 !important;
+}
+html body .wrap > .card .bal small {
+  color:rgba(255,255,255,.52) !important; font-size:12px !important;
+  letter-spacing:0 !important; margin-left:5px !important;
+}
+html body .wrap > .card .hint,
+html body .wrap > .card #stateLine { color:rgba(255,255,255,.55) !important; }
+html body .wrap > .card .buy {
+  margin-top:14px !important; height:44px !important;
+  background:#fff !important; color:#0e7a6b !important;
+  border:0 !important;
+  border-radius:12px !important; font-size:14px !important; font-weight:650 !important;
+}
+html body .wrap > .card .chip {
+  background:rgba(255,255,255,.14) !important; color:#fff !important;
+  border:0 !important; border-radius:9px !important;
+}
+
+html body .sec {
+  background:#fff !important; border:1px solid #ebedf0 !important;
+  border-radius:16px !important;
+  box-shadow:0 16px 30px -30px rgba(23,32,60,.85) !important;
+}
+html body .sec .sh {
+  background:transparent !important; border-bottom:1px solid #f4f6fa !important;
+  font-weight:700 !important; color:#0f1728 !important; font-size:13px !important;
+}
+html body .sec .sh .sub { color:#a3aaba !important; font-weight:500 !important; }
+
+html body #pkgs button {
+  border-radius:12px !important;
+  background:linear-gradient(135deg,#0e7a6b,#0a5f54) !important;
+  border:0 !important; color:#fff !important; font-weight:650 !important;
+  box-shadow:0 10px 18px -12px rgba(42,75,196,.9) !important;
+}
+</style>
+<link rel="stylesheet" href="skin-ybg.css?v=20261201spec14">
+</head>
+<body>
+<div class="nav"><div class="back" onclick="history.length>1?history.back():location.href='me.html'">‹</div><div class="tt">AI 积分</div></div>
+<div class="wrap">
+  <div class="card">
+    <div class="lbl">当前余额</div>
+    <div class="bal"><span id="bal">—</span><small>积分</small></div>
+    <div id="stateLine"><span class="hint">加载中…</span></div>
+    <button class="buy" onclick="scrollToPkg()">购买积分</button>
+  </div>
+
+  <div class="sec" id="pkgSec">
+    <div class="sh">购买积分<span class="sub">长期有效 · 不月底清零</span></div>
+    <div id="pkgs"><div class="sk" data-sk><div class="sk-card"><div class="sk-row"><div class="sk-dot"></div><div class="sk-grow"><div class="sk-line w50"></div><div class="sk-line sm w30"></div></div></div><div class="sk-line w80"></div></div><div class="sk-card"><div class="sk-row"><div class="sk-dot"></div><div class="sk-grow"><div class="sk-line w50"></div><div class="sk-line sm w30"></div></div></div><div class="sk-line w80"></div></div></div></div>
+  </div>
+
+  <div class="sec">
+    <div class="sh">怎么扣分</div>
+    <div id="pricing"><div class="sk" data-sk><div class="sk-card"><div class="sk-line w40"></div><div class="sk-line sm w80"></div></div><div class="sk-card"><div class="sk-line w40"></div><div class="sk-line sm w80"></div></div></div></div>
+  </div>
+
+  <div class="sec">
+    <div class="sh">积分流水</div>
+    <div class="log" id="logs"><div class="sk" data-sk><div class="sk-card"><div class="sk-line w60"></div><div class="sk-line sm w40"></div></div></div></div>
+  </div>
+
+  <div class="hint" style="padding:0 6px">
+    AI 功能按动作扣分，调用失败自动退还，不扣分。积分不足时 AI 会自动暂停，购买后立即恢复。
+  </div>
+</div>
+
+<div class="mask" id="payMask">
+  <div class="dialog">
+    <div class="dt">微信扫码支付</div>
+    <div class="da" id="payAmt">—</div>
+    <div id="qrBox"></div>
+    <div class="ds" id="payState">请用微信扫一扫完成支付</div>
+    <button class="dc" onclick="closePay()">取消</button>
+  </div>
+</div>
+
+<script src="/storeapp/qrcode.min.js"></script>
+<script>
+(function () {
+  var TK = 'lc_app_token';
+  var token = '';
+  try { token = localStorage.getItem(TK) || ''; } catch (e) {}
+  if (!token) { location.href = 'login.html?ret=' + encodeURIComponent('credit.html'); return; }
+
+  var BASE = window.APP_API_BASE || '';
+  var H = { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
+  var elBal = document.getElementById('bal');
+  var elState = document.getElementById('stateLine');
+  var elPrice = document.getElementById('pricing');
+  var elLogs = document.getElementById('logs');
+  var elPkgs = document.getElementById('pkgs');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[<>&"]/g, function (c) {
+    return ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]; }); }
+
+  function scrollToPkg() {
+    var s = document.getElementById('pkgSec');
+    if (s) s.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  window.scrollToPkg = scrollToPkg;
+
+  function loadCredit() {
+    fetch(BASE + '/merchant/api/app/ai/credit', { headers: H })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.success === false) {
+          elState.innerHTML = '<span class="hint danger chip">' + esc((d && d.message) || '加载失败') + '</span>';
+          return;
+        }
+        var bal = d.balance || 0;
+        elBal.textContent = bal;
+        if (bal <= 0) {
+          elState.innerHTML = '<span class="chip danger">积分已用完，AI 功能已暂停</span>' +
+            '<div class="hint">请购买积分后继续使用 AI。</div>';
+        } else if (d.lowBalance) {
+          elState.innerHTML = '<span class="chip warn">积分不多了，建议尽快充值</span>';
+        } else {
+          elState.innerHTML = '<span class="hint">累计充值 ' + (d.totalRecharged || 0) +
+            ' 分 · 累计消耗 ' + (d.totalConsumed || 0) + ' 分</span>';
+        }
+
+        var ps = d.pricing || [];
+        elPrice.innerHTML = ps.length ? ps.map(function (p) {
+          return '<div class="row"><span class="k">' + esc(p.actionName) + '</span>' +
+            '<span class="v">' + p.credits + ' 分/次</span></div>';
+        }).join('') : '<div class="empty">还没有定价</div>';
+
+        var ls = d.list || [];
+        elLogs.innerHTML = ls.length ? ls.map(function (l) {
+          var plus = (l.change || 0) > 0;
+          return '<div class="l"><div class="m"><div class="a">' + esc(l.typeCn || l.type) +
+            (l.actionName ? ' · ' + esc(l.actionName) : '') + '</div>' +
+            '<div class="b">' + esc(l.time) + (l.remark ? ' · ' + esc(l.remark) : '') + '</div></div>' +
+            '<div class="c ' + (plus ? 'plus' : 'minus') + '">' + (plus ? '+' : '') + l.change + '</div></div>';
+        }).join('') : '<div class="empty">还没有流水</div>';
+      })
+      .catch(function () {
+        elState.innerHTML = '<span class="chip danger">加载失败，请稍后重试</span>';
+      });
+  }
+
+  function loadPackages() {
+    fetch(BASE + '/merchant/api/app/ai/credit/packages', { headers: H })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var ls = (d && d.list) || [];
+        elPkgs.innerHTML = ls.length ? ls.map(function (p, i) {
+          return '<div class="pkg"><div class="n"><div class="t1">' + esc(p.name) + '</div>' +
+            '<div class="t2">' + esc(p.note || ('到账 ' + p.credits + ' 积分')) + '</div></div>' +
+            '<div class="p"><div class="y">¥' + esc(p.priceYuan) + '</div></div>' +
+            '<button class="go" data-k="' + esc(p.key) + '">购买</button></div>';
+        }).join('') : '<div class="empty">暂无可购买套餐</div>';
+
+        Array.prototype.forEach.call(elPkgs.querySelectorAll('.go'), function (b) {
+          b.addEventListener('click', function () { startPay(b.getAttribute('data-k')); });
+        });
+      })
+      .catch(function () {
+        elPkgs.innerHTML = '<div class="empty">套餐加载失败</div>';
+      });
+  }
+
+  var pollTimer = null;
+
+  function startPay(packageKey) {
+    if (!packageKey) return;
+    var btn = event && event.target;
+    if (btn) { btn.disabled = true; btn.textContent = '下单中'; }
+    fetch(BASE + '/merchant/api/app/ai/credit/order', {
+      method: 'POST', headers: H, body: JSON.stringify({ packageKey: packageKey })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (btn) { btn.disabled = false; btn.textContent = '购买'; }
+      if (!d || d.success === false) {
+        alert((d && d.message) || '下单失败，请稍后重试');
+        return;
+      }
+      openPay(d);
+    }).catch(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '购买'; }
+      alert('网络异常，请稍后重试');
+    });
+  }
+
+  function openPay(d) {
+    var mask = document.getElementById('payMask');
+    var box = document.getElementById('qrBox');
+    box.innerHTML = '';
+    document.getElementById('payAmt').textContent = d.credits + ' 积分 · ¥' + d.amountYuan;
+    document.getElementById('payState').textContent = '请用微信扫一扫完成支付';
+    mask.classList.add('on');
+    if (typeof QRCode === 'function') {
+      new QRCode(box, { text: d.codeUrl, width: 208, height: 208 });
+    } else {
+      box.innerHTML = '<div style="font-size:12px;color:#c0392b;word-break:break-all">' + esc(d.codeUrl) + '</div>';
+    }
+    pollOrder(d.orderNo);
+  }
+
+  function pollOrder(orderNo) {
+    if (pollTimer) clearInterval(pollTimer);
+    var tries = 0;
+    pollTimer = setInterval(function () {
+      tries++;
+      if (tries > 150) { clearInterval(pollTimer); pollTimer = null; return; }
+      fetch(BASE + '/merchant/api/app/ai/credit/order/' + encodeURIComponent(orderNo), { headers: H })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (s && s.status === 'PAID') {
+            clearInterval(pollTimer); pollTimer = null;
+            document.getElementById('payState').textContent = '支付成功，' + s.credits + ' 积分已到账';
+            setTimeout(function () {
+              closePay();
+              loadCredit();
+            }, 900);
+          }
+        }).catch(function () {});
+    }, 2000);
+  }
+
+  function closePay() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    document.getElementById('payMask').classList.remove('on');
+  }
+  window.closePay = closePay;
+
+  loadCredit();
+  loadPackages();
+})();
+</script>
+<script src="skshim.js?v=20261201sk"></script>
+<script src="skstate.js?v=20261201state"></script>
+</body>
+</html>
