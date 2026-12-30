@@ -252,10 +252,12 @@ public class MerchantOrderController {
         int pageSize = size <= 0 ? 10 : Math.min(size, 500);
         int curPage = page < 1 ? 1 : page;
 
-        // 排序按主键升序：原来的 findAll() 没有 ORDER BY，MySQL 实际按主键返回；
-        // 这里显式写死，避免过滤条件走不同索引后翻页顺序漂移（同一条出现在两页/漏条）。
+        // 2026-12-30 排序改为下单时间倒序：门店要看最新单，原来主键升序让 9 月演示单
+        // 占满第 1 页，当天新单被挤到最后一页（用户反馈「线下消费订单没显示」）。
+        // 次级键用 id DESC，避免同秒下单走不同索引时翻页顺序漂移（同一条出现在两页/漏条）。
         Page<SpectacleOrder> pg = orderRepo.findAll(spec,
-                PageRequest.of(curPage - 1, pageSize, Sort.by(Sort.Direction.ASC, "id")));
+                PageRequest.of(curPage - 1, pageSize,
+                        Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
         List<SpectacleOrder> pageList = pg.getContent();
         long total = pg.getTotalElements();
         int totalPages = pg.getTotalPages();
@@ -516,7 +518,7 @@ public class MerchantOrderController {
         List<SpectacleOrder> list = orderRepo.findAll(
                 orderSpec(visibleStoreIds(storeRepo), orderType, null, status, channelType, keyword, startDate, endDate,
                         null, null, null, null),
-                Sort.by(Sort.Direction.ASC, "id"));
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
 
         for (SpectacleOrder o : list) {
             String mt = o.getMarketingType();
