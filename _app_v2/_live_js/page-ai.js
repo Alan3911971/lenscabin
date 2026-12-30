@@ -114,6 +114,8 @@
   function push(role, html) {
     var c = chatBody();
     if (!c) return null;
+    var empty = el('ai6cEmpty');
+    if (empty) empty.style.display = 'none';
     var d = document.createElement('div');
     d.className = 'msg ' + role;
     d.innerHTML = html;
@@ -159,6 +161,8 @@
     return miss;
   }
 
+  /* 2026-12-30 v6 摘要卡：顾客 + 金额为主，明细两列，缺失中性灰不刺眼。
+     保留 .extract 外层与 data-draft-card / data-draft-fix / data-draft-ok 三个钩子。 */
   function draftView(d) {
     var rx = d.prescription || {};
     var od = rxLine(rx.rightSph, rx.rightCyl, rx.rightAxis);
@@ -169,48 +173,44 @@
     if (pay === null || pay === undefined || Number(pay) <= 0) pay = null;
     var miss = draftMissing(d);
 
-    function row(k, v, isMiss) {
-      return '<div class="row"><div class="k">' + k + '</div>'
-        + '<div class="v' + (isMiss ? ' warn' : '') + '">' + esc(v) + '</div></div>';
+    function row(k, v, missing) {
+      return '<div class="ai6c-kv"><span>' + k + '</span>'
+        + '<b' + (missing ? ' class="ai6c-miss"' : '') + '>'
+        + esc(missing ? '—' : v) + '</b></div>';
     }
 
     var h = '<div class="extract" data-draft-card="' + (d.id == null ? '' : d.id) + '" data-consumer="' + esc(d.consumerName || '') + '">'
-      + '<div class="h"><b>识别结果</b>'
-      + '<span class="st">草稿 #' + esc(d.id == null ? '—' : d.id) + '</span></div>'
-      + row('姓名', d.consumerName || '未提供', !d.consumerName)
-      + row('手机号', d.consumerPhone ? F.phone(d.consumerPhone) : '未提供', !d.consumerPhone)
-      + row('右眼', od || '未提供', !od)
-      + row('左眼', os || '未提供', !os)
-      + row('PD', (pd === null || pd === undefined || pd === '') ? '未提供' : pd + ' mm',
-        pd === null || pd === undefined || pd === '')
-      + row('镜架', d.frameName || '未指定', !d.frameName)
-      + row('镜片', d.lensName || '未指定', !d.lensName);
-    if (d.framePrice !== null && d.framePrice !== undefined && Number(d.framePrice) > 0) {
-      h += row('镜架单价', money(d.framePrice), false);
-    }
-    if (d.processingFee !== null && d.processingFee !== undefined && Number(d.processingFee) > 0) {
-      h += row('加工费', money(d.processingFee), false);
-    }
-    h += row('实收', (pay === null || pay === undefined) ? '待导购确认' : money(pay),
-      pay === null || pay === undefined);
+      + '<div class="ai6c-head"><div>'
+      + '<span class="ai6c-name">' + esc(d.consumerName || '未命名顾客') + '</span>'
+      + '<span class="ai6c-id">草稿 #' + esc(d.id == null ? '—' : d.id) + '</span>'
+      + '</div><div class="ai6c-amt">' + (pay === null ? '待确认' : money(pay))
+      + '<small>' + (pay === null ? '实收金额' : '实收') + '</small></div></div>'
+      + '<div class="ai6c-grid">'
+      + row('镜架', d.frameName || '', !d.frameName)
+      + row('镜片', d.lensName || '', !d.lensName)
+      + row('镜架单价', (d.framePrice !== null && d.framePrice !== undefined && Number(d.framePrice) > 0) ? money(d.framePrice) : '', !(d.framePrice !== null && d.framePrice !== undefined && Number(d.framePrice) > 0))
+      + row('加工费', (d.processingFee !== null && d.processingFee !== undefined && Number(d.processingFee) > 0) ? money(d.processingFee) : '', !(d.processingFee !== null && d.processingFee !== undefined && Number(d.processingFee) > 0))
+      + row('右眼', od || '', !od)
+      + row('左眼', os || '', !os)
+      + row('PD', (pd === null || pd === undefined || pd === '') ? '' : pd + ' mm', pd === null || pd === undefined || pd === '')
+      + row('手机号', d.consumerPhone ? F.phone(d.consumerPhone) : '', !d.consumerPhone)
+      + '</div>';
 
-    /* AI 从单据读到的原文摘录与复核提示（后端存 recommend_reason）。
-       没这段导购不知道 AI 读了什么、哪些字段要自己核 —— 2026-12-30 生产实测：
-       模型明明写了「销货单原文摘录…」「实收金额请导购确认」，但落库时丢了。 */
+    /* AI 从单据读到的原文摘录与复核提示（后端存 recommend_reason）。 */
     if (d.notes) {
-      h += '<div class="extract-note">' + esc(d.notes) + '</div>';
+      h += '<div class="ai6c-note">' + esc(d.notes) + '</div>';
     }
 
     if (miss.length) {
-      h += '<div class="extract-miss">还缺 ' + miss.length + ' 项：' + esc(miss.join(' · '))
+      h += '<div class="ai6c-tip">还缺 ' + miss.length + ' 项：' + esc(miss.join(' · '))
         + '。直接说一句补上（如「手机号 138…」）</div>';
     } else {
-      h += '<div class="extract-ok">信息齐了，核对无误就能开单</div>';
+      h += '<div class="ai6c-ok">信息齐了，核对无误就能开单</div>';
     }
 
-    h += '<div style="display:flex; gap:8px; margin-top:10px">'
-      + '<button type="button" class="btn ghost" data-draft-fix="1" style="flex:1">改一下</button>'
-      + '<button type="button" class="btn" data-draft-ok="1" style="flex:1.6"'
+    h += '<div class="ai6c-acts">'
+      + '<button type="button" data-draft-fix="1">改一下</button>'
+      + '<button type="button" data-draft-ok="1"'
       + (miss.length ? ' disabled' : '') + '>'
       + (miss.length ? '还缺 ' + miss.length + ' 项' : '确认开单') + '</button>'
       + '</div></div>';
@@ -1463,6 +1463,10 @@
   }
 
   function bindComposer() {
+    /* v6 空态主按钮：直接复用拍照/上传文件链路，不另造上传逻辑 */
+    var camBtn = el('ai6cCamBtn');
+    if (camBtn) camBtn.addEventListener('click', function () { pickFile('file'); });
+
     var input = el('aiInput');
     if (input) {
       input.addEventListener('keydown', function (e) {
@@ -1648,11 +1652,8 @@
       syncChatFrame();
       if (!S.chatInited) {
         S.chatInited = true;
-        sayAi(S.selectedFrame
-          ? ('试戴带过来的镜架「' + S.selectedFrame.name + '」我会带进每张草稿。'
-            + '现在把验光单/销货单拍给我，或直接说一句；金额与看不清的字段留给你核对。')
-          : '把验光单/销货单拍给我，或直接说：谁、配什么镜架镜片、多少钱。'
-            + '一张照片里有几个人，我就拆成几张草稿；读不清的字段留空给你核对。');
+        /* v6 极简对话：首屏由 #ai6cEmpty 承担引导，不再堆开场白长文；
+           仅在近 24h 有实质内容的 PENDING 草稿时才调出核对。 */
         loadLatestDraft();
       }
     } else if (code === 'GOODS') {
@@ -1687,13 +1688,29 @@
     }
   }
 
+  /* 空壳草稿判定：姓名/手机号/镜架/镜片/处方/金额全无的低质量草稿不进首屏 */
+  function isUsefulDraft(d) {
+    if (!d) return false;
+    if (d.consumerName || d.consumerPhone || d.frameName || d.lensName) return true;
+    if (Number(d.actualPayAmount || d.totalAmount || 0) > 0) return true;
+    var rx = d.prescription || {};
+    return (rx.rightSph !== null && rx.rightSph !== undefined && rx.rightSph !== '')
+      || (rx.leftSph !== null && rx.leftSph !== undefined && rx.leftSph !== '');
+  }
+
   function loadLatestDraft() {
     var seq = ++S.seq;
-    AppApi.aiDrafts(3).then(function (r) {
+    AppApi.aiDrafts(5).then(function (r) {
       if (seq !== S.seq) return;
-      if (r && r.success && r.list && r.list.length) {
-        sayAi('还有一张没开单的草稿，给你调出来核对一下：');
-        showDraft(r.list[0]);
+      var list = (r && r.success && r.list) ? r.list : [];
+      var fresh = list.filter(function (d) {
+        if (!isUsefulDraft(d)) return false;
+        var ts = Date.parse(d.createdAt || '');
+        return isNaN(ts) || (Date.now() - ts) <= 24 * 3600 * 1000;
+      });
+      if (fresh.length) {
+        sayAi('有一张待核对草稿：');
+        showDraft(fresh[0]);
       }
     }).catch(function () { /* 没草稿/失败都不打扰店员，直接等输入 */ });
   }
