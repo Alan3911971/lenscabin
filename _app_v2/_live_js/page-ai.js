@@ -62,6 +62,9 @@
 
   var S = {
     draft: null,      // 当前草稿（AiSalesAgentOrderDraft 的 JSON）
+    drafts: {},       // 一次拍照识别的多张草稿 { id: draft }，按人拆单时每张独立确认
+    selectedFrame: null, // 入口页「先选镜架」锁定的镜架 { id, name, price }
+    frames: [],       // 本店商品库镜架列表（/products 的 frames 组）
     busy: false,      // 确认中，防连点
     seq: 0,           // 请求序号，丢弃过期响应
     chatInited: false,
@@ -152,7 +155,7 @@
     if (!od || !os) miss.push('处方');
     if (!d.frameName) miss.push('镜架');
     if (!d.lensName) miss.push('镜片');
-    if (pay === null || pay === undefined) miss.push('实收金额');
+    if (pay === null || pay === undefined || Number(pay) <= 0) miss.push('实收金额');
     return miss;
   }
 
@@ -163,6 +166,7 @@
     var pd = (rx.rightPd !== null && rx.rightPd !== undefined && rx.rightPd !== '')
       ? rx.rightPd : rx.leftPd;
     var pay = d.actualPayAmount;
+    if (pay === null || pay === undefined || Number(pay) <= 0) pay = null;
     var miss = draftMissing(d);
 
     function row(k, v, isMiss) {
@@ -170,7 +174,7 @@
         + '<div class="v' + (isMiss ? ' warn' : '') + '">' + esc(v) + '</div></div>';
     }
 
-    var h = '<div class="extract" data-draft-card="' + (d.id == null ? '' : d.id) + '">'
+    var h = '<div class="extract" data-draft-card="' + (d.id == null ? '' : d.id) + '" data-consumer="' + esc(d.consumerName || '') + '">'
       + '<div class="h"><b>识别结果</b>'
       + '<span class="st">草稿 #' + esc(d.id == null ? '—' : d.id) + '</span></div>'
       + row('姓名', d.consumerName || '未提供', !d.consumerName)
@@ -181,6 +185,9 @@
         pd === null || pd === undefined || pd === '')
       + row('镜架', d.frameName || '未指定', !d.frameName)
       + row('镜片', d.lensName || '未指定', !d.lensName);
+    if (d.framePrice !== null && d.framePrice !== undefined && Number(d.framePrice) > 0) {
+      h += row('镜架单价', money(d.framePrice), false);
+    }
     if (d.processingFee !== null && d.processingFee !== undefined && Number(d.processingFee) > 0) {
       h += row('加工费', money(d.processingFee), false);
     }
@@ -203,21 +210,13 @@
     return h;
   }
 
-  /* 新卡追加，旧卡按钮隐藏 —— 两处都能点会导致重复建单 */
+  /* 新卡追加。按人拆单时同一张照片产生多张草稿，各卡独立确认，不互相禁用 */
   function showDraft(d) {
     if (!d) return;
     S.draft = d;
+    if (d.id != null) S.drafts[d.id] = d;
     var c = chatBody();
     if (!c) return;
-    var olds = c.querySelectorAll('[data-draft-card]');
-    for (var i = 0; i < olds.length; i++) {
-      var btns = olds[i].querySelectorAll('button');
-      for (var j = 0; j < btns.length; j++) {
-        btns[j].disabled = true;
-        btns[j].style.display = 'none';
-      }
-      olds[i].setAttribute('data-stale', '1');
-    }
     var box = document.createElement('div');
     box.innerHTML = draftView(d);
     c.appendChild(box.firstChild);
@@ -693,13 +692,14 @@
         ? (AppApi.aiRecognizeVideo
             ? AppApi.aiRecognizeVideo(f)
             : Promise.resolve({ success: false, message: '当前版本不支持视频识别' }))
-        : AppApi.aiRecognize(f);
+        : AppApi.aiRecognize(f, S.selectedFrame);
       task.then(function (r) {
         if (seq !== S.seq) return;
         drop(tip);
         if (r && r.success) {
           sayAi(r.summary || '已识别，核对下面这张卡');
-          showDraft(r.draft);
+          var ds = (r.drafts && r.drafts.length) ? r.drafts : (r.draft ? [r.draft] : []);
+          for (var di = 0; di < ds.length; di++) showDraft(ds[di]);
         } else {
           sayAi((r && r.message) || '识别失败，可以手动说一句，或重拍一张更清楚的');
         }
@@ -1469,6 +1469,27 @@
 
   /* ==================== 进入会话 ==================== */
 
+  /* 会话页顶部的「本次镜架」条：与入口页选中状态同步，更换直接回选镜架 */
+  function syncChatFrame() {
+    var bar = el('ai5ChatFrame');
+    if (!bar) return;
+    var name = el('ai5ChatFrameName');
+    var show = !!(S.selectedFrame && S.selectedFrame.name);
+    bar.style.display = show ? '' : 'none';
+    if (name) name.textContent = show ? S.selectedFrame.name : '';
+    var chg = el('ai5ChatFrameChange');
+    if (chg && !chg.getAttribute('data-bound')) {
+      chg.setAttribute('data-bound', '1');
+      chg.addEventListener('click', function () {
+        var back = document.createElement('button');
+        back.setAttribute('data-go', 'aipick');
+        back.style.display = 'none';
+        var scr = el('s-chat');
+        if (scr) { scr.appendChild(back); back.click(); }
+      });
+    }
+  }
+
   function enterChat(params) {
     var p = params || {};
     var prev = S.currentAgent;
@@ -1495,10 +1516,13 @@
     }
 
     if (code === 'ORDER') {
+      syncChatFrame();
       if (!S.chatInited) {
         S.chatInited = true;
-        sayAi('把验光处置单拍给我，或者直接说：谁、配什么镜架镜片、多少钱。'
-          + '我识别完给你一张卡，核对没问题就能开单。');
+        sayAi(S.selectedFrame
+          ? ('镜架已锁定「' + S.selectedFrame.name + '」。现在把验光单/销货单拍给我，'
+            + '我按人拆成草稿，每张都带上这款镜架；金额与看不清的字段留给你核对。')
+          : '先在「AI 助手」页选镜架，再把验光处置单拍给我；或直接说：谁、配什么镜架镜片、多少钱。');
         loadLatestDraft();
       }
     } else if (code === 'GOODS') {
@@ -1693,6 +1717,89 @@
       hist.textContent = '最近草稿';
       hist.addEventListener('click', function (e) {
         if (e) e.stopPropagation();
+        goChat('', 'ORDER');
+      });
+    }
+
+    wireFramePicker(screen);
+  }
+
+  /* 开单第 1 步：从本店商品库选镜架，选中后锁定进 S.selectedFrame
+   * 不写死商品、不推荐；镜架只来自 /merchant/api/app/products 的 frames 组。 */
+  function wireFramePicker(screen) {
+    var box = screen.querySelector('#ai5FrameBox');
+    if (!box) return;
+    var listEl = screen.querySelector('#ai5FrameList');
+    var kwEl = screen.querySelector('#ai5FrameKw');
+    var curEl = screen.querySelector('#ai5FrameCur');
+    var cntEl = screen.querySelector('#ai5FrameCount');
+    var goBtn = screen.querySelector('#ai5FrameGo');
+
+    function renderCur() {
+      if (!curEl) return;
+      if (S.selectedFrame && S.selectedFrame.name) {
+        curEl.className = 'ai5-frame-cur on';
+        curEl.textContent = '已选镜架：' + S.selectedFrame.name
+          + (S.selectedFrame.price ? ' · ¥' + S.selectedFrame.price : '')
+          + '（拍照后自动带入每张草稿）';
+      } else {
+        curEl.className = 'ai5-frame-cur';
+        curEl.textContent = '还没选镜架，先从本店商品库点一款';
+      }
+    }
+    function renderList() {
+      if (!listEl) return;
+      var kw = String(kwEl && kwEl.value || '').trim().toLowerCase();
+      var arr = (S.frames || []).filter(function (f) {
+        return !kw || String(f.name || '').toLowerCase().indexOf(kw) >= 0;
+      });
+      listEl.textContent = '';
+      if (!arr.length) {
+        var empty = document.createElement('div');
+        empty.className = 'ai5-frame-empty';
+        empty.textContent = S.frames.length ? '没搜到这款镜架，换个关键词' : '本店商品库暂无在售镜架';
+        listEl.appendChild(empty);
+        return;
+      }
+      arr.forEach(function (f) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ai5-frame-opt' + (S.selectedFrame && String(S.selectedFrame.id) === String(f.id) ? ' sel' : '');
+        var nm = document.createElement('span');
+        nm.textContent = f.name;
+        var pr = document.createElement('b');
+        pr.textContent = f.price != null ? ('¥' + f.price) : '';
+        b.appendChild(nm); b.appendChild(pr);
+        b.addEventListener('click', function () {
+          S.selectedFrame = f;
+          renderCur();
+          renderList();
+        });
+        listEl.appendChild(b);
+      });
+    }
+    function loadFrames() {
+      if (cntEl) cntEl.textContent = '加载中';
+      if (!AppApi || !AppApi.products) return;
+      AppApi.products('', 200).then(function (r) {
+        var frames = (r && r.frames) || [];
+        S.frames = frames.map(function (x) {
+          return { id: x.id, name: String(x.name || ''), price: x.retailPrice };
+        });
+        if (cntEl) cntEl.textContent = '本店 ' + S.frames.length + ' 款';
+        renderList();
+      }).catch(function () {
+        if (cntEl) cntEl.textContent = '加载失败';
+        renderList();
+      });
+    }
+    renderCur();
+    loadFrames();
+    if (kwEl) kwEl.addEventListener('input', renderList);
+    if (goBtn) {
+      goBtn.addEventListener('click', function () {
+        if (!S.selectedFrame) { toastMsg('先点一款镜架，再拍照发参数'); return; }
+        S.currentAgent = 'ORDER';
         goChat('', 'ORDER');
       });
     }
@@ -2327,10 +2434,11 @@
   if (body) {
     body.addEventListener('click', function (e) {
       var t = e.target;
-      var okBtn = null, fixBtn = null;
+      var okBtn = null, fixBtn = null, card = null;
       while (t && t !== body) {
         if (t.getAttribute && t.getAttribute('data-draft-ok')) okBtn = t;
         if (t.getAttribute && t.getAttribute('data-draft-fix')) fixBtn = t;
+        if (t.getAttribute && t.getAttribute('data-draft-card')) card = t;
         t = t.parentNode;
       }
       if (fixBtn) {
@@ -2340,12 +2448,15 @@
         return;
       }
       if (!okBtn || okBtn.disabled) return;
-      if (!S.draft || S.draft.id == null) { toastMsg('没有可确认的草稿'); return; }
+      var cid = card ? card.getAttribute('data-draft-card') : '';
+      var target = cid ? (S.drafts[cid] || (S.draft && String(S.draft.id) === cid ? S.draft : null)) : S.draft;
+      if (!target || target.id == null) { toastMsg('没有可确认的草稿'); return; }
+      S.draft = target;
       if (S.busy) return;
       S.busy = true;
       var old = okBtn.textContent;
       okBtn.textContent = '核对中…';
-      AppApi.aiConfirm(S.draft.id).then(function (r) {
+      AppApi.aiConfirm(target.id).then(function (r) {
         S.busy = false;
         okBtn.textContent = old;
         if (r && r.needConfirm) { showPreview(r); return; }

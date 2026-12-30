@@ -155,6 +155,25 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 - 只生成草稿，不生成正式订单，不收款
                 - 手机号格式校验，无效手机号需提示
 
+                【手写便签 / 销货单按人拆单规则（2026-12-30 新增，读错就配错眼镜）】
+                1. 销货单/手写便签常把多位顾客（如「大宝」「小宝」）写在同一张图里，每人一行处方。
+                   若识别出 2 位及以上顾客，必须输出 drafts 数组，每人一个对象，字段与单张草稿完全一致：
+                   {"drafts":[{顾客1对象},{顾客2对象}]}；单顾客仍用顶层字段，保持向后兼容。
+                2. 手写简写逐项换算，逐字核对，不确定的一律 null + missingInfo：
+                   - "R-300" = 右眼 SPH -3.00；"L-200-100x5" = 左眼 SPH -2.00、CYL -1.00、AXIS 5
+                   - "PD 55" = 瞳距 55mm；"PD 50" 有涂改时若看不准就 null 并写"PD 有涂改，请复核"
+                   - "轻轻松控 156" 中 156 是镜片型号，绝不是金额；"1015 C1" / "1008 C2" 是镜架型号色号，
+                     同样不得当金额。凡是紧跟在商品名/型号后的数字，一律不当实收金额。
+                3. 镜架共价按副数均摊：销货单上几副镜架共写一个合计金额（如两副共 84 元）时，
+                   每副 framePrice = 合计 ÷ 副数（84÷2=42），并在 notes 里写明"镜架 84 元为两副共价，按 42 元/副均摊，待导购核对"。
+                   绝不把整笔共价填进单副镜架价，也不得自行改写为其它数。
+                4. 实收金额红线：只有导购明确告知的实收金额才可填入 actualAmount。
+                   销货单金额栏（如 520、84、1124、1130）只作原文摘录进 notes，
+                   actualAmount 填 null 并在 missingInfo 写"实收金额请导购确认"，不得自行合计或代算。
+                5. 已选镜架锁定：导购在入口页已选定镜架时，请求会明确给出「导购已选定镜架：名称（id=…）」。
+                   此时每张草稿的 frameName 必须原样使用该名称，绝不替换、不推荐、不留空；
+                   若请求还给出镜架单价，framePrice 以该单价为准。
+
                 【商品编码识别规则 · 拍照商品标签/小票/价签时优先按编码】
                 1. 照片是商品标签、小票、价签时，优先识别<b>商品编码</b>（形如 LC-001）和数量，
                    输出到 items 数组：[{"code":"LC-001","qty":1},{"code":"LC-003","qty":1}]
@@ -252,6 +271,12 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 log.error("storeId 为空，无法写入开单草稿");
                 return null;
             }
+            Object frameIdObj = d.get("frameId");
+            Long frameId = null;
+            if (frameIdObj instanceof Number) frameId = ((Number) frameIdObj).longValue();
+            else if (frameIdObj != null && !nvl(frameIdObj).isEmpty()) {
+                try { frameId = Long.valueOf(nvl(frameIdObj)); } catch (NumberFormatException ignore) { /* 非数字 id 忽略 */ }
+            }
             final Object[] args = new Object[]{
                     storeId,
                     request.getAgentType() != null ? request.getAgentType() : "ORDER_ASSIST",
@@ -260,7 +285,9 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                     prescriptionJson,
                     nvlOrNull(d.get("prescriptionImage")),
                     nvlOrNull(d.get("items")),
+                    frameId,
                     nvlOrNull(d.get("frameName")),
+                    dec(d.get("framePrice")),
                     nvlOrNull(d.get("lensName")),
                     dec(d.get("processingFee")),
                     dec(d.get("actualAmount")),
@@ -269,9 +296,9 @@ public class OrderAssistAgent extends BaseAgentPlugin {
             final String sql =
                     "INSERT INTO ai_sales_agent_order_draft "
                   + "(store_id, agent_type, draft_status, customer_name, customer_phone, "
-                  + " prescription, prescription_image, items_json, frame_name, lens_name, processing_fee, "
-                  + " total_amount, created_by) "
-                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                  + " prescription, prescription_image, items_json, frame_id, frame_name, frame_price, "
+                  + " lens_name, processing_fee, total_amount, created_by) "
+                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             KeyHolder kh = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -324,35 +351,48 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    @Override
-    public AgentResponse handle(AgentRequest request) {
-        log.info("开单辅助Agent处理请求: storeId={}, userId={}, input={}",
-                request.getStoreId(), request.getUserId(), abbrev(request.getUserInput(), 100));
+    /** 从 Agent context 读取入口页已选镜架（id / name / price），用于强制锁定每张草稿的镜架 */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> selectedFrameOf(AgentRequest request) {
+        if (request == null || request.getContext() == null) return null;
+        Object o = request.getContext().get("selectedFrame");
+        if (!(o instanceof Map)) return null;
+        Map<String, Object> m = (Map<String, Object>) o;
+        String name = nvl(m.get("name"));
+        if (name.isEmpty()) name = nvl(m.get("frameName"));
+        if (name.isEmpty()) return null;
+        m.put("name", name);
+        return m;
+    }
 
-        // 1. 调用 AI 模型生成预开单建议
-        String aiReply = callAiModel(request, request.getUserInput(), request.getMaxTokens());
-        if (aiReply == null || aiReply.isEmpty()) {
-            return AgentResponse.error("AI_CALL_FAILED", "AI模型调用失败，请稍后重试");
-        }
-
-        // 2. 解析 AI 回复为 JSON
-        com.fasterxml.jackson.databind.JsonNode json = parseJson(aiReply);
-        if (json == null) {
-            // AI 没有返回 JSON，直接返回文本回复
-            return AgentResponse.ok(aiReply);
-        }
-
-        // 3. 构建草稿数据
+    /** 把单张草稿 JSON 组装成落库数据；selectedFrame 非空时强制覆盖镜架字段 */
+    private Map<String, Object> buildDraftData(com.fasterxml.jackson.databind.JsonNode json,
+                                               Map<String, Object> selectedFrame) {
         Map<String, Object> draftData = new HashMap<>();
         draftData.put("customerName", jstr(json, "customerName"));
         draftData.put("customerPhone", jstr(json, "customerPhone"));
         draftData.put("prescription", json.has("prescription") ? json.get("prescription").toString() : "{}");
         draftData.put("frameName", jstr(json, "frameName"));
+        draftData.put("frameId", json.has("frameId") && !json.get("frameId").isNull()
+                ? json.get("frameId").asText() : null);
+        draftData.put("framePrice", json.has("framePrice") && !json.get("framePrice").isNull()
+                ? json.get("framePrice").asDouble() : 0);
         draftData.put("lensName", jstr(json, "lensName"));
-        draftData.put("actualAmount", json.has("actualAmount") ? json.get("actualAmount").asDouble() : 0);
-        draftData.put("processingFee", json.has("processingFee") ? json.get("processingFee").asDouble() : 0);
+        draftData.put("actualAmount", json.has("actualAmount") && !json.get("actualAmount").isNull()
+                ? json.get("actualAmount").asDouble() : 0);
+        draftData.put("processingFee", json.has("processingFee") && !json.get("processingFee").isNull()
+                ? json.get("processingFee").asDouble() : 0);
         draftData.put("notes", jstr(json, "notes"));
         draftData.put("missingInfo", json.has("missingInfo") ? json.get("missingInfo").toString() : "[]");
+        if (selectedFrame != null) {
+            draftData.put("frameName", selectedFrame.get("name"));
+            if (selectedFrame.get("id") != null) draftData.put("frameId", selectedFrame.get("id"));
+            Object fp = selectedFrame.get("price");
+            if (fp instanceof Number) draftData.put("framePrice", ((Number) fp).doubleValue());
+            else if (fp != null && !nvl(fp).isEmpty()) {
+                try { draftData.put("framePrice", Double.parseDouble(nvl(fp))); } catch (NumberFormatException ignore) { /* 保持模型给的价格 */ }
+            }
+        }
         // 商品数组（2026-10-22 拍照按编码开单）：优先 items[{code,qty}]（AI 从商品标签/小票认编码）；
         // 旧格式只有 frameName/lensName 两个名称时，合成 items（code 位放名称）——confirm() 侧
         // 按编码查不到就退化为按名称匹配，所以所有草稿统一走 items_json 一套逻辑。
@@ -372,55 +412,97 @@ public class OrderAssistAgent extends BaseAgentPlugin {
             itemsJson = ib.toString();
         }
         draftData.put("items", itemsJson);
+        return draftData;
+    }
 
-        // 4. 写入草稿表 ai_sales_agent_order_draft
-        //    这是整条链路的断点修复点：修复前 draftId 恒为 null，AI 识别结果只挂在内存响应上，
-        //    drafts/audit 审核端点拿不到 id，等于 AI 白跑、草稿全丢。
-        String prescriptionJson = draftData.get("prescription") == null ? "{}"
-                : draftData.get("prescription").toString();
-        draftData.put("prescriptionImage", firstImageUrl(request));
-        Long draftId = saveDraft(request, draftData, prescriptionJson);
-        if (draftId == null) {
-            // 落库失败必须说清楚，绝不返回"看起来成功"的响应（假成功排查第一形态）
-            return AgentResponse.error("DRAFT_SAVE_FAILED",
-                    "草稿保存失败，请稍后重试或联系管理员。已识别的信息：" + abbrev(messageOf(draftData, json), 120));
+    @Override
+    public AgentResponse handle(AgentRequest request) {
+        log.info("开单辅助Agent处理请求: storeId={}, userId={}, input={}",
+                request.getStoreId(), request.getUserId(), abbrev(request.getUserInput(), 100));
+
+        Map<String, Object> selectedFrame = selectedFrameOf(request);
+        String input = request.getUserInput();
+        if (selectedFrame != null) {
+            input = "【导购已选定镜架（必须原样填入每张草稿的 frameName，不得替换或留空）："
+                    + selectedFrame.get("name") + "】\n" + nvl(input);
         }
 
-        // 5. 构建响应
-        StringBuilder message = new StringBuilder();
-        message.append("已为您整理预开单草稿：\n\n");
-        message.append("客户：").append(draftData.get("customerName")).append("\n");
-        message.append("手机：").append(draftData.get("customerPhone")).append("\n");
-        if (json.has("prescription") && json.get("prescription").has("leftSph")) {
-            message.append("验光处置单：左眼").append(json.get("prescription").get("leftSph").asText())
-                    .append(" 右眼").append(json.get("prescription").get("rightSph").asText()).append("\n");
+        // 1. 调用 AI 模型生成预开单建议
+        String aiReply = callAiModel(request, input, request.getMaxTokens());
+        if (aiReply == null || aiReply.isEmpty()) {
+            return AgentResponse.error("AI_CALL_FAILED", "AI模型调用失败，请稍后重试");
         }
-        if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {
-            // 拍照按编码开单：展示"编码×数量"，导购可当场核对是否挂对商品
-            StringBuilder ib = new StringBuilder();
-            for (com.fasterxml.jackson.databind.JsonNode it : json.get("items")) {
-                if (ib.length() > 0) ib.append("、");
-                ib.append(it.path("code").asText("")).append("×").append(it.path("qty").asInt(1));
+
+        // 2. 解析 AI 回复为 JSON
+        com.fasterxml.jackson.databind.JsonNode json = parseJson(aiReply);
+        if (json == null) {
+            // AI 没有返回 JSON，直接返回文本回复
+            return AgentResponse.ok(aiReply);
+        }
+
+        // 3. 多顾客按人拆单：一张销货单/手写便签常含多位顾客，输出 drafts 数组逐条落库
+        List<com.fasterxml.jackson.databind.JsonNode> nodes = new java.util.ArrayList<>();
+        if (json.has("drafts") && json.get("drafts").isArray() && json.get("drafts").size() > 0) {
+            for (com.fasterxml.jackson.databind.JsonNode n : json.get("drafts")) {
+                if (n != null && n.isObject()) nodes.add(n);
             }
-            message.append("商品：").append(ib).append("\n");
-        } else {
-            message.append("镜架：").append(draftData.get("frameName")).append("\n");
-            message.append("镜片：").append(draftData.get("lensName")).append("\n");
         }
-        message.append("实收金额：¥").append(draftData.get("actualAmount")).append("\n\n");
-        if (json.has("missingInfo") && json.get("missingInfo").isArray() && json.get("missingInfo").size() > 0) {
-            message.append("还缺少：").append(json.get("missingInfo").toString()).append("\n\n");
-        }
-        message.append("请导购确认草稿信息，确认后生成付款码。");
-        message.append("\n草稿号：").append(draftId);
+        if (nodes.isEmpty()) nodes.add(json);
 
-        // draftId 必须回传前端：确认环节靠它调 /ai-pay/native，审核环节靠它调 drafts/audit
-        draftData.put("draftId", draftId);
-        draftData.put("draftStatus", "PENDING");
-        draftData.put("prescriptionImage", draftData.get("prescriptionImage"));
+        List<Map<String, Object>> saved = new java.util.ArrayList<>();
+        List<Long> draftIds = new java.util.ArrayList<>();
+        for (com.fasterxml.jackson.databind.JsonNode node : nodes) {
+            Map<String, Object> draftData = buildDraftData(node, selectedFrame);
+            String prescriptionJson = draftData.get("prescription") == null ? "{}"
+                    : draftData.get("prescription").toString();
+            draftData.put("prescriptionImage", firstImageUrl(request));
+            // 4. 写入草稿表 ai_sales_agent_order_draft
+            //    修复前 draftId 恒为 null，AI 识别结果只挂在内存响应上，等于 AI 白跑、草稿全丢。
+            Long draftId = saveDraft(request, draftData, prescriptionJson);
+            if (draftId == null) {
+                return AgentResponse.error("DRAFT_SAVE_FAILED",
+                        "草稿保存失败，请稍后重试或联系管理员。已识别的信息：" + abbrev(messageOf(draftData, node), 120));
+            }
+            draftData.put("draftId", draftId);
+            draftData.put("draftStatus", "PENDING");
+            saved.add(draftData);
+            draftIds.add(draftId);
+        }
+
+        // 5. 构建响应（首张仍放 draftId/draftData，兼容旧调用方；全部 id 放 draftIds）
+        Map<String, Object> first = saved.get(0);
+        StringBuilder message = new StringBuilder();
+        message.append(nodes.size() > 1 ? "已按人拆成 " + nodes.size() + " 张预开单草稿：\n\n"
+                : "已为您整理预开单草稿：\n\n");
+        for (int i = 0; i < saved.size(); i++) {
+            Map<String, Object> d = saved.get(i);
+            if (nodes.size() > 1) message.append((i + 1)).append(". ");
+            message.append("客户：").append(d.get("customerName")).append("\n");
+            message.append("手机：").append(d.get("customerPhone")).append("\n");
+            com.fasterxml.jackson.databind.JsonNode rx = nodes.get(i).get("prescription");
+            if (rx != null && rx.has("leftSph")) {
+                message.append("验光处置单：左眼").append(rx.get("leftSph").asText())
+                        .append(" 右眼").append(rx.get("rightSph").asText()).append("\n");
+            }
+            message.append("镜架：").append(d.get("frameName")).append("\n");
+            if (d.get("framePrice") != null && ((Number) d.get("framePrice")).doubleValue() > 0) {
+                message.append("镜架单价：¥").append(d.get("framePrice")).append("\n");
+            }
+            message.append("镜片：").append(d.get("lensName")).append("\n");
+            message.append("实收金额：¥").append(d.get("actualAmount")).append("\n\n");
+            com.fasterxml.jackson.databind.JsonNode mi = nodes.get(i).get("missingInfo");
+            if (mi != null && mi.isArray() && mi.size() > 0) {
+                message.append("还缺少：").append(mi.toString()).append("\n\n");
+            }
+        }
+        message.append("请导购逐张核对，确认后生成付款码。");
+        message.append("\n草稿号：").append(draftIds.toString());
 
         AgentResponse response = AgentResponse.ok(message.toString())
-                .withDraft("SALES_ORDER", draftData);
+                .withDraft("SALES_ORDER", first);
+        response.setDraftId(draftIds.get(0));
+        response.setDraftIds(draftIds);
+        response.setDraftData(first);
 
         // 添加后续操作建议
         if (json.has("suggestions") && json.get("suggestions").isArray()) {

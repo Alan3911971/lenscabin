@@ -95,7 +95,10 @@ class StoreAppAiPickVisualTest {
             for (String part : selectorBlock.split(",")) {
                 String sel = part.trim();
                 if (sel.isEmpty()) continue;
-                if (!sel.startsWith("#s-aipick")) leaking.add(sel);
+                /* 2026-12-30 扩展白名单：智能开单会话页顶部「本次镜架」条，同样限定在 #s-chat 内，
+                   与 #s-aipick 视觉层共用 ai-v5.css，不污染共享层或其它屏。 */
+                boolean chatFrameBar = sel.startsWith("#s-chat .ai5-chat-frame");
+                if (!sel.startsWith("#s-aipick") && !chatFrameBar) leaking.add(sel);
             }
         }
         assertTrue(leaking.isEmpty(), "AI 入口页视觉层出现越界选择器: " + leaking);

@@ -191,11 +191,11 @@ function AppGo(u) {
     // AI 开单（chat 页用）
     aiDrafts: function (limit) { return request('/merchant/api/app/ai/drafts', { query: { limit: limit || 5 } }); },
     // 先上传拿 URL，再让 Agent 识别（Agent 只认 http(s) 图片地址，不认 dataURL）
-    aiRecognize: function (file) {
+    aiRecognize: function (file, selectedFrame) {
       return uploadAiFile(file).then(function (url) {
-        return request('/merchant/api/app/ai/recognize', {
-          method: 'POST', body: { imageUrl: url, imageName: (file && file.name) || 'photo.jpg' }
-        });
+        var body = { imageUrl: url, imageName: (file && file.name) || 'photo.jpg' };
+        if (selectedFrame && selectedFrame.name) body.selectedFrame = selectedFrame;
+        return request('/merchant/api/app/ai/recognize', { method: 'POST', body: body });
       }).catch(function (e) {
         return { success: false, message: '上传失败：' + ((e && e.message) || '未知错误') };
       });

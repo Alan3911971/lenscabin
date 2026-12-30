@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Agent 路由器 —— 统一入口
@@ -96,13 +97,18 @@ public class AgentRouter {
         // 注意：具体的草稿表写入由各 Agent 在 handle() 中自行完成，
         // 因为每个 Agent 的草稿表结构不同。这里只做日志记录。
         if (response.isSuccess() && response.getDraftId() != null) {
-            draftWriter.logDraftCreated(
-                    plugin.getAgentType(),
-                    plugin.getDraftTableName(),
-                    response.getDraftId(),
-                    request.getStoreId(),
-                    request.getUserId()
-            );
+            List<Long> ids = response.getDraftIds();
+            if (ids == null || ids.isEmpty()) ids = java.util.Collections.singletonList(response.getDraftId());
+            for (Long did : ids) {
+                if (did == null) continue;
+                draftWriter.logDraftCreated(
+                        plugin.getAgentType(),
+                        plugin.getDraftTableName(),
+                        did,
+                        request.getStoreId(),
+                        request.getUserId()
+                );
+            }
         }
 
         // ========== 审计日志 ==========

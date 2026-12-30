@@ -393,12 +393,35 @@ public class MerchantAppAiController {
                 message = "识别这张验光单：" + (imageName.isEmpty() ? imageUrls.get(0) : imageName);
             }
 
+            // 入口页「先选镜架」：把导购已选定的镜架（id/name/price）锁进上下文，
+            // Agent 侧强制写入每张草稿；一张销货单多位顾客时按人拆成多张草稿，镜架都带同一款。
+            Object sel = body.get("selectedFrame");
+            Map<String, Object> selectedFrame = null;
+            if (sel instanceof Map) {
+                Map<String, Object> m = (Map<String, Object>) sel;
+                String fn = str(m.get("name"));
+                if (fn.isEmpty()) fn = str(m.get("frameName"));
+                if (!fn.isEmpty()) {
+                    selectedFrame = new HashMap<>();
+                    selectedFrame.put("name", fn);
+                    if (m.get("id") != null) selectedFrame.put("id", m.get("id"));
+                    else if (m.get("frameId") != null) selectedFrame.put("id", m.get("frameId"));
+                    if (m.get("price") != null) selectedFrame.put("price", m.get("price"));
+                    else if (m.get("framePrice") != null) selectedFrame.put("price", m.get("framePrice"));
+                }
+            }
+
             // 复用 mod-ai-agent 已有的 chat 链路做识别（它内部会落草稿表）
             Map<String, Object> req = new HashMap<>();
             req.put("agentType", "ORDER_ASSIST");
             req.put("message", message);
             req.put("imageUrls", imageUrls);
             if (!imageUrls.isEmpty()) req.put("imageUrl", imageUrls.get(0));
+            if (selectedFrame != null) {
+                Map<String, Object> ctx = new HashMap<>();
+                ctx.put("selectedFrame", selectedFrame);
+                req.put("context", ctx);
+            }
             Map<String, Object> agentResp = callAgentChat(req);
 
             // 抽帧成功但识别失败时，把帧地址带回去——前台可据此判断「是拍糊了还是模型没读懂」
@@ -413,15 +436,44 @@ public class MerchantAppAiController {
                 r.put("message", "识别失败：" + (em.isEmpty() ? str(agentResp.get("message")) : em));
                 return r;
             }
-            AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
+            // 坑 #196 同口径：只认本次 agentResp 返回的 draftIds / draftId，绝不回读「最新 PENDING」顶数。
+            List<Map<String, Object>> drafts = new ArrayList<>();
+            Object dids = agentResp.get("draftIds");
+            if (!(dids instanceof List)) {
+                Object dd = agentResp.get("draftData");
+                if (dd instanceof Map) dids = ((Map<String, Object>) dd).get("draftIds");
+            }
+            if (dids instanceof List) {
+                for (Object o : (List<?>) dids) {
+                    if (o == null) continue;
+                    try {
+                        AiSalesAgentOrderDraft one = draftRepo.findById(Long.valueOf(String.valueOf(o))).orElse(null);
+                        if (one != null) drafts.add(toDraftJson(one));
+                    } catch (NumberFormatException ignore) { /* 非数字 id 跳过 */ }
+                }
+            }
+            if (drafts.isEmpty()) {
+                AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
+                if (latest != null) drafts.add(toDraftJson(latest));
+            }
 
-            if (latest != null) {
-                r.put("draft", toDraftJson(latest));
-                String cn = nz(latest.getCustomerName());
-                r.put("summary", "已识别，草稿 #" + latest.getId() + (cn.isEmpty() ? "" : " · " + cn));
+            if (!drafts.isEmpty()) {
+                r.put("draft", drafts.get(0));
+                r.put("drafts", drafts);
+                StringBuilder sb = new StringBuilder();
+                sb.append(drafts.size() > 1 ? "已按人拆成 " + drafts.size() + " 张草稿：" : "已识别，草稿 #");
+                for (int i = 0; i < drafts.size(); i++) {
+                    if (i > 0) sb.append("、");
+                    if (drafts.size() > 1) sb.append("#");
+                    sb.append(drafts.get(i).get("id"));
+                    String cn = nz(String.valueOf(drafts.get(i).get("consumerName")));
+                    if (!cn.isEmpty()) sb.append(" · ").append(cn);
+                }
+                r.put("summary", sb.toString());
             } else {
                 // agent 成功但本次没落新草稿（如模型只回了文本）——如实转述，不拿旧草稿顶数
                 r.put("draft", null);
+                r.put("drafts", new ArrayList<>());
                 String sum = str(agentResp.get("message"));
                 r.put("summary", sum.isEmpty() ? "识别完成但没生成草稿，请手动输入或重拍一张" : sum);
             }
@@ -1639,6 +1691,7 @@ public class MerchantAppAiController {
             out.put("message", resp.getMessage());
             out.put("draftType", resp.getDraftType());
             out.put("draftId", resp.getDraftId());
+            out.put("draftIds", resp.getDraftIds());
             out.put("draftData", resp.getDraftData());
             out.put("tokensUsed", resp.getTokensUsed());
             if (!resp.isSuccess()) {

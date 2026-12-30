@@ -23,6 +23,9 @@ public class AgentResponse {
     /** 生成的草稿ID（写入草稿库后） */
     private Long draftId;
 
+    /** 一次拍照识别多位顾客时生成的全部草稿ID（首张仍放在 draftId 兼容旧调用方） */
+    private List<Long> draftIds = new ArrayList<>();
+
     /** 草稿内容（JSON结构） */
     private Map<String, Object> draftData = new HashMap<>();
 
@@ -92,6 +95,7 @@ public class AgentResponse {
     public void setMessage(String message) { this.message = message; }
     public void setDraftType(String draftType) { this.draftType = draftType; }
     public void setDraftId(Long draftId) { this.draftId = draftId; }
+    public void setDraftIds(List<Long> draftIds) { this.draftIds = draftIds == null ? new ArrayList<>() : draftIds; }
     public void setDraftData(Map<String, Object> draftData) { this.draftData = draftData; }
     public void setSuggestions(List<String> suggestions) { this.suggestions = suggestions; }
     public void setErrorCode(String errorCode) { this.errorCode = errorCode; }
