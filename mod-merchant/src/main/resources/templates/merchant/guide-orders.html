@@ -1,5 +1,6 @@
 ﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <link rel="stylesheet" th:href="@{/static/merchant/offline-order-v1.css(v='20261230a')}">
 <head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}"><title th:text="|${pageTitle} - 商家|">页面</title>  
   <style th:fragment="pageStyle">
 .ai-msg{margin-bottom:10px;display:flex;flex-direction:column;}
@@ -26,12 +27,17 @@
 
 </style>
 </head>
-<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2 oo1-root" data-mode="manual">
 
     <!-- V2 页头（2026-12-12 统一）：页内标题承载层级，母版顶栏退为面包屑 -->
     <div class="pv2-head">
       <div class="pv2-head-titles">
-        <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
+        <h1 class="pv2-title">线下开单</h1>
+        <p class="pv2-head-sub">会员数据 · 顾客资料、商品金额与收费一次完成</p>
+      </div>
+      <div class="oo1-modebar" role="tablist" aria-label="开单方式">
+        <button type="button" class="oo1-mode-btn is-active" role="tab" aria-selected="true" data-mode="manual" onclick="switchOfflineOrderMode('manual')"><i class="fas fa-cash-register me-1"></i>手动开单</button>
+        <button type="button" class="oo1-mode-btn" role="tab" aria-selected="false" data-mode="ai" onclick="switchOfflineOrderMode('ai')"><i class="fas fa-robot me-1"></i>AI 助手开单</button>
       </div>
     </div>
 
@@ -49,8 +55,6 @@
   // 当前登录门店（AI 开单原来硬编码 storeId: 1，等于所有店的开单都记到 1 号店）
   window.__MERCHANT_STORE_ID__ = /*[[${sessionStoreId}]]*/ null;
 </script>
-<div class="page-header"><div><h4>导购订单</h4><div class="page-desc">门店导购开单与订单列表</div></div></div>
-
 <!--
   试戴记录横幅（2026-10-18 增量）。
   原来从「试戴会话管理」点「基于此会话开单」是断的：按钮把 storeId 当 path 传、没带试戴记录，
@@ -94,12 +98,14 @@
   </div>
 </div>
 
-<div class="ai-split" style="display:flex;gap:20px;align-items:stretch;"><div class="ai-left" style="flex:1;min-width:0;"><div class="pv2-panel" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>导购开单（顾客资料+开单+收费一次完成）</h6></div><div class="pv2-panel-bd is-flush">
-<form method="post" th:action="@{/merchant/guide-orders/save}" class="row g-3">
+<div class="ai-split" style="display:flex;gap:20px;align-items:stretch;"><div class="ai-left" style="flex:1;min-width:0;"><div class="pv2-panel" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建线下订单</h6></div><div class="pv2-panel-bd is-flush">
+<form method="post" th:action="@{/merchant/guide-orders/save}" class="oo1-form">
 <!-- 试戴记录ID：从试戴会话页带过来，submit 后落 order.tryon_record_id。没带就为空，不影响普通开单 -->
 <input type="hidden" name="tryonRecordId" id="tryonRecordIdInput" th:value="${tryonRecordId != null} ? ${tryonRecordId} : ''">
-<!-- 顾客资料 -->
-<div class="col-12"><h6 class="text-primary mb-2"><i class="fas fa-user me-1"></i>顾客资料</h6></div>
+<!-- 步骤 01：顾客与验光 -->
+<section class="oo1-step">
+<div class="oo1-step-hd"><span class="oo1-step-no">01</span><h6 class="oo1-step-title">顾客与验光</h6><span class="oo1-step-desc">手机号自动识别会员，扫码枪可直接录入</span></div>
+<div class="row g-3">
 <!-- 会员识别状态条：电话一填就自动查，查到即老顾客，查不到即按新顾客开单（不再分新/已有会员） -->
 <div class="col-12">
 <div id="memberIdentifyBar" class="alert py-1 px-2 mb-0 small alert-light border" style="display:none;">
@@ -114,14 +120,15 @@
 <button type="button" class="btn btn-outline-success btn-sm mt-1 w-100" onclick="focusPhoneForScan()"><i class="fas fa-qrcode me-1"></i> 扫码 / 查会员</button></div>
 <div class="col-md-3"><label class="form-label small">顾客姓名 <span class="text-danger">*</span></label><input type="text" id="consumerName" name="consumerName" class="form-control form-control-sm" required></div>
 <div class="col-md-3"><label class="form-label small">发货地址</label><input type="text" name="shippingAddress" class="form-control form-control-sm" placeholder="输入发货地址"></div>
-<!-- 验光度数 -->
-<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-eye me-1"></i>验光度数</h6></div>
 <div class="col-md-3"><label class="form-label small">左眼度数</label><input type="text" name="leftDegree" class="form-control form-control-sm" placeholder="-3.00"></div>
 <div class="col-md-3"><label class="form-label small">右眼度数</label><input type="text" name="rightDegree" class="form-control form-control-sm" placeholder="-3.00"></div>
 <div class="col-md-3"><label class="form-label small">左眼散光</label><input type="text" name="leftAstigmatism" class="form-control form-control-sm" placeholder="-0.50"></div>
 <div class="col-md-3"><label class="form-label small">右眼散光</label><input type="text" name="rightAstigmatism" class="form-control form-control-sm" placeholder="-0.50"></div>
-<!-- 订单信息 -->
-<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-info-circle me-1"></i>订单信息</h6></div>
+</div></section>
+<!-- 步骤 02：商品与金额 -->
+<section class="oo1-step">
+<div class="oo1-step-hd"><span class="oo1-step-no">02</span><h6 class="oo1-step-title">商品与金额</h6><span class="oo1-step-desc">选套餐或搜商品，填实收自动倒推折扣</span></div>
+<div class="row g-3">
 <div class="col-md-3"><label class="form-label small">镜片规格</label><input type="text" name="lensSpecs" class="form-control form-control-sm" placeholder="如：1.67非球面"></div>
 <div class="col-md-3"><label class="form-label small">镜片品牌</label><input type="text" name="lensBrand" class="form-control form-control-sm" placeholder="如：蔡司、依视路"></div>
 <div class="col-md-3"><label class="form-label small">开单日期</label><input type="date" name="orderDate" class="form-control form-control-sm" th:value="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd')}"></div>
@@ -135,11 +142,9 @@
 </select>
 <small class="text-muted" th:if="${currentRole != 'FACTORY_ADMIN'}">默认登录员工，仅管理员可修改</small>
 </div>
-<!-- 商品选择 -->
-<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-glasses me-1"></i>商品选择</h6></div>
 <!-- 已选商品列表 -->
-<div class="col-12 mb-2">
-<div class="d-flex justify-content-between align-items-center mb-2">
+<div class="col-12 mb-2 oo1-items-box">
+<div class="d-flex justify-content-between align-items-center mb-2 oo1-items-hd">
 <div class="d-flex align-items-center gap-2">
 <h6 class="mb-0"><i class="fas fa-shopping-cart me-1 text-primary"></i>已选商品</h6>
 <!-- ★ 2026-10-20 用户要求：从下方搜索卡片里提到「已选商品」标题后面。
@@ -194,14 +199,18 @@
 </div>
 <small class="text-muted">该手机号在本店无已支付订单时，按营销中心「首单优惠」自动打折；<b>取消勾选则不打折</b></small></div>
 <div class="col-md-3"><label class="form-label small">优惠券</label><select name="couponId" class="form-select form-select-sm" id="couponSelect" onchange="applyCoupon(this.value)"><option value="">不使用优惠券</option><option th:each="c : ${coupons}" th:value="${c.id}" th:text="${c.title} + ' - ' + (${c.couponType == 'DISCOUNT' ? c.discountRate + '%' : '¥' + c.discountAmount})">优惠券</option></select><small class="text-muted">选择优惠券自动计算折扣</small></div>
-<div class="col-md-3"><label class="form-label small">总金额 (¥)</label><div class="form-control form-control-sm bg-light fw-bold text-danger total-amount" style="height:auto;padding:0.375rem 0.75rem">¥0.00</div></div>
-<div class="col-md-3"><label class="form-label small">实收金额 (¥)</label><input type="number" step="0.01" name="actualAmountInput" class="form-control form-control-sm fw-bold text-success actual-amount-input" value="0" min="0" oninput="recalcDiscountsFromActualAmount()" placeholder="输入实收金额自动倒推折扣"></div>
-<div class="col-md-3"><label class="form-label small">备注</label><input type="text" name="remark" class="form-control form-control-sm" placeholder="请输入备注信息"></div>
+<div class="col-12 oo1-money-box">
+<div><label class="form-label small">总金额 (¥)</label><div class="form-control form-control-sm bg-light fw-bold text-danger total-amount" style="height:auto;padding:0.375rem 0.75rem">¥0.00</div></div>
+<div><label class="form-label small">实收金额 (¥)</label><input type="number" step="0.01" name="actualAmountInput" class="form-control form-control-sm fw-bold text-success actual-amount-input" value="0" min="0" oninput="recalcDiscountsFromActualAmount()" placeholder="输入实收金额自动倒推折扣"></div>
+<div><label class="form-label small">备注</label><input type="text" name="remark" class="form-control form-control-sm" placeholder="请输入备注信息"></div>
+</div>
 <!-- 隐藏字段：商品JSON -->
 <input type="hidden" name="itemsJson" id="itemsJson">
-
-<!-- 收费 -->
-<div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-money-bill-wave me-1"></i>收费（选择支付方式即完成收费）</h6></div>
+</div></section>
+<!-- 步骤 03：收费与提交 -->
+<section class="oo1-step">
+<div class="oo1-step-hd"><span class="oo1-step-no">03</span><h6 class="oo1-step-title">收费与提交</h6><span class="oo1-step-desc">选择取镜与支付方式后确认，订单与收费一次完成</span></div>
+<div class="row g-3">
 <div class="col-md-4"><label class="form-label small">取镜方式</label>
 <select name="pickupMethod" class="form-select form-select-sm" onchange="toggleShippingAddress()">
 <option value="STORE_PICKUP">到店取货</option>
@@ -218,10 +227,14 @@
 <option value="CARD">银行卡</option>
 <option value="BALANCE">会员余额支付（赠送余额）</option>
 </select></div>
-<div class="col-12 d-flex justify-content-center align-items-end mt-3">
+</div></section>
+<div class="oo1-checkout">
+<div class="oo1-checkout-sum"><i class="fas fa-info-circle me-1"></i>核对顾客、商品金额与收款方式后提交，开单与收费一次完成</div>
+<div class="oo1-checkout-actions">
 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check me-1"></i> 确认开单并收费</button>
 <button type="reset" class="btn btn-outline-secondary btn-sm ms-2" onclick="resetForm()"><i class="fas fa-redo me-1"></i> 重置</button>
 <button type="button" class="btn btn-outline-info btn-sm ms-2" onclick="showMemberHistory()"><i class="fas fa-history me-1"></i> 历史数据</button>
+</div>
 </div>
 </form></div></div>
 </div>
@@ -241,6 +254,20 @@
   </div>
 </div>
 </div>
+<script>
+// 手动开单 / AI 助手开单模式切换（纯视觉层，不改变任何表单与业务接口）
+function switchOfflineOrderMode(mode){
+  var m = mode === 'ai' ? 'ai' : 'manual';
+  var root = document.querySelector('.oo1-root');
+  if(!root) return;
+  root.setAttribute('data-mode', m);
+  document.querySelectorAll('.oo1-mode-btn').forEach(function(b){
+    var active = b.getAttribute('data-mode') === m;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 var aiAssistDraftData = null;
@@ -386,6 +413,7 @@ function aiAssistPollPay(orderId){
 }
 </script>
 
+<div class="page-header"><div><h4>最近开单</h4><div class="page-desc">本店线下开单记录，可按导购筛选</div></div></div>
 <div class="pv2-panel pv2-filters">
   <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
   <div class="pv2-panel-bd">

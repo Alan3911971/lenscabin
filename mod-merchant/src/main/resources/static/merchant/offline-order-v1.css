@@ -1,0 +1,311 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 线下开单页视觉层 v1
+ * 文件：mod-merchant/src/main/resources/static/merchant/offline-order-v1.css
+ * 设计：UI Designer / 像素君 · 2026-12-30
+ *
+ * 定位：只服务「客户增长 → 会员数据 → 线下开单」（/merchant/guide-orders）。
+ *      把原先一整张平铺网格表单重排为「顾客与验光 → 商品与金额 → 收费与提交」
+ *      三段式步骤卡，配底部常驻结算条；AI 助手从常驻 400px 侧栏改为模式切换，
+ *      手动开单时表单全宽，动作优先、做减法。
+ *
+ * 原则（与 v3 层一致）：
+ *   1. 纯增量：不改任何既有 DOM id/name/onclick，只新增 oo1- 类与作用域；
+ *   2. 颜色一律走 theme-ybg-v3.css 既有令牌，不带 hex fallback；
+ *   3. 所有规则限定在 .oo1-root 下，绝不影响其它页；
+ *   4. 前景/背景满足 WCAG 2.1 AA；焦点态可见；尊重 reduced-motion。
+ *
+ * 版本戳：离线开单页首次上线，带 ?v=20261230a 强刷。
+ * 回滚：删除本文件 + 删掉 guide-orders.html 的 link 与 oo1-root 类（零副作用）。
+ * ========================================================================== */
+
+/* ---------- 0. 页头与模式切换 ---------- */
+.oo1-root .pv2-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+.oo1-root .pv2-head-sub {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-body-s);
+}
+.oo1-modebar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.oo1-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-body-s);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.oo1-mode-btn:hover { color: var(--accent-text); }
+.oo1-mode-btn.is-active {
+  background: var(--surface);
+  color: var(--accent-text);
+  box-shadow: var(--sh-card);
+}
+.oo1-mode-btn:focus-visible,
+.oo1-root button:focus-visible,
+.oo1-root a:focus-visible,
+.oo1-root input:focus-visible,
+.oo1-root select:focus-visible,
+.oo1-root textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+/* ---------- 1. 两栏与模式切换 ---------- */
+.oo1-root .ai-split {
+  display: flex;
+  gap: var(--sp-5);
+  align-items: flex-start;
+  margin-bottom: var(--sp-5);
+}
+.oo1-root .ai-left { flex: 1; min-width: 0; }
+.oo1-root[data-mode="manual"] .ai-right { display: none; }
+.oo1-root[data-mode="ai"] .ai-left { display: none; }
+.oo1-root[data-mode="ai"] .ai-right { width: 100%; flex: 1; }
+
+/* ---------- 2. 三段式步骤卡 ---------- */
+.oo1-root .pv2-panel { border-radius: var(--radius-lg); box-shadow: var(--sh-card); }
+.oo1-root .pv2-panel .card-header {
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.oo1-root .pv2-panel .card-header h6 {
+  color: var(--text);
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+.oo1-root .pv2-panel-bd.is-flush { padding: var(--sp-5); }
+.oo1-form { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+.oo1-step {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+}
+.oo1-step-hd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+.oo1-step-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.oo1-step-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+.oo1-step-desc {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-body-s);
+}
+.oo1-step .form-label {
+  color: var(--text-2);
+  font-weight: 600;
+  margin-bottom: var(--sp-1);
+}
+.oo1-step .form-control,
+.oo1-step .form-select {
+  background: var(--input-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--text);
+}
+.oo1-step .form-control:focus,
+.oo1-step .form-select:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ---------- 3. 会员识别条与商品区 ---------- */
+.oo1-root #memberIdentifyBar {
+  background: var(--brand-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  color: var(--accent-text);
+}
+.oo1-root #memberIdentifyBar #memberAssetText { color: var(--text-2); }
+.oo1-items-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+}
+.oo1-items-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.oo1-items-hd h6 { margin: 0; color: var(--text); font-size: var(--fs-h3); font-weight: 700; }
+.oo1-items-box .table { margin-bottom: 0; color: var(--text); }
+.oo1-items-box .table thead th {
+  background: var(--table-head-bg);
+  color: var(--table-head-fg);
+  border-color: var(--line);
+  font-size: var(--fs-body-s);
+  font-weight: 600;
+}
+.oo1-items-box .table td { vertical-align: middle; border-color: var(--line); }
+.oo1-root #searchResults {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+.oo1-root #searchResults .list-group-item:hover,
+.oo1-root #searchResults tr:hover { background: var(--brand-softer); }
+.oo1-money-box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.oo1-root .total-amount {
+  color: var(--accent-text);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  border: 1px solid var(--accent-border);
+  background: var(--brand-softer);
+}
+.oo1-root .actual-amount-input {
+  color: var(--success-text);
+  font-weight: 700;
+  border-color: var(--success-border);
+}
+
+/* ---------- 4. 常驻结算条 ---------- */
+.oo1-checkout {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sh-card);
+}
+.oo1-checkout-sum {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-body-s);
+}
+.oo1-checkout-sum b {
+  color: var(--accent-text);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+}
+.oo1-checkout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.oo1-checkout-actions .btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  padding: var(--sp-2) var(--sp-5);
+}
+.oo1-checkout-actions .btn-primary:hover {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+
+/* ---------- 5. AI 助手（模式切换后全宽） ---------- */
+.oo1-root .ai-right .card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sh-card);
+  background: var(--surface);
+}
+.oo1-root .ai-right .card-header {
+  background: var(--brand-deep);
+  color: var(--text-inv);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.oo1-root #aiAssistMsgs {
+  height: calc(100vh - 300px);
+  min-height: 420px;
+  background: var(--surface-2);
+}
+.oo1-root .ai-msg.user .bubble { background: var(--accent); color: var(--on-accent); }
+.oo1-root .ai-msg.bot .bubble { background: var(--surface); color: var(--text); border-color: var(--line); }
+
+/* ---------- 6. 最近开单列表 ---------- */
+.oo1-root .page-header { margin: var(--sp-2) 0 var(--sp-3); }
+.oo1-root .page-header h4 { color: var(--text); font-size: var(--fs-h2); font-weight: 700; }
+.oo1-root .page-header .page-desc { color: var(--text-3); font-size: var(--fs-body-s); }
+.oo1-root .pv2-filters { border-radius: var(--radius); }
+.oo1-root .admin-table thead th {
+  background: var(--table-head-bg);
+  color: var(--table-head-fg);
+  font-size: var(--fs-body-s);
+}
+.oo1-root .admin-table tbody tr:hover { background: var(--brand-softer); }
+
+/* ---------- 7. 响应式与减弱动效 ---------- */
+@media (max-width: 991.98px) {
+  .oo1-root[data-mode="ai"] .ai-right { width: 100%; }
+  .oo1-checkout { position: static; }
+  .oo1-root #aiAssistMsgs { height: 60vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oo1-root *, .oo1-root *::before, .oo1-root *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}

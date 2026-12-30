@@ -64,16 +64,23 @@ class MerchantOfflineOrderEntryTest {
         assertTrue(html.contains("o.orderSource == 'WALK_IN'"), "订单来源列缺少线下到店徽章");
     }
 
-    /** 侧边栏「导购开单」必须在生效区，不能落在 Thymeleaf 注释块里。 */
+    /** 侧边栏「线下开单」必须在「会员数据」下且唯一，不能落在 Thymeleaf 注释块里。 */
     @Test
     void sidebar_guideOrderMenuActive() {
         String html = read("mod-merchant/src/main/resources/templates/merchant/layout.html");
-        int pos = html.indexOf("th:href=\"@{/merchant/guide-orders}\"");
-        assertTrue(pos > 0, "侧边栏缺少导购开单菜单");
+        String link = "th:href=\"@{/merchant/guide-orders}\"";
+        int pos = html.indexOf(link);
+        assertTrue(pos > 0, "侧边栏缺少线下开单菜单");
+        assertEquals(pos, html.lastIndexOf(link), "线下开单菜单应唯一，不能同时挂在两处");
+        assertTrue(html.contains(">线下开单</span>"), "菜单文案应为「线下开单」");
+        int memberPos = html.indexOf(">会员数据</span>");
+        int marketingPos = html.indexOf("<div class=\"menu-sub-header\">营销活动</div>");
+        assertTrue(memberPos > 0 && memberPos < pos && pos < marketingPos,
+                "线下开单应紧随「会员数据」，归在客户增长组内");
         int commentStart = html.lastIndexOf("<!--/*", pos);
         int commentEnd = commentStart < 0 ? -1 : html.indexOf("*/-->", commentStart);
         assertTrue(commentStart < 0 || (commentEnd > 0 && commentEnd < pos),
-                "导购开单菜单被 Thymeleaf 注释掉了，用户看不到入口");
+                "线下开单菜单被 Thymeleaf 注释掉了，用户看不到入口");
     }
 
     /** 会员行的「开单」按钮必须恢复，开单从人出发。 */

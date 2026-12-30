@@ -279,7 +279,7 @@ public class MerchantGuideOrderController {
             }
         }
 
-        model.addAttribute("pageTitle", "导购订单");
+        model.addAttribute("pageTitle", "线下开单");
         return "guide-orders";
     }
 
