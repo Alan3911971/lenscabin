@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
@@ -76,6 +77,14 @@ public class MerchantTryonSessionController {
         for (Long cid : customerIds) {
             memberRepo.findByUserId(cid).stream().findFirst().ifPresent(m -> memberMap.put(cid, m));
         }
+        // 会员显示名统一走 MemberNames（真名 → 微信昵称 → 手机尾号 → 未命名顾客），
+        // 与会员数据/线下开单页一致；生产 lc_store_member.name 大量为空，直接取 name 会显示空白。
+        Map<Long, String> memberNameMap = new HashMap<>();
+        Map<Long, String> memberPhoneMap = new HashMap<>();
+        memberMap.forEach((cid, m) -> {
+            memberNameMap.put(cid, MemberNames.of(m));
+            memberPhoneMap.put(cid, m.getPhone() == null ? "" : m.getPhone().trim());
+        });
 
         // 试戴会话统计（口径与列表一致：都在 source/deviceSn 筛选范围内算）
         // 2026-11-09：原来是在已过滤的内存 list 上 stream().filter().count()，
@@ -111,6 +120,8 @@ public class MerchantTryonSessionController {
         model.addAttribute("size", sz);
         model.addAttribute("totalPages", result.getTotalPages());
         model.addAttribute("memberMap", memberMap);
+        model.addAttribute("memberNameMap", memberNameMap);
+        model.addAttribute("memberPhoneMap", memberPhoneMap);
         model.addAttribute("currentSource", source);
         model.addAttribute("deviceSn", deviceSn);
         model.addAttribute("totalTryon", totalTryon);

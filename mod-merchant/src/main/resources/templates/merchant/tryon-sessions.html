@@ -58,6 +58,18 @@
   .ts-empty{padding:36px 16px;text-align:center;color:var(--text-3);font-size:13px}
   .ts-empty i{font-size:28px;display:block;margin-bottom:10px;color:var(--border,#E4E7EC)}
   .ts-foot{margin:12px 0 0;font-size:12px;color:var(--text-3);line-height:1.6}
+
+  /* 2026-12-30：列表照片图标、会员姓名/手机号、会话开单入口 */
+  .ts-photo{position:relative;width:40px;height:40px;flex:none;padding:0;border:1px solid var(--border,#E4E7EC);border-radius:8px;background:var(--brand-softer,#F3FAF8);color:var(--accent);cursor:pointer;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}
+  .ts-photo:hover{border-color:var(--accent-border,rgba(14,122,107,.30))}
+  .ts-photo:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .ts-photo-icon{font-size:15px;line-height:1}
+  .ts-photo-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .ts-member-name{font-weight:600;color:var(--text);line-height:1.4}
+  .ts-member-phone{font-size:11px;color:var(--text-3);line-height:1.5;margin-top:2px}
+  .ts-detail-order{height:34px;padding:0 14px;font-size:13px;font-weight:600;border-radius:7px;background:var(--accent);border:1px solid var(--accent);color:var(--on-accent);text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .ts-detail-order:hover{background:var(--accent-hi);border-color:var(--accent-hi);color:var(--on-accent)}
+  .ts-detail-order:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 
 <div class="page-header"><div><h4>试戴会话管理</h4><div class="page-desc">区分线上试戴会话与AI试戴机试戴会话</div></div></div>
@@ -126,18 +138,28 @@
     <div class="table-responsive">
       <table class="table table-hover admin-table mb-0">
         <thead><tr>
-          <th>ID</th><th>会话类型</th><th>会员</th><th>设备编号</th><th>镜框</th><th>时长(秒)</th><th>试戴时间</th><th>操作</th>
+          <th>ID</th><th>照片</th><th>会话类型</th><th>会员</th><th>设备编号</th><th>镜框</th><th>时长(秒)</th><th>试戴时间</th><th>操作</th>
         </tr></thead>
         <tbody>
           <tr th:each="r : ${records}">
             <td th:text="${r.id}">-</td>
+            <td>
+              <button type="button" class="ts-photo" onclick="openDetailFromPhoto(this)" title="查看试戴效果图">
+                <i class="fas fa-image ts-photo-icon"></i>
+                <img th:if="${r.snapshotUrl != null and r.snapshotUrl != ''}" th:src="${r.snapshotUrl}" class="ts-photo-img" loading="lazy" alt="试戴照片" onerror="this.remove()">
+                <img th:if="${(r.snapshotUrl == null or r.snapshotUrl == '') and r.resultImage != null and #strings.startsWith(r.resultImage, '/')}" th:src="${r.resultImage}" class="ts-photo-img" loading="lazy" alt="试戴照片" onerror="this.remove()">
+              </button>
+            </td>
             <td>
               <span th:if="${r.source == 'ONLINE'}" class="badge bg-info text-white">线上试戴</span>
               <span th:if="${r.source == 'DEVICE'}" class="badge bg-danger text-white">AI试戴机</span>
               <span th:if="${r.source == null}" class="badge bg-secondary">-</span>
             </td>
             <td class="small">
-              <span th:if="${r.customerId != null and memberMap.containsKey(r.customerId)}" th:text="${memberMap[r.customerId].name}">-</span>
+              <th:block th:if="${memberMap.containsKey(r.customerId)}">
+                <div class="ts-member-name" th:text="${memberNameMap[r.customerId]}">-</div>
+                <div class="ts-member-phone font-monospace" th:if="${memberPhoneMap[r.customerId] != null and memberPhoneMap[r.customerId] != ''}" th:text="${memberPhoneMap[r.customerId]}">-</div>
+              </th:block>
               <span th:if="${r.customerId != null and !memberMap.containsKey(r.customerId)}" class="text-muted">匿名会员</span>
               <span th:if="${r.customerId == null}" class="text-muted">-</span>
             </td>
@@ -147,18 +169,25 @@
             <td class="small text-muted" th:text="${r.createdAt != null} ? ${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
             <td>
               <span class="row-actions">
-                <button type="button" class="row-act is-primary"
+                <a class="row-act is-primary" th:href="@{/merchant/guide-orders(tryonRecordId=${r.id})}" title="基于此试戴会话开单">
+                  <i class="fas fa-cash-register me-1"></i><span>开单</span>
+                </a>
+                <button type="button" class="row-act"
                   th:data-id="${r.id}" th:data-source="${r.source}" th:data-devicesn="${r.deviceSn}"
                   th:data-framename="${r.frameName}" th:data-duration="${r.durationSec}"
                   th:data-snapshot="${r.snapshotUrl}" th:data-resultimage="${r.resultImage}"
                   th:data-facedata="${r.faceData}" th:data-action="${r.action}"
-                  th:data-created="${r.createdAt}" onclick="openDetail(this)" title="查看详情">
+                  th:data-created="${r.createdAt}"
+                  th:data-membername="${memberNameMap[r.customerId]}"
+                  th:data-memberphone="${memberPhoneMap[r.customerId]}"
+                  th:data-orderurl="@{/merchant/guide-orders(tryonRecordId=${r.id})}"
+                  onclick="openDetail(this)" title="查看详情">
                   <i class="fas fa-eye"></i>
                 </button>
               </span>
             </td>
           </tr>
-          <tr th:if="${#lists.isEmpty(records)}"><td colspan="8" class="text-center text-muted py-4">暂无试戴会话</td></tr>
+          <tr th:if="${#lists.isEmpty(records)}"><td colspan="9" class="text-center text-muted py-4">暂无试戴会话</td></tr>
         </tbody>
       </table>
       <!-- 分页控件 -->
@@ -217,6 +246,7 @@
       <p id="tsHeadMeta">查看该次试戴的完整会话信息与效果图</p>
     </div>
     <span class="ts-badge" id="tsHeadBadge">—</span>
+    <a class="ts-detail-order" id="tsOrderBtn" href="#"><i class="fas fa-cash-register me-1"></i>基于此会话开单</a>
     <button type="button" class="ts-back" onclick="switchTsTab('list')"><i class="fas fa-arrow-left me-1"></i>返回列表</button>
   </div>
 
@@ -234,6 +264,8 @@
         <dl class="ts-kv">
           <div class="ts-kv-item"><dt>会话 ID</dt><dd class="ts-mono" id="tsKvId">—</dd></div>
           <div class="ts-kv-item"><dt>会话类型</dt><dd id="tsKvSource">—</dd></div>
+          <div class="ts-kv-item"><dt>会员姓名</dt><dd id="tsKvMember">—</dd></div>
+          <div class="ts-kv-item"><dt>手机号</dt><dd class="ts-mono" id="tsKvPhone">—</dd></div>
           <div class="ts-kv-item"><dt>设备编号</dt><dd class="ts-mono" id="tsKvDevice">—</dd></div>
           <div class="ts-kv-item"><dt>试戴镜框</dt><dd id="tsKvFrame">—</dd></div>
           <div class="ts-kv-item"><dt>会话时长</dt><dd id="tsKvDuration">—</dd></div>
@@ -296,6 +328,10 @@ function openDetail(btn){
   setText('tsStatAction',d.action);
   setText('tsKvId','#'+(d.id||'—'));
   setText('tsKvSource',srcName);
+  setText('tsKvMember',d.membername);
+  setText('tsKvPhone',d.memberphone);
+  var orderBtn=document.getElementById('tsOrderBtn');
+  if(orderBtn)orderBtn.setAttribute('href',d.orderurl||'#');
   setText('tsKvDevice',d.devicesn);
   setText('tsKvFrame',d.framename);
   setText('tsKvDuration',duration);
@@ -313,6 +349,12 @@ function openDetail(btn){
   var tab=document.getElementById('tsTabDetail');
   if(tab)tab.disabled=false;
   switchTsTab('detail');
+}
+// 照片缩略图点击：复用同一行的详情按钮数据，不重复 data-* 属性
+function openDetailFromPhoto(el){
+  var row=el&&el.closest?el.closest('tr'):null;
+  var btn=row?row.querySelector('button[data-orderurl]'):null;
+  if(btn)openDetail(btn);
 }
 </script>
 
