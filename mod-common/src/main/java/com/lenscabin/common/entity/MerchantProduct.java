@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 /**
  * 商家统一商品（方案A：单表 + type 字段区分商品类别）
  * 类型: FRAME(镜架) LENS(镜片) SUNGLASSES(墨镜) KIDS(儿童镜) SPORTS(运动镜) READING(老花镜) OTHER(其他)
+ *      FINISHED(成品) PACKAGE(套餐)
  */
 @Data
 @Entity
@@ -22,6 +23,10 @@ public class MerchantProduct {
     public static final String TYPE_SPORTS = "SPORTS";         // 运动镜
     public static final String TYPE_READING = "READING";       // 老花镜
     public static final String TYPE_OTHER = "OTHER";           // 其他
+    /** 成品：已装配好、可直接交付的整副眼镜（2026-12-30 用户要求商品列表区分四类） */
+    public static final String TYPE_FINISHED = "FINISHED";     // 成品
+    /** 套餐：包含镜架 + 镜片的组合商品，组成存 packageItemsJson（2026-12-30） */
+    public static final String TYPE_PACKAGE = "PACKAGE";       // 套餐
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,7 +36,7 @@ public class MerchantProduct {
     @Column(nullable = false)
     private Long factoryId;
 
-    /** 商品类型: FRAME/LENS/SUNGLASSES/KIDS/SPORTS/READING/OTHER */
+    /** 商品类型: FRAME/LENS/SUNGLASSES/KIDS/SPORTS/READING/OTHER/FINISHED/PACKAGE */
     @Column(nullable = false, length = 20)
     private String type = TYPE_FRAME;
 
@@ -126,6 +131,31 @@ public class MerchantProduct {
     @Column(length = 500)
     private String serviceTags;                     // 服务标签，逗号分隔
     private Integer virtualSales = 0;               // 前台展示销量（虚拟）
+
+    // ===== 2026-12-30（LC-PROD-KIND-1230）：商品四类区分 + 自定义商品闭环 =====
+    /**
+     * 套餐组成（仅 type=PACKAGE 时有意义）。
+     * JSON 数组：[{"productId":1,"name":"镜架名","type":"FRAME","qty":1}, ...]
+     * 套餐语义恒为「镜架 + 镜片各若干件」，开单时展开成明细行、库存按组成逐件扣减。
+     * 非套餐商品恒为 null —— 不用空数组冒充「空套餐」。
+     */
+    @Column(columnDefinition = "TEXT")
+    private String packageItemsJson;
+
+    /**
+     * 商品信息待补全（2026-12-30）。
+     * true = 由 AI 开单的「自定义商品」自动建档而来，只知道单据上的名称与单价，
+     * 规格/品牌/成本/图片等一律未知，<b>禁止置 status=ACTIVE（商城上架）</b>。
+     * 店员在 App 补全信息后置 false，才允许上架。
+     * 存量商品默认 false，不受影响。
+     */
+    @Column(nullable = false)
+    private Boolean infoIncomplete = false;
+
+    /** 自定义商品来源单号（AI 开单自动建档时写入，便于回溯是哪张单带进来的） */
+    @Column(length = 50)
+    private String sourceOrderNo;
+
     @Transient private String categoryName;
     @Transient private Integer storeTotalStock;
     @Transient private Integer storeLockedStock;

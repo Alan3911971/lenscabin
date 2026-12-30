@@ -12,7 +12,7 @@
         <div class="pv2-head">
             <div class="pv2-head-titles">
                 <h1 class="pv2-title" th:text="${pageTitle}">AI助手</h1>
-                <p class="pv2-sub">基于本厂 ERP 真实数据给出排程、质检、补货与报价建议；库存对话操作必须经人工确认后才写库。</p>
+                <p class="pv2-sub">直接说要做什么：入库、出库、盘点、查报价。库存写操作一律先出待确认卡，你确认后才落流水。</p>
             </div>
             <div class="aih-head-actions">
                 <a class="aih-link-btn is-ghost" th:href="@{/merchant/erp/analytics}"><i class="fas fa-chart-bar me-1"></i>数据分析</a>
@@ -23,28 +23,17 @@
         <!-- 指标卡：本厂全量实时口径 -->
         <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
-        <!-- AI 生产摘要 -->
-        <section class="pv2-panel aih-summary">
-            <div class="pv2-panel-bd">
-                <div class="aih-summary-icon"><i class="fas fa-robot"></i></div>
-                <div class="aih-summary-body">
-                    <div class="aih-summary-label">AI 生产摘要 · 规则引擎实时归集</div>
-                    <p class="aih-summary-text" th:text="${summary}">摘要内容</p>
-                </div>
-                <a class="aih-link-btn" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
-            </div>
-        </section>
-
+        <!-- ★ 主角：对话工作区占左 7 列，其余全部退到右栏与下方参考区 -->
         <div class="row g-3 aih-grid">
-            <div class="col-xl-8">
+            <div class="col-xl-7 aih-col-main">
                 <!-- 对话式库存助手：接入 /agent/inventory-chat -->
-                <section class="pv2-panel">
+                <section class="pv2-panel aih-chat">
                     <div class="card-header bg-white py-3 aih-panel-hd">
                         <div><h6 class="mb-0 fw-bold"><i class="fas fa-comments me-2"></i>库存对话助手</h6>
                             <span class="aih-muted small">用自然语言发起入库 / 出库 / 盘点，确认后才生成库存流水</span></div>
                         <span class="aih-count">三步确认</span>
                     </div>
-                    <div class="pv2-panel-bd">
+                    <div class="pv2-panel-bd aih-chat-bd">
                         <div class="aih-quick">
                             <button type="button" class="aih-chip" onclick="aihSend('入库 50 副钛合金镜框')">入库 50 副钛合金镜框</button>
                             <button type="button" class="aih-chip" onclick="aihSend('出库 20 副半框镜架')">出库 20 副半框镜架</button>
@@ -63,59 +52,21 @@
                         </form>
                     </div>
                 </section>
-
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <section class="pv2-panel aih-sub-panel">
-                            <div class="card-header bg-white py-3 aih-panel-hd">
-                                <div><h6 class="mb-0 fw-bold"><i class="fas fa-calendar-alt me-2"></i>生产排程建议</h6>
-                                    <span class="aih-muted small">按紧急度与计划交期排序</span></div>
-                                <span class="aih-count" th:text="|${#lists.size(schedule)} 单|">0 单</span>
-                            </div>
-                            <div class="pv2-panel-bd is-flush">
-                                <div th:if="${#lists.isEmpty(schedule)}" class="aih-empty is-sm">
-                                    <i class="fas fa-check-circle"></i><span>暂无待排产工单</span>
-                                </div>
-                                <ul class="aih-item-list" th:if="${!#lists.isEmpty(schedule)}">
-                                    <li class="aih-item" th:each="s : ${schedule}">
-                                        <div class="aih-item-top">
-                                            <a class="aih-strong" th:href="@{/merchant/erp/work-orders/{id}(id=${s.workOrderId})}" th:text="${s.workOrderNo}">WO</a>
-                                            <span class="aih-tag" th:classappend="${s.urgency == '紧急' ? ' is-danger' : s.urgency == '优先' ? ' is-warn' : ' is-muted'}" th:text="${s.urgency}">正常</span>
-                                        </div>
-                                        <div class="aih-item-sub" th:text="|${s.productName ?: '未命名产品'} × ${s.qty} · ${s.priority}|">产品 × 数量</div>
-                                        <div class="aih-item-note" th:text="${s.suggestion}">建议</div>
-                                    </li>
-                                </ul>
-                            </div>
-                        </section>
-                    </div>
-                    <div class="col-md-6">
-                        <section class="pv2-panel aih-sub-panel">
-                            <div class="card-header bg-white py-3 aih-panel-hd">
-                                <div><h6 class="mb-0 fw-bold"><i class="fas fa-truck me-2"></i>库存补货建议</h6>
-                                    <span class="aih-muted small">最低库存 &gt; 0 且当前库存 ≤ 预警值</span></div>
-                                <span class="aih-count is-warn" th:text="|${#lists.size(replenish)} 种|">0 种</span>
-                            </div>
-                            <div class="pv2-panel-bd is-flush">
-                                <div th:if="${#lists.isEmpty(replenish)}" class="aih-empty is-sm">
-                                    <i class="fas fa-check-circle"></i><span>库存充足，暂无补货建议</span>
-                                </div>
-                                <ul class="aih-item-list" th:if="${!#lists.isEmpty(replenish)}">
-                                    <li class="aih-item" th:each="r : ${replenish}">
-                                        <div class="aih-item-top">
-                                            <span class="aih-strong" th:text="${r.materialName}">物料</span>
-                                            <span class="aih-tag is-danger" th:text="|库存 ${r.currentStock}/${r.minStock}|">0/0</span>
-                                        </div>
-                                        <div class="aih-item-note" th:text="${r.suggestion}">建议补货</div>
-                                    </li>
-                                </ul>
-                            </div>
-                        </section>
-                    </div>
-                </div>
             </div>
 
-            <div class="col-xl-4">
+            <div class="col-xl-5 aih-col-side">
+                <!-- AI 生产摘要 -->
+                <section class="pv2-panel aih-summary">
+                    <div class="pv2-panel-bd">
+                        <div class="aih-summary-icon"><i class="fas fa-robot"></i></div>
+                        <div class="aih-summary-body">
+                            <div class="aih-summary-label">AI 生产摘要 · 规则引擎实时归集</div>
+                            <p class="aih-summary-text" th:text="${summary}">摘要内容</p>
+                        </div>
+                        <a class="aih-link-btn" th:href="@{/merchant/erp/work-orders}"><i class="fas fa-clipboard-list me-1"></i>工单管理</a>
+                    </div>
+                </section>
+
                 <section class="pv2-panel aih-side-panel">
                     <div class="card-header bg-white py-3 aih-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-shield-heart me-2"></i>质检分析</h6>
                         <span class="aih-muted" th:text="|${quality['inspectionCount'] ?: 0} 张|">0 张</span></div>
@@ -137,10 +88,64 @@
                         <p class="aih-side-note">分类按不良件数汇总并转中文，与质检页、数据分析页同源。</p>
                     </div>
                 </section>
+            </div>
+        </div>
 
-                <section class="pv2-panel aih-side-panel">
-                    <div class="card-header bg-white py-3 aih-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-tag me-2"></i>历史报价参考</h6>
-                        <span class="aih-muted">按已完成销售单</span></div>
+        <!-- 参考区：三项建议并排一行，不再各占半屏 -->
+        <div class="row g-3 aih-ref">
+            <div class="col-md-4">
+                <section class="pv2-panel aih-sub-panel">
+                    <div class="card-header bg-white py-3 aih-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-calendar-alt me-2"></i>生产排程建议</h6>
+                            <span class="aih-muted small">按紧急度与计划交期排序</span></div>
+                        <span class="aih-count" th:text="|${#lists.size(schedule)} 单|">0 单</span>
+                    </div>
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(schedule)}" class="aih-empty is-sm">
+                            <i class="fas fa-check-circle"></i><span>暂无待排产工单</span>
+                        </div>
+                        <ul class="aih-item-list" th:if="${!#lists.isEmpty(schedule)}">
+                            <li class="aih-item" th:each="s : ${schedule}">
+                                <div class="aih-item-top">
+                                    <a class="aih-strong" th:href="@{/merchant/erp/work-orders/{id}(id=${s.workOrderId})}" th:text="${s.workOrderNo}">WO</a>
+                                    <span class="aih-tag" th:classappend="${s.urgency == '紧急' ? ' is-danger' : s.urgency == '优先' ? ' is-warn' : ' is-muted'}" th:text="${s.urgency}">正常</span>
+                                </div>
+                                <div class="aih-item-sub" th:text="|${s.productName ?: '未命名产品'} × ${s.qty} · ${s.priority}|">产品 × 数量</div>
+                                <div class="aih-item-note" th:text="${s.suggestion}">建议</div>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+            <div class="col-md-4">
+                <section class="pv2-panel aih-sub-panel">
+                    <div class="card-header bg-white py-3 aih-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-truck me-2"></i>库存补货建议</h6>
+                            <span class="aih-muted small">最低库存 &gt; 0 且当前库存 ≤ 预警值</span></div>
+                        <span class="aih-count is-warn" th:text="|${#lists.size(replenish)} 种|">0 种</span>
+                    </div>
+                    <div class="pv2-panel-bd is-flush">
+                        <div th:if="${#lists.isEmpty(replenish)}" class="aih-empty is-sm">
+                            <i class="fas fa-check-circle"></i><span>库存充足，暂无补货建议</span>
+                        </div>
+                        <ul class="aih-item-list" th:if="${!#lists.isEmpty(replenish)}">
+                            <li class="aih-item" th:each="r : ${replenish}">
+                                <div class="aih-item-top">
+                                    <span class="aih-strong" th:text="${r.materialName}">物料</span>
+                                    <span class="aih-tag is-danger" th:text="|库存 ${r.currentStock}/${r.minStock}|">0/0</span>
+                                </div>
+                                <div class="aih-item-note" th:text="${r.suggestion}">建议补货</div>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+            <div class="col-md-4">
+                <section class="pv2-panel aih-sub-panel">
+                    <div class="card-header bg-white py-3 aih-panel-hd">
+                        <div><h6 class="mb-0 fw-bold"><i class="fas fa-tag me-2"></i>历史报价参考</h6>
+                            <span class="aih-muted small">按已完成销售单</span></div>
+                    </div>
                     <div class="pv2-panel-bd">
                         <form class="aih-price-form" onsubmit="event.preventDefault(); aihQueryPrice();">
                             <input class="aih-input" id="aihPriceName" placeholder="输入产品名称，如：钛合金半框镜架">
@@ -149,24 +154,32 @@
                         <div id="aihPriceResult" class="aih-price-result aih-muted small">输入产品名后查询同类历史报价区间与均价。</div>
                     </div>
                 </section>
-
-                <section class="pv2-panel aih-side-panel">
-                    <div class="card-header bg-white py-3 aih-panel-hd"><h6 class="mb-0 fw-bold"><i class="fas fa-circle-info me-2"></i>能力说明与口径</h6></div>
-                    <div class="pv2-panel-bd">
-                        <ul class="aih-tip-list">
-                            <li><i class="fas fa-bolt"></i><span>全部建议由本厂 ERP 真实数据实时计算，规则式引擎、无需外部 LLM。</span></li>
-                            <li><i class="fas fa-comments"></i><span>库存对话分「选操作 → 选物料 → 填数量 → 人工确认」四步，未确认不写库。</span></li>
-                            <li><i class="fas fa-shield-heart"></i><span>排程、质检、补货三项的数据口径与工单管理、品质管控、物料库存页完全一致。</span></li>
-                            <li><i class="fas fa-receipt"></i><span>报价参考只统计已完成销售单中的同类产品，按单价算区间与均价。</span></li>
-                        </ul>
-                    </div>
-                </section>
             </div>
         </div>
+
+        <!-- 能力说明与口径：收成页脚一行紧凑说明，不再单独占一个侧栏面板 -->
+        <section class="pv2-panel aih-foot">
+            <div class="pv2-panel-bd">
+                <div class="aih-foot-t"><i class="fas fa-circle-info me-2"></i>能力说明与口径</div>
+                <ul class="aih-tip-list">
+                    <li><i class="fas fa-bolt"></i><span>全部建议由本厂 ERP 真实数据实时计算，规则式引擎、无需外部 LLM。</span></li>
+                    <li><i class="fas fa-comments"></i><span>库存对话分「选操作 → 选物料 → 填数量 → 人工确认」四步，未确认不写库。</span></li>
+                    <li><i class="fas fa-shield-heart"></i><span>排程、质检、补货三项的数据口径与工单管理、品质管控、物料库存页完全一致。</span></li>
+                    <li><i class="fas fa-receipt"></i><span>报价参考只统计已完成销售单中的同类产品，按单价算区间与均价。</span></li>
+                </ul>
+            </div>
+        </section>
     </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
 <style>
+/* ══════════════════════════════════════════════════════════════════════
+   AI助手 v2 · 对话优先（2026-12-30 重设计）
+   旧版把「指标卡 + 摘要 + 8/4 两栏六七个面板」平铺，库存对话只占左上一个角，
+   谁都不是主角。v2 只让对话当主角：左 7 列整块对话工作区（对话记录撑高），
+   摘要与质检退到右栏，排程 / 补货 / 报价三项建议并排成一行参考区，
+   能力口径收成页脚一行说明。
+   ══════════════════════════════════════════════════════════════════════ */
 .aih-page .pv2-sub { margin: 4px 0 0; color: var(--ink-2); font-size: var(--fs-body); }
 .aih-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .aih-link-btn { display: inline-flex; align-items: center; padding: 7px 13px; border-radius: var(--r-btn);
@@ -189,43 +202,52 @@
 .aih-tag.is-warn { background: var(--amber-soft); color: var(--amber); }
 .aih-tag.is-muted { background: var(--brand-soft); color: var(--brand-deep); }
 
-.aih-summary { margin-bottom: 14px; border-left: 3px solid var(--brand); }
-.aih-summary .pv2-panel-bd { display: flex; align-items: center; gap: 14px; padding: 14px 18px; flex-wrap: wrap; }
-.aih-summary-icon { width: 42px; height: 42px; border-radius: 12px; background: var(--brand-soft);
-    color: var(--brand-deep); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-.aih-summary-body { flex: 1 1 300px; min-width: 0; }
-.aih-summary-label { font-size: var(--fs-caption); color: var(--brand-deep); font-weight: 700; }
-.aih-summary-text { margin: 4px 0 0; font-size: var(--fs-body-s); color: var(--ybg-ink); line-height: 1.6; }
+/* ── 版面：对话为主角 ── */
+.aih-grid { margin-top: 4px; }
+.aih-col-main, .aih-col-side { display: flex; flex-direction: column; }
+.aih-chat { flex: 1; display: flex; flex-direction: column; }
+.aih-chat .aih-chat-bd { flex: 1; display: flex; flex-direction: column; padding: 14px 18px 16px; }
+.aih-ref { margin-top: 4px; }
+.aih-sub-panel, .aih-side-panel { height: 100%; }
+.aih-side-panel { margin-top: 14px; }
+.aih-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
 
+/* ── 对话工作区 ── */
 .aih-quick { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
 .aih-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--brand); background: var(--brand-soft);
     color: var(--brand-deep); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
 .aih-chip:hover { background: var(--brand); color: #fff; }
 .aih-chip.is-muted { border-color: var(--line-strong); background: var(--surface); color: var(--ink-2); }
 .aih-chip.is-muted:hover { background: var(--surface-3); color: var(--ybg-ink); }
-.aih-chat-log { height: 210px; overflow-y: auto; padding: 12px; border-radius: var(--r-btn);
-    background: var(--surface-2); border: 1px solid var(--line); }
+.aih-chat-log { flex: 1; min-height: 320px; max-height: 460px; overflow-y: auto; padding: 14px;
+    border-radius: var(--r-btn); background: var(--surface-2); border: 1px solid var(--line); }
 .aih-msg { display: flex; margin-bottom: 10px; }
 .aih-msg.is-user { justify-content: flex-end; }
-.aih-bubble { max-width: 80%; padding: 8px 12px; border-radius: 10px; font-size: var(--fs-body-s);
+.aih-bubble { max-width: 80%; padding: 9px 13px; border-radius: 12px; font-size: var(--fs-body);
     line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .aih-msg.is-bot .aih-bubble { background: var(--surface); border: 1px solid var(--line);
-    border-top-left-radius: 3px; color: var(--ybg-ink); }
-.aih-msg.is-user .aih-bubble { background: var(--brand); color: #fff; border-top-right-radius: 3px; }
-.aih-confirm-card { margin-top: 10px; padding: 8px 12px; border-radius: var(--r-btn);
+    border-top-left-radius: 4px; color: var(--ybg-ink); }
+.aih-msg.is-user .aih-bubble { background: var(--brand); color: #fff; border-top-right-radius: 4px; }
+.aih-confirm-card { margin-top: 10px; padding: 9px 13px; border-radius: var(--r-btn);
     background: var(--amber-soft); color: var(--amber); font-size: var(--fs-body-s); font-weight: 600; }
 .aih-chat-form, .aih-price-form { display: flex; gap: 8px; margin-top: 10px; }
-.aih-input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: var(--r-btn);
+.aih-chat-form .aih-input { height: 42px; font-size: var(--fs-body); }
+.aih-input { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: var(--r-btn);
     border: 1px solid var(--line-strong); background: var(--surface); color: var(--ybg-ink); font-size: var(--fs-body-s); }
 .aih-input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
-.aih-btn { padding: 6px 14px; border-radius: var(--r-btn); border: 1px solid transparent;
+.aih-btn { padding: 6px 16px; border-radius: var(--r-btn); border: 1px solid transparent;
     font-size: var(--fs-body-s); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .aih-btn.is-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
 .aih-btn.is-primary:hover { background: var(--brand-deep); }
 
-.aih-sub-panel, .aih-side-panel { height: 100%; }
-.aih-side-panel + .aih-side-panel { margin-top: 14px; }
-.aih-side-panel .pv2-panel-bd { padding: 14px 18px 16px; }
+/* ── 摘要 / 列表 / 质检 ── */
+.aih-summary { border-left: 3px solid var(--brand); }
+.aih-summary .pv2-panel-bd { display: flex; align-items: center; gap: 14px; padding: 14px 18px; flex-wrap: wrap; }
+.aih-summary-icon { width: 42px; height: 42px; border-radius: 12px; background: var(--brand-soft);
+    color: var(--brand-deep); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.aih-summary-body { flex: 1 1 260px; min-width: 0; }
+.aih-summary-label { font-size: var(--fs-caption); color: var(--brand-deep); font-weight: 700; }
+.aih-summary-text { margin: 4px 0 0; font-size: var(--fs-body-s); color: var(--ybg-ink); line-height: 1.6; }
 .aih-item-list { list-style: none; padding: 0; margin: 0; }
 .aih-item { padding: 11px 16px; border-bottom: 1px solid var(--line-soft); }
 .aih-item:last-child { border-bottom: 0; }
@@ -253,15 +275,23 @@
 .aih-price-metrics { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
 .aih-price-metrics span { font-size: var(--fs-caption); color: var(--ink-2); }
 .aih-price-metrics b { color: var(--brand-deep); }
-.aih-tip-list { list-style: none; padding: 0; margin: 0; }
-.aih-tip-list li { display: flex; gap: 9px; padding: 8px 0; font-size: var(--fs-body-s); color: var(--ink-2);
-    border-bottom: 1px solid var(--line-soft); }
-.aih-tip-list li:last-child { border-bottom: 0; }
-.aih-tip-list i { color: var(--brand); margin-top: 3px; }
 .aih-empty { text-align: center; padding: 34px 18px; color: var(--ink-3); }
 .aih-empty i { font-size: 26px; color: var(--mint); margin-bottom: 6px; }
 .aih-empty span { font-size: var(--fs-body-s); }
 .aih-empty.is-sm { padding: 22px 12px; }
+
+/* ── 页脚：能力说明与口径，一行紧凑 ── */
+.aih-foot { margin-top: 14px; }
+.aih-foot .pv2-panel-bd { padding: 12px 18px 14px; }
+.aih-foot-t { font-size: var(--fs-body-s); font-weight: 700; color: var(--ybg-ink); margin-bottom: 4px; }
+.aih-tip-list { list-style: none; padding: 0; margin: 0; display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 18px; }
+.aih-tip-list li { display: flex; gap: 9px; padding: 5px 0; font-size: var(--fs-caption); color: var(--ink-2); }
+.aih-tip-list i { color: var(--brand); margin-top: 3px; }
+
+@media (max-width: 1199.98px) {
+    .aih-chat-log { min-height: 240px; }
+}
 </style>
 <script>
 (function () {
@@ -331,7 +361,7 @@
                     out.textContent = d.suggestion || '无同类产品历史报价';
                 }
             }).catch(function () {
-                out.textContent = '报价查询失败，请稍后重试';
+                out.textContent = '报价查询失败，请稍后重试');
             });
     };
 })();

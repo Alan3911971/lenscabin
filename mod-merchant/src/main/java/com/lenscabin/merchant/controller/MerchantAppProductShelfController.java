@@ -162,6 +162,127 @@ public class MerchantAppProductShelfController {
         return status != null && StoreShelfService.STATUS_ACTIVE.equalsIgnoreCase(status.trim());
     }
 
+    /* ======================================================================
+     * 2026-12-30 待补全商品（LC-PROD-KIND-1230）
+     * 用户口径：自定义商品开单完成后要求补全信息，正式进商品列表库；
+     *          补全入口只做 App 端（用户 2026-12-30 明确「app要做，商家后台不做」）。
+     * ====================================================================== */
+
+    /**
+     * 本店待补全商品清单：GET /merchant/api/app/products/incomplete
+     *
+     * <p>来源是 AI 开单时自动建档的自定义商品（{@code info_incomplete=1}）。
+     * 这些商品只有单据上的名称与单价，规格/品牌/成本/图片全未知，
+     * 在补全前<b>禁止上架商城</b>。</p>
+     */
+    @GetMapping("/incomplete")
+    public Map<String, Object> incomplete() {
+        try {
+            Long storeId = MerchantAppContext.currentStoreId();
+            if (storeId == null) return fail("登录态缺失门店");
+            Long factoryId = shelfService.factoryIdOf(storeId);
+            if (factoryId == null) return fail("登录态缺失门店");
+
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (MerchantProduct p : productRepo.findByFactoryId(factoryId)) {
+                if (!Boolean.TRUE.equals(p.getInfoIncomplete())) continue;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", p.getId());
+                m.put("name", p.getName());
+                m.put("type", p.getType());
+                m.put("retailPrice", p.getRetailPrice());
+                m.put("brand", p.getBrand());
+                m.put("productCode", p.getProductCode());
+                m.put("material", p.getMaterial());
+                m.put("lensRefractiveIndex", p.getLensRefractiveIndex());
+                m.put("mainImage", p.getMainImage());
+                m.put("sourceOrderNo", p.getSourceOrderNo());
+                m.put("createdAt", p.getCreatedAt() == null ? null : p.getCreatedAt().toString());
+                list.add(m);
+            }
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("success", true);
+            r.put("list", list);
+            r.put("total", list.size());
+            return r;
+        } catch (Exception e) {
+            return fail(AppErrorText.safe(e, "待补全商品", "待补全商品读取失败，请稍后重试"));
+        }
+    }
+
+    /**
+     * 补全商品信息：POST /merchant/api/app/products/complete
+     *
+     * <p>请求 {@code {productId, name?, brand?, productCode?, retailPrice?, material?,
+     * lensRefractiveIndex?, mainImage?}}。补全后 {@code info_incomplete=0}，才允许上架商城。</p>
+     *
+     * <p><b>不自动上架</b>：补全只是把信息补齐，是否上架仍由店员单独点「上架」决定。
+     * 补全即自动上架会把没核对过的商品直接推给顾客。</p>
+     */
+    @PostMapping("/complete")
+    public Map<String, Object> complete(@RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> b = body == null ? new LinkedHashMap<>() : body;
+            Long storeId = MerchantAppContext.currentStoreId();
+            if (storeId == null) return fail("登录态缺失门店");
+            Long factoryId = shelfService.factoryIdOf(storeId);
+            if (factoryId == null) return fail("登录态缺失门店");
+
+            Long productId;
+            try {
+                productId = Long.valueOf(String.valueOf(b.get("productId")).trim());
+            } catch (Exception e) {
+                return fail("商品不存在");
+            }
+            MerchantProduct p = productRepo.findById(productId).orElse(null);
+            if (p == null) return fail("商品不存在");
+            // 跨商家越权：商品必须属于本店所属商家
+            if (p.getFactoryId() == null || !p.getFactoryId().equals(factoryId)) {
+                return fail("无权操作其它商家的商品");
+            }
+
+            // 只覆盖本次真正传了的字段，没传的一律保持原值 —— 补全表单是部分提交
+            String name = str(b.get("name"));
+            if (!name.isEmpty()) p.setName(name);
+            String brand = str(b.get("brand"));
+            if (!brand.isEmpty()) p.setBrand(brand);
+            String code = str(b.get("productCode"));
+            if (!code.isEmpty()) p.setProductCode(code);
+            String material = str(b.get("material"));
+            if (!material.isEmpty()) p.setMaterial(material);
+            String ri = str(b.get("lensRefractiveIndex"));
+            if (!ri.isEmpty()) p.setLensRefractiveIndex(ri);
+            String img = str(b.get("mainImage"));
+            if (!img.isEmpty()) p.setMainImage(img);
+            Object price = b.get("retailPrice");
+            if (price != null && !String.valueOf(price).trim().isEmpty()) {
+                try {
+                    p.setRetailPrice(new java.math.BigDecimal(String.valueOf(price).trim()));
+                } catch (NumberFormatException e) {
+                    return fail("售价必须是数字");
+                }
+            }
+
+            // 补全完成：清除待补全标记，此后允许上架
+            p.setInfoIncomplete(Boolean.FALSE);
+            productRepo.save(p);
+
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("success", true);
+            r.put("productId", p.getId());
+            r.put("name", p.getName());
+            r.put("infoIncomplete", false);
+            r.put("message", "商品信息已补全，现在可以上架商城");
+            return r;
+        } catch (Exception e) {
+            return fail(AppErrorText.safe(e, "补全商品信息", "补全失败，请稍后重试"));
+        }
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o).trim();
+    }
+
     private Map<String, Object> fail(String message) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);

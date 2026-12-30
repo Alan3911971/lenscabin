@@ -330,6 +330,14 @@ function AppGo(u) {
     productShelfList: function () {
       return request('/merchant/api/app/products/shelf-list', {});
     },
+    /* 2026-12-30 待补全商品（LC-PROD-KIND-1230）：AI 开单自动建档的自定义商品，
+     * 只有单据上的名称与单价，补全前禁止上架商城。补全入口只做 App 端。 */
+    incompleteProducts: function () {
+      return request('/merchant/api/app/products/incomplete', {});
+    },
+    completeProduct: function (data) {
+      return request('/merchant/api/app/products/complete', { method: 'POST', body: data || {} });
+    },
     // 确认开单（2026-10-22 两段式）：不带 extra = 第一段预检（只回待确认单，不建单）；
     // 带 {finalConfirm:true, pickupMethod, shippingAddress, paymentMethod, packageId} = 第二段整单确认
     aiConfirm: function (draftId, extra) {

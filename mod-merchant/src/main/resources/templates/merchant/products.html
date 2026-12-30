@@ -427,6 +427,29 @@
         <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/products}">
 
 
+          <!-- 2026-12-30（LC-PROD-KIND-1230）：商品类型筛选。此前 type 参数只收不用，
+               页面选类型列表照样全量；本轮按 成品 / 套餐 / 镜架 / 镜片 真正区分。 -->
+          <div class="col-md-2">
+
+
+            <label class="form-label small">商品类型</label>
+
+
+            <select name="type" class="form-select form-select-sm">
+
+
+              <option value="">全部</option>
+
+
+              <option th:each="entry : ${productTypes}" th:value="${entry.key}" th:text="${entry.value}" th:selected="${selectedType == entry.key}">-</option>
+
+
+            </select>
+
+
+          </div>
+
+
           <div class="col-md-2">
 
 
@@ -590,6 +613,9 @@
                 <th>商品信息</th>
 
 
+                <th>类型</th>
+
+
                 <th>归属</th>
 
 
@@ -641,6 +667,13 @@
                   </div>
                 </td>
                 <td>
+                  <!-- 2026-12-30（LC-PROD-KIND-1230）：类型列。成品/套餐/镜架/镜片 四类必须一眼可辨；
+                       待补全的自定义商品额外标红，提示不可上架。 -->
+                  <span class="scope-tag" th:classappend="${p.type == 'PACKAGE'} ? 'scope-mall' : (${p.type == 'FINISHED'} ? 'scope-both' : 'scope-shop')"
+                        th:text="${p.type == null or p.type == ''} ? '未指定' : (${productTypes != null and productTypes.containsKey(p.type) ? productTypes.get(p.type) : p.type})">-</span>
+                  <span th:if="${p.infoIncomplete != null and p.infoIncomplete}" class="badge bg-warning text-dark ms-1" title="AI 开单自动建档，规格/品牌/成本未知，禁止上架商城">待补全</span>
+                </td>
+                <td>
                   <span th:if="${p.goodsScope == 'both'}" class="scope-tag scope-both">通用</span>
                   <span th:if="${p.goodsScope == 'shop_only'}" class="scope-tag scope-shop">仅店内</span>
                   <span th:if="${p.goodsScope == 'mall_only'}" class="scope-tag scope-mall">仅商城</span>
@@ -682,7 +715,7 @@
               <tr th:if="${#lists.isEmpty(products)}">
 
 
-                <td colspan="10" class="pl-empty"><i class="fas fa-box-open"></i>暂无商品，点击上方「新增商品」添加</td>
+                <td colspan="11" class="pl-empty"><i class="fas fa-box-open"></i>暂无商品，点击上方「新增商品」添加</td>
 
 
               </tr>
@@ -993,7 +1026,10 @@
                     <button type="button" data-val="" class="pe-pill-btn is-on" onclick="peSetType('')">未指定</button>
                     <button type="button" data-val="FRAME" class="pe-pill-btn" onclick="peSetType('FRAME')">镜架</button>
                     <button type="button" data-val="LENS" class="pe-pill-btn" onclick="peSetType('LENS')">镜片</button>
-                    <button type="button" data-val="FINISHED" class="pe-pill-btn" onclick="peSetType('FINISHED')">成镜</button>
+                    <!-- 2026-12-30（LC-PROD-KIND-1230）：成品 / 套餐 是本轮明确的四类之二。
+                         FINISHED 值生产已有 1 条（历史叫「成镜」），措辞统一为「成品」，值不变、零迁移。 -->
+                    <button type="button" data-val="FINISHED" class="pe-pill-btn" onclick="peSetType('FINISHED')">成品</button>
+                    <button type="button" data-val="PACKAGE" class="pe-pill-btn" onclick="peSetType('PACKAGE')">套餐</button>
                     <button type="button" data-val="CARE" class="pe-pill-btn" onclick="peSetType('CARE')">护理液</button>
                     <button type="button" data-val="SERVICE" class="pe-pill-btn" onclick="peSetType('SERVICE')">服务</button>
                   </div>
@@ -1001,12 +1037,22 @@
                     <option value="">请选择</option>
                     <option value="FRAME">镜架</option>
                     <option value="LENS">镜片</option>
-                    <option value="FINISHED">成镜</option>
+                    <option value="FINISHED">成品</option>
+                    <option value="PACKAGE">套餐</option>
                     <option value="CARE">护理液</option>
                     <option value="SERVICE">服务</option>
                   </select>
-                  <div class="pe-hint">镜片 / 成镜可补充折射率，其余类型无需填写。</div>
+                  <div class="pe-hint">镜片 / 成品可补充折射率；套餐需在下方填写包含的镜架与镜片。</div>
                 </div>
+              </div>
+              <!-- 2026-12-30（LC-PROD-KIND-1230）：套餐组成。仅 type=PACKAGE 时显示，
+                   存 JSON 数组 [{"productId":1,"name":"…","type":"FRAME","qty":1}]。
+                   非套餐保存时后端会强制清空，不会残留旧组成。 -->
+              <div class="pe-field" id="packageItemsField" style="display:none">
+                <label class="pe-lbl" for="packageItemsInput">套餐组成（镜架 + 镜片）</label>
+                <textarea name="packageItemsJson" id="packageItemsInput" class="pe-input" rows="4"
+                          placeholder='[{"productId":1,"name":"镜架名","type":"FRAME","qty":1},{"productId":2,"name":"镜片名","type":"LENS","qty":1}]'></textarea>
+                <div class="pe-hint">JSON 数组，每项含 productId / name / type(FRAME|LENS) / qty。开单时按组成逐件扣减库存。</div>
               </div>
               <div class="pe-field" id="lensIndexField" style="display:none">
                 <label class="pe-lbl" for="lensIndexSelect">折射率 <span class="pe-opt">选填</span></label>
@@ -1370,6 +1416,9 @@ function openEditDrawer(id) {
 
       peSetStatus(p.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE');
       peSetType(p.productType || '');
+      // 2026-12-30（LC-PROD-KIND-1230）：套餐组成回填（peSetType 已把字段显示出来）
+      var pkgEl = document.getElementById('packageItemsInput');
+      if (pkgEl) pkgEl.value = p.packageItemsJson || '';
       var li = document.getElementById('lensIndexSelect');
       if (li) li.value = p.lensRefractiveIndex || '';
 
@@ -2080,6 +2129,10 @@ function peSyncType() {
   });
   var f = document.getElementById('lensIndexField');
   if (f) f.style.display = (v === 'LENS' || v === 'FINISHED') ? 'block' : 'none';
+  // 2026-12-30（LC-PROD-KIND-1230）：套餐组成只在选了「套餐」时出现。
+  // 非套餐保存时后端会强制清空 package_items_json，这里只需管住可见性。
+  var pf = document.getElementById('packageItemsField');
+  if (pf) pf.style.display = (v === 'PACKAGE') ? 'block' : 'none';
 }
 
 function peSyncProc() {

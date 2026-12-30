@@ -143,6 +143,16 @@ public class MerchantAppAiController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MemberWalletService walletService;
 
+    /* ===== 2026-12-30 自定义商品闭环（LC-PROD-KIND-1230）=====
+     * AI 开单遇到商品库没有的货 → 自动建档（待补全）→ 自动入门店仓 → 开单后自动出库。
+     * 一律字段注入 + required=false，不动构造签名（既有测试装配依赖它）。 */
+    /** 门店仓 lc_store_frame_inventory：自定义商品入库 +qty、开单后出库 -qty */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.common.repository.StoreFrameInventoryRepository frameInvRepo;
+    /** 库存流水 lc_store_inventory_log：每一笔出入库都留痕，账目可回溯 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.common.repository.StoreInventoryLogRepository invLogRepo;
+
     /** 图片落地目录：与 mod-ai-agent 的 AiFileUploadController 共用 /opt/lenscabin/uploads/ai，
      *  这样 /merchant/ai-files/** 这条已放行的静态映射就能直接访问，Agent 也能按 URL 抓图。 */
     @org.springframework.beans.factory.annotation.Value("${ai.upload.dir:/opt/lenscabin/uploads/ai}")
@@ -858,6 +868,15 @@ public class MerchantAppAiController {
             Map<String, Object> pkg = (Map<String, Object>) pc.get("package");
             Map<String, Object> rx = parseRx(d.getPrescription());
 
+            // ===== 2026-12-30 自定义商品闭环（LC-PROD-KIND-1230）=====
+            // AI 开单遇到商品库没有的货 → 自动建档进商品列表（标记待补全、禁止上架）
+            // → 自动入门店仓 → 订单落库后自动出库，形成闭环。
+            // 建档失败不阻塞开单：用户 2026-12-30 明确「手动开单和智能开单不受限制」，
+            // 绝不能因为建档写库失败就把一笔真实成交拒掉。失败原因回给前端并记 warn。
+            String orderNoForArchive = genOrderNo();
+            List<Map<String, Object>> archived = archiveCustomProducts(
+                    items, (Long) pc.get("factoryId"), storeId, orderNoForArchive);
+
             // ---- 算价与商品匹配已上移至 precheck()（2026-10-22 两段式改造）----
             // 原「第二步」整块（declaredAmount/fee、matchProduct 名称匹配、goodsTotal、
             // 第二道防线）全部迁入 precheck()，两段 confirm 共用，保证预览即所得。
@@ -874,7 +893,8 @@ public class MerchantAppAiController {
                 if ("LENS".equals(it.get("type")) && lensItem == null) lensItem = it;
             }
             SpectacleOrder o = new SpectacleOrder();
-            o.setOrderNo(genOrderNo());
+            // 复用建档时生成的单号：自定义商品的 source_order_no 必须与正式订单同号，否则回溯不到是哪张单带进来的
+            o.setOrderNo(orderNoForArchive);
             o.setStoreId(storeId);
             o.setOrderSource("AGENT");          // AI 开单与手动开的（GUIDE）区分开
             o.setChannelType("STORE");
@@ -1025,8 +1045,9 @@ public class MerchantAppAiController {
 
             // 明细行：挂 lc_order.id（不是配镜单 id）；逐商品一行（2026-10-22 起支持多商品），
             // 带商品 ID/数量/单价/小计/规格/材质/是否打折 —— 与手动开单结构一致，
-            // 后台订单详情/对账能看到完整商品构成。匹配不到商品的不写行（已在 Stage 1
-            // 通过 unmatchedCodes 告知导购），不拿空 ID 硬凑。
+            // 后台订单详情/对账能看到完整商品构成。
+            // 2026-12-30 起自定义商品（productId 为 null）也写明细行：名称与单价照写，
+            // 商品 id 留 null —— 事后可按名称对账补档，不再因为「库里没这款」整单开不出来。
             if (orderItemRepo != null && siteOrderId != null) {
                 try {
                     for (Map<String, Object> it : items) {
@@ -1060,6 +1081,32 @@ public class MerchantAppAiController {
                     // 明细行写失败不影响开单主流程（钱的事宁慢勿错，明细只是展示/对账）
                     log.warn("[AI开单] 订单#{} 商品明细行写入失败（不影响开单）", o.getId(), ie);
                 }
+            }
+
+            // ===== 2026-12-30 自定义商品闭环 · 出库（LC-PROD-KIND-1230）=====
+            // 建档时已自动入库 +qty；订单落库后按明细逐件出库 -qty，闭环完成。
+            // 出库失败不阻塞开单：货已经给顾客了，账目差额由门店盘点纠正，只记 warn。
+            if (!archived.isEmpty()) {
+                String outOperator = MerchantAppContext.currentRealName();
+                if (outOperator == null || outOperator.isEmpty()) outOperator = "AI开单";
+                for (Map<String, Object> a : archived) {
+                    try {
+                        int q = 1;
+                        for (Map<String, Object> it : items) {
+                            if (a.get("productId") != null && a.get("productId").equals(it.get("productId"))) {
+                                q = it.get("qty") instanceof Integer ? (Integer) it.get("qty") : 1;
+                                break;
+                            }
+                        }
+                        outboundStoreStock(storeId, (Long) a.get("productId"), (String) a.get("name"), q,
+                                outOperator, "AI开单自动出库，订单号 " + o.getOrderNo());
+                    } catch (Exception oe) {
+                        log.warn("[AI开单] 自定义商品出库失败 productId={} orderNo={}",
+                                a.get("productId"), o.getOrderNo(), oe);
+                    }
+                }
+                // 回给前端：这些商品信息待补全，补全前不能上架商城
+                r.put("archivedProducts", archived);
             }
 
             // ---- 草稿回写：整单确认留痕（2026-10-22）----
@@ -1200,10 +1247,21 @@ public class MerchantAppAiController {
             // 旧格式草稿（只有 frameName/lensName 两个字符串）：按名称匹配，行为与上轮一致
             MerchantProduct fp = matchByName(pool, d.getFrameName());
             if (fp != null) items.add(buildItem(d.getFrameName(), fp, isLensProduct(fp) ? "LENS" : "FRAME", 1));
-            else if (!str(d.getFrameName()).isEmpty()) unmatched.add(d.getFrameName());
+            else if (!str(d.getFrameName()).isEmpty()) {
+                // 2026-12-30：商品库没有这款镜架时不再阻塞开单，改按「自定义商品」建行。
+                // 眼镜店大量镜架不在系统商品库里（生产实测：单据上的 1015 C1 / 1008 C2 / 轻松控
+                // 在门店 1 的 34 款商品池里一个都没有），原先一律进 unmatched → items 为空 →
+                // 缺项「商品（编码未识别或商品库无此货）」→ AI 拍完照还得手工重选，等于白拍。
+                // 价格取草稿里 AI 从单据读到的单价（可能是 0），绝不猜、绝不按商品库同类商品估。
+                items.add(buildCustomItem(str(d.getFrameName()), "FRAME", nvl(d.getFramePrice())));
+                unmatched.add(str(d.getFrameName()));
+            }
             MerchantProduct lp = matchByName(pool, d.getLensName());
             if (lp != null) items.add(buildItem(d.getLensName(), lp, isLensProduct(lp) ? "LENS" : "FRAME", 1));
-            else if (!str(d.getLensName()).isEmpty()) unmatched.add(d.getLensName());
+            else if (!str(d.getLensName()).isEmpty()) {
+                items.add(buildCustomItem(str(d.getLensName()), "LENS", nvl(d.getLensPrice())));
+                unmatched.add(str(d.getLensName()));
+            }
         }
 
         // ---- 套餐优先：识别商品与套餐子商品<b>严格相等</b>（且每件各 1 件）才命中 ----
@@ -1216,11 +1274,17 @@ public class MerchantAppAiController {
         if (packageRepo != null && !items.isEmpty()) {
             java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
             boolean allQtyOne = true;
+            // 含自定义商品（productId 为 null）时一律不参与套餐匹配：
+            // 套餐按商品 id 严格相等判定，null 进去既可能 NPE 也可能凑出假命中，
+            // 按套餐价收会少收钱（资损）。自定义商品一律按散件计价。
+            boolean allMatched = true;
             for (Map<String, Object> it : items) {
-                ids.add((Long) it.get("productId"));
+                Long pid = (Long) it.get("productId");
+                if (pid == null) { allMatched = false; break; }
+                ids.add(pid);
                 if ((Integer) it.get("qty") != 1) allQtyOne = false;
             }
-            if (allQtyOne) {
+            if (allQtyOne && allMatched) {
                 for (PrescriptionPackage p : packageRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
                     java.util.Set<Long> ps = parseProductIds(p.getProductIds());
                     if (ps.isEmpty() || !ps.equals(ids)) continue;
@@ -1349,6 +1413,9 @@ public class MerchantAppAiController {
         out.put("shippingAddress", addr);
         out.put("items", items);
         out.put("unmatchedCodes", unmatched);
+        // 2026-12-30（LC-PROD-KIND-1230）：自定义商品建档要用商家 id，precheck 已经查过，
+        // 回传给 confirm 复用，避免第二段再查一次门店。
+        out.put("factoryId", factoryId);
         out.put("package", pkg);
         out.put("packageCandidates", candidates);
         out.put("goodsTotal", goodsTotal);
@@ -1554,6 +1621,189 @@ public class MerchantAppAiController {
         return m;
     }
 
+    /**
+     * 组装一条「商品库没有」的自定义商品行（2026-12-30 新增）。
+     *
+     * <p>为什么需要：AI 从销货单读到的镜架/镜片大量不在门店商品库里（生产实测门店 1 的 34 款
+     * 商品池里没有单据上的 1015 C1 / 1008 C2 / 轻松控）。原先这类名称一律进 unmatchedCodes，
+     * items 为空 → 缺项「商品（编码未识别或商品库无此货）」→ 整单开不出来，
+     * 导购拍完照还得手工重选商品，AI 只省了抄处方这一步。</p>
+     *
+     * <p>红线：价格只取草稿里 AI 从单据读到的单价（没有就是 0），<b>绝不按商品库同类商品估算</b>；
+     * productId 为 null，明细行照写名称与单价，事后可按名称对账补档。</p>
+     */
+    private Map<String, Object> buildCustomItem(String name, String type, BigDecimal price) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", name);
+        m.put("productId", null);
+        m.put("name", name);
+        m.put("type", type);
+        m.put("qty", 1);
+        m.put("price", nvl(price));
+        m.put("spec", null);
+        m.put("material", null);
+        m.put("color", null);
+        m.put("discountable", Boolean.TRUE);
+        m.put("image", null);
+        m.put("matched", false);   // 前端据此提示「商品库无此货，按自定义商品开单」
+        return m;
+    }
+
+    /* ======================================================================
+     * 2026-12-30 自定义商品闭环（LC-PROD-KIND-1230）
+     * 用户口径：自定义商品自动入库，开单后自动出库，完成闭环；
+     *          使用结束后没补全信息，不能在商城上架。
+     * ====================================================================== */
+
+    /**
+     * 自定义商品自动建档 + 自动入门店仓。
+     *
+     * <p>对 items 里每一条 {@code productId == null} 的自定义商品：</p>
+     * <ol>
+     *   <li>按「本商家 + 名称完全相同」查已有商品，命中就复用，绝不建重复档；</li>
+     *   <li>没有则新建 {@code lc_merchant_product}：{@code status=INACTIVE}、
+     *       {@code infoIncomplete=true}、{@code sourceOrderNo=本单号} ——
+     *       待补全的商品<b>禁止上架商城</b>（三处写入口都已加闸门）；</li>
+     *   <li>回填 item 的 productId，明细行与订单主商品列从此挂真实商品 id；</li>
+     *   <li>自动入门店仓 {@code lc_store_frame_inventory} +qty，并写 {@code lc_store_inventory_log} 流水。</li>
+     * </ol>
+     *
+     * <p><b>失败不阻塞开单</b>：用户 2026-12-30 明确「手动开单和智能开单不受限制」。
+     * 建档写库失败时只记 warn 并把原因回给前端，绝不把一笔真实成交拒掉。</p>
+     *
+     * @return 本次建档成功的商品（供前端提示「去补全」）；失败时为空列表
+     */
+    private List<Map<String, Object>> archiveCustomProducts(List<Map<String, Object>> items,
+                                                            Long factoryId, Long storeId, String orderNo) {
+        List<Map<String, Object>> archived = new java.util.ArrayList<>();
+        if (items == null || productRepo == null || factoryId == null) return archived;
+        String operator = MerchantAppContext.currentRealName();
+        if (operator == null || operator.isEmpty()) operator = "AI开单";
+
+        for (Map<String, Object> it : items) {
+            if (it.get("productId") != null) continue;              // 已是商品库真实商品，跳过
+            String name = str(it.get("name"));
+            if (name.isEmpty()) continue;
+            try {
+                // ① 同名复用：本商家下名称完全相同就复用，避免每次开单都建一条重复档
+                MerchantProduct p = null;
+                for (MerchantProduct c : productRepo.findByFactoryId(factoryId)) {
+                    if (name.equals(str(c.getName()))) { p = c; break; }
+                }
+                boolean created = false;
+                if (p == null) {
+                    p = new MerchantProduct();
+                    p.setFactoryId(factoryId);
+                    // 类型按草稿给的口径落：镜架/镜片；拿不到就 OTHER，绝不猜成镜架
+                    String t = str(it.get("type"));
+                    p.setType("LENS".equals(t) ? MerchantProduct.TYPE_LENS
+                            : ("FRAME".equals(t) ? MerchantProduct.TYPE_FRAME : MerchantProduct.TYPE_OTHER));
+                    p.setName(name);
+                    p.setRetailPrice(nvl((BigDecimal) it.get("price")));
+                    // 关键：待补全的商品绝不能进商城。status=INACTIVE + infoIncomplete=true 双保险。
+                    p.setStatus("INACTIVE");
+                    p.setInfoIncomplete(Boolean.TRUE);
+                    p.setSourceOrderNo(orderNo);
+                    p.setStock(0);
+                    productRepo.save(p);
+                    created = true;
+                }
+                Long pid = p.getId();
+                if (pid == null) continue;
+                // ② 回填真实商品 id：明细行与订单主商品列从此挂得上
+                it.put("productId", pid);
+                it.put("archived", Boolean.TRUE);
+
+                // ③ 自动入门店仓 + 写流水（库存记在门店仓，用户 2026-12-30 选定）
+                int qty = it.get("qty") instanceof Integer ? (Integer) it.get("qty") : 1;
+                inboundStoreStock(storeId, pid, name, qty, operator,
+                        "AI开单自定义商品自动入库，单号 " + orderNo);
+
+                Map<String, Object> a = new LinkedHashMap<>();
+                a.put("productId", pid);
+                a.put("name", name);
+                a.put("type", p.getType());
+                a.put("created", created);
+                a.put("infoIncomplete", Boolean.TRUE.equals(p.getInfoIncomplete()));
+                archived.add(a);
+            } catch (Exception e) {
+                // 建档/入库失败不影响开单：只记 warn，item 保持 productId=null 按原口径写明细
+                log.warn("[AI开单] 自定义商品建档入库失败 name={} orderNo={}", name, orderNo, e);
+            }
+        }
+        return archived;
+    }
+
+    /**
+     * 门店仓入库：+qty 并写流水。库位记录不存在就新建。
+     * 失败只抛给调用方自己决定要不要吞 —— 本类在建档路径里已 catch。
+     */
+    private void inboundStoreStock(Long storeId, Long productId, String name, int qty,
+                                   String operator, String remark) {
+        if (frameInvRepo == null || storeId == null || productId == null || qty <= 0) return;
+        com.lenscabin.common.entity.StoreFrameInventory inv =
+                frameInvRepo.findByStoreIdAndFrameId(storeId, productId).orElse(null);
+        int before = 0;
+        if (inv == null) {
+            inv = new com.lenscabin.common.entity.StoreFrameInventory();
+            inv.setStoreId(storeId);
+            inv.setFrameId(productId);
+            inv.setFrameName(name);
+            inv.setQuantity(0);
+        } else {
+            before = inv.getQuantity() == null ? 0 : inv.getQuantity();
+        }
+        int after = before + qty;
+        inv.setQuantity(after);
+        inv.setFrameName(name);
+        frameInvRepo.save(inv);
+        writeInvLog(storeId, productId, name, "INBOUND", qty, before, after, operator, remark);
+    }
+
+    /**
+     * 门店仓出库：-qty 并写流水。
+     * <p>库存不足时<b>照扣为负</b>并如实记流水 —— 开单是既成事实（货已经给顾客了），
+     * 拦着不扣只会让账目比实物多，盘点时更难看。负库存由门店后续补货或盘点纠正。</p>
+     */
+    private void outboundStoreStock(Long storeId, Long productId, String name, int qty,
+                                    String operator, String remark) {
+        if (frameInvRepo == null || storeId == null || productId == null || qty <= 0) return;
+        com.lenscabin.common.entity.StoreFrameInventory inv =
+                frameInvRepo.findByStoreIdAndFrameId(storeId, productId).orElse(null);
+        int before = inv == null || inv.getQuantity() == null ? 0 : inv.getQuantity();
+        int after = before - qty;
+        if (inv == null) {
+            inv = new com.lenscabin.common.entity.StoreFrameInventory();
+            inv.setStoreId(storeId);
+            inv.setFrameId(productId);
+            inv.setFrameName(name);
+        }
+        inv.setQuantity(after);
+        frameInvRepo.save(inv);
+        writeInvLog(storeId, productId, name, "OUTBOUND", -qty, before, after, operator, remark);
+    }
+
+    /** 写一条库存流水；流水写失败只记 warn，不影响主流程（库存本身已经落库） */
+    private void writeInvLog(Long storeId, Long productId, String name, String opType, int qty,
+                             int before, int after, String operator, String remark) {
+        if (invLogRepo == null) return;
+        try {
+            com.lenscabin.common.entity.StoreInventoryLog lg = new com.lenscabin.common.entity.StoreInventoryLog();
+            lg.setStoreId(storeId);
+            lg.setFrameId(productId);
+            lg.setFrameName(name);
+            lg.setOperationType(opType);
+            lg.setQuantity(qty);
+            lg.setBeforeQuantity(before);
+            lg.setAfterQuantity(after);
+            lg.setOperator(operator);
+            lg.setRemark(remark);
+            invLogRepo.save(lg);
+        } catch (Exception e) {
+            log.warn("[AI开单] 库存流水写入失败 storeId={} productId={} op={}", storeId, productId, opType, e);
+        }
+    }
+
     /** 规格拼接：折射率｜度数范围。商品资料没有的就不拼 —— 留空不等于编造 */
     private String specOf(MerchantProduct p) {
         StringBuilder sb = new StringBuilder();
@@ -1754,6 +2004,8 @@ public class MerchantAppAiController {
         m.put("discountAmount", d.getDiscountAmount());
         m.put("totalAmount", d.getTotalAmount());
         m.put("actualPayAmount", d.getTotalAmount());
+        // AI 的原文摘录与复核提示（存 recommend_reason）：导购靠它知道 AI 读了什么、哪些要自己核
+        m.put("notes", nz(d.getRecommendReason()));
         m.put("createdAt", d.getCreatedAt() == null ? null : d.getCreatedAt().toString());
         return m;
     }

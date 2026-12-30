@@ -51,11 +51,19 @@ public class MerchantProductController {
     static {
         PRODUCT_TYPES.put(MerchantProduct.TYPE_FRAME, "镜架");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_LENS, "镜片");
+        // 2026-12-30（LC-PROD-KIND-1230）：商品列表必须区分 成品 / 套餐 / 镜架 / 镜片。
+        // 成品与套餐是新增的两个 type 值，存量 7 类不动、零数据迁移。
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_FINISHED, "成品");
+        PRODUCT_TYPES.put(MerchantProduct.TYPE_PACKAGE, "套餐");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_SUNGLASSES, "墨镜");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_KIDS, "儿童镜");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_SPORTS, "运动镜");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_READING, "老花镜");
         PRODUCT_TYPES.put(MerchantProduct.TYPE_OTHER, "其他");
+        // 抽屉里早已能选的 CARE / SERVICE 此前不在本表，列表会直接显示英文枚举值。
+        // 补进来只为「不显示裸枚举」，不改变任何存量数据的 type 取值。
+        PRODUCT_TYPES.put("CARE", "护理液");
+        PRODUCT_TYPES.put("SERVICE", "服务");
     }
 
     public MerchantProductController(LensProductRepository lensRepo,
@@ -92,11 +100,15 @@ public class MerchantProductController {
         final String fStatus = (status != null && !status.isEmpty()) ? status : null;
         final String fKeyword = (keyword != null && !keyword.isEmpty()) ? keyword.trim().toLowerCase() : null;
         final String fStyle = (style != null && !style.isEmpty()) ? style.trim() : null;
-        if (fScope != null || categoryId != null || fStatus != null || fKeyword != null || fStyle != null) {
+        // 2026-12-30（LC-PROD-KIND-1230）：type 此前只收不用 —— 参数进了 model 却从未参与过滤，
+        // 页面选「镜架」列表照样全量，属于「界面在骗人」。本轮按四类区分商品，必须真过滤。
+        final String fType = (type != null && !type.isEmpty()) ? type.trim().toUpperCase() : null;
+        if (fScope != null || categoryId != null || fStatus != null || fKeyword != null || fStyle != null || fType != null) {
             products = products.stream()
                 .filter(p -> (fScope == null || fScope.equals(p.getGoodsScope() != null ? p.getGoodsScope() : "both")))
                 .filter(p -> (categoryId == null || categoryId.equals(p.getCategoryId())))
                 .filter(p -> (fStatus == null || fStatus.equals(p.getStatus())))
+                .filter(p -> (fType == null || fType.equals(p.getType() == null ? "" : p.getType().trim().toUpperCase())))
                 .filter(p -> (fKeyword == null ||
                     (p.getName() != null && p.getName().toLowerCase().contains(fKeyword)) ||
                     (p.getProductCode() != null && p.getProductCode().toLowerCase().contains(fKeyword)) ||
@@ -365,6 +377,9 @@ public class MerchantProductController {
         result.put("virtualSales", p.getVirtualSales() != null ? p.getVirtualSales() : 0);
         result.put("needProcessing", p.getNeedProcessing() != null ? p.getNeedProcessing() : true);
         result.put("isCustom", p.getIsCustom() != null && p.getIsCustom());
+        // 2026-12-30（LC-PROD-KIND-1230）：套餐组成回填，缺了它编辑套餐会把组成清空。
+        result.put("packageItemsJson", p.getPackageItemsJson());
+        result.put("infoIncomplete", p.getInfoIncomplete() != null && p.getInfoIncomplete());
         // 开单页的试戴预填要靠这个字段决定是否套用整体折扣（guide-orders.html 的
         // applyTryonPrefill 会读它）。缺了它，限制打折的商品会被多算折扣 —— 金额直接算错。
         result.put("notDiscountable", p.getNotDiscountable() != null && p.getNotDiscountable());
@@ -500,6 +515,13 @@ public class MerchantProductController {
         if (costPrice != null) p.setSupplyPrice(costPrice);
         if (productType != null && !productType.isEmpty()) p.setType(productType);
         else if (p.getType() == null || p.getType().isEmpty()) p.setType(MerchantProduct.TYPE_FRAME);
+        // 2026-12-30（LC-PROD-KIND-1230）：待补全商品禁止上架。
+        // 这是第四个能改已有商品状态的写入口（/products/save），漏了它闸门就形同虚设。
+        if ("ACTIVE".equals(status) && Boolean.TRUE.equals(p.getInfoIncomplete())) {
+            result.put("success", false);
+            result.put("error", "该商品信息待补全，不能上架商城。请先在店员端 App 补全商品信息。");
+            return result;
+        }
         if (status != null && !status.isEmpty()) p.setStatus(status);
         if (keywords != null) p.setSeoKeywords(keywords);
         if (barcode != null) p.setBarcode(barcode);
@@ -650,7 +672,9 @@ public class MerchantProductController {
                                            @RequestParam(required = false) Integer virtualSales,
                                            @RequestParam(required = false) String video,
                                            // 定制眼镜：按门店顾客订单逐单生产
-                                           @RequestParam(required = false) Boolean isCustom) {
+                                           @RequestParam(required = false) Boolean isCustom,
+                                           // 2026-12-30（LC-PROD-KIND-1230）：套餐组成 JSON（仅 type=PACKAGE 有意义）
+                                           @RequestParam(required = false) String packageItemsJson) {
         Map<String, Object> result = new HashMap<>();
         try {
             String actualType = productType != null ? productType : (type != null ? type : MerchantProduct.TYPE_OTHER);
@@ -701,6 +725,19 @@ public class MerchantProductController {
             if (video != null) p.setVideo(video);
             p.setNeedProcessing(needProcessing != null ? needProcessing : true);
             if (isCustom != null) p.setIsCustom(isCustom);
+            // 2026-12-30（LC-PROD-KIND-1230）：套餐组成只在 type=PACKAGE 时保留，
+            // 其它类型一律清空 —— 避免改类型后残留旧组成，开单时展开出错误明细。
+            if (MerchantProduct.TYPE_PACKAGE.equals(actualType)) {
+                if (packageItemsJson != null) p.setPackageItemsJson(packageItemsJson);
+            } else {
+                p.setPackageItemsJson(null);
+            }
+            // 待补全商品禁止上架：补全入口只在 App 端，商家后台这条路径既不清标记也不放行。
+            if ("ACTIVE".equals(status) && Boolean.TRUE.equals(p.getInfoIncomplete())) {
+                result.put("success", false);
+                result.put("error", "该商品信息待补全，不能上架商城。请先在店员端 App 补全商品信息。");
+                return result;
+            }
             if (status != null) p.setStatus(status);
             if (categoryId != null) p.setCategoryId(categoryId);
             if (barcode != null) p.setBarcode(barcode);
@@ -830,6 +867,19 @@ public class MerchantProductController {
         if (p == null) {
             r.put("success", false);
             r.put("error", "商品不存在");
+            return r;
+        }
+        // 2026-12-30（LC-PROD-KIND-1230）：待补全商品禁止上架。
+        // 自定义商品只有单据上的名称与单价，规格/品牌/成本/图片全未知，
+        // 放上商城等于把半成品卖给顾客。补全入口只在 App 端（用户 2026-12-30 明确），
+        // 商家后台这条路径既不清标记也不放行，避免绕过闸门。
+        if ("ACTIVE".equals(status) && Boolean.TRUE.equals(p.getInfoIncomplete())) {
+            r.put("success", false);
+            r.put("error", "该商品信息待补全，不能上架商城。请先在店员端 App 补全商品信息。");
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "product.toggle-status.blocked-incomplete",
+                    MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                    AuditLogger.Result.FAIL, null, "product", String.valueOf(id),
+                    null, "{\"reason\":\"info_incomplete\",\"status\":\"" + status + "\"}");
             return r;
         }
         Long factoryId = MerchantSessionUtils.currentFactoryId();

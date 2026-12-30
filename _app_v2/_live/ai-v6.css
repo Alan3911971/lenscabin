@@ -1,0 +1,291 @@
+/* ===================================================================
+   LensCabin 试镜舱店员端 · AI 助手页 v6「极简对话优先」（LC-APP-AIPICK-V6-1230）
+   -------------------------------------------------------------------
+   v5 的问题（用户 2026-12-30 反馈）：布局顺序乱、功能组织不清、视觉风格不对、
+   开单这块不好用。v5 把「输入框 + 4 个快捷语 + 选镜架大块 + 3 张常用卡 +
+   2 组折叠列表」全堆在一屏，谁都不是主角。
+
+   v6 只留一个主角——对话：
+     · 首屏 = 一句话输入（大框，拍照开单与发送就在框内）+ 4 个轻量快捷语；
+     · 其余全部退成两行入口：当前岗位（换岗位）、开单镜架（选镜架）；
+     · 12 个 Agent 不再平铺，收进底部抽屉，按真实能力分「可对话 / 本店只读」；
+     · 镜架选择也收进抽屉；点「拍照开单」时若还没选镜架，抽屉自动弹出，
+       选完直接接着开拍——开单从「先找入口」变成「点相机」。
+   设计语言沿用工作台首页 v5：浅灰画布 + 纯白卡 + 1px 细描边，青绿只给主动作。
+   作用域：仅 #s-aipick 与 #s-chat 的镜架条；全新 ai6- 类名空间，
+   绕开共享层 .ask / .ag / .st / .topbar 的 !important 污染。
+   可及性：WCAG AA、触控 ≥44px、:focus-visible、prefers-reduced-motion。
+   =================================================================== */
+
+#s-aipick{
+  --ai6-brand:#0e7a6b;
+  --ai6-brand-deep:#0a5f54;
+  --ai6-brand-soft:#e8f5f2;
+  --ai6-brand-edge:#cde9e3;
+
+  --ai6-ink:#101d28;
+  --ai6-ink-2:#435664;
+  --ai6-ink-3:#526472;
+
+  --ai6-canvas:#f4f6f7;
+  --ai6-card:#ffffff;
+  --ai6-line:#e4eaed;
+  --ai6-line-2:#eef2f4;
+
+  --ai6-amber:#8d5500;
+  --ai6-amber-soft:#fff4e2;
+  --ai6-blue:#1e5cb3;
+  --ai6-blue-soft:#eaf2fd;
+  --ai6-steel:#4b5b6b;
+  --ai6-steel-soft:#eef2f5;
+
+  --ai6-r:14px;
+  --ai6-r-lg:16px;
+  --ai6-sh:0 1px 2px rgba(16,29,40,.04), 0 6px 16px -12px rgba(16,29,40,.22);
+  --ai6-ease:cubic-bezier(.32,.72,.35,1);
+}
+
+/* 视觉层自带盒模型，不依赖共享层 reset（预览页单独跑时也不会横向溢出） */
+#s-aipick, #s-aipick *, #s-aipick *::before, #s-aipick *::after{ box-sizing:border-box; }
+
+/* ---------- 顶栏：覆盖共享层深绿渐变 ---------- */
+#s-aipick .topbar.ai6-bar{
+  display:flex !important; align-items:center !important; justify-content:center !important;
+  min-height:56px; padding:6px 14px !important;
+  background:var(--ai6-card) !important;
+  border-bottom:1px solid var(--ai6-line) !important;
+  box-shadow:none !important;
+}
+#s-aipick .topbar.ai6-bar .ai6-bar-in{
+  display:flex; align-items:center; gap:10px; width:100%; max-width:520px;
+}
+#s-aipick .topbar.ai6-bar h1{
+  flex:1; margin:0; font-size:16px !important; font-weight:740 !important;
+  letter-spacing:-.01em !important; color:var(--ai6-ink) !important;
+}
+#s-aipick .topbar.ai6-bar .back{
+  width:34px; height:34px; min-height:34px; flex:none;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--ai6-canvas) !important; border:1px solid var(--ai6-line) !important;
+  color:var(--ai6-ink-2) !important; box-shadow:none !important;
+  border-radius:10px !important; font-size:18px; line-height:1; cursor:pointer;
+}
+#s-aipick .topbar.ai6-bar .act{
+  min-height:44px; padding:0 10px; flex:none;
+  display:inline-flex; align-items:center; justify-content:center;
+  color:var(--ai6-brand-deep) !important; font-size:12.5px !important; font-weight:650 !important;
+  white-space:nowrap; cursor:pointer;
+}
+
+/* ---------- 滚动区 ---------- */
+#s-aipick .scroll{
+  background:var(--ai6-canvas) !important;
+  padding:0 0 96px !important;
+  -webkit-overflow-scrolling:touch;
+}
+#s-aipick .ai6-wrap{
+  width:100%; max-width:520px; margin:0 auto; padding:22px 14px 28px;
+}
+
+/* ===================================================================
+   1. 主角：对话输入（首屏唯一大块）
+   =================================================================== */
+#s-aipick .ai6-hero{ margin:0; }
+#s-aipick .ai6-hero-t{
+  margin:0 0 14px; font-size:22px; font-weight:760;
+  letter-spacing:-.02em; line-height:1.3; color:var(--ai6-ink);
+}
+#s-aipick .ai6-ask{
+  background:var(--ai6-card); border:1px solid var(--ai6-line);
+  border-radius:var(--ai6-r-lg); box-shadow:var(--ai6-sh);
+  padding:12px 12px 10px;
+  transition:border-color .16s var(--ai6-ease), box-shadow .16s var(--ai6-ease);
+}
+#s-aipick .ai6-ask:focus-within{
+  border-color:var(--ai6-brand);
+  box-shadow:0 0 0 3px rgba(14,122,107,.10), var(--ai6-sh);
+}
+#s-aipick .ai6-ask textarea{
+  display:block; width:100%; min-height:56px; max-height:132px; resize:none;
+  border:0; outline:0; background:transparent;
+  color:var(--ai6-ink); font:inherit; font-size:15px; line-height:1.55;
+}
+#s-aipick .ai6-ask textarea::placeholder{ color:var(--ai6-ink-3); }
+#s-aipick .ai6-ask-tools{
+  display:flex; align-items:center; gap:8px; margin-top:8px;
+}
+#s-aipick .ai6-tool{
+  flex:1; min-height:44px; padding:0 12px;
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border:1px solid var(--ai6-brand-edge); border-radius:11px;
+  background:var(--ai6-brand-soft); color:var(--ai6-brand-deep);
+  font:inherit; font-size:13px; font-weight:680; cursor:pointer;
+  transition:background .16s var(--ai6-ease);
+}
+#s-aipick .ai6-tool:hover{ background:#dff0ec; }
+#s-aipick .ai6-tool svg{ width:18px; height:18px; flex:none; }
+#s-aipick .ai6-send{
+  flex:none; width:44px; height:44px; border:0; border-radius:11px;
+  background:var(--ai6-brand); color:#fff; font-size:18px; font-weight:700;
+  cursor:pointer; transition:background .16s var(--ai6-ease);
+}
+#s-aipick .ai6-send:hover{ background:var(--ai6-brand-deep); }
+
+/* 快捷语：轻量，不再和输入框抢视觉；2×2 网格，避免 3+1 孤行 */
+#s-aipick .ai6-chips{
+  display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:12px;
+}
+#s-aipick .ai6-chip{
+  min-height:44px; padding:0 12px;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border:1px solid var(--ai6-line); border-radius:12px;
+  background:var(--ai6-card); color:var(--ai6-ink-2);
+  font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
+  transition:border-color .16s var(--ai6-ease), color .16s var(--ai6-ease);
+}
+#s-aipick .ai6-chip:hover, #s-aipick .ai6-chip:focus-visible{
+  border-color:var(--ai6-brand); color:var(--ai6-brand-deep);
+}
+#s-aipick .ai6-chip b{
+  font-size:11px; font-weight:700; color:var(--ai6-brand-deep);
+  background:var(--ai6-brand-soft); border-radius:6px; padding:2px 5px;
+}
+
+/* ===================================================================
+   2. 两行入口：当前岗位 / 开单镜架（其余全部退到这里）
+   =================================================================== */
+#s-aipick .ai6-entries{
+  margin-top:20px; background:var(--ai6-card);
+  border:1px solid var(--ai6-line); border-radius:var(--ai6-r);
+  box-shadow:var(--ai6-sh); overflow:hidden;
+}
+#s-aipick .ai6-entry{
+  width:100%; min-height:56px; display:flex; align-items:center; gap:10px;
+  padding:10px 14px; border:0; border-bottom:1px solid var(--ai6-line-2);
+  background:var(--ai6-card); text-align:left; font:inherit; cursor:pointer;
+}
+#s-aipick .ai6-entry:last-child{ border-bottom:0; }
+#s-aipick .ai6-entry:active{ background:var(--ai6-canvas); }
+#s-aipick .ai6-entry-k{
+  flex:none; width:62px; font-size:12px; font-weight:600; color:var(--ai6-ink-3);
+}
+#s-aipick .ai6-entry-v{
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:13.5px; font-weight:680; color:var(--ai6-ink);
+}
+#s-aipick .ai6-entry-v.is-empty{ font-weight:500; color:var(--ai6-ink-3); }
+#s-aipick .ai6-entry-a{
+  flex:none; font-size:12px; font-weight:650; color:var(--ai6-brand-deep); white-space:nowrap;
+}
+
+/* 能力口径：由 wirePick 按 APP_AGENTS 实时写入 */
+#s-aipick .ai6-cap{
+  margin-top:12px; padding:0 4px;
+  font-size:11px; font-weight:500; color:var(--ai6-ink-3); line-height:1.6;
+}
+
+/* ===================================================================
+   3. 底部抽屉：岗位 / 镜架
+   =================================================================== */
+#s-aipick .ai6-sheet{ position:absolute; inset:0; z-index:40; }
+#s-aipick .ai6-sheet[hidden]{ display:none; }
+#s-aipick .ai6-sheet-mask{
+  position:absolute; inset:0; background:rgba(16,29,40,.42);
+}
+#s-aipick .ai6-sheet-panel{
+  position:absolute; left:0; right:0; bottom:0; max-height:78%;
+  display:flex; flex-direction:column;
+  background:var(--ai6-card); border-radius:18px 18px 0 0;
+  box-shadow:0 -8px 28px -12px rgba(16,29,40,.4);
+}
+#s-aipick .ai6-sheet-hd{
+  flex:none; display:flex; align-items:center; gap:10px;
+  min-height:52px; padding:0 14px; border-bottom:1px solid var(--ai6-line);
+}
+#s-aipick .ai6-sheet-hd b{
+  flex:1; font-size:14px; font-weight:720; color:var(--ai6-ink);
+}
+#s-aipick .ai6-sheet-hd em{
+  font-style:normal; font-size:11px; font-weight:500; color:var(--ai6-ink-3);
+}
+#s-aipick .ai6-sheet-hd button{
+  flex:none; min-height:44px; padding:0 10px; border:0; background:transparent;
+  color:var(--ai6-brand-deep); font:inherit; font-size:13px; font-weight:650; cursor:pointer;
+}
+#s-aipick .ai6-sheet-bd{
+  flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:6px 0 18px;
+}
+#s-aipick .ai6-sheet-tip{
+  margin:8px 14px 2px; padding:9px 11px; border-radius:10px;
+  background:var(--ai6-amber-soft); border:1px solid #f4dfba;
+  font-size:12px; line-height:1.5; color:var(--ai6-amber);
+}
+#s-aipick .ai6-grp{
+  display:flex; align-items:center; gap:8px;
+  margin:12px 14px 4px; font-size:12px; font-weight:700; color:var(--ai6-ink-2);
+}
+#s-aipick .ai6-grp span{ font-weight:500; color:var(--ai6-ink-3); }
+
+/* 岗位行 */
+#s-aipick .ai6-row{
+  width:100%; min-height:56px; display:flex; align-items:center; gap:10px;
+  padding:9px 14px; border:0; border-bottom:1px solid var(--ai6-line-2);
+  background:var(--ai6-card); text-align:left; font:inherit; cursor:pointer;
+}
+#s-aipick .ai6-row:last-child{ border-bottom:0; }
+#s-aipick .ai6-row:active{ background:var(--ai6-canvas); }
+#s-aipick .ai6-row.off{ opacity:.55; cursor:not-allowed; }
+#s-aipick .ai6-row .ai6-ic{
+  flex:none; width:32px; height:32px; border-radius:10px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--ai6-steel-soft); color:var(--ai6-steel);
+  font-size:13px; font-weight:720;
+}
+#s-aipick .ai6-row .ai6-tx{ flex:1; min-width:0; }
+#s-aipick .ai6-row .ai6-tx b{
+  display:block; font-size:13.5px; font-weight:680; color:var(--ai6-ink); line-height:1.3;
+}
+#s-aipick .ai6-row .ai6-tx small{
+  display:block; margin-top:2px; font-size:11.5px; font-weight:500;
+  color:var(--ai6-ink-2); line-height:1.4;
+}
+#s-aipick .ai6-kind{
+  flex:none; font-size:10px; font-weight:650; padding:3px 7px;
+  border-radius:999px; border:1px solid var(--ai6-brand-edge);
+  background:var(--ai6-brand-soft); color:var(--ai6-brand-deep); white-space:nowrap;
+}
+#s-aipick .ai6-kind.readonly{
+  background:var(--ai6-blue-soft); border-color:#cddff8; color:var(--ai6-blue);
+}
+#s-aipick .ai6-kind.desktop{
+  background:var(--ai6-amber-soft); border-color:#f4dfba; color:var(--ai6-amber);
+}
+
+/* ===================================================================
+   4. 会话页顶部：AI 试戴带过来的镜架条（可选上下文，正常开单不出现）
+   =================================================================== */
+#s-chat .ai6-chat-frame{
+  --ai6-brand:#0e7a6b; --ai6-brand-edge:#cde9e3; --ai6-brand-soft:#e8f5f2;
+  --ai6-brand-deep:#0a5f54; --ai6-card:#ffffff;
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--ai6-brand-soft); border-bottom:1px solid var(--ai6-brand-edge);
+  font-size:12px; color:var(--ai6-brand-deep);
+}
+#s-chat .ai6-chat-frame span{ flex:none; opacity:.8; }
+#s-chat .ai6-chat-frame b{
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650;
+}
+#s-chat .ai6-chat-frame button{
+  flex:none; min-height:32px; padding:0 10px; border:1px solid var(--ai6-brand-edge);
+  border-radius:8px; background:var(--ai6-card); color:var(--ai6-brand-deep);
+  font-size:11.5px; cursor:pointer;
+}
+
+/* ---------- 焦点与减弱动效 ---------- */
+#s-aipick :focus-visible{
+  outline:2px solid var(--ai6-brand); outline-offset:2px;
+}
+@media (prefers-reduced-motion: reduce){
+  #s-aipick *{ transition:none !important; animation:none !important; }
+}

@@ -223,6 +223,10 @@ function AppGo(u) {
     fissionReject: function (id, remark) { return request('/merchant/api/app/fission/withdraws/' + id + '/reject', { method: 'POST', body: { remark: remark } }); },
     // 商品现场建档（2026-10-18）
     quickCreateProduct: function (data) { return request('/merchant/api/app/products/quick-create', { method: 'POST', body: data }); },
+    /* 2026-12-30 待补全商品（LC-PROD-KIND-1230）：与 app-core.js 保持同一套封装，
+     * 两份文件是拷贝关系，改一处必须同步另一处。 */
+    incompleteProducts: function () { return request('/merchant/api/app/products/incomplete', {}); },
+    completeProduct: function (data) { return request('/merchant/api/app/products/complete', { method: 'POST', body: data || {} }); },
     productCreateLogs: function (size) { return request('/merchant/api/app/products/create-logs', { query: { size: size || 30 } }); },
     // 写
     createOrder: function (data) { return request('/merchant/api/app/orders', { method: 'POST', body: data }); },

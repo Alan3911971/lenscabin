@@ -14,19 +14,21 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 店员端 App 底部中间 AI 按钮入口屏（#s-aipick）v5「浅色工具台」契约回归
- * （2026-12-29，LC-APP-AIPICK-V5-1229）。
+ * 店员端 App 底部中间 AI 按钮入口屏（#s-aipick）v6「极简对话优先」契约回归
+ * （2026-12-30，LC-APP-AIPICK-V6-1230）。
  *
- * 与工作台首页 v5 统一设计语言：浅灰画布 + 纯白卡片 + 1px 细描边 + 青绿点缀；
- * 首屏动作优先：一句话输入与 4 个可执行快捷语 → 3 个常用 Agent →
- * 其余 9 个 Agent 收敛到场景分组，能力标签由 APP_AGENTS 实时计算。
- * 全新 ai5- 类名空间，全部选择器限定 #s-aipick，绕开共享层 .ask/.st 污染。
+ * v5 的问题（用户反馈）：布局顺序乱、功能组织不清、视觉风格不对、开单不好用。
+ * v6 只留一个主角——对话：首屏 = 一句话输入（拍照开单与发送都在框内）+ 4 个轻量快捷语，
+ * 其余全部退成一行「当前岗位」入口，12 个 Agent 收进底部抽屉按真实能力分组。
+ *
+ * ★ 智能开单不设任何前置步骤：拍照或一句话直接出草稿，镜架由 AI 从照片/口述里读。
+ *   只有「AI 试戴选好框 → 点智能开单」这条路径会把试戴镜框作为可选上下文带进来。
  *
  * 纯静态 + 数值断言：不起 Spring、不连库。
  */
 class StoreAppAiPickVisualTest {
 
-    private static final String CSS = "_app_v2/_live/ai-v5.css";
+    private static final String CSS = "_app_v2/_live/ai-v6.css";
     private static final String HOME_CSS = "_app_v2/_live/home-v5.css";
     private static final String HTML = "_app_v2/_live/ai.html";
     private static final String JS_AI = "_app_v2/_live_js/page-ai.js";
@@ -95,9 +97,8 @@ class StoreAppAiPickVisualTest {
             for (String part : selectorBlock.split(",")) {
                 String sel = part.trim();
                 if (sel.isEmpty()) continue;
-                /* 2026-12-30 扩展白名单：智能开单会话页顶部「本次镜架」条，同样限定在 #s-chat 内，
-                   与 #s-aipick 视觉层共用 ai-v5.css，不污染共享层或其它屏。 */
-                boolean chatFrameBar = sel.startsWith("#s-chat .ai5-chat-frame");
+                /* 会话页顶部「试戴带过来的镜架」条同样限定在 #s-chat 内，与入口页共用本视觉层 */
+                boolean chatFrameBar = sel.startsWith("#s-chat .ai6-chat-frame");
                 if (!sel.startsWith("#s-aipick") && !chatFrameBar) leaking.add(sel);
             }
         }
@@ -109,13 +110,14 @@ class StoreAppAiPickVisualTest {
     @Test
     void aiVisualLayer_loadsLastAfterSharedStylesheets() throws Exception {
         String html = readRepo(HTML);
-        assertTrue(html.contains("ai-v5.css"), "ai.html 未引入 ai-v5.css");
+        assertTrue(html.contains("ai-v6.css"), "ai.html 未引入 ai-v6.css");
         assertTrue(html.contains("app-split.css"), "ai.html 丢失 app-split.css");
         assertTrue(html.contains("skin-ybg.css"), "ai.html 丢失 skin-ybg.css");
         int a = html.indexOf("app-split.css");
         int b = html.indexOf("skin-ybg.css");
-        int c = html.indexOf("ai-v5.css");
-        assertTrue(a > 0 && b > a && c > b, "ai-v5.css 必须最后加载才能覆盖共享层 !important 规则");
+        int c = html.indexOf("ai-v6.css");
+        assertTrue(a > 0 && b > a && c > b, "ai-v6.css 必须最后加载才能覆盖共享层 !important 规则");
+        assertFalse(html.contains("ai-v5.css"), "不应再引用已废弃的 v5 视觉层");
     }
 
     @Test
@@ -124,7 +126,7 @@ class StoreAppAiPickVisualTest {
         String home = readRepo(HOME_CSS);
         for (String t : new String[]{"brand", "brand-deep", "brand-soft", "ink", "ink-2",
                 "canvas", "card", "line", "r-lg"}) {
-            assertEquals(token(home, "h5-" + t), token(ai, "ai5-" + t),
+            assertEquals(token(home, "h5-" + t), token(ai, "ai6-" + t),
                     "AI 入口页与工作台首页应共用同一套设计令牌: " + t);
         }
     }
@@ -134,18 +136,18 @@ class StoreAppAiPickVisualTest {
     @Test
     void aiVisualTokens_satisfyWcagAaContrast() throws Exception {
         String css = readRepo(CSS);
-        String ink = token(css, "ai5-ink");
-        String ink2 = token(css, "ai5-ink-2");
-        String ink3 = token(css, "ai5-ink-3");
-        String brand = token(css, "ai5-brand");
-        String brandDeep = token(css, "ai5-brand-deep");
-        String brandSoft = token(css, "ai5-brand-soft");
-        String card = token(css, "ai5-card");
-        String canvas = token(css, "ai5-canvas");
-        String blue = token(css, "ai5-blue");
-        String blueSoft = token(css, "ai5-blue-soft");
-        String amber = token(css, "ai5-amber");
-        String amberSoft = token(css, "ai5-amber-soft");
+        String ink = token(css, "ai6-ink");
+        String ink2 = token(css, "ai6-ink-2");
+        String ink3 = token(css, "ai6-ink-3");
+        String brand = token(css, "ai6-brand");
+        String brandDeep = token(css, "ai6-brand-deep");
+        String brandSoft = token(css, "ai6-brand-soft");
+        String card = token(css, "ai6-card");
+        String canvas = token(css, "ai6-canvas");
+        String blue = token(css, "ai6-blue");
+        String blueSoft = token(css, "ai6-blue-soft");
+        String amber = token(css, "ai6-amber");
+        String amberSoft = token(css, "ai6-amber-soft");
 
         String[][] pairs = {
                 {ink, card}, {ink2, card}, {ink3, card},
@@ -162,13 +164,13 @@ class StoreAppAiPickVisualTest {
     @Test
     void aiTouchTargets_andFocusVisible() throws Exception {
         String css = stripComments(readRepo(CSS));
-        for (String sel : new String[]{"#s-aipick .ai5-send", "#s-aipick .ai5-chip",
-                "#s-aipick .ai5-feat", "#s-aipick .ai5-row", "#s-aipick .ai5-fold summary"}) {
+        for (String sel : new String[]{"#s-aipick .ai6-send", "#s-aipick .ai6-tool",
+                "#s-aipick .ai6-chip", "#s-aipick .ai6-entry", "#s-aipick .ai6-row"}) {
             Matcher m = Pattern.compile(Pattern.quote(sel) + "\\s*\\{([^}]*)\\}").matcher(css);
             assertTrue(m.find(), "缺少可及性规则: " + sel);
             String body = m.group(1);
             assertTrue(body.contains("min-height:44px") || body.contains("height:44px")
-                    || body.contains("min-height:56px") || body.contains("min-height:66px"),
+                    || body.contains("min-height:56px"),
                     "触控目标小于 44px: " + sel);
         }
         assertTrue(css.contains("#s-aipick :focus-visible"), "缺少键盘焦点可见样式");
@@ -180,35 +182,35 @@ class StoreAppAiPickVisualTest {
     @Test
     void aiVersionStamp_andStaticRefs_reachable() throws Exception {
         String html = readRepo(HTML);
-        assertTrue(html.contains("ai-v5.css?v="), "ai-v5.css 必须带版本戳防 WebView 缓存");
+        assertTrue(html.contains("ai-v6.css?v="), "ai-v6.css 必须带版本戳防 WebView 缓存");
         assertTrue(html.contains("page-ai.js?v="), "page-ai.js 必须带版本戳");
         assertTrue(Files.isRegularFile(Paths.get(System.getProperty("user.dir"), CSS))
-                || Files.isRegularFile(Paths.get("Y:/", CSS)), "ai-v5.css 本地不存在");
+                || Files.isRegularFile(Paths.get("Y:/", CSS)), "ai-v6.css 本地不存在");
     }
 
     // ── D. 信息架构、旧骨架清零、能力口径真实 ────────────────────────────
 
     @Test
-    void aipickStructure_isActionFirst() throws Exception {
+    void aipickStructure_isConversationFirst() throws Exception {
         String seg = stripHtmlComments(aipickSegment(readRepo(HTML)));
-        int compose = seg.indexOf("class=\"ai5-compose\"");
-        int feats = seg.indexOf("class=\"ai5-feats\"");
-        int folds = seg.indexOf("class=\"ai5-fold\"");
-        int foot = seg.indexOf("class=\"ai5-foot\"");
-        assertTrue(compose > 0 && feats > compose && folds > feats && foot > folds,
-                "信息架构顺序必须为：一句话开干 → 常用 Agent → 场景分组 → 能力边界");
-        assertTrue(seg.contains("id=\"ai5Ask\"") && seg.contains("id=\"ai5Send\""), "缺真实输入与发送控件");
-        assertTrue(seg.contains("id=\"ai5Cap\""), "缺由 JS 实时计算的能力口径容器");
-        assertTrue(seg.contains("class=\"ai5-feat primary\"") && seg.contains("data-agent=\"ORDER\""),
-                "智能开单必须是首屏主 CTA");
+        int hero = seg.indexOf("class=\"ai6-hero\"");
+        int entries = seg.indexOf("class=\"ai6-entries\"");
+        int cap = seg.indexOf("id=\"ai6Cap\"");
+        assertTrue(hero > 0 && entries > hero && cap > entries,
+                "信息架构顺序必须为：对话输入 → 换岗位入口 → 能力口径");
+        assertTrue(seg.contains("id=\"ai6Ask\"") && seg.contains("id=\"ai6Send\""), "缺真实输入与发送控件");
+        assertTrue(seg.contains("id=\"ai6Cam\""), "缺拍照开单主入口");
+        assertTrue(seg.contains("id=\"ai6Cap\""), "缺由 JS 实时计算的能力口径容器");
+        assertTrue(seg.contains("id=\"ai6PostBtn\"") && seg.contains("id=\"ai6PostSheet\""),
+                "换岗位入口与抽屉必须成对存在");
     }
 
     @Test
     void aipickDropsLegacySkeletonAndPollution() throws Exception {
         String seg = stripHtmlComments(aipickSegment(readRepo(HTML)));
         for (String legacy : new String[]{"class=\"ask\"", "class=\"agrid\"", "class=\"ag ",
-                "class=\"grp\"", "class=\"st\"", "class=\"badge seal\""}) {
-            assertFalse(seg.contains(legacy), "仍残留旧骨架或共享层 .st 污染点: " + legacy);
+                "class=\"grp\"", "class=\"st\"", "class=\"badge seal\"", "ai5-"}) {
+            assertFalse(seg.contains(legacy), "仍残留旧骨架或共享层污染点: " + legacy);
         }
         for (String fake : new String[]{"可对话 7", "可查询 4", "需授权 1", "先选一个 Agent"}) {
             assertFalse(seg.contains(fake), "仍残留写死口径或假拦截提示: " + fake);
@@ -233,7 +235,7 @@ class StoreAppAiPickVisualTest {
     @Test
     void aipickShortcuts_haveRealRoutesPromptsAndKindBadges() throws Exception {
         String seg = stripHtmlComments(aipickSegment(readRepo(HTML)));
-        Matcher m = Pattern.compile("class=\"ai5-chip\"[^>]*").matcher(seg);
+        Matcher m = Pattern.compile("class=\"ai6-chip\"[^>]*").matcher(seg);
         int n = 0;
         while (m.find()) {
             String tag = m.group();
@@ -242,8 +244,23 @@ class StoreAppAiPickVisualTest {
             n++;
         }
         assertEquals(4, n, "首屏应有 4 个可执行快捷语");
-        assertEquals(9, seg.split("class=\"ai5-kind\"", -1).length - 1,
-                "9 个分组 Agent 均应留有能力标签容器");
+        assertEquals(12, seg.split("class=\"ai6-kind\"", -1).length - 1,
+                "12 个 Agent 均应留有能力标签容器");
+    }
+
+    /** ★ 智能开单不得有任何前置步骤：入口页不出现选镜架区块。 */
+    @Test
+    void orderFlow_hasNoMandatoryFramePickingStep() throws Exception {
+        String seg = stripHtmlComments(aipickSegment(readRepo(HTML)));
+        for (String banned : new String[]{"ai6FrameSheet", "ai6FrameList", "ai6FrameBtn",
+                "先选镜架", "开单第 1 步"}) {
+            assertFalse(seg.contains(banned), "智能开单不应强制选镜架，仍残留: " + banned);
+        }
+        String js = readRepo(JS_AI);
+        assertFalse(js.contains("先选一款镜架"), "拍照开单仍被选镜架拦截");
+        assertFalse(js.contains("S.pendingCam"), "仍残留选镜架后再开拍的流程状态");
+        assertTrue(js.contains("goChat('', 'ORDER');\n        pickFile('cam');"),
+                "拍照开单应直接进会话并开相机，无前置步骤");
     }
 
     // ── E. 绑定逻辑 ──────────────────────────────────────────────────────
@@ -254,12 +271,22 @@ class StoreAppAiPickVisualTest {
         assertTrue(js.contains("Object.keys(APP_AGENTS)"), "能力口径未从 APP_AGENTS 实时计算");
         assertTrue(js.contains("chatN") && js.contains("readonlyN"), "未区分可对话与只读能力");
         assertTrue(js.contains("routeByText"), "输入框缺关键词路由");
-        assertTrue(js.contains("querySelectorAll('.ai5-chip[data-route]')"), "快捷语未绑定新 DOM");
+        assertTrue(js.contains("querySelectorAll('.ai6-chip[data-route]')"), "快捷语未绑定新 DOM");
         assertTrue(js.contains("querySelectorAll('[data-agent]')"), "Agent 行未绑定新 DOM");
         assertFalse(js.contains("querySelectorAll('.ag[data-agent]')"), "仍绑定旧 .ag 骨架");
         assertFalse(js.contains("querySelectorAll('.ask .chips span')"), "仍绑定旧 .ask 快捷语");
         assertTrue(js.contains("S.pendingMsg"), "入口屏带过去的话必须有可靠直投链路");
         assertTrue(js.contains("goChat") && js.contains("goReadonly"), "能力分流链路被破坏");
         assertFalse(js.contains("先选一个 Agent"), "仍存在旧假拦截提示");
+    }
+
+    /** 试戴镜框是可选上下文：从 sessionStorage 读，且可在会话页取消。 */
+    @Test
+    void tryonFrame_isOptionalContextOnly() throws Exception {
+        String js = readRepo(JS_AI);
+        assertTrue(js.contains("lc_tryon_order_frame"), "未读取试戴带过来的镜框上下文");
+        assertTrue(js.contains("readTryonFrame()"), "启动时未调用试戴上下文读取");
+        assertTrue(js.contains("ai6ChatFrameClear"), "会话页缺少「不用这款」取消入口");
+        assertTrue(js.contains("S.selectedFrame = null"), "取消后未清空已选镜架");
     }
 }

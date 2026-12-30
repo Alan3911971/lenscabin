@@ -94,6 +94,13 @@ public class StoreShelfService {
             return fail("不支持的状态值");
         }
 
+        // ③' 待补全商品禁止上架（2026-12-30，LC-PROD-KIND-1230）。
+        // 自定义商品由 AI 开单自动建档，只有单据上的名称与单价，规格/品牌/成本/图片全未知。
+        // 放上商城等于把半成品卖给顾客。补全入口只在 App 端，补全后 infoIncomplete=false 才放行。
+        if (STATUS_ACTIVE.equals(target) && Boolean.TRUE.equals(p.getInfoIncomplete())) {
+            return fail("该商品信息待补全，不能上架商城。请先补全商品信息后再上架。");
+        }
+
         // ④ 乐观并发：期望的当前状态必须与库里一致
         String current = p.getStatus() == null ? "" : p.getStatus().trim().toUpperCase();
         if (expectedFromStatus != null && !expectedFromStatus.trim().isEmpty()) {

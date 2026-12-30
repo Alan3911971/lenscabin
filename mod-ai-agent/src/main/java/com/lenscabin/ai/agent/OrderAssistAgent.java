@@ -116,7 +116,9 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                     "add": null
                   },
                   "frameName": "导购指定的镜架款式（无则空字符串）",
+                  "framePrice": 0,
                   "lensName": "导购指定的镜片（无则空字符串）",
+                  "lensPrice": 0,
                   "items": [{"code": "LC-001", "qty": 1}],
                   "actualAmount": 918.00,
                   "processingFee": 0,
@@ -127,6 +129,8 @@ public class OrderAssistAgent extends BaseAgentPlugin {
 
                 注意：
                 - 度数用负数表示近视（如275度=-2.75）
+                - framePrice / lensPrice 是<b>单副单价</b>（元），不是合计、不是共价；
+                  没有任何价格依据时填 0，不要估算。
                 - actualAmount 必须是导购明确告知的金额，不得自行计算或估算；导购未告知则填0并在missingInfo中提示
 
                 【验光单照片识别专用规则 · 读错度数就是错一副眼镜，必须严格遵守】
@@ -167,12 +171,23 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 3. 镜架共价按副数均摊：销货单上几副镜架共写一个合计金额（如两副共 84 元）时，
                    每副 framePrice = 合计 ÷ 副数（84÷2=42），并在 notes 里写明"镜架 84 元为两副共价，按 42 元/副均摊，待导购核对"。
                    绝不把整笔共价填进单副镜架价，也不得自行改写为其它数。
-                4. 实收金额红线：只有导购明确告知的实收金额才可填入 actualAmount。
-                   销货单金额栏（如 520、84、1124、1130）只作原文摘录进 notes，
-                   actualAmount 填 null 并在 missingInfo 写"实收金额请导购确认"，不得自行合计或代算。
+                   ★ framePrice 必须真的写进输出 JSON 的 framePrice 字段，只写在 notes 里等于没给。
+                4. 实收金额（actualAmount）分两种来源，规则不同：
+                   (a) 销货单/小票等<b>已成交凭证</b>：单据上明确写着这一位顾客的实收/收款金额时，
+                       可以原样抄进 actualAmount，并在 notes 写"实收取自单据，请导购核对"。
+                       单据只给了一个<b>多人合计</b>（如两人共收 1130）时，<b>绝不能</b>填进任何一张草稿
+                       —— 既不能填合计、也不能自己除以人数均摊（那是代算）。此时 actualAmount 填 0，
+                       notes 摘录原文合计，missingInfo 写"单据实收 1130 元为多人合计，请导购按人确认"。
+                   (b) 口述/对话：只有导购明确说出的金额才可填入；没说不填，missingInfo 提示。
+                   任何情况下都<b>不得自行加总、不得估算、不得用商品单价推算实收</b>。
                 5. 已选镜架锁定：导购在入口页已选定镜架时，请求会明确给出「导购已选定镜架：名称（id=…）」。
                    此时每张草稿的 frameName 必须原样使用该名称，绝不替换、不推荐、不留空；
                    若请求还给出镜架单价，framePrice 以该单价为准。
+                6. 镜架/镜片名称要<b>连同前缀一起读全</b>（如"国伟·大宝 1015 C1"不能只读成"1015 C1"，
+                   "小宝 1008 C2"不能只读成"1008 C2"）。名称读不全时宁可照实写读到的那部分，
+                   并在 notes 注明"镜架名称可能不完整，请核对"，不得自行补全或改写。
+                7. 顾客姓名以单据原文为准。单据只写了小名（如"大宝""小宝"）就只写小名，
+                   不得自行补出姓氏或全名。
 
                 【商品编码识别规则 · 拍照商品标签/小票/价签时优先按编码】
                 1. 照片是商品标签、小票、价签时，优先识别<b>商品编码</b>（形如 LC-001）和数量，
@@ -289,16 +304,18 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                     nvlOrNull(d.get("frameName")),
                     dec(d.get("framePrice")),
                     nvlOrNull(d.get("lensName")),
+                    dec(d.get("lensPrice")),
                     dec(d.get("processingFee")),
                     dec(d.get("actualAmount")),
+                    composeRecommendReason(d),
                     request.getUserId()
             };
             final String sql =
                     "INSERT INTO ai_sales_agent_order_draft "
                   + "(store_id, agent_type, draft_status, customer_name, customer_phone, "
                   + " prescription, prescription_image, items_json, frame_id, frame_name, frame_price, "
-                  + " lens_name, processing_fee, total_amount, created_by) "
-                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                  + " lens_name, lens_price, processing_fee, total_amount, recommend_reason, created_by) "
+                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             KeyHolder kh = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -327,6 +344,32 @@ public class OrderAssistAgent extends BaseAgentPlugin {
     private String nvlOrNull(Object o) {
         String v = nvl(o);
         return v.isEmpty() ? null : v;
+    }
+
+    /**
+     * 把模型给的 notes（原文摘录/复核提示）与 missingInfo（缺项）合成一段写进 recommend_reason。
+     *
+     * <p>为什么必须落库：2026-12-30 生产实测，模型明明在 notes 里写了「销货单原文摘录：大宝 国仔1015 C1…」
+     * 和「实收金额请导购确认」，但 saveDraft 的 INSERT 列清单里没有 notes/missingInfo，
+     * 这些话全部丢了 —— 导购在草稿卡上看到的是一张「啥线索都没有」的卡，
+     * 既不知道 AI 从单据上读了什么，也不知道哪些字段需要自己复核。</p>
+     *
+     * <p>为什么不加新列：recommend_reason 是既有 TEXT 列且语义相符（AI 的推荐理由/备注），
+     * 加列要改生产表结构，风险远大于收益。</p>
+     */
+    private String composeRecommendReason(Map<String, Object> d) {
+        String notes = nvl(d.get("notes")).trim();
+        String missing = nvl(d.get("missingInfo")).trim();
+        StringBuilder sb = new StringBuilder();
+        if (!notes.isEmpty()) sb.append(notes);
+        // missingInfo 是 JSON 数组文本（如 ["实收金额请导购确认"]），原样保留，
+        // 前端/导购能看出这是「还缺什么」而不是 AI 的结论
+        if (!missing.isEmpty() && !"[]".equals(missing)) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append("待复核/缺项：").append(missing);
+        }
+        String out = sb.toString().trim();
+        return out.isEmpty() ? null : out;
     }
 
     /**
@@ -378,6 +421,8 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         draftData.put("framePrice", json.has("framePrice") && !json.get("framePrice").isNull()
                 ? json.get("framePrice").asDouble() : 0);
         draftData.put("lensName", jstr(json, "lensName"));
+        draftData.put("lensPrice", json.has("lensPrice") && !json.get("lensPrice").isNull()
+                ? json.get("lensPrice").asDouble() : 0);
         draftData.put("actualAmount", json.has("actualAmount") && !json.get("actualAmount").isNull()
                 ? json.get("actualAmount").asDouble() : 0);
         draftData.put("processingFee", json.has("processingFee") && !json.get("processingFee").isNull()
