@@ -44,6 +44,8 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 "/merchant/css/**", "/merchant/js/**", "/merchant/img/**",
                 "/merchant/wechat-pay/**",
                 "/merchant/api/wx/callback",
+                // 微信 Native 支付回调：微信服务器不带登录态，必须放行给回调验签/查单核实逻辑
+                "/merchant/api/pay/wechat/notify",
                 "/merchant/api/platform-accounts/bind-scan",
                 "/merchant/ai-files/**",
                 // 店员端 App 走自己的 token 鉴权，不走 session

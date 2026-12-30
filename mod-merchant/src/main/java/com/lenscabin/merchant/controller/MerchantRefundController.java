@@ -271,6 +271,7 @@ public class MerchantRefundController {
                     resolveSpectacleOrder(r.getOrderId()).ifPresent(so -> {
                         so.setStatus("REFUNDED");
                         spectacleOrderRepo.save(so);
+                        syncSiteOrderRefunded(so.getOrderNo());
                     });
                 }
             } else {
@@ -369,6 +370,7 @@ public class MerchantRefundController {
                 refundRepo.save(r);
                 o.setStatus("REFUNDED");
                 spectacleOrderRepo.save(o);
+                syncSiteOrderRefunded(o.getOrderNo());
                 ra.addFlashAttribute("success",
                         "已确认收货：余额与券已退回顾客账户，本单无需支付渠道退款");
                 return;
@@ -407,6 +409,7 @@ public class MerchantRefundController {
                 refundRepo.save(r);
                 o.setStatus("REFUNDED");
                 spectacleOrderRepo.save(o);
+                syncSiteOrderRefunded(o.getOrderNo());
                 log.info("[Refund] 退款单 id={} 退款成功 tx={}", id, result.getRefundTransactionId());
                 ra.addFlashAttribute("success", "已确认收货，真实退款完成，退款单号: " + result.getRefundTransactionId());
             } else {
@@ -416,6 +419,26 @@ public class MerchantRefundController {
         } catch (Exception e) {
             log.error("[Refund] 退款单 id={} 退款异常", id, e);
             ra.addFlashAttribute("error", "退款异常: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 退款完成时同步站点单 lc_order 状态为 REFUNDED。
+     * 2026-12-30：此前只更新 lc_spectacle_order，导致同一订单在站点单侧仍显示 PAID
+     *（退款单 #17/#18/#19 均如此）。按 orderNo 精确匹配，同步失败不阻断已完成的真实退款。
+     */
+    private void syncSiteOrderRefunded(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) return;
+        try {
+            orderRepo.findByOrderNo(orderNo).ifPresent(lo -> {
+                if (!"REFUNDED".equals(lo.getStatus())) {
+                    lo.setStatus("REFUNDED");
+                    orderRepo.save(lo);
+                    log.info("[Refund] 站点单已同步为 REFUNDED orderNo={}", orderNo);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("[Refund] 站点单状态同步失败（不影响退款结果） orderNo={} err={}", orderNo, e.getMessage());
         }
     }
 }

@@ -1360,6 +1360,19 @@ public class MerchantAppWriteController {
             so.setStatus("REFUNDED");
             so.setUpdatedAt(LocalDateTime.now());
             orderRepo.save(so);
+            // 同步站点单 lc_order 状态，避免商家侧已退款、站点侧仍 PAID
+            if (so.getOrderNo() != null) {
+                try {
+                    siteOrderRepo.findByOrderNo(so.getOrderNo()).ifPresent(lo -> {
+                        if (!"REFUNDED".equals(lo.getStatus())) {
+                            lo.setStatus("REFUNDED");
+                            siteOrderRepo.save(lo);
+                        }
+                    });
+                } catch (Exception ignore) {
+                    // 同步失败不阻断已收货退款
+                }
+            }
             settle = afterSaleSettlement.settle(rf, so, storeId);
         } else {
             r.put("message", "不支持的操作：" + action); return r;
