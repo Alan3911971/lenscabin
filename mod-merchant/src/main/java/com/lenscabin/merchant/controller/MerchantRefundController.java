@@ -303,6 +303,22 @@ public class MerchantRefundController {
     }
 
     /**
+     * 渠道退款 amount.total 口径：微信/支付宝要求填「原支付单金额」，
+     * 优先取同平台支付流水金额，其次订单实收，最后才回退订单原价合计。
+     */
+    static BigDecimal resolveChannelTotal(SpectacleOrder o, List<PaymentRecord> records, String platform) {
+        if (records != null && platform != null) {
+            for (PaymentRecord pr : records) {
+                if (platform.equalsIgnoreCase(pr.getPlatform()) && pr.getAmount() != null) {
+                    return pr.getAmount();
+                }
+            }
+        }
+        if (o.getActualPayAmount() != null) return o.getActualPayAmount();
+        return o.getTotalAmount();
+    }
+
+    /**
      * 订单是否还没发货（无快递单号且状态未到已发货/已完成）
      * 2026-12-02：未发货的订单没有货可退，审核通过应当直接退款，不再要求顾客寄回。
      */
@@ -359,22 +375,26 @@ public class MerchantRefundController {
             }
 
             // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
+            // 以及「渠道实际收款金额」：微信退款 amount.total 必须是原支付单金额（分），
+            // 不能用 o.getTotalAmount()——AI 开单自定义商品场景下它只是商品原价合计，
+            // 与顾客实付（565 vs 288）不一致会导致微信拒退「退款金额超过订单金额」。
             String outTradeNo = o.getOrderNo();
             List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
+            BigDecimal payTotal = resolveChannelTotal(o, records, platform);
             for (PaymentRecord pr : records) {
                 if (platform.equalsIgnoreCase(pr.getPlatform())) {
                     outTradeNo = pr.getOutTradeNo();
                     break;
                 }
             }
-            log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 渠道退款额={}",
-                    id, o.getOrderNo(), platform, outTradeNo, netRefund);
+            log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 渠道实收={} 渠道退款额={}",
+                    id, o.getOrderNo(), platform, outTradeNo, payTotal, netRefund);
 
             RefundService.RefundResult result = refundService.refund(
                 o.getStoreId() != null ? o.getStoreId() : 1L,
                 outTradeNo,
                 netRefund,
-                o.getTotalAmount(),
+                payTotal,
                 r.getReason(),
                 refundNo,
                 platform
