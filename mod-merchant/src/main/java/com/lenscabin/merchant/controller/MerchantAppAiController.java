@@ -936,11 +936,14 @@ public class MerchantAppAiController {
             o.setLeftSph(dec(rx.get("leftSph")));
             o.setLeftCyl(dec(rx.get("leftCyl")));
             o.setLeftAxis(axis(rx.get("leftAxis")));
-            o.setLeftPd(dec(rx.get("leftPd")));
+            // 瞳距：提示词模板输出单值 "pd"（双眼同瞳距，验光单只写 PD 时也填 pd），
+            // 单眼 PD(R)/PD(L) 才给 leftPd/rightPd。落库「分眼优先、单值兜底」，
+            // 单值时左右眼同值；否则草稿里的 PD 会在确认开单时静默丢失，配镜无瞳距无法加工。
+            o.setLeftPd(leftPd(rx));
             o.setRightSph(dec(rx.get("rightSph")));
             o.setRightCyl(dec(rx.get("rightCyl")));
             o.setRightAxis(axis(rx.get("rightAxis")));
-            o.setRightPd(dec(rx.get("rightPd")));
+            o.setRightPd(rightPd(rx));
 
             // 第三道代发货/快递地址校验（建单前最后一关）：
             // 第一道在预检缺项清单（导购预览时就看到）、第二段在整单确认门禁（miss 非空即拒），
@@ -2093,6 +2096,18 @@ public class MerchantAppAiController {
      * 从而重蹈"用恒为 0 的 framePrice 建 items → 实收被算成 0"的覆辙。
      * 后台开单页（guide-orders.html / OrderService）的等价逻辑不受影响，仍在原地。
      */
+
+    /** 左眼瞳距：分眼 leftPd 优先；缺失时回退提示词单值 pd（双眼同瞳距） */
+    private BigDecimal leftPd(Map<String, Object> rx) {
+        BigDecimal v = dec(rx == null ? null : rx.get("leftPd"));
+        return v != null ? v : dec(rx == null ? null : rx.get("pd"));
+    }
+
+    /** 右眼瞳距：分眼 rightPd 优先；缺失时回退提示词单值 pd（双眼同瞳距） */
+    private BigDecimal rightPd(Map<String, Object> rx) {
+        BigDecimal v = dec(rx == null ? null : rx.get("rightPd"));
+        return v != null ? v : dec(rx == null ? null : rx.get("pd"));
+    }
 
     /** 安全转 BigDecimal：空/非数字一律 null，绝不返回 0 冒充 */
     private BigDecimal dec(Object v) {
