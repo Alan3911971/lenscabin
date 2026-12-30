@@ -261,4 +261,17 @@ class OrderAssistMultiDraftTest {
         assertTrue(p.contains("已成交凭证"), "必须区分销货单（已成交凭证）与口述两种来源");
         assertTrue(p.contains("实收取自单据，请导购核对"), "抄入单据实收时必须标注待核对");
     }
+
+    /** 坑 2026-12-30-20：运费 6÷2=3 漏掉 + 编造 LC-001 把 42 元镜架挂成 288 元商品 */
+    @Test
+    void prompt_coversFreightAndForbidsFabricatedCodes() {
+        String p = new OrderAssistAgent().getSystemPrompt();
+        assertTrue(p.contains("运费按副均摊"), "必须写明运费按副数均摊");
+        assertTrue(p.contains("6÷2=3"), "必须给出运费 6 元两副均摊 3 元的口径");
+        assertTrue(p.contains("520 + 42 + 3 = 565.00"), "必须写明单副金额由单据明细还原为 565");
+        assertTrue(p.contains("有逐项明细的多人合计"), "1130 是有明细合计，不得误判为无明细多人合计");
+        assertTrue(p.contains("严禁凭空编造 LC-001"), "必须禁止手写销货单编造商品编码");
+        assertTrue(p.contains("items 一律填 []"), "手写销货单无编码时 items 必须留空");
+        assertTrue(p.contains("\"items\": []"), "输出模板不得拿 LC-001 诱导模型编造编码");
+    }
 }

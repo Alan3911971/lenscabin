@@ -179,4 +179,81 @@ class MerchantAppAiCustomItemTest {
         assertEquals(0, new BigDecimal("288.00").compareTo((BigDecimal) frame.get("price")),
                 "匹配得上时用商品库零售价，不受草稿 framePrice 影响");
     }
+
+    /* ============ 坑 2026-12-30-20：编造 LC-001 把单据 42 元镜架覆盖成 288 元商品 ============ */
+
+    private AiSalesAgentOrderDraft slipDraftWithFabricatedCode() {
+        AiSalesAgentOrderDraft d = draft();
+        d.setId(33L);
+        d.setCustomerName("小宝");
+        d.setFrameName("小宝 1008 C2");
+        d.setFramePrice(new BigDecimal("42.00"));
+        d.setLensName("轻松控 1.56 PMC");
+        d.setLensPrice(new BigDecimal("520.00"));
+        d.setTotalAmount(new BigDecimal("565.00"));   // 520 + 42 + 运费 6÷2=3
+        d.setItemsJson("[{\"code\":\"LC-001\",\"qty\":1}]");
+        return d;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fabricatedCode_mustNotReplaceSlipPriceWith288Product() throws Exception {
+        Map<String, Object> pc = precheck(slipDraftWithFabricatedCode());
+        List<Map<String, Object>> items = (List<Map<String, Object>>) pc.get("items");
+
+        assertEquals(2, items.size(), "镜架与镜片应各建一条按单据价的自定义商品行");
+        for (Map<String, Object> it : items) {
+            assertNull(it.get("productId"), "编造编码不得挂上商品库里另一款商品");
+            assertNotEquals(new BigDecimal("288.00"), it.get("price"), "明细中绝不能出现 288 元商品价");
+        }
+        Map<String, Object> frame = items.stream()
+                .filter(it -> "FRAME".equals(it.get("type"))).findFirst().orElseThrow();
+        Map<String, Object> lens = items.stream()
+                .filter(it -> "LENS".equals(it.get("type"))).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("42.00").compareTo((BigDecimal) frame.get("price")),
+                "镜架必须是单据共价均摊 42 元");
+        assertEquals(0, new BigDecimal("520.00").compareTo((BigDecimal) lens.get("price")),
+                "镜片必须是单据 520 元");
+        assertEquals(0, new BigDecimal("562.00").compareTo((BigDecimal) pc.get("goodsTotal")),
+                "商品合计按单据明细 42+520=562（运费 3 元计入实收 565）");
+        assertEquals(0, new BigDecimal("565.00").compareTo((BigDecimal) pc.get("declaredAmount")),
+                "实收按单据明细还原 565 元，不得被 288 覆盖");
+    }
+
+    @Test
+    void realCode_matchingDraftName_stillUsesProductPrice() throws Exception {
+        AiSalesAgentOrderDraft d = slipDraftWithFabricatedCode();
+        d.setFrameName("黑金系列复古圆框眼镜");   // 与 LC-001 命中的商品同名 → 真编码
+        d.setItemsJson("[{\"code\":\"LC-001\",\"qty\":1}]");
+        // 给商品补 productNo=LC-001
+        productRepo.findByFactoryId(anyLong()).get(0).setProductNo("LC-001");
+
+        Map<String, Object> pc = precheck(d);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) pc.get("items");
+        Map<String, Object> frame = items.stream()
+                .filter(it -> "LC-001".equals(it.get("code"))).findFirst().orElseThrow();
+        assertEquals(1L, frame.get("productId"), "照片上真实出现且品名一致时仍按编码匹配");
+        assertEquals(0, new BigDecimal("288.00").compareTo((BigDecimal) frame.get("price")));
+    }
+
+    /** 新版 Agent 把 frameName/lensName 合成进 items_json：库外品名必须按草稿单据价建自定义商品行 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void nameItemsInJson_mustBecomeCustomItemsWithSlipPrice() throws Exception {
+        AiSalesAgentOrderDraft d = slipDraftWithFabricatedCode();
+        d.setItemsJson("[{\"code\":\"小宝 1008 C2\",\"qty\":1},{\"code\":\"轻松控 1.56 PMC\",\"qty\":1}]");
+
+        Map<String, Object> pc = precheck(d);
+        List<Map<String, Object>> items = (List<Map<String, Object>>) pc.get("items");
+        assertEquals(2, items.size(), "草稿里的镜架名和镜片名都要建行，不得因查不到商品而清空");
+        Map<String, Object> frame = items.stream()
+                .filter(it -> "FRAME".equals(it.get("type"))).findFirst().orElseThrow();
+        Map<String, Object> lens = items.stream()
+                .filter(it -> "LENS".equals(it.get("type"))).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("42.00").compareTo((BigDecimal) frame.get("price")));
+        assertEquals(0, new BigDecimal("520.00").compareTo((BigDecimal) lens.get("price")));
+        assertEquals(0, new BigDecimal("562.00").compareTo((BigDecimal) pc.get("goodsTotal")));
+        assertEquals(0, new BigDecimal("565.00").compareTo((BigDecimal) pc.get("declaredAmount")));
+    }
 }

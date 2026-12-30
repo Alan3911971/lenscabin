@@ -925,8 +925,16 @@ public class MerchantAppAiController {
             // 预检 + 本处两道校验保证非空，这里直接落库。
             o.setPickupMethod(pmFinal);
             o.setShippingAddress(addrFinal.isEmpty() ? null : addrFinal);
+            // 把 AI 原文摘录（含镜架共价均摊、运费分摊、单副金额构成）一并写入正式订单备注，
+            // 便于在订单管理/明细里对照销货单核对金额，而不是只看到一行商品零售价。
+            String draftReason = str(d.getRecommendReason());
+            int exStart = draftReason.indexOf("原文摘录：");
+            int exEnd = draftReason.indexOf("待复核/缺项：");
+            String excerpt = (exStart >= 0 && exEnd > exStart)
+                    ? draftReason.substring(exStart, exEnd).trim() : "";
             o.setNotes("AI 草稿 #" + d.getId() + " 确认生成"
-                    + (pkg != null ? "（套餐：" + pkg.get("name") + "，套餐价 " + pkg.get("price") + " 元）" : ""));
+                    + (pkg != null ? "（套餐：" + pkg.get("name") + "，套餐价 " + pkg.get("price") + " 元）" : "")
+                    + (excerpt.isEmpty() ? "" : "；" + excerpt));
             if (staffId != null) {
                 o.setStaffId(staffId);
                 o.setStaffName(MerchantAppContext.currentRealName());
@@ -1223,11 +1231,18 @@ public class MerchantAppAiController {
             }
         }
 
-        // ---- items 解析：优先 items_json（拍照认的编码），旧草稿退化为 frameName/lensName ----
+        // ---- items 解析：优先 items_json（拍照认的编码），旧草稿/编造编码退化为 frameName/lensName ----
         List<Map<String, Object>> items = new java.util.ArrayList<>();
         List<String> unmatched = new ArrayList<>();
         boolean hasItems = false;
         String itemsJson = d.getItemsJson();
+        // 坑 2026-12-30-20：手写销货单上模型编造 LC-001 → 直接命中商品库 288 元商品，
+        // 把单据上已识别正确的 42 元镜架价整行覆盖。判为编造编码时走名称/自定义商品路径。
+        if (fabricatedCodeItems(itemsJson, d, pool)) {
+            log.warn("[AI开单] 草稿#{} items_json 含与草稿品名不符的编造编码，忽略并按单据品名/单价重建：{}",
+                    d.getId(), itemsJson);
+            itemsJson = null;
+        }
         if (itemsJson != null && !itemsJson.trim().isEmpty() && !itemsJson.trim().equals("[]")) {
             try {
                 com.fasterxml.jackson.databind.JsonNode arr = objectMapper.readTree(itemsJson);
@@ -1238,7 +1253,19 @@ public class MerchantAppAiController {
                         if (code.isEmpty()) continue;
                         hasItems = true;
                         MerchantProduct p = resolveProduct(pool, code);
-                        if (p == null) { unmatched.add(code); continue; }
+                        if (p == null) {
+                            unmatched.add(code);
+                            // 名称型条目（buildDraftData 由 frameName/lensName 合成，不是 LC- 编码）：
+                            // 商品库无此货时按自定义商品建行，单价取草稿里 AI 从单据读到的单价；
+                            // 真编码（LC-数字）查不到绝不猜，仍只报 unmatched，由导购核对。
+                            if (!code.matches("(?i)LC-\\d+")) {
+                                boolean lens = nameLooksLens(code)
+                                        || nameOverlap(normProductName(code), normProductName(str(d.getLensName())));
+                                BigDecimal unitPrice = lens ? nvl(d.getLensPrice()) : nvl(d.getFramePrice());
+                                items.add(buildCustomItem(code, lens ? "LENS" : "FRAME", unitPrice));
+                            }
+                            continue;
+                        }
                         items.add(buildItem(code, p, isLensProduct(p) ? "LENS" : "FRAME", qty));
                     }
                 }
@@ -1569,6 +1596,54 @@ public class MerchantAppAiController {
                 || s.contains("镜链") || s.contains("镜腿")) return false;
         return s.contains("老花镜") || s.contains("远视镜") || s.contains("近视镜")
                 || s.contains("护目镜") || s.contains("夜视镜");
+    }
+
+    /**
+     * 识别「模型在手写真单据上编造的 LC- 编码」（坑 2026-12-30-20）。
+     *
+     * <p>手写销货单/便签上并没有商品编码，模型照抄输出模板凭空给一个 LC-001，
+     * precheck 见 items_json 非空就直接按编码查商品，把草稿里已经读对的 42 元镜架价
+     * 覆盖成商品库里另一款 288 元商品的零售价，商品明细与实收完全对不上。
+     * 判据（保守，避免误伤真实拍标签识别）：
+     * ① items 中出现 LC-数字编码，且命中的商品名与草稿 frameName/lensName 均无 3 字以上重合 → 编造；
+     * ② LC- 编码在商品池查不到 → 不可信；
+     * ③ items 里放的是名称（非 LC- 编码）→ 不触发，走原有名称匹配逻辑。</p>
+     */
+    private boolean fabricatedCodeItems(String itemsJson, AiSalesAgentOrderDraft d, List<MerchantProduct> pool) {
+        if (itemsJson == null || itemsJson.trim().isEmpty() || itemsJson.trim().equals("[]")) return false;
+        try {
+            com.fasterxml.jackson.databind.JsonNode arr = objectMapper.readTree(itemsJson);
+            if (!arr.isArray() || arr.size() == 0) return false;
+            String fn = normProductName(str(d.getFrameName()));
+            String ln = normProductName(str(d.getLensName()));
+            for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+                String code = n.path("code").asText("").trim();
+                if (!code.matches("(?i)LC-\\d+")) continue;
+                MerchantProduct p = resolveProduct(pool, code);
+                if (p == null || p.getName() == null) return true;
+                String pn = normProductName(p.getName());
+                if (!nameOverlap(pn, fn) && !nameOverlap(pn, ln)) return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 名称归一：只留中文/字母/数字，用于判断商品名是否与单据品名同源 */
+    private String normProductName(String s) {
+        return s == null ? "" : s.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase();
+    }
+
+    /** 两个归一名称是否存在 ≥3 字符连续公共子串（或互相包含） */
+    private boolean nameOverlap(String a, String b) {
+        if (a == null || b == null || a.length() < 3 || b.length() < 3) return false;
+        if (a.contains(b) || b.contains(a)) return true;
+        for (int i = 0; i <= a.length() - 3; i++) {
+            String sub = a.substring(i, i + 3);
+            if (b.contains(sub)) return true;
+        }
+        return false;
     }
 
     /**
