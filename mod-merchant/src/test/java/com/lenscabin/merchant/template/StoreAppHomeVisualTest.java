@@ -172,7 +172,7 @@ class StoreAppHomeVisualTest {
     @Test
     void homeVisualLayer_meetsTouchTargetAndFocusVisibility() throws Exception {
         String css = readRepo(CSS);
-        assertTrue(css.contains("min-height:96px"), "2×3 图标宫格动作卡触控区未达标（须 ≥44px）");
+        assertTrue(css.contains("min-height:74px"), "2×3 紧凑图标宫格动作卡触控区未达标（须 ≥44px）");
         assertTrue(css.contains("min-height:44px"), "待办胶囊/悬浮钮触控区未达标");
         assertTrue(css.contains("min-height:36px"), "身份按钮触控区未达标");
         assertTrue(css.contains(":focus-visible"), "缺少 :focus-visible 焦点样式");
