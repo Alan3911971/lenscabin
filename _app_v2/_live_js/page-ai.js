@@ -116,6 +116,8 @@
     if (!c) return null;
     var empty = el('ai6cEmpty');
     if (empty) empty.style.display = 'none';
+    var dock = el('ai6cDock');
+    if (dock) dock.style.display = 'none';
     var d = document.createElement('div');
     d.className = 'msg ' + role;
     d.innerHTML = html;
@@ -224,6 +226,10 @@
     if (d.id != null) S.drafts[d.id] = d;
     var c = chatBody();
     if (!c) return;
+    var empty = el('ai6cEmpty');
+    if (empty) empty.style.display = 'none';
+    var dock = el('ai6cDock');
+    if (dock) dock.style.display = 'none';
     var box = document.createElement('div');
     box.innerHTML = draftView(d);
     c.appendChild(box.firstChild);
@@ -1645,6 +1651,10 @@
     if (switched) {
       var body = chatBody();
       if (body) body.innerHTML = '';
+      var emptyBack = el('ai6cEmpty');
+      if (emptyBack) emptyBack.style.display = '';
+      var dockBack = el('ai6cDock');
+      if (dockBack) dockBack.style.display = '';
       if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; }
     }
 

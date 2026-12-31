@@ -37,14 +37,37 @@ class StoreAppChatV6VisualTest {
     @Test
     void htmlHasV6EmptyStateAndStyleLink() throws Exception {
         String html = readRepo(HTML);
-        assertTrue(html.contains("ai-chat-v6.css?v=20261230chatv6"), "未引入智能开单页 v6 样式");
+        assertTrue(html.contains("ai-chat-v6.css?v=20261231chatdock"), "未引入智能开单页 v6 样式");
         int a = html.indexOf("id=\"s-chat\"");
         assertTrue(a > 0, "未定位 #s-chat");
         String seg = html.substring(a, Math.min(html.length(), a + 1800));
         assertTrue(seg.contains("class=\"topbar ai6-bar\""), "顶栏未接入 v6 浅色栏");
-        assertTrue(seg.contains("id=\"ai6cEmpty\""), "缺少空态引导块");
-        assertTrue(seg.contains("id=\"ai6cCamBtn\""), "缺少空态拍照开单主按钮");
-        assertTrue(seg.contains("拍照开单"), "空态主按钮文案缺失");
+        assertTrue(seg.contains("换岗位 ›"), "顶栏未与入口页口径统一");
+        assertTrue(seg.contains("id=\"ai6cEmpty\""), "缺少上方收口块");
+        assertTrue(seg.contains("id=\"ai6cDock\""), "缺少底部动作区");
+        assertTrue(seg.contains("id=\"ai6cCamBtn\""), "缺少拍照开单主按钮");
+        assertTrue(seg.contains("拍照开单"), "主按钮文案缺失");
+    }
+
+    @Test
+    void dockSitsAboveComposerAndHidesOnConversation() throws Exception {
+        String html = readRepo(HTML);
+        int a = html.indexOf("id=\"s-chat\"");
+        int body = html.indexOf("id=\"aiBody\"", a);
+        int dock = html.indexOf("id=\"ai6cDock\"", a);
+        int composer = html.indexOf("id=\"aiIn\"", a);
+        assertTrue(body > 0 && dock > body && composer > dock,
+                "底部动作区必须位于消息流之后、输入区之前");
+        int empty = html.indexOf("id=\"ai6cEmpty\"", a);
+        assertTrue(empty > body && empty < dock,
+                "上方收口块必须位于消息流内，且在底部动作区之前");
+        String css = readRepo(CSS).replaceAll("(?s)/\\*.*?\\*/", "");
+        assertTrue(css.contains("#s-chat .ai6c-dock"), "缺少底部动作区样式");
+        assertTrue(css.contains("#s-chat .ai6c-cam-tx b"), "缺少主按钮主副文案样式");
+        assertTrue(css.contains("border-top: 0 !important"), "输入区旧横线未去掉");
+        String js = readRepo(JS);
+        assertTrue(js.contains("var dock = el('ai6cDock');"), "发消息时未隐藏底部动作区");
+        assertTrue(js.contains("var dockBack = el('ai6cDock');"), "切换岗位返回时未恢复底部动作区");
     }
 
     @Test
