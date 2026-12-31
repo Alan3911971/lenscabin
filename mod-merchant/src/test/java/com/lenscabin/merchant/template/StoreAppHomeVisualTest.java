@@ -187,11 +187,15 @@ class StoreAppHomeVisualTest {
         Matcher m = Pattern.compile("#s-home \\.h5-fab\\{[\\s\\S]*?z-index:(\\d+)").matcher(css);
         assertTrue(m.find(), "扫一扫悬浮钮缺少 z-index 声明");
         int z = Integer.parseInt(m.group(1));
-        assertTrue(z >= 999, "扫一扫悬浮钮层级未置顶（全站最高 .memask=96），当前 z-index=" + z);
-        assertTrue(css.contains("top:62px; right:14px"), "扫一扫悬浮钮未放到顶部店员名下方");
-        assertTrue(!css.contains("bottom:86px"), "扫一扫悬浮钮仍停留在右下角");
-        assertTrue(readRepo(HTML).contains("class=\"h5-fab\" data-go=\"scanx\""),
-                "扫一扫悬浮钮入口丢失");
+        assertTrue(z >= 999, "扫一扫入口层级未置顶（全站最高 .memask=96），当前 z-index=" + z);
+        String html = readRepo(HTML);
+        int bar = html.indexOf("class=\"h5-bar\"");
+        int fab = html.indexOf("class=\"h5-fab\" data-go=\"scanx\"");
+        int me = html.indexOf("class=\"h5-me\" data-go=\"me\"");
+        assertTrue(bar > 0 && fab > bar && me > fab,
+                "扫一扫入口必须位于顶栏内、店员名按钮左侧");
+        assertTrue(css.contains("margin-left:auto"), "扫一扫入口未紧贴店员名左侧");
+        assertTrue(!css.contains("top:62px; right:14px"), "扫一扫入口仍为绝对定位悬浮钮");
     }
 
     // ── D. 版本戳与静态引用可达 ───────────────────────────────────────────
