@@ -181,6 +181,17 @@ class StoreAppHomeVisualTest {
         assertTrue(css.contains("prefers-reduced-motion"), "缺少 prefers-reduced-motion 降级");
     }
 
+    @Test
+    void homePage_scanFabSitsAboveAllOverlays() throws Exception {
+        String css = readRepo(CSS);
+        Matcher m = Pattern.compile("#s-home \\.h5-fab\\{[\\s\\S]*?z-index:(\\d+)").matcher(css);
+        assertTrue(m.find(), "扫一扫悬浮钮缺少 z-index 声明");
+        int z = Integer.parseInt(m.group(1));
+        assertTrue(z >= 999, "扫一扫悬浮钮层级未置顶（全站最高 .memask=96），当前 z-index=" + z);
+        assertTrue(readRepo(HTML).contains("class=\"h5-fab\" data-go=\"scanx\""),
+                "扫一扫悬浮钮入口丢失");
+    }
+
     // ── D. 版本戳与静态引用可达 ───────────────────────────────────────────
 
     @Test
