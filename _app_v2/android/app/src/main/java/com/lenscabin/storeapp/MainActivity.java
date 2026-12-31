@@ -144,11 +144,20 @@ public class MainActivity extends Activity {
         // 顶部再加一条细进度，网络慢时不至于对着白屏不知道在不在转。
         // =============================================================
         FrameLayout root = new FrameLayout(this);
-        swipe = new SwipeRefreshLayout(this);
+        // 只有页面滚到顶部才允许下拉刷新：SwipeRefreshLayout 默认无法感知 WebView
+        // 的真实滚动位置，上滑看长列表后再往回划会误触发 reload（用户明确反馈）。
+        swipe = new SwipeRefreshLayout(this) {
+            @Override
+            public boolean canChildScrollUp() {
+                return web != null && web.getScrollY() > 0;
+            }
+        };
         swipe.addView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         swipe.setColorSchemeColors(0xFF2563EB);        // 店员端品牌蓝
         swipe.setOnRefreshListener(() -> web.reload());
+        web.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> syncSwipeEnabled());
+        syncSwipeEnabled();
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
@@ -298,6 +307,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 // 下拉刷新的圈必须收掉，否则拉一下就永远转下去
                 if (swipe != null) swipe.setRefreshing(false);
+                syncSwipeEnabled();
                 if (progress != null) progress.setVisibility(View.GONE);
             }
 
@@ -350,6 +360,13 @@ public class MainActivity extends Activity {
      * CSS/JS 子资源照样命中缓存 → "服务器改了、手机上还是旧的"，且新文件
      * （native.css）根本不在旧缓存里，页面直接裸奔无样式。
      */
+    /** 页面未滚到顶部时禁用下拉刷新手势，避免往上回划时误触 reload */
+    private void syncSwipeEnabled() {
+        if (swipe != null && web != null) {
+            swipe.setEnabled(web.getScrollY() <= 0);
+        }
+    }
+
     private void clearLegacyCacheOnce() {
         try {
             android.content.SharedPreferences sp =
