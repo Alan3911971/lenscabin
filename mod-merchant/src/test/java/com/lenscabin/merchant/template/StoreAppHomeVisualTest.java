@@ -172,7 +172,7 @@ class StoreAppHomeVisualTest {
     @Test
     void homeVisualLayer_meetsTouchTargetAndFocusVisibility() throws Exception {
         String css = readRepo(CSS);
-        assertTrue(css.contains("min-height:74px"), "2×3 紧凑图标宫格动作卡触控区未达标（须 ≥44px）");
+        assertTrue(css.contains("min-height:72px"), "3×2 金刚区动作格触控区未达标（须 ≥44px）");
         assertTrue(css.contains("min-height:44px"), "待办胶囊/悬浮钮触控区未达标");
         assertTrue(css.contains("min-height:36px"), "身份按钮触控区未达标");
         assertTrue(css.contains(":focus-visible"), "缺少 :focus-visible 焦点样式");
@@ -181,36 +181,39 @@ class StoreAppHomeVisualTest {
     }
 
     @Test
-    void homePage_actionsUseUniformTwoByThreeGrid() throws Exception {
+    void homePage_actionsUseThreeByTwoKingKongGrid() throws Exception {
         String css = stripComments(readRepo(CSS));
         int actionsStart = css.indexOf("#s-home .h5-tiles{");
         int actionsEnd = css.indexOf("#s-home .h5-more{");
         assertTrue(actionsStart > 0 && actionsEnd > actionsStart, "未定位到动作区样式段");
         String actionsCss = css.substring(actionsStart, actionsEnd);
-        assertTrue(actionsCss.contains("grid-template-columns:repeat(2,minmax(0,1fr))"),
-                "动作区未采用统一两列网格");
-        assertFalse(actionsCss.contains("content:\"›\""), "动作卡仍残留右箭头，应回到纯文字细边框");
-        assertFalse(actionsCss.contains("border-bottom:"), "动作区仍残留细线列表");
+        assertTrue(actionsCss.contains("grid-template-columns:repeat(3,minmax(0,1fr))"),
+                "动作区未采用 3×2 金刚区网格");
+        assertTrue(actionsCss.contains("#s-home .h5-tile:nth-child(3n){ border-right:0; }")
+                && actionsCss.contains("#s-home .h5-tile:nth-child(n+4){ border-bottom:0; }"),
+                "金刚区整块卡片必须去掉外缘分隔线");
+        assertFalse(actionsCss.contains("content:\"›\""), "金刚区仍残留右箭头");
         assertFalse(actionsCss.contains("min-height:84px"), "开单仍单独占满宽大按钮");
         assertFalse(Pattern.compile("#s-home \\.h5-lead(?![a-z-])").matcher(css).find(),
                 "动作区仍残留独占行 .h5-lead 规则");
         String seg = homeSegment(stripHtmlComments(readRepo(HTML)));
         int a = seg.indexOf("class=\"h5-tiles\"");
         int c = seg.indexOf("class=\"h5-more\"");
-        assertTrue(a > 0 && c > a, "2×3 动作区结构缺失");
+        assertTrue(a > 0 && c > a, "3×2 动作区结构缺失");
         assertFalse(seg.contains("class=\"h5-leads\""), "动作区不得再分出独占行容器");
         String tilePart = seg.substring(a, c);
-        assertEquals(6, tilePart.split("<button class=\"h5-tile", -1).length - 1, "统一网格应为 6 张动作卡");
-        assertEquals(6, tilePart.split("class=\"h5-ico\"", -1).length - 1, "每张动作卡应有 1 个线性图标容器");
-        assertEquals(6, tilePart.split("<svg viewBox=", -1).length - 1, "每张动作卡应有 1 个内联 SVG 线性图标");
-        assertEquals(6, tilePart.split("<small>", -1).length - 1, "每张动作卡应有 1 行真实功能说明");
-        for (String desc : new String[]{"一句话或拍照开单", "识单据建顾客档", "待跟进顾客与记录",
-                "查档 · 积分 · 用券", "扫商品码核库存", "扫顾客码核销券"}) {
-            assertTrue(tilePart.contains(desc), "动作卡缺少真实功能说明: " + desc);
+        assertEquals(6, tilePart.split("<button class=\"h5-tile", -1).length - 1, "金刚区应为 6 个动作格");
+        assertEquals(6, tilePart.split("class=\"h5-ico\"", -1).length - 1, "每格应有 1 个线性图标容器");
+        assertEquals(6, tilePart.split("<svg viewBox=", -1).length - 1, "每格应有 1 个内联 SVG 线性图标");
+        assertEquals(0, tilePart.split("<small>", -1).length - 1, "金刚区纯图标短名，不得带说明文字");
+        for (String label : new String[]{"<b>开单</b>", "<b>建档</b>", "<b>试戴</b>",
+                "<b>会员</b>", "<b>盘点</b>", "<b>核销</b>"}) {
+            assertTrue(tilePart.contains(label), "金刚区缺少短名: " + label);
         }
         assertTrue(actionsCss.contains("#s-home .h5-tile .h5-ico{") && actionsCss.contains("display:inline-flex"),
-                "动作卡图标容器必须显示，不得 display:none");
-        assertTrue(actionsCss.contains("stroke:currentColor"), "动作卡线性图标须继承品牌色");
+                "图标容器必须显示，不得 display:none");
+        assertTrue(actionsCss.contains("background:transparent"), "金刚区图标不得带彩色底框");
+        assertTrue(actionsCss.contains("stroke:currentColor"), "线性图标须继承品牌色");
         assertFalse(tilePart.contains("primary"), "动作卡不得复用 button.primary，会被 skin-ybg.css 染成深绿");
     }
 
