@@ -188,6 +188,8 @@ class StoreAppHomeVisualTest {
         assertTrue(m.find(), "扫一扫悬浮钮缺少 z-index 声明");
         int z = Integer.parseInt(m.group(1));
         assertTrue(z >= 999, "扫一扫悬浮钮层级未置顶（全站最高 .memask=96），当前 z-index=" + z);
+        assertTrue(css.contains("top:62px; right:14px"), "扫一扫悬浮钮未放到顶部店员名下方");
+        assertTrue(!css.contains("bottom:86px"), "扫一扫悬浮钮仍停留在右下角");
         assertTrue(readRepo(HTML).contains("class=\"h5-fab\" data-go=\"scanx\""),
                 "扫一扫悬浮钮入口丢失");
     }
