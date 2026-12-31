@@ -116,10 +116,14 @@
     if (!c) return null;
     var empty = el('ai6cEmpty');
     if (empty) empty.style.display = 'none';
+    /* v6.2：开单操作台常驻，对话与失败态都不隐藏，避免整页只剩一条报错 + 大片空白 */
     var dock = el('ai6cDock');
-    if (dock) dock.style.display = 'none';
+    if (dock) dock.style.display = '';
     var d = document.createElement('div');
     d.className = 'msg ' + role;
+    if (role === 'ai' && /理解失败|积分不足|执行异常|识别失败/.test(String(html || ''))) {
+      d.className += ' ai6c-err';
+    }
     d.innerHTML = html;
     c.appendChild(d);
     toBottom();
@@ -229,7 +233,7 @@
     var empty = el('ai6cEmpty');
     if (empty) empty.style.display = 'none';
     var dock = el('ai6cDock');
-    if (dock) dock.style.display = 'none';
+    if (dock) dock.style.display = '';
     var box = document.createElement('div');
     box.innerHTML = draftView(d);
     c.appendChild(box.firstChild);
@@ -1472,6 +1476,11 @@
     /* v6 空态主按钮：直接复用拍照/上传文件链路，不另造上传逻辑 */
     var camBtn = el('ai6cCamBtn');
     if (camBtn) camBtn.addEventListener('click', function () { pickFile('file'); });
+    var textBtn = el('ai6cTextBtn');
+    if (textBtn) textBtn.addEventListener('click', function () {
+      var inp = el('aiInput');
+      if (inp) inp.focus();
+    });
 
     var input = el('aiInput');
     if (input) {

@@ -3,136 +3,221 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>智能开单页 v6 · 底部动作区设计预览</title>
-<link rel="stylesheet" href="ai-v6.css?v=20261230aipickv6">
-<link rel="stylesheet" href="ai-chat-v6.css?v=20261231chatdock">
+<title>智能开单 v6.2 · 单据处理台</title>
+<link rel="stylesheet" href="ai-chat-v6.css?v=20261231chatstudio">
 <style>
-  body{margin:0;padding:28px 20px 40px;background:#eef2f4;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#101d28}
-  .hd{max-width:900px;margin:0 auto 22px}
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9eef0;color:#16242e;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:26px 20px 40px}
+  .hd{max-width:1180px;margin:0 auto 22px}
   .hd h1{margin:0 0 6px;font-size:20px;letter-spacing:-.02em}
-  .hd p{margin:0;color:#526472;font-size:13px;line-height:1.6}
-  .row{display:flex;gap:24px;flex-wrap:wrap;justify-content:center;max-width:900px;margin:0 auto}
-  .dev{width:375px;height:760px;background:#f4f6f7;border-radius:26px;box-shadow:0 18px 48px -20px rgba(16,29,40,.32);overflow:hidden;display:flex;flex-direction:column;border:1px solid #e4eaed}
-  .lab{text-align:center;font-size:12px;color:#526472;margin:10px 0 0}
-  .wrap{display:flex;flex-direction:column;align-items:center}
-  #s-chat{flex:1;min-height:0;display:flex;flex-direction:column}
-  .topbar.ai6-bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px}
-  .topbar.ai6-bar .back{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:19px;cursor:default}
-  .topbar.ai6-bar h1{font-size:16px;margin:0;flex:1}
-  .topbar.ai6-bar .act{padding:6px 4px;cursor:default}
-  .ai-in{display:flex;align-items:center;gap:8px;padding:0 14px 12px;background:#f4f6f7}
-  .ai-in .cam{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px}
-  .ai-in .box{flex:1;display:flex;align-items:center;height:44px;border-radius:12px;padding:0 6px 0 13px}
-  .ai-in .box input{flex:1;border:0;background:none;outline:none}
-  .ai-in .send{width:30px;height:30px;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .hd p{margin:0;color:#5a6d78;font-size:12.5px}
+  .row{max-width:1180px;margin:0 auto;display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .col{width:360px;flex:none}
+  .cap{font-size:12px;font-weight:650;color:#4a5d69;margin:0 0 8px;padding-left:2px}
+  .cap em{font-style:normal;font-weight:450;color:#7c8e99;margin-left:6px}
+  .phone{height:720px;border-radius:22px;border:1px solid #d9e2e6;background:#f4f6f7;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 12px 30px -20px rgba(22,36,46,.35)}
+  .status{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;font-weight:600;color:#16242e;background:#fff}
+  [id="s-chat"]{flex:1;min-height:0;display:flex;flex-direction:column;background:#f4f6f7}
+  [id="s-chat"] .topbar.ai6-bar{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+  [id="s-chat"] .topbar.ai6-bar .back{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;cursor:default}
+  [id="s-chat"] .topbar.ai6-bar h1{margin:0;font-size:15px}
+  [id="s-chat"] .topbar.ai6-bar .act{padding:0;cursor:default}
+  [id="s-chat"] #aiBody{flex:1;min-height:0;overflow-y:auto}
+  /* 底部输入区完全沿用共享 .ai-in 原样：圆形麦克风、胶囊输入框、圆形加号与发送 */
+  [id="s-chat"] .ai-in{display:flex;align-items:center;gap:8px;border-top:1px solid #e3e9ec;background:#fff;padding:9px 12px 11px}
+  [id="s-chat"] .ai-in .cam{width:38px;height:38px;border-radius:50%;border:1px solid #e3e9ec;background:#fff;color:#4a5d69;display:flex;align-items:center;justify-content:center;flex:none}
+  [id="s-chat"] .ai-in .cam svg{width:19px;height:19px}
+  [id="s-chat"] .ai-in .box{flex:1;display:flex;align-items:center;min-width:0;height:40px;background:#fff;border:1px solid #e3e9ec;border-radius:999px;padding:0 5px 0 13px}
+  [id="s-chat"] .ai-in .box input{flex:1;border:0;background:none;outline:none;min-width:0;font-size:13px}
+  [id="s-chat"] .ai-in .plus{width:30px;height:30px;border-radius:50%;border:0;background:#f1f3f7;color:#4a5d69;flex:none;font-size:16px}
+  [id="s-chat"] .ai-in .send{width:30px;height:30px;border-radius:50%;flex:none;border:0;background:#0d6b5e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+  .tabbar{height:56px;flex:none;background:#fff;border-top:1px solid #e3e9ec;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#7c8e99}
+  .tabbar b{display:block;text-align:center;font-size:16px;color:#0d6b5e;margin-bottom:2px}
+  .demo-msg{margin:6px 16px 0}
+  .demo-msg.ai6c-err{font-size:12.5px;line-height:1.6;padding:11px 12px;border-radius:12px;border-top-left-radius:4px;background:#fff6e8;border:1px solid #f2dcb8;border-left:3px solid #8d5500;color:#8d5500}
+  .demo-say{font-size:12.5px;color:#4a5d69;margin:6px 16px 4px}
+  .extract{margin:0 16px}
 </style>
 </head>
 <body>
 <div class="hd">
-  <h1>智能开单页 v6 · 底部动作区 + 上方留白收口</h1>
-  <p>四项一起修：顶栏与入口页统一、上方只留岗位收口、拍照开单做成贴底满宽主按钮、输入区去旧横线与动作区连成一体。以下为静态预览，不改线上。</p>
+  <h1>智能开单 v6.2 · 单据处理台</h1>
+  <p><b>可以直接点着操作：</b>「拍照开单」/「或说一句」/ 输入框发送 /「改一下」/「确认开单」都有反馈。底部输入区与麦克风 / 加号 / 发送按钮保持共享原样，未改。三屏直接套用生产 ai-chat-v6.css。</p>
 </div>
 <div class="row">
-  <div class="wrap">
-    <div class="dev" id="s-chat">
-      <div class="topbar ai6-bar">
-        <button class="back">‹</button>
-        <h1>智能开单</h1>
-        <button class="act">换岗位 ›</button>
-      </div>
-      <div class="scroll" id="aiBody">
-        <div class="ai6c-empty">
-          <div class="ai6c-top">
-            <span class="ai6c-role">当前岗位 · 智能开单</span>
-            <span class="ai6c-rule">一张单有几个人，就拆成几张草稿</span>
+
+  <!-- 1. 空态 -->
+  <div class="col">
+    <div class="cap">01 空态<em>刚进入，无历史草稿</em></div>
+    <div class="phone">
+      <div class="status"><span>09:07</span><span>5G · 100%</span></div>
+      <div id="s-chat">
+        <div class="topbar ai6-bar"><button class="back">‹</button><h1>智能开单</h1><button class="act">换岗位 ›</button></div>
+        <div class="ai6c-dock" id="ai6cDock">
+          <div class="ai6c-panel">
+            <div class="ai6c-panel-h"><span class="ai6c-panel-t">新建开单</span><span class="ai6c-panel-tag">多人自动拆草稿</span></div>
+            <button type="button" class="ai6c-cam">
+              <span class="ai6c-cam-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
+              <span class="ai6c-cam-tx"><b>拍照开单</b><small>拍销货单 / 验光单</small></span>
+              <span class="ai6c-cam-ar">›</span>
+            </button>
+            <button type="button" class="ai6c-text">或说一句：大宝，镜片 520，镜架 42</button>
           </div>
         </div>
+        <div class="scroll" id="aiBody" style="padding-bottom:14px">
+          <div class="ai6c-empty" id="ai6cEmpty">
+            <div class="ai6c-top"><span class="ai6c-role">智能开单</span><span class="ai6c-rule">识别结果会显示在这里，按人拆成草稿逐张核对</span></div>
+          </div>
+        </div>
+        <div class="ai-in" id="aiIn">
+          <button class="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <div class="box"><input placeholder="说一句话，或者拍张照"><button class="plus">＋</button><button class="send">↑</button></div>
+        </div>
       </div>
-      <div class="ai6c-dock">
-        <button type="button" class="ai6c-cam">
-          <span class="ai6c-cam-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
-          <span class="ai6c-cam-tx"><b>拍照开单</b><small>拍销货单 / 验光单，自动拆草稿</small></span>
-          <span class="ai6c-cam-ar" aria-hidden="true">›</span>
-        </button>
-        <div class="ai6c-hint">或者直接说一句 · 金额与看不清的字段留给你核对</div>
-      </div>
-      <div class="ai-in">
-        <button class="cam" title="键盘/语音">🎙</button>
-        <div class="box"><input placeholder="说一句话，或者拍张照"><button class="send">↑</button></div>
-      </div>
+      <div class="tabbar"><span><b>⌂</b>工作台</span><span><b>▣</b>商品</span><span style="color:#0d6b5e;font-weight:650"><b>✦</b>AI</span><span><b>▤</b>单据</span><span><b>▥</b>经营</span></div>
     </div>
-    <div class="lab">① 空态：上方收口，主按钮贴底，不再自动调历史空草稿</div>
   </div>
 
-  <div class="wrap">
-    <div class="dev" id="s-chat2">
-      <div class="topbar ai6-bar">
-        <button class="back">‹</button>
-        <h1>智能开单</h1>
-        <button class="act">换岗位 ›</button>
-      </div>
-      <div class="scroll" id="aiBody2" style="padding:12px 16px 18px;background:#f4f6f7;overflow-y:auto">
-        <div class="msg ai">有一张待核对草稿：</div>
-        <div class="extract" data-draft-card="36">
-          <div class="ai6c-head">
-            <div><span class="ai6c-name">大宝</span><span class="ai6c-id">草稿 #36</span></div>
-            <div class="ai6c-amt">¥565.00<small>实收</small></div>
-          </div>
-          <div class="ai6c-grid">
-            <div class="ai6c-kv"><span>镜架</span><b>圆仔·大宝 1015 C1</b></div>
-            <div class="ai6c-kv"><span>镜片</span><b>轻松控 1.56 PMC</b></div>
-            <div class="ai6c-kv"><span>镜架单价</span><b>¥42.00</b></div>
-            <div class="ai6c-kv"><span>加工费</span><b class="ai6c-miss">—</b></div>
-            <div class="ai6c-kv"><span>右眼</span><b>-2.25</b></div>
-            <div class="ai6c-kv"><span>左眼</span><b>-2.00 / -0.25 / 100</b></div>
-            <div class="ai6c-kv"><span>PD</span><b>55 mm</b></div>
-            <div class="ai6c-kv"><span>手机号</span><b>13851918986</b></div>
-          </div>
-          <div class="ai6c-note">原文摘录：大宝 R-2.25 L-2.00-0.25x100 PD55 镜片轻松控1.56 PMC金额520；镜架84元为两副共价，按42元/副均摊；运费6元为两副合计，按3元/副计入；镜片520 + 镜架均摊42 + 运费均摊3 = 565/副</div>
-          <div class="ai6c-ok">信息齐了，核对无误就能开单</div>
-          <div class="ai6c-acts">
-            <button type="button" data-draft-fix="1">改一下</button>
-            <button type="button" data-draft-ok="1">确认开单</button>
+  <!-- 2. 失败态：线上真实出现的积分不足 -->
+  <div class="col">
+    <div class="cap">02 识别失败<em>线上真实报错态，不再空白</em></div>
+    <div class="phone">
+      <div class="status"><span>09:07</span><span>5G · 100%</span></div>
+      <div id="s-chat">
+        <div class="topbar ai6-bar"><button class="back">‹</button><h1>智能开单</h1><button class="act">换岗位 ›</button></div>
+        <div class="ai6c-dock" id="ai6cDock">
+          <div class="ai6c-panel">
+            <div class="ai6c-panel-h"><span class="ai6c-panel-t">新建开单</span><span class="ai6c-panel-tag">多人自动拆草稿</span></div>
+            <button type="button" class="ai6c-cam">
+              <span class="ai6c-cam-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
+              <span class="ai6c-cam-tx"><b>拍照开单</b><small>拍销货单 / 验光单</small></span>
+              <span class="ai6c-cam-ar">›</span>
+            </button>
+            <button type="button" class="ai6c-text">或说一句：大宝，镜片 520，镜架 42</button>
           </div>
         </div>
+        <div class="scroll" id="aiBody" style="padding-bottom:14px">
+          <div class="ai6c-empty" id="ai6cEmpty" style="display:none"></div>
+          <div class="demo-msg ai6c-err">理解失败：Agent执行异常：AI积分不足，当前剩余 0 积分，本次需要 1 积分，请到「我的 → AI积分」购买</div>
+        </div>
+        <div class="ai-in" id="aiIn">
+          <button class="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <div class="box"><input placeholder="说一句话，或者拍张照"><button class="plus">＋</button><button class="send">↑</button></div>
+        </div>
       </div>
-      <div class="ai-in">
-        <button class="cam" title="键盘/语音">🎙</button>
-        <div class="box"><input placeholder="说一句话，或者拍张照"><button class="send">↑</button></div>
-      </div>
+      <div class="tabbar"><span><b>⌂</b>工作台</span><span><b>▣</b>商品</span><span style="color:#0d6b5e;font-weight:650"><b>✦</b>AI</span><span><b>▤</b>单据</span><span><b>▥</b>经营</span></div>
     </div>
-    <div class="lab">② 对话态：动作区自动隐藏，草稿摘要卡占据主区</div>
+  </div>
+
+  <!-- 3. 草稿态 -->
+  <div class="col">
+    <div class="cap">03 待确认草稿<em>识别完成，逐张核对</em></div>
+    <div class="phone">
+      <div class="status"><span>09:07</span><span>5G · 100%</span></div>
+      <div id="s-chat">
+        <div class="topbar ai6-bar"><button class="back">‹</button><h1>智能开单</h1><button class="act">换岗位 ›</button></div>
+        <div class="ai6c-dock" id="ai6cDock">
+          <div class="ai6c-panel">
+            <div class="ai6c-panel-h"><span class="ai6c-panel-t">新建开单</span><span class="ai6c-panel-tag">多人自动拆草稿</span></div>
+            <button type="button" class="ai6c-cam">
+              <span class="ai6c-cam-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
+              <span class="ai6c-cam-tx"><b>拍照开单</b><small>拍销货单 / 验光单</small></span>
+              <span class="ai6c-cam-ar">›</span>
+            </button>
+            <button type="button" class="ai6c-text">或说一句：大宝，镜片 520，镜架 42</button>
+          </div>
+        </div>
+        <div class="scroll" id="aiBody" style="padding-bottom:14px">
+          <div class="ai6c-empty" id="ai6cEmpty" style="display:none"></div>
+          <div class="demo-say">有一张待核对草稿：</div>
+          <div class="extract">
+            <div class="ai6c-head">
+              <div><span class="ai6c-name">圆仔·大宝 1015 C1</span><span class="ai6c-id">草稿 #36</span></div>
+              <div class="ai6c-amt">¥565.00<small>实收</small></div>
+            </div>
+            <div class="ai6c-grid">
+              <div class="ai6c-kv"><span>镜架</span><b>圆仔·大宝 1015 C1</b></div>
+              <div class="ai6c-kv"><span>镜片</span><b>轻炫 1.56 PMC</b></div>
+              <div class="ai6c-kv"><span>镜架单价</span><b>¥42.00</b></div>
+              <div class="ai6c-kv"><span>加工费</span><b class="ai6c-miss">—</b></div>
+              <div class="ai6c-kv"><span>右眼</span><b>-2.00 / -0.25 / 100</b></div>
+              <div class="ai6c-kv"><span>左眼</span><b>-2.00 / -0.25 / 100</b></div>
+              <div class="ai6c-kv"><span>PD</span><b>55 mm</b></div>
+              <div class="ai6c-kv"><span>手机号</span><b>13851918986</b></div>
+            </div>
+            <div class="ai6c-note">大宝: R -2.25 L -2.00 -0.25×100 PD55 镜片轻炫1.56 PMC 全款520 镜架84为两副共价，按42元/副；运费6元为两副合计，按3元/副计入：镜片520+镜架42+运费均摊3=565/副</div>
+            <div class="ai6c-ok">信息齐了，核对无误能开单</div>
+            <div class="ai6c-acts"><button data-draft-fix>改一下</button><button data-draft-ok>确认开单</button></div>
+          </div>
+        </div>
+        <div class="ai-in" id="aiIn">
+          <button class="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <div class="box"><input placeholder="说一句话，或者拍张照"><button class="plus">＋</button><button class="send">↑</button></div>
+        </div>
+      </div>
+      <div class="tabbar"><span><b>⌂</b>工作台</span><span><b>▣</b>商品</span><span style="color:#0d6b5e;font-weight:650"><b>✦</b>AI</span><span><b>▤</b>单据</span><span><b>▥</b>经营</span></div>
+    </div>
   </div>
 </div>
+<script>
+/* 预览交互演示：仅作用于本预览页，生产 page-ai.js 不受影响 */
+(function(){
+  var cols = document.querySelectorAll('.col');
+  var sample = document.querySelector('.extract');
+  function bodyOf(root){ return root.querySelector('#aiBody'); }
+  function scrollDown(root){ var b=bodyOf(root); if(b) b.scrollTop=b.scrollHeight; }
+  function addMsg(root, text, cls){
+    var b=bodyOf(root); if(!b) return;
+    var e=document.createElement('div');
+    e.className='demo-msg '+(cls||'');
+    e.textContent=text;
+    b.appendChild(e); scrollDown(root); return e;
+  }
+  function addDraft(root){
+    var b=bodyOf(root); if(!b || !sample) return;
+    if(b.querySelector('.extract')) return;
+    var say=document.createElement('div'); say.className='demo-say'; say.textContent='有一张待核对草稿：';
+    b.appendChild(say);
+    b.appendChild(sample.cloneNode(true));
+    scrollDown(root);
+  }
+  cols.forEach(function(col){
+    var cam=col.querySelector('.ai6c-cam');
+    if(cam) cam.addEventListener('click', function(){
+      var e=addMsg(col,'正在识别单据…');
+      setTimeout(function(){ if(e) e.remove(); addDraft(col); }, 500);
+    });
+    var textBtn=col.querySelector('.ai6c-text');
+    var input=col.querySelector('.box input');
+    if(textBtn) textBtn.addEventListener('click', function(){ if(input) input.focus(); });
+    var send=col.querySelector('.box .send');
+    if(send) send.addEventListener('click', function(){
+      var v=(input&&input.value||'').trim();
+      if(!v){ if(input) input.focus(); return; }
+      addMsg(col, v, 'demo-me');
+      if(input) input.value='';
+      var e=addMsg(col,'正在识别…');
+      setTimeout(function(){ if(e) e.remove(); addDraft(col); }, 500);
+    });
+    if(input) input.addEventListener('keydown', function(ev){
+      if(ev.key==='Enter'){ ev.preventDefault(); if(send) send.click(); }
+    });
+    col.addEventListener('click', function(ev){
+      var ok=ev.target.closest('[data-draft-ok]');
+      if(ok){ ok.disabled=true; ok.textContent='已开单 ✓'; addMsg(col,'订单已生成，可在「单据」里查看'); return; }
+      var fix=ev.target.closest('[data-draft-fix]');
+      if(fix){ addMsg(col,'直接说出要改的字段，例如：手机号改成 13851918986'); if(input) input.focus(); return; }
+      var act=ev.target.closest('.topbar .act');
+      if(act){ addMsg(col,'换岗位（预览演示，不跳转）'); return; }
+      var back=ev.target.closest('.topbar .back');
+      if(back){ addMsg(col,'返回（预览演示，不跳转）'); return; }
+    });
+  });
+})();
+</script>
 <style>
-/* 预览页第二台设备的作用域镜像（真源仍为 ai-chat-v6.css 的 #s-chat） */
-#s-chat2 .topbar.ai6-bar{background:#fff!important;border-bottom:1px solid #e4eaed!important}
-#s-chat2 .topbar.ai6-bar h1{color:#101d28!important;font-weight:650!important}
-#s-chat2 .topbar.ai6-bar .back{background:#f4f6f7!important;border:1px solid #e4eaed!important;color:#435664!important}
-#s-chat2 .topbar.ai6-bar .act{color:#0a5f54!important;font-size:12.5px!important;font-weight:650!important;border:0!important;background:transparent!important}
-#s-chat2 .msg.ai{background:#fff!important;border:1px solid #eef2f4!important;border-radius:14px 14px 14px 5px!important;color:#435664!important;font-size:13.5px!important;line-height:1.6!important;max-width:92%!important;padding:10px 13px}
-#s-chat2 .extract{background:#fff!important;border:1px solid #e4eaed!important;border-radius:16px!important;padding:14px 15px 15px!important;box-shadow:0 1px 2px rgba(16,29,40,.04),0 6px 16px -12px rgba(16,29,40,.22)}
-#s-chat2 .ai6c-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:11px;border-bottom:1px solid #eef2f4}
-#s-chat2 .ai6c-name{display:block;font-size:15.5px;font-weight:680;color:#101d28}
-#s-chat2 .ai6c-id{display:block;margin-top:3px;font-size:11.5px;color:#526472;font-family:ui-monospace,monospace}
-#s-chat2 .ai6c-amt{flex:none;text-align:right;font-size:20px;font-weight:720;color:#0a5f54;line-height:1.2}
-#s-chat2 .ai6c-amt small{display:block;margin-top:3px;font-size:11px;font-weight:500;color:#526472}
-#s-chat2 .ai6c-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;padding:12px 0}
-#s-chat2 .ai6c-kv span{display:block;font-size:11px;color:#526472;margin-bottom:2px}
-#s-chat2 .ai6c-kv b{display:block;font-size:12.5px;font-weight:600;color:#101d28;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#s-chat2 .ai6c-kv b.ai6c-miss{color:#526472;font-weight:500}
-#s-chat2 .ai6c-note{background:#f4f6f7;border-radius:10px;padding:8px 10px;font-size:11.5px;line-height:1.6;color:#526472;max-height:60px;overflow:hidden}
-#s-chat2 .ai6c-tip{margin-top:9px;padding:7px 10px;border-radius:9px;background:#fff4e2;color:#8d5500;font-size:11.5px;line-height:1.5}
-#s-chat2 .ai6c-ok{margin-top:9px;font-size:11.5px;color:#0a5f54}
-#s-chat2 .ai6c-acts{display:flex;gap:9px;margin-top:12px}
-#s-chat2 .ai6c-acts button{height:38px;border-radius:10px;font:inherit;font-size:13.5px;font-weight:620;border:0;cursor:pointer}
-#s-chat2 .ai6c-acts [data-draft-fix]{flex:1;background:#f4f6f7;color:#435664}
-#s-chat2 .ai6c-acts [data-draft-ok]{flex:1.6;background:#0e7a6b;color:#fff}
-#s-chat2 .ai6c-acts [data-draft-ok]:disabled{background:#e4eaed;color:#526472;cursor:not-allowed}
-#s-chat2 .ai-in{background:#f4f6f7!important;border-top:0!important}
-#s-chat2 .ai-in .cam{background:#fff!important;border:1px solid #e4eaed!important;color:#435664!important}
-#s-chat2 .ai-in .box{background:#fff!important;border:1px solid #e4eaed!important;border-radius:12px!important;padding:0 6px 0 13px!important}
-#s-chat2 .ai-in .send{background:#0e7a6b!important;color:#fff!important}
+  .demo-me{font-size:12.5px;line-height:1.6;padding:9px 12px;border-radius:12px;border-top-right-radius:4px;background:#0d6b5e;color:#fff;margin-left:auto;max-width:88%}
+  .demo-msg.ai6c-err + .demo-me{margin-top:10px}
 </style>
 </body>
 </html>

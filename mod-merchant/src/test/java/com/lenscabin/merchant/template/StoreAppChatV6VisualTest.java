@@ -10,11 +10,12 @@ import java.nio.file.Paths;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 店员端 App 智能开单页（#s-chat）v6「统一极简对话」契约回归
- * （2026-12-30，LC-APP-CHAT-V6-1230）。
+ * 店员端 App 智能开单页（#s-chat）v6.2「单据处理台」契约回归
+ * （2026-12-31，LC-APP-CHAT-V6-1231）。
  *
- * 旧版四项问题（用户全选确认）：空壳历史草稿占首屏、大片空白、草稿卡太密红字刺眼、
- * 风格与 v6 入口页割裂。v6 增量层限定 #s-chat、独立 ai6c- 类名空间，
+ * 核心口径：智能开单是「拍单据 → 出草稿 → 确认开单」任务台，不是空白聊天窗口。
+ * 主操作台 #ai6cDock 常驻贴底，空态 / 对话 / 失败态都不隐藏；
+ * 失败消息用 ai6c-err 状态条承接并给明确出口。
  * 保留全部既有 DOM id、data-draft-* 钩子与业务函数。
  */
 class StoreAppChatV6VisualTest {
@@ -35,39 +36,47 @@ class StoreAppChatV6VisualTest {
     }
 
     @Test
-    void htmlHasV6EmptyStateAndStyleLink() throws Exception {
+    void htmlHasV62TaskDeskAndStyleLink() throws Exception {
         String html = readRepo(HTML);
-        assertTrue(html.contains("ai-chat-v6.css?v=20261231chatdock"), "未引入智能开单页 v6 样式");
+        assertTrue(html.contains("ai-chat-v6.css?v=20261231chatstudio"), "未引入智能开单页 v6.2 样式");
         int a = html.indexOf("id=\"s-chat\"");
         assertTrue(a > 0, "未定位 #s-chat");
-        String seg = html.substring(a, Math.min(html.length(), a + 1800));
+        String seg = html.substring(a, Math.min(html.length(), a + 2200));
         assertTrue(seg.contains("class=\"topbar ai6-bar\""), "顶栏未接入 v6 浅色栏");
         assertTrue(seg.contains("换岗位 ›"), "顶栏未与入口页口径统一");
-        assertTrue(seg.contains("id=\"ai6cEmpty\""), "缺少上方收口块");
-        assertTrue(seg.contains("id=\"ai6cDock\""), "缺少底部动作区");
+        assertTrue(seg.contains("id=\"ai6cEmpty\""), "缺少上方口径块");
+        assertTrue(seg.contains("id=\"ai6cDock\""), "缺少常驻开单操作台");
+        assertTrue(seg.contains("class=\"ai6c-panel\""), "缺少操作台卡片");
         assertTrue(seg.contains("id=\"ai6cCamBtn\""), "缺少拍照开单主按钮");
+        assertTrue(seg.contains("id=\"ai6cTextBtn\""), "缺少一句话开单入口");
         assertTrue(seg.contains("拍照开单"), "主按钮文案缺失");
     }
 
     @Test
-    void dockSitsAboveComposerAndHidesOnConversation() throws Exception {
+    void dockSitsAboveComposerAndStaysVisible() throws Exception {
         String html = readRepo(HTML);
         int a = html.indexOf("id=\"s-chat\"");
         int body = html.indexOf("id=\"aiBody\"", a);
         int dock = html.indexOf("id=\"ai6cDock\"", a);
         int composer = html.indexOf("id=\"aiIn\"", a);
-        assertTrue(body > 0 && dock > body && composer > dock,
-                "底部动作区必须位于消息流之后、输入区之前");
+        assertTrue(body > 0 && dock > a && dock < body && composer > body,
+                "开单操作台必须置顶常驻于消息流之前、输入区之上");
         int empty = html.indexOf("id=\"ai6cEmpty\"", a);
-        assertTrue(empty > body && empty < dock,
-                "上方收口块必须位于消息流内，且在底部动作区之前");
+        assertTrue(empty > body && empty < composer,
+                "上方口径块必须位于消息流内");
         String css = readRepo(CSS).replaceAll("(?s)/\\*.*?\\*/", "");
-        assertTrue(css.contains("#s-chat .ai6c-dock"), "缺少底部动作区样式");
-        assertTrue(css.contains("#s-chat .ai6c-cam-tx b"), "缺少主按钮主副文案样式");
-        assertTrue(css.contains("border-top: 0 !important"), "输入区旧横线未去掉");
+        assertTrue(css.contains("#s-chat .ai6c-dock"), "缺少常驻操作台样式");
+        assertTrue(css.contains("#s-chat .ai6c-panel"), "缺少操作台卡片样式");
+        assertTrue(css.contains("#s-chat .ai6c-cam-tx b"), "缺少主按钮文案样式");
+        assertTrue(css.contains("#s-chat .ai6c-text"), "缺少一句话开单入口样式");
+        assertTrue(css.contains("padding-bottom:14px !important"), "旧版 92px 底部空洞未去掉");
+        assertFalse(css.contains("#s-chat .ai-in"), "底部输入区与麦克风/加号/发送按钮必须保持共享原样，不得覆盖");
         String js = readRepo(JS);
-        assertTrue(js.contains("var dock = el('ai6cDock');"), "发消息时未隐藏底部动作区");
-        assertTrue(js.contains("var dockBack = el('ai6cDock');"), "切换岗位返回时未恢复底部动作区");
+        assertTrue(js.contains("var dock = el('ai6cDock');"), "发消息时未处理操作台");
+        assertTrue(js.contains("var dockBack = el('ai6cDock');"), "切换岗位返回时未恢复操作台");
+        assertFalse(js.contains("if (dock) dock.style.display = 'none';"),
+                "操作台不得在对话或失败态隐藏，否则整页只剩一条报错 + 大片空白");
+        assertTrue(js.contains("ai6c-err"), "失败消息未套用状态条样式");
     }
 
     @Test
@@ -78,6 +87,7 @@ class StoreAppChatV6VisualTest {
             assertTrue(css.contains(tk), "缺少令牌 " + tk);
         }
         assertTrue(css.contains("#s-chat .ai6c-empty"), "缺少空态样式");
+        assertTrue(css.contains("#s-chat .msg.ai.ai6c-err"), "缺少失败状态条样式");
         assertTrue(css.contains("#s-chat .ai6c-grid"), "缺少草稿摘要卡两列布局");
         assertTrue(css.contains("#s-chat .ai6c-acts [data-draft-ok]:disabled"), "缺少禁用态样式");
         assertFalse(css.contains("#s-aipick"), "作用域污染到入口页");
@@ -90,8 +100,9 @@ class StoreAppChatV6VisualTest {
         assertTrue(js.contains("function isUsefulDraft(d)"), "缺少空壳草稿过滤");
         assertTrue(js.contains("24 * 3600 * 1000"), "缺少近 24h 草稿窗口");
         assertTrue(js.contains("var empty = el('ai6cEmpty');"), "发消息时未隐藏空态");
-        assertTrue(js.contains("var camBtn = el('ai6cCamBtn');"), "空态主按钮未绑定");
-        assertTrue(js.contains("pickFile('file')"), "空态主按钮未复用拍照上传链路");
+        assertTrue(js.contains("var camBtn = el('ai6cCamBtn');"), "主按钮未绑定");
+        assertTrue(js.contains("var textBtn = el('ai6cTextBtn');"), "一句话入口未绑定");
+        assertTrue(js.contains("pickFile('file')"), "主按钮未复用拍照上传链路");
         assertTrue(js.contains("data-draft-card="), "丢失草稿卡钩子");
         assertTrue(js.contains("data-draft-ok="), "丢失确认开单钩子");
         assertTrue(js.contains("data-draft-fix="), "丢失改一下钩子");

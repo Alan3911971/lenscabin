@@ -1,377 +1,403 @@
 /* ============================================================
- * 智能开单页 v6 增量视觉层（LC-APP-CHAT-V6-1230）
- * 作用域：仅 #s-chat，全新 ai6c- 类名空间。
- * 复用 ai-v6.css 的 --ai6-* 令牌；不修改共享 .extract/.msg/.ai-in 定义。
- * 目标：与 v6 入口页同一套浅色极简对话语言；空态只留主动作，
- *       草稿卡做减法摘要（缺失中性灰，不用刺眼红字逐行告警）。
+ * 智能开单页 v6.2「单据处理台」（LC-APP-CHAT-V6-1231）
+ * 作用域：仅 #s-chat，独立 ai6c- 类名空间，不改共享 .extract/.msg/.ai-in 定义。
+ *
+ * 设计口径：
+ *  1) 智能开单不是聊天窗口，是「拍单据 → 出草稿 → 确认开单」的任务台；
+ *  2) 主操作台常驻贴底，任何状态（空态 / 对话 / 识别失败）都不隐藏，
+ *     杜绝「一条报错 + 大片空白 + 旧输入条」的崩坏态；
+ *  3) 视觉做减法：沉稳青绿、细线白卡、克制圆角，去荧光感与凑字文案；
+ *  4) 保留全部既有 DOM id、data-draft-* 钩子与业务函数。
  * ============================================================ */
-/* ai-v6.css 的 --ai6-* 令牌定义在 #s-aipick 上，#s-chat 不可见，
-   在此按同值补齐一次，保证两套皮肤共享同一套令牌值。 */
 #s-chat {
-  --ai6-brand:#0e7a6b;
-  --ai6-brand-deep:#0a5f54;
-  --ai6-brand-soft:#e8f5f2;
-  --ai6-brand-edge:#cde9e3;
-  --ai6-ink:#101d28;
-  --ai6-ink-2:#435664;
-  --ai6-ink-3:#526472;
+  --ai6-brand:#0d6b5e;
+  --ai6-brand-deep:#095348;
+  --ai6-brand-soft:#eaf4f1;
+  --ai6-brand-edge:#cfe5df;
+  --ai6-ink:#16242e;
+  --ai6-ink-2:#4a5d69;
+  --ai6-ink-3:#7c8e99;
   --ai6-canvas:#f4f6f7;
   --ai6-card:#ffffff;
-  --ai6-line:#e4eaed;
-  --ai6-line-2:#eef2f4;
+  --ai6-line:#e3e9ec;
+  --ai6-line-2:#edf1f3;
   --ai6-amber:#8d5500;
-  --ai6-amber-soft:#fff4e2;
-  --ai6-r:14px;
-  --ai6-r-lg:16px;
-  --ai6-sh:0 1px 2px rgba(16,29,40,.04), 0 6px 16px -12px rgba(16,29,40,.22);
+  --ai6-amber-soft:#fff6e8;
+  --ai6-amber-line:#f2dcb8;
+  --ai6-r:12px;
+  --ai6-r-lg:14px;
+  --ai6-sh:0 1px 2px rgba(22,36,46,.03);
 
-  --ai6c-bg: var(--ai6-canvas);
-  --ai6c-card: var(--ai6-card);
-  --ai6c-ink: var(--ai6-ink);
-  --ai6c-ink2: var(--ai6-ink-2);
-  --ai6c-ink3: var(--ai6-ink-3);
-  --ai6c-brand: var(--ai6-brand);
-  --ai6c-brand-deep: var(--ai6-brand-deep);
-  --ai6c-brand-soft: var(--ai6-brand-soft);
-  --ai6c-brand-edge: var(--ai6-brand-edge);
-  --ai6c-line: var(--ai6-line);
-  --ai6c-line2: var(--ai6-line-2);
-  --ai6c-amber: var(--ai6-amber);
-  --ai6c-amber-soft: var(--ai6-amber-soft);
-  --ai6c-r: var(--ai6-r);
-  --ai6c-r-lg: var(--ai6-r-lg);
-  --ai6c-sh: var(--ai6-sh);
+  --ai6c-bg:var(--ai6-canvas);
+  --ai6c-card:var(--ai6-card);
+  --ai6c-ink:var(--ai6-ink);
+  --ai6c-ink2:var(--ai6-ink-2);
+  --ai6c-ink3:var(--ai6-ink-3);
+  --ai6c-brand:var(--ai6-brand);
+  --ai6c-brand-deep:var(--ai6-brand-deep);
+  --ai6c-brand-soft:var(--ai6-brand-soft);
+  --ai6c-brand-edge:var(--ai6-brand-edge);
+  --ai6c-line:var(--ai6-line);
+  --ai6c-line2:var(--ai6-line-2);
+  --ai6c-amber:var(--ai6-amber);
+  --ai6c-amber-soft:var(--ai6-amber-soft);
+  --ai6c-amber-line:var(--ai6-amber-line);
+  --ai6c-r:var(--ai6-r);
+  --ai6c-r-lg:var(--ai6-r-lg);
+  --ai6c-sh:var(--ai6-sh);
+  background:var(--ai6c-bg) !important;
 }
 
-/* 顶栏：与 #s-aipick 同一套浅色栏 */
+/* 顶栏：与入口页同一套浅色细线栏，不堆阴影 */
 #s-chat .topbar.ai6-bar {
-  background: var(--ai6c-card) !important;
-  border-bottom: 1px solid var(--ai6c-line) !important;
-  box-shadow: none !important;
+  background:var(--ai6c-card) !important;
+  border-bottom:1px solid var(--ai6c-line) !important;
+  box-shadow:none !important;
 }
 #s-chat .topbar.ai6-bar h1 {
-  color: var(--ai6c-ink) !important;
-  font-weight: 650 !important;
-  letter-spacing: -.01em !important;
+  color:var(--ai6c-ink) !important;
+  font-weight:650 !important;
+  letter-spacing:-.01em !important;
 }
 #s-chat .topbar.ai6-bar .back {
-  background: var(--ai6c-bg) !important;
-  border: 1px solid var(--ai6c-line) !important;
-  color: var(--ai6c-ink2) !important;
-  box-shadow: none !important;
+  background:var(--ai6c-bg) !important;
+  border:1px solid var(--ai6c-line) !important;
+  color:var(--ai6c-ink2) !important;
+  box-shadow:none !important;
 }
 #s-chat .topbar.ai6-bar .act {
-  color: var(--ai6c-brand-deep) !important;
-  font-size: 12.5px !important;
-  font-weight: 650 !important;
-  border: 0 !important;
-  background: transparent !important;
+  color:var(--ai6c-brand-deep) !important;
+  font-size:12.5px !important;
+  font-weight:650 !important;
+  border:0 !important;
+  background:transparent !important;
 }
 
-/* 试戴镜架条与滚动区 */
+/* 试戴镜架条 */
 #s-chat .ai6-chat-frame {
-  margin: 10px 16px 0 !important;
-  background: var(--ai6c-brand-soft) !important;
-  border: 1px solid var(--ai6c-brand-edge) !important;
-  border-radius: 12px !important;
-}
-#s-chat #aiBody {
-  background: var(--ai6c-bg) !important;
-  padding: 0 16px 18px !important;
+  margin:10px 16px 0 !important;
+  background:var(--ai6c-brand-soft) !important;
+  border:1px solid var(--ai6c-brand-edge) !important;
+  border-radius:10px !important;
 }
 
-/* 上方留白收口：只留岗位与一句口径，不堆标题长文 */
+/* 消息流：吃掉剩余高度，但不留旧版 92px 底部空洞 */
+#s-chat #aiBody {
+  background:var(--ai6c-bg) !important;
+  padding:12px 16px 14px !important;
+}
+#s-chat .scroll {
+  padding-bottom:14px !important;
+}
+#s-chat .chat-body {
+  padding-top:4px !important;
+  gap:11px !important;
+}
+
+/* 空态：只留一句业务口径，不堆标题与凑字标签 */
 #s-chat .ai6c-empty {
-  padding: 16px 2px 8px;
-  color: var(--ai6c-ink3);
+  padding:14px 2px 6px;
 }
 #s-chat .ai6c-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  display:flex;
+  align-items:center;
+  gap:8px;
 }
 #s-chat .ai6c-role {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--ai6c-brand-soft);
-  border: 1px solid var(--ai6c-brand-edge);
-  color: var(--ai6c-brand-deep);
-  font-size: 11.5px;
-  font-weight: 620;
-  letter-spacing: .01em;
+  display:inline-flex;
+  align-items:center;
+  height:22px;
+  padding:0 8px;
+  border-radius:6px;
+  background:var(--ai6c-brand-soft);
+  border:1px solid var(--ai6c-brand-edge);
+  color:var(--ai6c-brand-deep);
+  font-size:11px;
+  font-weight:620;
 }
 #s-chat .ai6c-rule {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--ai6c-ink3);
+  font-size:11.5px;
+  line-height:1.5;
+  color:var(--ai6c-ink3);
 }
 
-/* 底部动作区：贴近输入条，主按钮满宽实心，形成一整块操作区 */
-#s-chat .ai6c-dock {
-  flex: none;
-  padding: 0 16px 10px;
-  background: var(--ai6c-bg);
-}
-#s-chat .ai6c-cam {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 62px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 15px;
-  background: var(--ai6c-brand);
-  color: var(--ai6c-card);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  box-shadow: 0 6px 18px -10px var(--ai6c-brand-deep);
-  transition: background .16s ease, transform .12s ease;
-}
-#s-chat .ai6c-cam:active,
-#s-chat .ai6c-cam:hover {
-  background: var(--ai6c-brand-deep);
-}
-#s-chat .ai6c-cam-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex: none;
-  margin-right: 12px;
-  border-radius: 11px;
-  background: var(--ai6c-brand-deep);
-}
-#s-chat .ai6c-cam svg {
-  width: 21px;
-  height: 21px;
-  display: block;
-  flex: none;
-}
-#s-chat .ai6c-cam-tx {
-  display: block;
-  flex: 1;
-  min-width: 0;
-}
-#s-chat .ai6c-cam-tx b {
-  display: block;
-  font-size: 16px;
-  font-weight: 680;
-  letter-spacing: -.01em;
-  line-height: 1.3;
-}
-#s-chat .ai6c-cam-tx small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11.5px;
-  font-weight: 450;
-  color: var(--ai6c-brand-edge);
-  line-height: 1.4;
-}
-#s-chat .ai6c-cam-ar {
-  flex: none;
-  margin-left: 8px;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--ai6c-brand-edge);
-}
-#s-chat .ai6c-hint {
-  margin-top: 9px;
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--ai6c-ink3);
-  line-height: 1.5;
-}
-
-/* 消息流：贴顶、留白一致 */
-#s-chat .chat-body {
-  padding-top: 12px !important;
-  gap: 12px !important;
-}
+/* 消息气泡：白卡细线，克制圆角 */
 #s-chat .msg.ai {
-  background: var(--ai6c-card) !important;
-  border: 1px solid var(--ai6c-line2) !important;
-  border-radius: 14px !important;
-  border-bottom-left-radius: 5px !important;
-  color: var(--ai6c-ink2) !important;
-  font-size: 13.5px !important;
-  line-height: 1.6 !important;
-  box-shadow: var(--ai6c-sh);
-  max-width: 92% !important;
+  background:var(--ai6c-card) !important;
+  border:1px solid var(--ai6c-line) !important;
+  border-radius:12px !important;
+  border-top-left-radius:4px !important;
+  color:var(--ai6c-ink2) !important;
+  font-size:13px !important;
+  line-height:1.6 !important;
+  box-shadow:var(--ai6c-sh);
+  max-width:96% !important;
+  padding:10px 12px !important;
 }
 #s-chat .msg.me {
-  background: var(--ai6c-brand) !important;
-  color: #fff !important;
-  border-bottom-right-radius: 5px !important;
+  background:var(--ai6c-brand) !important;
+  color:#fff !important;
+  border-radius:12px !important;
+  border-top-right-radius:4px !important;
 }
+/* 失败 / 异常消息：琥珀细条状态提示，不刺眼、有明确出口 */
+#s-chat .msg.ai.ai6c-err {
+  background:var(--ai6c-amber-soft) !important;
+  border:1px solid var(--ai6c-amber-line) !important;
+  border-left:3px solid var(--ai6c-amber) !important;
+  color:var(--ai6c-amber) !important;
+  font-weight:500;
+}
+
+/* 常驻开单操作台：任何状态都不隐藏，贴底形成稳定任务锚点 */
+#s-chat .ai6c-dock {
+  flex:none;
+  padding:10px 14px 0;
+  background:var(--ai6c-bg);
+}
+#s-chat .ai6c-panel {
+  background:var(--ai6c-card);
+  border:1px solid var(--ai6c-line);
+  border-radius:var(--ai6c-r-lg);
+  padding:12px;
+  box-shadow:var(--ai6c-sh);
+}
+#s-chat .ai6c-panel-h {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:10px;
+}
+#s-chat .ai6c-panel-t {
+  font-size:13px;
+  font-weight:660;
+  color:var(--ai6c-ink);
+  letter-spacing:-.01em;
+}
+#s-chat .ai6c-panel-tag {
+  font-size:11px;
+  color:var(--ai6c-ink3);
+}
+#s-chat .ai6c-cam {
+  display:flex;
+  align-items:center;
+  width:100%;
+  height:50px;
+  padding:0 14px;
+  border:0;
+  border-radius:10px;
+  background:var(--ai6c-brand);
+  color:#fff;
+  font:inherit;
+  font-size:15px;
+  font-weight:650;
+  text-align:left;
+  cursor:pointer;
+  transition:background .15s ease;
+}
+#s-chat .ai6c-cam:hover,
+#s-chat .ai6c-cam:active {
+  background:var(--ai6c-brand-deep);
+}
+#s-chat .ai6c-cam-ic {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  flex:none;
+  margin-right:10px;
+  border-radius:7px;
+  background:rgba(255,255,255,.14);
+}
+#s-chat .ai6c-cam svg {
+  width:18px;
+  height:18px;
+  display:block;
+  flex:none;
+}
+#s-chat .ai6c-cam-tx {
+  display:block;
+  flex:1;
+  min-width:0;
+}
+#s-chat .ai6c-cam-tx b {
+  font-size:15px;
+  font-weight:650;
+  letter-spacing:-.01em;
+}
+#s-chat .ai6c-cam-tx small {
+  display:block;
+  margin-top:1px;
+  font-size:11px;
+  font-weight:450;
+  color:rgba(255,255,255,.78);
+}
+#s-chat .ai6c-cam-ar {
+  flex:none;
+  margin-left:8px;
+  font-size:19px;
+  line-height:1;
+  color:rgba(255,255,255,.78);
+}
+#s-chat .ai6c-text {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  margin-top:9px;
+  padding:0 2px;
+  border:0;
+  background:transparent;
+  color:var(--ai6c-ink3);
+  font:inherit;
+  font-size:11.5px;
+  line-height:1.5;
+  text-align:left;
+  cursor:pointer;
+}
+#s-chat .ai6c-text::before {
+  content:"";
+  width:14px;
+  height:1px;
+  flex:none;
+  background:var(--ai6c-line);
+}
+#s-chat .ai6c-text:active {
+  color:var(--ai6c-brand-deep);
+}
+
+/* 底部输入区（麦克风 / 加号 / 发送）：保持共享 .ai-in 原样，不做任何覆盖 */
 
 /* 草稿摘要卡：顾客 + 金额为主，明细两列，缺失中性灰 */
 #s-chat .extract {
-  background: var(--ai6c-card) !important;
-  border: 1px solid var(--ai6c-line) !important;
-  border-radius: var(--ai6c-r-lg) !important;
-  padding: 14px 15px 15px !important;
-  box-shadow: var(--ai6c-sh);
-  max-width: 100% !important;
+  background:var(--ai6c-card) !important;
+  border:1px solid var(--ai6c-line) !important;
+  border-radius:var(--ai6c-r-lg) !important;
+  padding:14px 15px 15px !important;
+  box-shadow:var(--ai6c-sh);
+  max-width:100% !important;
 }
 #s-chat .ai6c-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--ai6c-line2);
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+  padding-bottom:11px;
+  border-bottom:1px solid var(--ai6c-line2);
 }
 #s-chat .ai6c-name {
-  display: block;
-  font-size: 15.5px;
-  font-weight: 680;
-  color: var(--ai6c-ink);
-  letter-spacing: -.01em;
+  display:block;
+  font-size:15.5px;
+  font-weight:680;
+  color:var(--ai6c-ink);
+  letter-spacing:-.01em;
 }
 #s-chat .ai6c-id {
-  display: block;
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--ai6c-ink3);
-  font-family: var(--mono, ui-monospace, monospace);
+  display:block;
+  margin-top:3px;
+  font-size:11px;
+  color:var(--ai6c-ink3);
+  font-family:var(--mono, ui-monospace, monospace);
 }
 #s-chat .ai6c-amt {
-  flex: none;
-  text-align: right;
-  font-size: 20px;
-  font-weight: 720;
-  letter-spacing: -.02em;
-  color: var(--ai6c-brand-deep);
-  line-height: 1.2;
+  flex:none;
+  text-align:right;
+  font-size:19px;
+  font-weight:720;
+  letter-spacing:-.02em;
+  color:var(--ai6c-brand-deep);
+  line-height:1.2;
 }
 #s-chat .ai6c-amt small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ai6c-ink3);
+  display:block;
+  margin-top:3px;
+  font-size:11px;
+  font-weight:500;
+  color:var(--ai6c-ink3);
 }
 #s-chat .ai6c-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px 12px;
-  padding: 12px 0;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px 12px;
+  padding:12px 0;
 }
 #s-chat .ai6c-kv {
-  min-width: 0;
+  min-width:0;
 }
 #s-chat .ai6c-kv span {
-  display: block;
-  font-size: 11px;
-  color: var(--ai6c-ink3);
-  margin-bottom: 2px;
+  display:block;
+  font-size:11px;
+  color:var(--ai6c-ink3);
+  margin-bottom:2px;
 }
 #s-chat .ai6c-kv b {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--ai6c-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display:block;
+  font-size:12.5px;
+  font-weight:600;
+  line-height:1.4;
+  color:var(--ai6c-ink);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
 }
 #s-chat .ai6c-kv b.ai6c-miss {
-  color: var(--ai6c-ink3);
-  font-weight: 500;
+  color:var(--ai6c-ink3);
+  font-weight:500;
 }
 #s-chat .ai6c-note {
-  background: var(--ai6c-bg);
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--ai6c-ink3);
-  max-height: 60px;
-  overflow: hidden;
+  background:var(--ai6c-bg);
+  border-radius:9px;
+  padding:8px 10px;
+  font-size:11.5px;
+  line-height:1.6;
+  color:var(--ai6c-ink3);
+  max-height:60px;
+  overflow:hidden;
 }
 #s-chat .ai6c-tip {
-  margin-top: 9px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: var(--ai6c-amber-soft);
-  color: var(--ai6c-amber);
-  font-size: 11.5px;
-  line-height: 1.5;
+  margin-top:9px;
+  padding:7px 10px;
+  border-radius:8px;
+  background:var(--ai6c-amber-soft);
+  border:1px solid var(--ai6c-amber-line);
+  color:var(--ai6c-amber);
+  font-size:11.5px;
+  line-height:1.5;
 }
 #s-chat .ai6c-ok {
-  margin-top: 9px;
-  font-size: 11.5px;
-  color: var(--ai6c-brand-deep);
+  margin-top:9px;
+  font-size:11.5px;
+  color:var(--ai6c-brand-deep);
 }
 #s-chat .ai6c-acts {
-  display: flex;
-  gap: 9px;
-  margin-top: 12px;
+  display:flex;
+  gap:9px;
+  margin-top:12px;
 }
 #s-chat .ai6c-acts button {
-  height: 38px;
-  border-radius: 10px;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 620;
-  cursor: pointer;
-  border: 0;
+  height:40px;
+  border-radius:9px;
+  font:inherit;
+  font-size:13.5px;
+  font-weight:620;
+  cursor:pointer;
+  border:0;
 }
 #s-chat .ai6c-acts [data-draft-fix] {
-  flex: 1;
-  background: var(--ai6c-bg);
-  color: var(--ai6c-ink2);
+  flex:1;
+  background:var(--ai6c-bg);
+  border:1px solid var(--ai6c-line);
+  color:var(--ai6c-ink2);
 }
 #s-chat .ai6c-acts [data-draft-ok] {
-  flex: 1.6;
-  background: var(--ai6c-brand);
-  color: #fff;
+  flex:1.6;
+  background:var(--ai6c-brand);
+  color:#fff;
 }
 #s-chat .ai6c-acts [data-draft-ok]:disabled {
-  background: var(--ai6c-line);
-  color: var(--ai6c-ink3);
-  cursor: not-allowed;
-}
-
-/* 输入区：与动作区同底连成一体，去掉旧横线，白卡 + 青绿发送 */
-#s-chat .ai-in {
-  background: var(--ai6c-bg) !important;
-  border-top: 0 !important;
-  box-shadow: none !important;
-  padding: 0 14px 12px !important;
-}
-#s-chat .ai-in .cam {
-  background: var(--ai6c-card) !important;
-  border: 1px solid var(--ai6c-line) !important;
-  color: var(--ai6c-ink2) !important;
-  box-shadow: var(--ai6c-sh) !important;
-}
-#s-chat .ai-in .box {
-  background: var(--ai6c-card) !important;
-  border: 1px solid var(--ai6c-line) !important;
-  border-radius: 12px !important;
-  height: 44px !important;
-  padding: 0 6px 0 13px !important;
-  box-shadow: var(--ai6c-sh) !important;
-}
-#s-chat .ai-in .box input {
-  font-size: 14px !important;
-  color: var(--ai6c-ink) !important;
-}
-#s-chat .ai-in .box input::placeholder {
-  color: var(--ai6c-ink3) !important;
-}
-#s-chat .ai-in .send {
-  background: var(--ai6c-brand) !important;
-  color: #fff !important;
-}
-#s-chat .ai-in .send:active {
-  background: var(--ai6c-brand-deep) !important;
+  background:var(--ai6c-line);
+  color:var(--ai6c-ink3);
+  cursor:not-allowed;
 }
