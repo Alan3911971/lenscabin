@@ -172,7 +172,7 @@ class StoreAppHomeVisualTest {
     @Test
     void homeVisualLayer_meetsTouchTargetAndFocusVisibility() throws Exception {
         String css = readRepo(CSS);
-        assertTrue(css.contains("min-height:76px"), "2×3 极简动作卡触控区未达标（须 ≥44px）");
+        assertTrue(css.contains("min-height:96px"), "2×3 图标宫格动作卡触控区未达标（须 ≥44px）");
         assertTrue(css.contains("min-height:44px"), "待办胶囊/悬浮钮触控区未达标");
         assertTrue(css.contains("min-height:36px"), "身份按钮触控区未达标");
         assertTrue(css.contains(":focus-visible"), "缺少 :focus-visible 焦点样式");
@@ -201,7 +201,16 @@ class StoreAppHomeVisualTest {
         assertFalse(seg.contains("class=\"h5-leads\""), "动作区不得再分出独占行容器");
         String tilePart = seg.substring(a, c);
         assertEquals(6, tilePart.split("<button class=\"h5-tile", -1).length - 1, "统一网格应为 6 张动作卡");
-        assertFalse(tilePart.contains("small>"), "动作卡不得再带凑字副文案");
+        assertEquals(6, tilePart.split("class=\"h5-ico\"", -1).length - 1, "每张动作卡应有 1 个线性图标容器");
+        assertEquals(6, tilePart.split("<svg viewBox=", -1).length - 1, "每张动作卡应有 1 个内联 SVG 线性图标");
+        assertEquals(6, tilePart.split("<small>", -1).length - 1, "每张动作卡应有 1 行真实功能说明");
+        for (String desc : new String[]{"一句话或拍照开单", "识单据建顾客档", "待跟进顾客与记录",
+                "查档 · 积分 · 用券", "扫商品码核库存", "扫顾客码核销券"}) {
+            assertTrue(tilePart.contains(desc), "动作卡缺少真实功能说明: " + desc);
+        }
+        assertTrue(actionsCss.contains("#s-home .h5-tile .h5-ico{") && actionsCss.contains("display:inline-flex"),
+                "动作卡图标容器必须显示，不得 display:none");
+        assertTrue(actionsCss.contains("stroke:currentColor"), "动作卡线性图标须继承品牌色");
         assertFalse(tilePart.contains("primary"), "动作卡不得复用 button.primary，会被 skin-ybg.css 染成深绿");
     }
 
