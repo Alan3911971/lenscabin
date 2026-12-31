@@ -172,13 +172,37 @@ class StoreAppHomeVisualTest {
     @Test
     void homeVisualLayer_meetsTouchTargetAndFocusVisibility() throws Exception {
         String css = readRepo(CSS);
-        assertTrue(css.contains("min-height:84px"), "主操作卡触控区未达标");
-        assertTrue(css.contains("min-height:52px"), "次级动作列表行触控区未达标（紧凑口径仍须 ≥44px）");
+        assertTrue(css.contains("min-height:76px"), "2×3 极简动作卡触控区未达标（须 ≥44px）");
         assertTrue(css.contains("min-height:44px"), "待办胶囊/悬浮钮触控区未达标");
         assertTrue(css.contains("min-height:36px"), "身份按钮触控区未达标");
         assertTrue(css.contains(":focus-visible"), "缺少 :focus-visible 焦点样式");
         assertTrue(css.contains("outline:2px solid var(--h5-brand)"), "焦点描边不符合设计令牌");
         assertTrue(css.contains("prefers-reduced-motion"), "缺少 prefers-reduced-motion 降级");
+    }
+
+    @Test
+    void homePage_actionsUseUniformTwoByThreeGrid() throws Exception {
+        String css = stripComments(readRepo(CSS));
+        int actionsStart = css.indexOf("#s-home .h5-tiles{");
+        int actionsEnd = css.indexOf("#s-home .h5-more{");
+        assertTrue(actionsStart > 0 && actionsEnd > actionsStart, "未定位到动作区样式段");
+        String actionsCss = css.substring(actionsStart, actionsEnd);
+        assertTrue(actionsCss.contains("grid-template-columns:repeat(2,minmax(0,1fr))"),
+                "动作区未采用统一两列网格");
+        assertFalse(actionsCss.contains("content:\"›\""), "动作卡仍残留右箭头，应回到纯文字细边框");
+        assertFalse(actionsCss.contains("border-bottom:"), "动作区仍残留细线列表");
+        assertFalse(actionsCss.contains("min-height:84px"), "开单仍单独占满宽大按钮");
+        assertFalse(Pattern.compile("#s-home \\.h5-lead(?![a-z-])").matcher(css).find(),
+                "动作区仍残留独占行 .h5-lead 规则");
+        String seg = homeSegment(stripHtmlComments(readRepo(HTML)));
+        int a = seg.indexOf("class=\"h5-tiles\"");
+        int c = seg.indexOf("class=\"h5-more\"");
+        assertTrue(a > 0 && c > a, "2×3 动作区结构缺失");
+        assertFalse(seg.contains("class=\"h5-leads\""), "动作区不得再分出独占行容器");
+        String tilePart = seg.substring(a, c);
+        assertEquals(6, tilePart.split("<button class=\"h5-tile", -1).length - 1, "统一网格应为 6 张动作卡");
+        assertFalse(tilePart.contains("small>"), "动作卡不得再带凑字副文案");
+        assertFalse(tilePart.contains("primary"), "动作卡不得复用 button.primary，会被 skin-ybg.css 染成深绿");
     }
 
     @Test
@@ -234,13 +258,12 @@ class StoreAppHomeVisualTest {
     void homePage_followsV5ActionFirstArchitecture() throws Exception {
         String seg = homeSegment(stripHtmlComments(readRepo(HTML)));
         int bar = seg.indexOf("class=\"h5-bar\"");
-        int leads = seg.indexOf("class=\"h5-leads\"");
         int tiles = seg.indexOf("class=\"h5-tiles\"");
         int tip = seg.indexOf("class=\"h5-tip\"");
         int pills = seg.indexOf("class=\"h5-pills\"");
         int stat = seg.indexOf("class=\"h5-stat\"");
-        assertTrue(bar > 0 && leads > bar && tiles > leads && tip > tiles && pills > tip && stat > pills,
-                "首页应按 顶栏 → 主操作 → 次操作 → 提示条 → 待办速览 → 经营速览 排列（动作必须在数据之前）");
+        assertTrue(bar > 0 && tiles > bar && tip > tiles && pills > tip && stat > pills,
+                "首页应按 顶栏 → 统一动作网格 → 提示条 → 待办速览 → 经营速览 排列（动作必须在数据之前）");
         assertTrue(seg.contains("data-go=\"order\"") && seg.contains("id=\"btnIntake\""),
                 "首屏主操作必须含开单与拍照建档");
         assertTrue(seg.contains("id=\"homeViz\"") && seg.contains("id=\"vizSum\"")
