@@ -66,6 +66,7 @@ public class OrderService {
     private final MemberWalletService walletService;
     private final ObjectMapper objectMapper;
     private final MerchantProductRepository productRepo;
+    private final AutoOutboundService autoOutboundService;
 
     public OrderService(SpectacleOrderRepository orderRepo,
                         GuideProfileRepository guideRepo,
@@ -77,7 +78,8 @@ public class OrderService {
                         TryonRecordRepository tryonRepo,
                         MemberWalletService walletService,
                         ObjectMapper objectMapper,
-                        MerchantProductRepository productRepo) {
+                        MerchantProductRepository productRepo,
+                        AutoOutboundService autoOutboundService) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
         this.staffRepo = staffRepo;
@@ -89,6 +91,7 @@ public class OrderService {
         this.walletService = walletService;
         this.objectMapper = objectMapper;
         this.productRepo = productRepo;
+        this.autoOutboundService = autoOutboundService;
     }
 
     /**
@@ -125,6 +128,8 @@ public class OrderService {
             o.setArrivedAt(LocalDateTime.now());
         }
         orderRepo.save(o);
+        // 2027-01-01（LC-AUTO-OUTBOUND-0101）：后台发货成功自动出库；按订单号幂等，已出过直接跳过
+        autoOutboundService.outbound(o, "发货成功", MerchantSessionUtils.currentUsername());
         return true;
     }
 
@@ -404,6 +409,10 @@ public class OrderService {
 
         // ---- 同步创建前台订单(lc_order)，失败不阻断开单 ----
         syncSiteOrder(o, itemsJson, consumerPhone);
+
+        // 2027-01-01（LC-AUTO-OUTBOUND-0101）：后台手动开单成功自动出库；只扣订单明细真实商品 ID，
+        // 按订单号幂等，后续发货/提货不会重复扣减
+        autoOutboundService.outbound(o, "手动开单", o.getStaffName());
 
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("result", "success");

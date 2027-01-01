@@ -127,6 +127,8 @@ public class MerchantAppWriteController {
     /** 入库单 / 出库单：与 PC 端 InboundOrder / OutboundOrder 同表同字段（不新建实体） */
     private final InboundOrderRepository inboundRepo;
     private final OutboundOrderRepository outboundRepo;
+    /** 2027-01-01（LC-AUTO-OUTBOUND-0101）：订单自动出库（手动开单/发货成功/提货成功） */
+    private final com.lenscabin.merchant.service.AutoOutboundService autoOutboundService;
     /**
      * 原生 SQL 读写 {@code lc_price_zone} 与门店归属 {@code lc_store.factory_id}。
      * 用 JdbcTemplate 而不是新建 JPA 实体：生产 MySQL 5.7 + ddl-auto=update 会反向改表，
@@ -150,6 +152,7 @@ public class MerchantAppWriteController {
                                       MerchantProductRepository productRepo,
                                       InboundOrderRepository inboundRepo,
                                       OutboundOrderRepository outboundRepo,
+                                      com.lenscabin.merchant.service.AutoOutboundService autoOutboundService,
                                       JdbcTemplate jdbc) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
@@ -167,6 +170,7 @@ public class MerchantAppWriteController {
         this.productRepo = productRepo;
         this.inboundRepo = inboundRepo;
         this.outboundRepo = outboundRepo;
+        this.autoOutboundService = autoOutboundService;
         this.jdbc = jdbc;
     }
 
@@ -426,6 +430,10 @@ public class MerchantAppWriteController {
         //   放在余额扣款之后是有意的：余额不足会抛异常回滚，那种情况下不该留下
         //   任何「已收款」痕迹。方法自己按白名单跳过挂单与余额支付，这里无条件调一次。
         writeStorePaymentRecord(o, paymentMethod);
+
+        // 2027-01-01（LC-AUTO-OUTBOUND-0101）：手动开单成功自动出库；
+        // 只扣明细里已关联的真实商品 ID，按订单号幂等，发货/提货不会重复扣
+        autoOutboundService.outbound(o, "手动开单", MerchantAppContext.currentRealName());
 
         r.put("success", true);
         r.put("orderId", o.getId());
@@ -1157,6 +1165,9 @@ public class MerchantAppWriteController {
         o.setUpdatedAt(LocalDateTime.now());
         orderRepo.save(o);
 
+        // 2027-01-01（LC-AUTO-OUTBOUND-0101）：发货成功自动出库（兜底补出，已出库单直接跳过）
+        autoOutboundService.outbound(o, "发货成功", MerchantAppContext.currentRealName());
+
         r.put("success", true);
         r.put("orderId", o.getId());
         r.put("orderNo", o.getOrderNo());
@@ -1255,6 +1266,9 @@ public class MerchantAppWriteController {
         o.setNotes(note.toString().trim());
         o.setUpdatedAt(LocalDateTime.now());
         orderRepo.save(o);
+
+        // 2027-01-01（LC-AUTO-OUTBOUND-0101）：提货成功自动出库（取镜/签收兜底补出，已出库单直接跳过）
+        autoOutboundService.outbound(o, "提货成功", who);
 
         r.put("success", true);
         r.put("orderId", o.getId());
