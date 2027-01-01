@@ -206,10 +206,11 @@ class StoreAppHomeVisualTest {
         assertEquals(6, tilePart.split("class=\"h5-ico\"", -1).length - 1, "每格应有 1 个线性图标容器");
         assertEquals(6, tilePart.split("<svg viewBox=", -1).length - 1, "每格应有 1 个内联 SVG 线性图标");
         assertEquals(0, tilePart.split("<small>", -1).length - 1, "金刚区纯图标短名，不得带说明文字");
-        for (String label : new String[]{"<b>开单</b>", "<b>建档</b>", "<b>试戴</b>",
-                "<b>会员</b>", "<b>盘点</b>", "<b>核销</b>"}) {
-            assertTrue(tilePart.contains(label), "金刚区缺少短名: " + label);
-        }
+        Matcher lm = Pattern.compile("<b>([^<]+)</b>").matcher(tilePart);
+        List<String> labels = new ArrayList<>();
+        while (lm.find()) labels.add(lm.group(1));
+        assertEquals(List.of("开单", "会员", "试戴", "建档", "核销", "盘点"), labels,
+                "金刚区顺序应为高频优先：第一行 开单·会员·试戴，第二行 建档·核销·盘点");
         assertTrue(actionsCss.contains("#s-home .h5-tile .h5-ico{") && actionsCss.contains("display:inline-flex"),
                 "图标容器必须显示，不得 display:none");
         assertTrue(actionsCss.contains("background:transparent"), "金刚区图标不得带彩色底框");
