@@ -2976,9 +2976,10 @@ public class MerchantAppWriteController {
         return p;
     }
 
-    /** 当前门店可选商品集：与 {@code GET /merchant/api/app/products} 同源（status=ACTIVE）。 */
+    /** 当前门店可选商品集：与 {@code GET /merchant/api/app/products} 同源（status=ACTIVE + 门店可见口径）。 */
     private List<MerchantProduct> storeProductPool(Long factoryId) {
-        List<MerchantProduct> all = productRepo.findByStatus("ACTIVE");
+        Long storeId = MerchantAppContext.currentStoreId();
+        List<MerchantProduct> all = productRepo.findByStatusVisibleToStore("ACTIVE", storeId);
         if (factoryId == null) return all;
         List<MerchantProduct> scoped = new ArrayList<>();
         for (MerchantProduct p : all) {

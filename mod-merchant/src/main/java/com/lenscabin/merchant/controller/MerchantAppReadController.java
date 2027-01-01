@@ -429,7 +429,9 @@ public class MerchantAppReadController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
         try {
-            List<MerchantProduct> all = productRepo.findByStatus("ACTIVE");
+            // 2027-01-01 门店隔离：商家库同步 + 本店新建，不含其它门店新建商品
+            Long storeId = MerchantAppContext.currentStoreId();
+            List<MerchantProduct> all = productRepo.findByStatusVisibleToStore("ACTIVE", storeId);
             List<Map<String, Object>> frames = new ArrayList<>();
             List<Map<String, Object>> lenses = new ArrayList<>();
             String kw = keyword == null ? null : keyword.trim().toLowerCase();
@@ -545,6 +547,8 @@ public class MerchantAppReadController {
             // ---- 第二步：落商品 ----
             MerchantProduct p = new MerchantProduct();
             p.setFactoryId(factoryId);
+            // 2027-01-01 门店隔离：App 建档商品只归属当前门店，其它门店商品页不可见
+            p.setSourceStoreId(storeId);
             p.setName(name);
             p.setRetailPrice(price);
             p.setType(str(body.get("type")).isEmpty() ? null : str(body.get("type")));

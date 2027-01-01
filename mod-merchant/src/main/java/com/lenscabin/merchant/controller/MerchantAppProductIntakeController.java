@@ -365,6 +365,8 @@ public class MerchantAppProductIntakeController {
 
             MerchantProduct p = new MerchantProduct();
             p.setFactoryId(factoryId);
+            // 2027-01-01 门店隔离：拍照/录入建档商品归属当前门店，其它门店不可见
+            p.setSourceStoreId(storeId);
             p.setName(name);
             p.setBrand(str(f.get("brand")));
             p.setType(normalizeType(str(f.get("type"))));

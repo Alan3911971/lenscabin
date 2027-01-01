@@ -1223,7 +1223,7 @@ public class MerchantAppAiController {
         }
         List<MerchantProduct> pool = new java.util.ArrayList<>();
         if (productRepo != null && factoryId != null) {
-            for (MerchantProduct p : productRepo.findByFactoryId(factoryId)) {
+            for (MerchantProduct p : productRepo.findByFactoryVisibleToStore(factoryId, storeId)) {
                 if (p.getName() == null) continue;
                 if (p.getStatus() != null && !"ACTIVE".equals(p.getStatus())) continue;
                 if ("mall_only".equals(p.getGoodsScope())) continue;
@@ -1765,13 +1765,15 @@ public class MerchantAppAiController {
             try {
                 // ① 同名复用：本商家下名称完全相同就复用，避免每次开单都建一条重复档
                 MerchantProduct p = null;
-                for (MerchantProduct c : productRepo.findByFactoryId(factoryId)) {
+                for (MerchantProduct c : productRepo.findByFactoryVisibleToStore(factoryId, storeId)) {
                     if (name.equals(str(c.getName()))) { p = c; break; }
                 }
                 boolean created = false;
                 if (p == null) {
                     p = new MerchantProduct();
                     p.setFactoryId(factoryId);
+                    // 2027-01-01 门店隔离：AI 开单自定义商品归属当前门店，其它门店不可见
+                    p.setSourceStoreId(storeId);
                     // 类型按草稿给的口径落：镜架/镜片；拿不到就 OTHER，绝不猜成镜架
                     String t = str(it.get("type"));
                     p.setType("LENS".equals(t) ? MerchantProduct.TYPE_LENS

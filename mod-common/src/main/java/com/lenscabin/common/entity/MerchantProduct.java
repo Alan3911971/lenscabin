@@ -156,6 +156,15 @@ public class MerchantProduct {
     @Column(length = 50)
     private String sourceOrderNo;
 
+    /**
+     * 门店新建商品的归属门店 ID（2027-01-01，LC-APP-GOODS-STORE-SCOPE-0101）。
+     * <p>{@code NULL} = 商家商品库同步（全部门店可见）；非 NULL = 由该门店通过 App 建档，
+     * 只有该门店可见，其它门店的 App 商品页与选品池不得出现。
+     * 商家后台商品库仍按 factoryId 看全量，不受此列过滤。</p>
+     */
+    @Column(name = "source_store_id")
+    private Long sourceStoreId;
+
     @Transient private String categoryName;
     @Transient private Integer storeTotalStock;
     @Transient private Integer storeLockedStock;

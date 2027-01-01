@@ -87,6 +87,11 @@ public class StoreShelfService {
         if (p.getFactoryId() == null || !p.getFactoryId().equals(factoryId)) {
             return fail("无权操作其它商家的商品");
         }
+        // 跨门店越权：商家库同步商品（sourceStoreId=null）全店可操作，
+        // 门店自建商品只允许归属门店上架/下架（2027-01-01，LC-APP-GOODS-STORE-SCOPE-0101）
+        if (p.getSourceStoreId() != null && !p.getSourceStoreId().equals(storeId)) {
+            return fail("无权操作其它门店新建的商品");
+        }
 
         // ③ 目标状态合法？
         String target = targetStatus == null ? "" : targetStatus.trim().toUpperCase();

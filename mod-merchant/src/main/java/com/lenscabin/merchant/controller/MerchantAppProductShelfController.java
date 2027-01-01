@@ -113,7 +113,9 @@ public class MerchantAppProductShelfController {
             String kw = keyword == null ? "" : keyword.trim().toLowerCase();
             int limit = Math.min(Math.max(size, 1), 500);
 
-            List<MerchantProduct> all = productRepo.findByFactoryId(factoryId);
+            // 2027-01-01 门店隔离：商家商品库同步（source_store_id IS NULL）+ 本店新建，
+            // 不含其它门店新建的商品（LC-APP-GOODS-STORE-SCOPE-0101）
+            List<MerchantProduct> all = productRepo.findByFactoryVisibleToStore(factoryId, storeId);
             List<Map<String, Object>> list = new ArrayList<>();
             for (MerchantProduct p : all) {
                 if (list.size() >= limit) break;
@@ -184,7 +186,7 @@ public class MerchantAppProductShelfController {
             if (factoryId == null) return fail("登录态缺失门店");
 
             List<Map<String, Object>> list = new ArrayList<>();
-            for (MerchantProduct p : productRepo.findByFactoryId(factoryId)) {
+            for (MerchantProduct p : productRepo.findByFactoryVisibleToStore(factoryId, storeId)) {
                 if (!Boolean.TRUE.equals(p.getInfoIncomplete())) continue;
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", p.getId());
@@ -239,6 +241,10 @@ public class MerchantAppProductShelfController {
             // 跨商家越权：商品必须属于本店所属商家
             if (p.getFactoryId() == null || !p.getFactoryId().equals(factoryId)) {
                 return fail("无权操作其它商家的商品");
+            }
+            // 跨门店越权：其它门店新建的商品本店不可见、不可补全
+            if (p.getSourceStoreId() != null && !p.getSourceStoreId().equals(storeId)) {
+                return fail("无权操作其它门店新建的商品");
             }
 
             // 只覆盖本次真正传了的字段，没传的一律保持原值 —— 补全表单是部分提交
