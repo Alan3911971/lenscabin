@@ -107,11 +107,11 @@ def main():
         order_no = m.group(0)
         print('ORDER_NO', order_no)
 
-        # 去进销存看单据
-        page.locator('#s-erpnew .block[style*="jade-soft"] [data-go="erp"]').click()
-        page.wait_for_selector('#s-erp.on', timeout=10000)
-        page.wait_for_timeout(1200)
-        card = page.locator('#erPane .block').filter(has_text=order_no)
+        # 提交后自动落到本页入库单列表
+        page.wait_for_selector('#s-erpnew.e5-list-mode', timeout=10000)
+        page.wait_for_selector('#s-erpnew .e5-ord', timeout=20000)
+        page.wait_for_timeout(800)
+        card = page.locator('#s-erpnew .e5-ord').filter(has_text=order_no)
         assert card.count() >= 1, '进销存列表未找到新单 ' + order_no
         print('ERP CARD', card.first.inner_text().replace('\n', ' | ')[:220])
         page.screenshot(path='/root/_lc_erpnew_v5_pending.png', full_page=True)
@@ -121,7 +121,7 @@ def main():
         page.wait_for_selector('#_acYes', timeout=10000)
         page.locator('#_acYes').click()
         page.wait_for_timeout(1800)
-        card2 = page.locator('#erPane .block').filter(has_text=order_no)
+        card2 = page.locator('#s-erpnew .e5-ord').filter(has_text=order_no)
         txt2 = card2.first.inner_text() if card2.count() else ''
         print('ERP AFTER CONFIRM', txt2.replace('\n', ' | ')[:220])
         assert '已入库' in txt2, '确认上架后状态未变已入库'

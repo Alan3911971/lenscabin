@@ -464,6 +464,8 @@ public class MerchantAppReadController {
                 m.put("productCategory", p.getProductCategory());
                 m.put("barcode", p.getBarcode());
                 m.put("productNo", p.getProductNo());
+                // 2027-01-01：App 入库选品改带图卡片，补商品主图（主图可能为空，前端用文字角标兜底）
+                m.put("image", p.getMainImage());
                 m.put("notDiscountable", p.getNotDiscountable());
                 // bit(1) 三态：true / false / null（null = 没勾选，不是"不需要"）
                 m.put("needProcessing",

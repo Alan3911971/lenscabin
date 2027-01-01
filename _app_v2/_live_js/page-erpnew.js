@@ -57,6 +57,12 @@
     },
     busy: false,
     result: null,                     // {ok, text, orderNo, status}
+    view: 'form',                     // 入库双视图：form=新建入库单，list=入库单列表
+    orders: null,                     // 入库单列表缓存（GET /inventory/orders?type=IN）
+    ordersErr: false,
+    ordersPendOnly: false,
+    pickId: '',                       // 带图选品卡片当前选中商品 ID
+    pickKw: '',                       // 选品搜索词
     patched: false,
     entryPatched: false
   };
@@ -135,7 +141,9 @@
     var note = el('newNote');
     if (!note) return;
     var tip = S.tab === 'in'
-      ? '提交后到「进销存 → 待确认入库」点「确认上架」，库存才会增加。'
+      ? (S.view === 'list'
+        ? '点单据上的「确认上架」才会加库存；点「＋ 新建入库单」继续建单。'
+        : '提交后到「进销存 → 待确认入库」点「确认上架」，库存才会增加。')
       : (S.tab === 'out'
         ? '出库需关联真实订单或报损单，提交后可在「进销存」查看。'
         : '提交后只是草稿，到「进销存 · 盘点」点「完成盘点」才会覆盖账面库存。');
@@ -188,10 +196,12 @@
           id: p.id,
           name: p.name || ('商品#' + id),
           code: p.barcode || p.productNo || '',
-          stock: (p.stock === null || p.stock === undefined) ? null : Number(p.stock)
+          stock: (p.stock === null || p.stock === undefined) ? null : Number(p.stock),
+          image: p.image || p.mainImage || ''
         });
       }
       S.products = list;
+      S.pickId = list.length ? String(list[0].id) : '';
       S.prodState = 'ok';
       // 接口无分页：返回条数刚好等于 size 时就可能被截断，如实说，不假装「全店商品都在这」
       S.prodMsg = (all.length >= SIZE)
@@ -226,8 +236,11 @@
     }
     var link = '';
     if (r.ok) {
-      link = '<div style="margin-top:8px"><button class="btn sm ghost" data-go="erp" data-ertab="' +
-        esc(S.tab) + '">去进销存看单据 ›</button></div>';
+      // 入库提交后直接落到本页「入库单」列表，不必再跳进销存找单据
+      link = S.tab === 'in'
+        ? '<div style="margin-top:8px"><button class="btn sm ghost" data-e5view="list">查看入库单 ›</button></div>'
+        : '<div style="margin-top:8px"><button class="btn sm ghost" data-go="erp" data-ertab="' +
+          esc(S.tab) + '">去进销存看单据 ›</button></div>';
     }
     return '<div class="block" style="padding:11px 13px;margin-bottom:9px;border-color:' +
       (r.ok ? 'var(--jade-soft)' : '#e6d6ac') + ';background:' +
@@ -354,23 +367,147 @@
       '</div>';
   }
 
+  /* 带图选品卡片：商品主图 + 名称 + 账面库存，缺图/破图回退首字角标 */
+  function filterProducts() {
+    var kw = (S.pickKw || '').trim().toLowerCase();
+    if (!kw) return S.products;
+    return S.products.filter(function (p) {
+      return ((p.name || '') + ' ' + (p.code || '')).toLowerCase().indexOf(kw) >= 0;
+    });
+  }
+  function pickCardsHtml() {
+    var shown = filterProducts();
+    if (!shown.length) return '<div class="e5-pickempty">没有匹配的商品，换个关键词试试</div>';
+    if (!String(S.pickId || '') || !shown.some(function (p) { return String(p.id) === String(S.pickId); })) {
+      S.pickId = String(shown[0].id);
+    }
+    return shown.map(function (p) {
+      var sel = String(p.id) === String(S.pickId);
+      var badge = esc((p.name || '商').slice(0, 1));
+      var img = p.image
+        ? '<img src="' + esc(p.image) + '" alt="" loading="lazy" onerror="this.remove()">'
+        : '';
+      return '<button type="button" class="e5-pickcard' + (sel ? ' on' : '') +
+        '" data-e5pick="' + esc(p.id) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
+        '<span class="e5-pickimg">' + badge + img + '</span>' +
+        '<span class="e5-picktx">' + esc(p.name) +
+        '<small>' + (p.stock === null || p.stock === undefined ? '库存 —' : '库存 ' + p.stock) +
+        (p.code ? ' · ' + esc(p.code) : '') + '</small></span></button>';
+    }).join('');
+  }
+
   function itemsHtml() {
     var h = '<div class="grp"><b>商品明细</b><em id="newSum">' + esc(sumText()) + '</em></div>' +
-      '<div class="block" style="padding:8px 14px">';
-    h += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">' +
-      '<select id="newPick" style="flex:1;min-width:0;height:36px;border:1px solid var(--line);' +
-      'border-radius:8px;background:var(--card);padding:0 8px;font:inherit;font-size:12px;color:var(--ink)">' +
-      optionsHtml() + '</select>' +
+      '<div class="block" style="padding:10px 14px">';
+    h += '<input id="newPickKw" class="e5-picksearch" type="search" placeholder="搜商品名 / 条码 / 货号" value="' +
+      esc(S.pickKw) + '">';
+    h += '<div id="newPick" role="listbox" aria-label="选择商品">' + pickCardsHtml() + '</div>';
+    h += '<div style="display:flex;gap:8px;align-items:center;margin-top:10px">' +
       '<button class="btn sm" data-newact="add"' +
-      (S.prodState !== 'ok' || !S.products.length ? ' disabled' : '') + '>＋ 添加</button></div>';
+      (S.prodState !== 'ok' || !S.products.length ? ' disabled' : '') + '>＋ 添加选中商品</button></div>';
     if (!S.items.length) {
       h += '<div class="mempty" style="padding:18px 6px">还没有商品行' +
-        '<span>从上方选本店在售商品，点「＋ 添加」；数量与' +
+        '<span>点上方商品图卡选中，再点「＋ 添加选中商品」；数量与' +
         (S.tab === 'in' ? '单价' : '实盘数') + '按实际填写</span></div>';
     } else {
       h += S.items.map(rowHtml).join('');
     }
     return h + '</div>';
+  }
+
+  /* ---------- 入库单列表（双视图，GET /inventory/orders?type=IN） ---------- */
+  function orderCard(x) {
+    var ok = x.status === 'APPROVED';
+    var pend = x.status === 'PENDING';
+    var st = ok ? '<span class="e5-ord-st ok">已入库</span>'
+      : '<span class="e5-ord-st pend">' + esc(pend ? '待确认' : (x.status || '')) + '</span>';
+    var meta = [];
+    if (x.party) meta.push('供应商 ' + x.party);
+    if (x.qty !== null && x.qty !== undefined) meta.push('共 ' + x.qty + ' 件');
+    if (x.amount !== null && x.amount !== undefined) meta.push('成本 ¥' + Number(x.amount).toFixed(2));
+    if (x.itemCount !== null && x.itemCount !== undefined) meta.push(x.itemCount + ' 种商品');
+    if (x.by) meta.push('操作人 ' + x.by);
+    if (x.at) meta.push(String(x.at).slice(0, 16).replace('T', ' '));
+    return '<div class="e5-ord">' +
+      '<div class="e5-ord-hd"><span class="e5-ord-no">' + esc(x.no || ('单据#' + x.id)) + '</span>' + st + '</div>' +
+      '<div class="e5-ord-body">' + esc(x.itemsText || '—') + '</div>' +
+      '<div class="e5-ord-meta">' + esc(meta.join(' · ')) + '</div>' +
+      (pend ? '<button type="button" data-e5conf="' + esc(x.id) + '">确认上架</button>' : '') +
+      '</div>';
+  }
+
+  function ordersHtml() {
+    var pend = 0;
+    var list = S.orders || [];
+    for (var i = 0; i < list.length; i++) if (list[i].status === 'PENDING') pend++;
+    var shown = S.ordersPendOnly
+      ? list.filter(function (x) { return x.status === 'PENDING'; })
+      : list;
+    var head = '<div class="grp"><b>入库单</b><em>' +
+      (pend ? pend + ' 单待确认 · 共 ' + list.length + ' 单' : '共 ' + list.length + ' 单') + '</em></div>';
+    var bar = '<div class="e5-ordbar">' +
+      '<button type="button" data-e5filter="all" class="' + (S.ordersPendOnly ? '' : 'on') + '">全部</button>' +
+      '<button type="button" data-e5filter="pend" class="' + (S.ordersPendOnly ? 'on' : '') + '">待确认</button>' +
+      '<button type="button" data-e5new>＋ 新建入库单</button></div>';
+    if (S.ordersErr) {
+      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
+        '单据没拉到<div style="margin-top:8px"><button class="btn sm ghost" data-e5reload>重试</button></div></div>';
+    }
+    if (S.orders === null) {
+      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">正在拉单据…</div>';
+    }
+    if (!shown.length) {
+      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
+        (S.ordersPendOnly ? '没有待确认的入库单' : '还没有入库单，点「＋ 新建入库单」创建') + '</div>';
+    }
+    return head + bar + shown.map(orderCard).join('');
+  }
+
+  function loadOrders() {
+    S.orders = null;
+    S.ordersErr = false;
+    render();
+    AppApi.inventoryOrders('IN', 30).then(function (r) {
+      if (!r || r.success !== true) {
+        S.ordersErr = true;
+        S.orders = [];
+        render();
+        toast((r && r.message) || '单据没拉到');
+        return;
+      }
+      S.orders = (r.list || []).filter(function (x) { return x && typeof x === 'object'; });
+      render();
+    }).catch(function (e) {
+      S.ordersErr = true;
+      S.orders = [];
+      render();
+      toast('网络异常：' + ((e && e.message) || '未知错误'));
+    });
+  }
+
+  function doOrderConfirm(id, btn) {
+    function go() {
+      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+      AppApi.confirmInbound(id).then(function (r) {
+        if (!r || r.success !== true) {
+          if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+          toast((r && r.message) || '上架失败');
+          return;
+        }
+        toast(r.message || '已入库');
+        loadOrders();
+      }).catch(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+        toast('网络异常，未提交');
+      });
+    }
+    if (typeof window.AppConfirm === 'function') {
+      window.AppConfirm({
+        title: '确认上架',
+        message: '确认后这批货会加到账面库存，单据变「已入库」。\n上错了要再走一张反单，先核对件数。',
+        okText: '确认上架'
+      }).then(function (ok) { if (ok) go(); });
+    } else go();
   }
 
   function actionsHtml() {
@@ -387,18 +524,35 @@
     patchShell();
     patchNote();
     patchEntry();
+    var isIn = S.tab === 'in';
+    var listMode = isIn && S.view === 'list';
+    var scr = el('s-erpnew');
+    if (scr && scr.classList) {
+      scr.classList.toggle('e5-list-mode', listMode);
+      scr.classList.toggle('e5-other-doc', !isIn);
+    }
+    var vb = el('newViewBar');
+    if (vb) {
+      var vbs = vb.querySelectorAll('button[data-e5view]');
+      for (var v = 0; v < vbs.length; v++) {
+        vbs[v].classList.toggle('on',
+          vbs[v].getAttribute('data-e5view') === (listMode ? 'list' : 'form'));
+      }
+    }
     var btns = document.querySelectorAll('#newTab button[data-newdoc]');
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle('on', btns[i].getAttribute('data-newdoc') === S.tab);
     }
     var t = el('newTitle');
-    if (t) t.textContent = TITLE[S.tab];
+    if (t) t.textContent = listMode ? '入库单' : TITLE[S.tab];
     var ai = el('newAi');
     if (ai) ai.setAttribute('data-doc', S.tab);   // 改用文本解析时带上当前单据类型
 
     var box = el('newBody');
     if (!box) return;
-    box.innerHTML = resultHtml() + prodStateHtml() + formHtml() + itemsHtml() + actionsHtml();
+    box.innerHTML = listMode
+      ? ordersHtml()
+      : (resultHtml() + prodStateHtml() + formHtml() + itemsHtml() + actionsHtml());
   }
 
   /* ---------- 提交 ---------- */
@@ -459,7 +613,13 @@
         supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
         stocktakeType: 'RANDOM'
       };
-      render();
+      // 入库提交成功直接落到「入库单」列表，单据立刻可见、可确认上架
+      if (S.tab === 'in') {
+        S.view = 'list';
+        loadOrders();
+      } else {
+        render();
+      }
       toast(text);
     }).catch(function (e) {
       S.busy = false;
@@ -474,6 +634,12 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (t.id === 'newPickKw') {
+      S.pickKw = t.value;
+      var pickBox = el('newPick');
+      if (pickBox) pickBox.innerHTML = pickCardsHtml();
+      return;
+    }
     var nf = t.getAttribute('data-nf');
     if (nf !== null) { S.form[nf] = t.value; return; }
     var nq = t.getAttribute('data-nq');
@@ -502,6 +668,37 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+
+    // 入库双视图：列表 / 新建
+    var v = t.closest('#s-erpnew [data-e5view]');
+    if (v) {
+      e.preventDefault();
+      var wantView = v.getAttribute('data-e5view');
+      if (wantView !== 'list' && wantView !== 'form') return;
+      S.view = wantView;
+      if (wantView === 'list') loadOrders(); else render();
+      return;
+    }
+    var newBtn = t.closest('#s-erpnew [data-e5new]');
+    if (newBtn) { e.preventDefault(); S.view = 'form'; render(); return; }
+    var flt = t.closest('#s-erpnew [data-e5filter]');
+    if (flt) {
+      e.preventDefault();
+      S.ordersPendOnly = flt.getAttribute('data-e5filter') === 'pend';
+      render();
+      return;
+    }
+    var rld = t.closest('#s-erpnew [data-e5reload]');
+    if (rld) { e.preventDefault(); loadOrders(); return; }
+    var conf = t.closest('#s-erpnew [data-e5conf]');
+    if (conf) { e.preventDefault(); doOrderConfirm(conf.getAttribute('data-e5conf'), conf); return; }
+    var pc = t.closest('#s-erpnew [data-e5pick]');
+    if (pc) {
+      e.preventDefault();
+      S.pickId = pc.getAttribute('data-e5pick');
+      render();
+      return;
+    }
 
     // 删行要先判：删按钮只有 data-ndel，没有 data-newact，
     // 放在 data-newact 的早退之后会永远点不动。
@@ -541,9 +738,8 @@
     if (a === 'reload') { loadProducts(); return; }
     if (a === 'dismiss') { S.result = null; render(); return; }
     if (a === 'add') {
-      var pick = el('newPick');
-      if (!pick || !pick.value) { toast('请先选一个商品'); return; }
-      var p = productById(pick.value);
+      if (!S.pickId) { toast('请先选一个商品'); return; }
+      var p = productById(S.pickId);
       if (!p) { toast('这个商品不在列表里，请重新加载'); return; }
       S.items.push({
         pid: p.id, name: p.name, code: p.code, stock: p.stock,
@@ -565,6 +761,7 @@
     if (!e || !e.detail || e.detail.id !== 'erpnew') return;
     var p = e.detail.params || {};
     var want = p.doc || p.newdoc;
+    S.view = 'form';
     if (TABS.indexOf(want) >= 0 && want !== S.tab) {
       S.tab = want;
       S.items = [];
@@ -580,6 +777,7 @@
   if (scr && scr.classList && scr.classList.contains('on')) {
     var p0 = window.__screenParams || {};
     var w0 = p0.doc || p0.newdoc;
+    S.view = 'form';
     if (TABS.indexOf(w0) >= 0) S.tab = w0;
     render();
     loadProducts();
