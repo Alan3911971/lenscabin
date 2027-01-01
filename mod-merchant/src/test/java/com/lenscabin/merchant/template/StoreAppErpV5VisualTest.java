@@ -45,6 +45,11 @@ class StoreAppErpV5VisualTest {
         return css.replaceAll("(?s)/\\*.*?\\*/", "");
     }
 
+    /** 剥 JS 块注释与行注释，避免源码注释触发「店员可见文案」禁词断言（坑 2027-01-02-01）。 */
+    private static String stripJsComments(String js) {
+        return js.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)^\\s*//.*$", "");
+    }
+
     private static String token(String css, String name) {
         Matcher m = Pattern.compile("--" + Pattern.quote(name) + "\\s*:\\s*([^;]+);").matcher(css);
         assertTrue(m.find(), "缺少令牌 --" + name);
@@ -200,5 +205,18 @@ class StoreAppErpV5VisualTest {
         assertTrue(aipNote.contains("文本解析，非 OCR / 非大模型"),
                 "文本解析说明须如实标注能力边界");
         assertTrue(aipNote.contains("端上识别未接入"), "文本解析说明须保留端上识别边界");
+    }
+
+    @Test
+    void erpV5Page_renderedStringsAvoidStatusCodesAndStaleOutboundNote() throws Exception {
+        String erpJs = stripJsComments(readRepo(ERP_JS));
+        String erpnewJs = stripJsComments(readRepo("_app_v2/_live_js/page-erpnew.js"));
+        for (String bad : new String[]{"抽盘（RANDOM）", "全盘（FULL）", "只建 DRAFT"}) {
+            assertFalse(erpnewJs.contains(bad), "盘点建单页店员可见文案不得暴露枚举/状态码: " + bad);
+        }
+        assertTrue(erpnewJs.contains("提交后只是盘点草稿，不改账面数"), "盘点草稿提示须改为店员语言");
+        assertFalse(erpJs.contains("目前只在电脑端建"), "出库空态仍写「只在电脑端建」，与 App 新建出库单矛盾");
+        assertTrue(erpJs.contains("出库要关联真实单据；确认在电脑端做"),
+                "出库空态须如实区分建单与确认边界");
     }
 }

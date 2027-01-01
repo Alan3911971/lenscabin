@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = 'https://lenscabin.com/storeapp/'
 API = 'https://lenscabin.com/merchant/api/app/'
-STAMP = '20270102erpv5'
+STAMP = '20270102erptext2'
 MODE = sys.argv[1] if len(sys.argv) > 1 else 'verify'
 
 

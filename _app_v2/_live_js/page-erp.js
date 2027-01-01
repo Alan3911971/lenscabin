@@ -200,7 +200,7 @@
     if (state.tab === 'out') {
       return '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
         '本店还没有出库单<br>' +
-        '<span style="font-size:11px">出库要绑加工单或报损单，目前只在电脑端建</span></div>';
+        '<span style="font-size:11px">出库要关联真实单据；确认在电脑端做，确认后账面库存才扣减</span></div>';
     }
     if (state.tab === 'pd') {
       return '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +

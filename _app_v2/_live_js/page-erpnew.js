@@ -319,11 +319,11 @@
         '<select data-nf="stocktakeType" style="width:100%;box-sizing:border-box;height:36px;' +
         'border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;' +
         'font:inherit;font-size:12.5px;color:var(--ink)">' +
-        '<option value="RANDOM"' + (S.form.stocktakeType === 'RANDOM' ? ' selected' : '') + '>抽盘（RANDOM）</option>' +
-        '<option value="FULL"' + (S.form.stocktakeType === 'FULL' ? ' selected' : '') + '>全盘（FULL）</option>' +
+        '<option value="RANDOM"' + (S.form.stocktakeType === 'RANDOM' ? ' selected' : '') + '>抽盘</option>' +
+        '<option value="FULL"' + (S.form.stocktakeType === 'FULL' ? ' selected' : '') + '>全盘</option>' +
         '</select>' +
         '<div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
-        '只建 DRAFT，不改账面数；下面的「实盘数」就是提交值。提交后到「进销存 · 盘点」点完成盘点，账面数才按实盘覆盖。</div></div>';
+        '提交后只是盘点草稿，不改账面数；下面的「实盘数」就是提交值。提交后到「进销存 · 盘点」点完成盘点，账面数才按实盘覆盖。</div></div>';
     }
     return h + '</div>';
   }
