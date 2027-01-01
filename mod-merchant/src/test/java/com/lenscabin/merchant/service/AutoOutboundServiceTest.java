@@ -170,6 +170,29 @@ class AutoOutboundServiceTest {
     }
 
     @Test
+    void aiConfirmTriggerDeductsRegularGoodsAndSkipsAlreadyOutboundCustomGoods() {
+        SpectacleOrder o = order();
+        when(itemRepo.findByOrderId(9001L)).thenReturn(List.of(item(55L, null, 1), item(null, 56L, 1)));
+        // AI 开单 archived 自定义商品已先扣过 55，明细层去重须排除它
+        when(invLogRepo.findOutboundProductIdsByStoreAndOrderNo(1L, o.getOrderNo()))
+                .thenReturn(List.of(55L));
+        when(frameInvRepo.findByStoreIdAndFrameId(1L, 56L))
+                .thenReturn(Optional.of(inv(1L, 56L, 2)));
+
+        assertTrue(service.outbound(o, "AI开单", "店员丙"));
+
+        verify(frameInvRepo, never()).findByStoreIdAndFrameId(1L, 55L);
+        ArgumentCaptor<StoreInventoryLog> logCap = ArgumentCaptor.forClass(StoreInventoryLog.class);
+        verify(invLogRepo).save(logCap.capture());
+        assertEquals(56L, logCap.getValue().getFrameId());
+        assertTrue(logCap.getValue().getRemark().contains("AI开单"));
+        ArgumentCaptor<OutboundOrder> ooCap = ArgumentCaptor.forClass(OutboundOrder.class);
+        verify(outboundRepo).save(ooCap.capture());
+        assertEquals(1, ooCap.getValue().getTotalQty());
+        assertTrue(ooCap.getValue().getRemark().contains("AI开单"));
+    }
+
+    @Test
     void insufficientStockStillDeductsToNegativeAndLogsTruthfully() {
         SpectacleOrder o = order();
         when(itemRepo.findByOrderId(9001L)).thenReturn(List.of(item(55L, null, 3)));

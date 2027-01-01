@@ -44,6 +44,16 @@ class AutoOutboundTriggerTest {
     }
 
     @Test
+    void aiConfirmOrderHitsAutoOutbound() throws Exception {
+        String src = read("controller/MerchantAppAiController.java");
+        assertEquals(1, count(src, "autoOutboundService.outbound(o,"),
+                "AI 确认开单须与手动开单同样触发自动出库");
+        assertTrue(src.contains("\"AI开单\""), "AI 开单触发动作须如实记账");
+        assertTrue(src.contains("private com.lenscabin.merchant.service.AutoOutboundService autoOutboundService"),
+                "AI 开单控制器须按既有风格字段注入自动出库服务");
+    }
+
+    @Test
     void autoOutboundServiceEnforcesTwoLayerIdempotency() throws Exception {
         String src = read("service/AutoOutboundService.java");
         assertTrue(src.contains("outboundRepo.findByRelatedOrderNo(orderNo)"), "单据层按订单号幂等");

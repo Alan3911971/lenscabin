@@ -152,6 +152,9 @@ public class MerchantAppAiController {
     /** 库存流水 lc_store_inventory_log：每一笔出入库都留痕，账目可回溯 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.lenscabin.common.repository.StoreInventoryLogRepository invLogRepo;
+    /** 按订单号幂等的自动出库服务（2027-01-01 LC-AUTO-OUTBOUND-0101）：AI 开单与手动开单同属开单成功触发点 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.merchant.service.AutoOutboundService autoOutboundService;
 
     /** 图片落地目录：与 mod-ai-agent 的 AiFileUploadController 共用 /opt/lenscabin/uploads/ai，
      *  这样 /merchant/ai-files/** 这条已放行的静态映射就能直接访问，Agent 也能按 URL 抓图。 */
@@ -1118,6 +1121,18 @@ public class MerchantAppAiController {
                 }
                 // 回给前端：这些商品信息待补全，补全前不能上架商城
                 r.put("archivedProducts", archived);
+            }
+
+            // ===== 2027-01-01 订单自动出库（LC-AUTO-OUTBOUND-0101）=====
+            // AI 确认开单与手动开单同属「开单成功」触发点，统一走 AutoOutboundService：
+            // 单据层按订单号幂等，明细层会自动排除上方 archived 自定义商品已扣的流水，
+            // 不会二次扣减；异常只记 warn，绝不阻塞草稿回写与付款码返回。
+            if (autoOutboundService != null) {
+                try {
+                    autoOutboundService.outbound(o, "AI开单", MerchantAppContext.currentRealName());
+                } catch (Exception ae) {
+                    log.warn("[AI开单] 自动出库失败但不阻塞开单 orderNo={}", o.getOrderNo(), ae);
+                }
             }
 
             // ---- 草稿回写：整单确认留痕（2026-10-22）----
