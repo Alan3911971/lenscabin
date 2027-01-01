@@ -151,7 +151,8 @@ class MerchantOutboundCreateBoardTest {
         Rig() {
             controller = new MerchantOutboundController(outbound, transfers,
                     new MerchantStoreScope(stores), stores, warehouses, factories,
-                    products, frameInv, new ObjectMapper());
+                    products, frameInv, new ObjectMapper(),
+                    mock(com.lenscabin.merchant.service.ManualOutboundApprovalService.class));
         }
 
         void base() {

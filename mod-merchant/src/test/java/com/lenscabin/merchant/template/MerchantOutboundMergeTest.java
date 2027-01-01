@@ -82,7 +82,8 @@ class MerchantOutboundMergeTest {
                 mock(com.lenscabin.common.repository.FactoryRepository.class),
                 mock(com.lenscabin.common.repository.MerchantProductRepository.class),
                 mock(com.lenscabin.common.repository.StoreFrameInventoryRepository.class),
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(),
+                mock(com.lenscabin.merchant.service.ManualOutboundApprovalService.class));
     }
 
     private static TransferOrder transfer(Long id, String status, String settlement) {

@@ -206,8 +206,13 @@
                 </td>
                 <td class="small text-muted" th:text="${r['createdAt']}">-</td>
                 <td>
-                  <!-- 顺序规范 v1：查看详情(主) → 完成结算(正向推进) → 取消(破坏性) → 只读(占位收尾) -->
+                  <!-- 顺序规范 v1：审核出库/完成结算(正向主操作) → 详情 → 驳回/取消(破坏性) → 只读(占位收尾) -->
                   <div class="om-actions om-actions-row">
+                    <form th:if="${r['canApprove']}"
+                          th:action="@{'/merchant/inventory/outbounds/' + ${r['id']} + '/approve'}" method="post"
+                          onsubmit="return confirm('审核出库？将扣减门店账面库存并写入库存流水。')">
+                      <button class="btn btn-sm btn-success om-btn"><i class="fas fa-check me-1"></i>审核出库</button>
+                    </form>
                     <a th:if="${r['detailUrl'] != ''}" th:href="${r['detailUrl']}" class="row-act is-primary" title="查看详情">
                       <i class="fas fa-eye"></i><span>详情</span>
                     </a>
@@ -220,13 +225,18 @@
                             th:data-store="${r['toStoreName']}">
                       <i class="fas fa-check-double me-1"></i>完成结算
                     </button>
+                    <form th:if="${r['canReject']}"
+                          th:action="@{'/merchant/inventory/outbounds/' + ${r['id']} + '/reject'}" method="post"
+                          onsubmit="return confirm('驳回该出库单？库存不变。')">
+                      <button class="btn btn-sm btn-outline-danger om-btn"><i class="fas fa-ban me-1"></i>驳回</button>
+                    </form>
                     <form th:if="${r['canCancel']}"
                           th:action="@{'/merchant/inventory/transfers/cancel/' + ${r['id']}}" method="post"
                           onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
                       <button class="btn btn-sm btn-outline-danger om-btn"><i class="fas fa-times me-1"></i>取消</button>
                     </form>
-                    <span class="row-readonly" th:unless="${r['detailUrl'] != '' or r['canCancel'] == true or r['canSettle'] == true}"
-                          title="门店出库单为只读列表，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                    <span class="row-readonly" th:unless="${r['detailUrl'] != '' or r['canCancel'] == true or r['canSettle'] == true or r['canApprove'] == true or r['canReject'] == true}"
+                          title="已出库单据为只读"><i class="fas fa-lock"></i><span>只读</span></span>
                   </div>
                 </td>
               </tr>

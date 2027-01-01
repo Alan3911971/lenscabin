@@ -17,6 +17,7 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.config.MerchantStoreScope;
+import com.lenscabin.merchant.service.ManualOutboundApprovalService;
 import com.lenscabin.merchant.service.TransferService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -61,6 +62,8 @@ import java.util.stream.Collectors;
 @RequestMapping("/merchant/inventory/outbounds")
 public class MerchantOutboundController {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MerchantOutboundController.class);
+
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
@@ -104,6 +107,7 @@ public class MerchantOutboundController {
     private final MerchantProductRepository productRepo;
     private final StoreFrameInventoryRepository frameInvRepo;
     private final ObjectMapper objectMapper;
+    private final ManualOutboundApprovalService approvalService;
 
     public MerchantOutboundController(OutboundOrderRepository outboundRepo,
                                       TransferService transferService,
@@ -113,7 +117,8 @@ public class MerchantOutboundController {
                                       FactoryRepository factoryRepo,
                                       MerchantProductRepository productRepo,
                                       StoreFrameInventoryRepository frameInvRepo,
-                                      ObjectMapper objectMapper) {
+                                      ObjectMapper objectMapper,
+                                      ManualOutboundApprovalService approvalService) {
         this.outboundRepo = outboundRepo;
         this.transferService = transferService;
         this.storeScope = storeScope;
@@ -123,6 +128,7 @@ public class MerchantOutboundController {
         this.productRepo = productRepo;
         this.frameInvRepo = frameInvRepo;
         this.objectMapper = objectMapper;
+        this.approvalService = approvalService;
     }
 
     /**
@@ -304,6 +310,8 @@ public class MerchantOutboundController {
         r.put("detailUrl", "");
         r.put("canCancel", false);
         r.put("canSettle", false);
+        r.put("canApprove", "PENDING".equals(o.getStatus()));
+        r.put("canReject", "PENDING".equals(o.getStatus()));
         return r;
     }
 
@@ -751,6 +759,50 @@ public class MerchantOutboundController {
         outboundRepo.save(o);
         ra.addFlashAttribute("success", "出库单已创建：" + o.getOrderNo()
                 + "（" + totalQty + " 件 / " + money(totalAmount) + "）");
+        return "redirect:/merchant/inventory/outbounds";
+    }
+
+    // ==================== 手动出库单审批（LC-MANUAL-OUTBOUND-APPROVAL-0101） ====================
+
+    /** 门店角色只能审批本店出库单；商家管理员可审批全部。 */
+    private boolean canAccess(OutboundOrder o) {
+        if (o == null) return false;
+        Long scopeId = MerchantSessionUtils.scopeStoreId();
+        return scopeId == null || Objects.equals(scopeId, o.getStoreId());
+    }
+
+    /** 审核出库：PENDING → APPROVED，扣门店账面库存并写 OUTBOUND 流水。 */
+    @PostMapping("/{id}/approve")
+    public String approve(@PathVariable Long id, RedirectAttributes ra) {
+        OutboundOrder o = outboundRepo.findById(id).orElse(null);
+        if (!canAccess(o)) {
+            ra.addFlashAttribute("error", "无权操作该出库单");
+            return "redirect:/merchant/inventory/outbounds";
+        }
+        String operator = nvl(MerchantSessionUtils.currentUsername(), "系统");
+        try {
+            ManualOutboundApprovalService.Result res = approvalService.approve(id, operator);
+            ra.addFlashAttribute(res.isOk() ? "success" : "error",
+                    (res.isOk() ? "出库单 " + o.getOrderNo() + "：" : "") + res.getMessage());
+        } catch (Exception e) {
+            log.warn("[手动出库审批] 失败 orderNo={}", o.getOrderNo(), e);
+            ra.addFlashAttribute("error", "审核出库失败，库存未变动：" + e.getMessage());
+        }
+        return "redirect:/merchant/inventory/outbounds";
+    }
+
+    /** 驳回待审核出库单：仅状态流转，库存不变。 */
+    @PostMapping("/{id}/reject")
+    public String reject(@PathVariable Long id, RedirectAttributes ra) {
+        OutboundOrder o = outboundRepo.findById(id).orElse(null);
+        if (!canAccess(o)) {
+            ra.addFlashAttribute("error", "无权操作该出库单");
+            return "redirect:/merchant/inventory/outbounds";
+        }
+        ManualOutboundApprovalService.Result res = approvalService.reject(id,
+                nvl(MerchantSessionUtils.currentUsername(), "系统"));
+        ra.addFlashAttribute(res.isOk() ? "success" : "error",
+                res.isOk() ? "已驳回出库单 " + o.getOrderNo() + "，库存未变动" : res.getMessage());
         return "redirect:/merchant/inventory/outbounds";
     }
 

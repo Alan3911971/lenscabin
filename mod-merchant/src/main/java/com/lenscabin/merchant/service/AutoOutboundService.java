@@ -206,16 +206,33 @@ public class AutoOutboundService {
     /**
      * 明细外键兼容两条既有链路（与 MerchantAppReadController.itemsOf 同口径）：
      * 手动开单（App）挂 lc_spectacle_order.id，后台手动开单与 AI 开单挂同号 lc_order.id。
+     *
+     * <p><b>同号异表 ID 冲突防护（2027-01-01，坑 2027-01-01-15）</b>：生产实测 73 条
+     * {@code lc_spectacle_order.id = lc_order.id} 但单号不同。因此先取同号
+     * {@code lc_order.id} 的明细；回退 {@code lc_spectacle_order.id} 前必须确认该数字 ID
+     * 未被另一张不同单号的 {@code lc_order} 占用，否则宁可不扣也不误扣别的单据明细。</p>
      */
     private List<OrderItem> itemsOf(SpectacleOrder o) {
-        List<OrderItem> rows = itemRepo.findByOrderId(o.getId());
-        if (rows != null && !rows.isEmpty()) return rows;
-        if (o.getOrderNo() != null) {
-            Order site = siteOrderRepo.findByOrderNo(o.getOrderNo()).orElse(null);
-            if (site != null && site.getId() != null) {
-                List<OrderItem> siteRows = itemRepo.findByOrderId(site.getId());
-                if (siteRows != null && !siteRows.isEmpty()) return siteRows;
+        Order site = null;
+        if (o.getOrderNo() != null && !o.getOrderNo().isBlank()) {
+            site = siteOrderRepo.findByOrderNo(o.getOrderNo()).orElse(null);
+        }
+        // ① 同号前台订单明细优先（后台手动开单 / AI 开单口径）
+        if (site != null && site.getId() != null) {
+            List<OrderItem> siteRows = itemRepo.findByOrderId(site.getId());
+            if (siteRows != null && !siteRows.isEmpty()) return siteRows;
+        }
+        // ② 回退 lc_spectacle_order.id：若被不同单号的 lc_order 占用则跳过，防张冠李戴
+        if (o.getId() != null) {
+            Order collision = siteOrderRepo.findById(o.getId()).orElse(null);
+            if (collision != null && collision.getOrderNo() != null
+                    && o.getOrderNo() != null && !collision.getOrderNo().equals(o.getOrderNo())) {
+                log.warn("[自动出库] 跳过同号异表ID冲突 orderNo={} spectacleId={} occupiedBy={}",
+                        o.getOrderNo(), o.getId(), collision.getOrderNo());
+                return Collections.emptyList();
             }
+            List<OrderItem> rows = itemRepo.findByOrderId(o.getId());
+            if (rows != null && !rows.isEmpty()) return rows;
         }
         return Collections.emptyList();
     }

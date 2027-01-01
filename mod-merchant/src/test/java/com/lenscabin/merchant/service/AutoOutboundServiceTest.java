@@ -231,6 +231,42 @@ class AutoOutboundServiceTest {
         verify(outboundRepo).save(any());
     }
 
+    @Test
+    void sameNumericIdOccupiedByDifferentSiteOrderDoesNotDeductOtherOrderItems() {
+        SpectacleOrder o = order(); // id=9001, orderNo=GO...0001
+        Order occupied = new Order();
+        occupied.setId(9001L);
+        occupied.setOrderNo("GO2027010120519999"); // 同数字ID、不同单号
+        when(siteOrderRepo.findById(9001L)).thenReturn(Optional.of(occupied));
+        when(itemRepo.findByOrderId(9001L)).thenReturn(List.of(item(55L, null, 1)));
+
+        assertFalse(service.outbound(o, "发货成功", "店员乙"));
+        verify(frameInvRepo, never()).save(any());
+        verify(invLogRepo, never()).save(any());
+        verify(outboundRepo, never()).save(any());
+    }
+
+    @Test
+    void sameNumberSiteOrderItemsWinOverCollidingSpectacleId() {
+        SpectacleOrder o = order(); // id=9001, orderNo=GO...0001
+        Order site = new Order();
+        site.setId(7001L);
+        site.setOrderNo(o.getOrderNo());
+        when(siteOrderRepo.findByOrderNo(o.getOrderNo())).thenReturn(Optional.of(site));
+        OrderItem real = item(56L, null, 1);
+        real.setOrderId(7001L);
+        when(itemRepo.findByOrderId(7001L)).thenReturn(List.of(real));
+        when(itemRepo.findByOrderId(9001L)).thenReturn(List.of(item(55L, null, 1)));
+        when(frameInvRepo.findByStoreIdAndFrameId(1L, 56L))
+                .thenReturn(Optional.of(inv(1L, 56L, 4)));
+
+        assertTrue(service.outbound(o, "发货成功", "店员乙"));
+        verify(frameInvRepo, never()).findByStoreIdAndFrameId(1L, 55L);
+        ArgumentCaptor<StoreInventoryLog> logCap = ArgumentCaptor.forClass(StoreInventoryLog.class);
+        verify(invLogRepo).save(logCap.capture());
+        assertEquals(56L, logCap.getValue().getFrameId());
+    }
+
     private StoreFrameInventory inv(Long storeId, Long frameId, int qty) {
         StoreFrameInventory inv = new StoreFrameInventory();
         inv.setStoreId(storeId);
