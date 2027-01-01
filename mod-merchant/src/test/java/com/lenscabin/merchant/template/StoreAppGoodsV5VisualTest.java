@@ -160,6 +160,10 @@ class StoreAppGoodsV5VisualTest {
                 "顶栏未回到 56px 单行");
         assertTrue(css.contains("#s-goods .ledger{") && css.contains("grid-template-columns:repeat(3,minmax(0,1fr))"),
                 "库存概览未采用三列白卡");
+        assertTrue(css.contains("#s-goods .ledger .n,\n#s-goods .ledger .l{ padding:0 !important; }"),
+                "概览内部 .n/.l 未清零共享 .ledger div 内边距，数字与标签会虚开");
+        assertTrue(css.contains("#s-goods .ledger > div{\n  min-height:64px !important"),
+                "概览卡未收紧到 64px 均衡高度");
         assertTrue(css.contains("#s-goods .fbar{") && css.contains("height:40px"),
                 "搜索框未收紧为 40px 白卡");
         assertTrue(css.contains("#s-goods .gcats button.on{") && css.contains("color:#ffffff"),
