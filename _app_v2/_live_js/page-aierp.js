@@ -109,15 +109,14 @@
       note.innerHTML =
         '<div class="hh"><b>粘贴单据文字 → 结构化草稿</b>' +
         '<span class="tag jade"><i></i>已接 App</span></div>' +
-        '<p><b>文本解析，非 OCR / 非大模型</b>：把单据上的商品名 / 条码 / 货号与数量按行粘进输入框，' +
-        '<code>POST /merchant/api/app/inventory/ai-parse</code> 做确定性文本解析并与本店商品匹配；' +
-        '本屏只处理文字，不处理图片、视频或音频。<br>' +
-        '服务端返回 <code>matched=false</code> 的行会标「待核对」并带 reason，' +
-        '你可以手选商品或删掉；<b>数量以人工确认为准</b>，解析出来的数不直接当实数。<br>' +
-        '确认后与「手动建单」<b>走同一条落库路径</b>：入库单仍是 PENDING、' +
-        '出库绑单据仍由服务端强校验、盘点只建 DRAFT 不改账面数。<br>' +
-        '<b>拍照 / 视频 / 相册：端上识别未接入</b>，三个采集入口已从页面移除，' +
-        '这里不留点了没反应的假按钮。所有提交结果按服务端 message 原文回显。</p>';
+        '<p><b>文本解析，非 OCR / 非大模型</b>：把单据上的商品名、条码或货号与数量按行粘进输入框，' +
+        '系统按行匹配本店商品生成草稿；本屏只处理文字，不处理图片、视频或音频。<br>' +
+        '匹配不上的行会标「待核对」并说明原因，你可以手选商品或删掉；' +
+        '<b>数量以人工确认为准</b>，解析出来的数不直接当实数。<br>' +
+        '确认后与「手动建单」走同一条落库路径：入库单还需到「进销存 → 待确认入库」点「确认入库」才加库存；' +
+        '出库单要绑关联单据号；盘点单只建草稿、不直接改账面数。<br>' +
+        '<b>拍照 / 视频 / 相册：端上识别未接入</b>，三个采集入口已移除，' +
+        '这里不留点了没反应的假按钮；所有提交结果按服务端提示原文回显。</p>';
     }
     S.patched = true;
   }
@@ -200,10 +199,10 @@
         '可留空', '入库单生成后待确认，到「进销存 → 待确认入库」点「确认入库」才加库存。');
     } else if (S.tab === 'out') {
       h += fieldHtml('出库类型', 'outboundType', S.form.outboundType,
-        '按电脑端口径填写（如 SALE / DAMAGE）', '取值由服务端校验，前端不预判。');
+        '按电脑端口径填写（如 SALE / DAMAGE）', '按电脑端口径填写，提交后由系统校验。');
       h += fieldHtml('关联单据号', 'relatedOrderNo', S.form.relatedOrderNo,
         '加工领用绑订单号 / 报损绑报损单号',
-        '必填提示：出库绑单据由服务端强校验；为空或无效时服务端会拒绝，原文会回显在这里。');
+        '出库要绑加工单或报损单；为空或找不到时系统会拒绝，提示原文会显示在这里。');
     } else {
       h += '<div style="padding:9px 0;border-bottom:1px solid var(--line-2)">' +
         '<div style="font-size:11.5px;color:var(--sub);margin-bottom:5px">盘点方式</div>' +
@@ -213,7 +212,7 @@
         '<option value="RANDOM"' + (S.form.stocktakeType === 'RANDOM' ? ' selected' : '') + '>抽盘（RANDOM）</option>' +
         '<option value="FULL"' + (S.form.stocktakeType === 'FULL' ? ' selected' : '') + '>全盘（FULL）</option>' +
         '</select><div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
-        '只建 DRAFT，不改账面数；实盘数由人工确认。</div></div>';
+        '只建草稿，不改账面数；实盘数由人工确认。</div></div>';
     }
     return h + '</div>';
   }

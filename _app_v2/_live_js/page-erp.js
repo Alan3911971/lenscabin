@@ -7,10 +7,8 @@
  *       → 「库存」页签：账面数 vs 安全库存
  *
  * ★ 五条边界（写之前逐条核过源码 + 生产库，不是推测）：
- *   1. **只读，不提供确认/驳回/完成**。预览稿的入库卡上有「确认入库 · 上架」「驳回」两个按钮，
- *      但确认入库要同时写库存与成本，链路在 PC 端 MerchantInboundController；
- *      App 端一个写接口都没有。放上去就是点了没反应的假按钮，所以这屏只显示状态，
- *      并在页脚写明「确认去电脑端」。宁可少一个按钮，不做假交互。
+ *   1. **入库确认与盘点完成已在本屏落地**（data-inbconf / data-pdconf），
+ *      出库单仍只读：App 端不提供出库落地动作，确认在电脑端做，不放假按钮。
  *   2. **金额是成本金额**（lc_inbound_order.total_amount），不是售价。
  *      后端整节限 OPERATOR（不含 GUIDE 导购）——成本口径不该给导购看。
  *   3. **NULL 显示「—」**。生产上 lc_inbound_order 有历史单 total_qty 为空，
@@ -104,12 +102,11 @@
     if (note) {
       note.innerHTML =
         '<div class="hh"><b>入库和盘点能在手机上收尾</b><span class="tag ghost"><i></i>照实</span></div>' +
-        '<p>列表读 <code>lc_inbound_order</code> / <code>lc_outbound_order</code> / <code>lc_stocktake</code>；' +
-        '「库存」读 <code>lc_merchant_product.stock</code> 与 <code>safety_stock</code>。<br>' +
+        '<p>入库单和盘点单都按真实单据读写：' +
         '<b>入库单点「确认入库」</b>才把货加进账面库存；<b>盘点单点「完成盘点」</b>按实盘数覆盖账面库存。' +
         '这两个动作都会直接改库存，点之前先核对件数。<br>' +
-        '<b>出库单在手机上只读</b>：出库确认在电脑端做，确认后账面库存才扣减；出库必须绑加工单或报损单才追得到账实差，没有单据的空挂出库不做。<br>' +
-        '金额是<b>成本金额</b>不是售价；导购（GUIDE）看不到这一屏。</p>';
+        '<b>出库单在手机上只读</b>：出库确认在电脑端做，确认后账面库存才扣减；出库要绑加工单或报损单才追得到账实差。<br>' +
+        '金额是<b>成本金额</b>不是售价。</p>';
     }
 
     state.patched = true;
