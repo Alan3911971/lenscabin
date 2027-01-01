@@ -45,8 +45,7 @@
     if (!r || !r.success) return;
     var p = r.profile || {};
     var name = F.dash ? F.dash(p.realName) : esc(p.realName || '—');
-    var code = p.storeCode ? ('（' + p.storeCode + '）') : '';
-    set('h5MeName', name === '—' ? '我的' : (name + code));
+    set('h5MeName', name === '—' ? '我的' : name);
     var av = home.querySelector('#h5MeName');
     if (av && av.previousElementSibling) av.previousElementSibling.textContent = avatarChar(name);
     if (r.performance) {

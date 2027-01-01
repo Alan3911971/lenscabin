@@ -219,23 +219,35 @@ class StoreAppHomeVisualTest {
     }
 
     @Test
-    void homePage_scanFabSitsBelowMeInBar() throws Exception {
+    void homePage_barUsesCompactSingleRowHeader() throws Exception {
         String css = readRepo(CSS);
         Matcher m = Pattern.compile("#s-home \\.h5-fab\\{[\\s\\S]*?z-index:(\\d+)").matcher(css);
         assertTrue(m.find(), "扫一扫入口缺少 z-index 声明");
         int z = Integer.parseInt(m.group(1));
         assertTrue(z >= 999, "扫一扫入口层级未置顶（全站最高 .memask=96），当前 z-index=" + z);
+        String barCss = css.split("#s-home \\.h5-bar\\{", 2)[1].split("\\}", 2)[0];
+        assertTrue(barCss.contains("min-height:56px"), "顶栏须回到 56px 单行紧凑高度");
+        String barRCss = css.split("#s-home \\.h5-bar-r\\{", 2)[1].split("\\}", 2)[0];
+        assertTrue(barRCss.contains("flex-direction:row"), "顶栏右侧须为横向容器，店员名与扫一扫同一行");
+        assertFalse(barRCss.contains("flex-direction:column"), "顶栏右侧不得再竖排双胶囊");
+        String meCss = css.split("#s-home \\.h5-me\\{", 2)[1].split("\\}", 2)[0];
+        assertTrue(meCss.contains("background:transparent") && meCss.contains("border:0"),
+                "店员身份须去掉灰底胶囊与边框，仅保留头像+姓名");
+        String fabCss = css.split("#s-home \\.h5-fab\\{", 2)[1].split("\\}", 2)[0];
+        assertTrue(fabCss.contains("width:34px; height:34px") && fabCss.contains("border-radius:50%"),
+                "扫一扫须收成 34px 圆形图标钮");
+        assertFalse(fabCss.contains("align-self:stretch"), "扫一扫不得再与店员名等宽拉伸");
         String html = readRepo(HTML);
         int bar = html.indexOf("class=\"h5-bar\"");
         int col = html.indexOf("class=\"h5-bar-r\"");
         int me = html.indexOf("class=\"h5-me\" data-go=\"me\"");
         int fab = html.indexOf("class=\"h5-fab\" data-go=\"scanx\"");
         assertTrue(bar > 0 && col > bar && me > col && fab > me,
-                "扫一扫入口必须位于顶栏内 .h5-bar-r 纵向容器、店员名按钮正下方");
-        assertTrue(css.contains("#s-home .h5-bar-r{") && css.contains("flex-direction:column"),
-                "顶栏右侧须为纵向容器，店员名在上、扫一扫在下");
-        assertTrue(css.contains("align-self:stretch"), "扫一扫须与店员名等宽右对齐");
-        assertTrue(!css.contains("top:62px; right:14px"), "扫一扫入口仍为绝对定位悬浮钮");
+                "顶栏内顺序须为店员名在前、扫一扫在右");
+        String fabTag = html.substring(fab, html.indexOf("</button>", fab));
+        assertTrue(fabTag.contains("aria-label=\"扫一扫 顾客核销码\""), "圆形扫一扫须保留可访问名称");
+        assertFalse(fabTag.contains("</span>扫一扫"), "圆形扫一扫不得再带文字标签");
+        assertFalse(readRepo(JS_HOME).contains("p.storeCode ?"), "顶栏店员身份不得再拼入门店编号");
     }
 
     // ── D. 版本戳与静态引用可达 ───────────────────────────────────────────
