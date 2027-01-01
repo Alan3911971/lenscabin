@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * 锁定三件事：
  *   A. 新建入库页自身带「入库单 / 新建入库单」双视图，提交后自动落列表，单据不丢；
- *   B. 列表支持「确认上架」真接口，Closes 闭环在 App 内完成；
+ *   B. 新建页入库单列表只读，确认入库（改库存）统一在进销存 #s-erp 完成，且文案正名为「确认入库」；
  *   C. 选品由 36px 小下拉改为带商品主图的卡片列表，后端 /products 下发 image，缺图文字角标兜底。
  */
 class StoreAppInboundV2VisualTest {
@@ -26,6 +26,9 @@ class StoreAppInboundV2VisualTest {
     private static final String HTML = "_app_v2/_live/goods.html";
     private static final String CSS = "_app_v2/_live/erpnew-v5.css";
     private static final String NEW_JS = "_app_v2/_live_js/page-erpnew.js";
+    private static final String ERP_JS = "_app_v2/_live_js/page-erp.js";
+    private static final String WRITE_CTRL =
+            "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantAppWriteController.java";
     private static final String READ_CTRL =
             "mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantAppReadController.java";
 
@@ -63,14 +66,27 @@ class StoreAppInboundV2VisualTest {
     }
 
     @Test
-    void inboundPage_submitFallsIntoOrderListWithRealConfirmApi() throws Exception {
+    void inboundPage_submitFallsIntoReadOnlyOrderList() throws Exception {
         String js = readRepo(NEW_JS);
+        String css = stripComments(readRepo(CSS));
+        String erpJs = readRepo(ERP_JS);
         assertTrue(js.contains("S.view = 'list';") && js.contains("loadOrders();"),
                 "入库提交成功后须自动落到入库单列表");
         assertTrue(js.contains("AppApi.inventoryOrders('IN', 30)"), "入库单列表未走真实单据接口");
-        assertTrue(js.contains("AppApi.confirmInbound(id)"), "入库单列表缺少 App 内确认上架真接口");
-        assertTrue(js.contains("data-e5conf=") && js.contains("data-e5filter=") && js.contains("data-e5new"),
-                "入库单列表缺少确认上架/筛选/新建入口");
+        assertTrue(js.contains("data-e5filter=") && js.contains("data-e5new"),
+                "入库单列表缺少筛选/新建入口");
+        assertTrue(js.contains("data-go=\"erp\" data-ertab=\"in\"") && js.contains("去进销存确认入库 ›"),
+                "只读入库单列表须给出进销存确认入库入口");
+        assertFalse(js.contains("AppApi.confirmInbound(id)") || js.contains("data-e5conf=")
+                || js.contains("doOrderConfirm"), "确认入库动作必须移出新建入库页");
+        assertFalse(js.contains("确认上架"), "新建入库页不得把入库确认写成商品上架");
+        assertTrue(css.contains("#s-erpnew .e5-ord-foot"), "缺少只读列表底部入口样式");
+        assertTrue(erpJs.contains("data-inbconf=") && erpJs.contains("AppApi.confirmInbound(id)")
+                && erpJs.contains("确认入库"), "进销存列表须是唯一确认入库入口");
+        assertFalse(erpJs.contains("确认上架"), "进销存列表仍残留「确认上架」错误文案");
+        String writeCtrl = readRepo(WRITE_CTRL);
+        assertTrue(writeCtrl.contains("入库单已创建，待确认入库"), "后端入库建单提示未正名为「待确认入库」");
+        assertFalse(writeCtrl.contains("入库单已创建，待确认上架"), "后端仍残留「待确认上架」错误口径");
         assertTrue(js.contains("data-e5view=\"list\">查看入库单 ›"), "成功提示须指向本页入库单列表");
         assertTrue(js.contains("e5-list-mode") && js.contains("e5-other-doc"),
                 "双视图与出库/盘点页签缺少模式切换");

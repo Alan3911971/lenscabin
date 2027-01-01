@@ -106,7 +106,7 @@
         '<div class="hh"><b>入库和盘点能在手机上收尾</b><span class="tag ghost"><i></i>照实</span></div>' +
         '<p>列表读 <code>lc_inbound_order</code> / <code>lc_outbound_order</code> / <code>lc_stocktake</code>；' +
         '「库存」读 <code>lc_merchant_product.stock</code> 与 <code>safety_stock</code>。<br>' +
-        '<b>入库单点「确认上架」</b>才把货加进账面库存；<b>盘点单点「完成盘点」</b>按实盘数覆盖账面库存。' +
+        '<b>入库单点「确认入库」</b>才把货加进账面库存；<b>盘点单点「完成盘点」</b>按实盘数覆盖账面库存。' +
         '这两个动作都会直接改库存，点之前先核对件数。<br>' +
         '<b>出库单在手机上只读</b>：出库必须绑加工单或报损单才追得到账实差，没有单据的空挂出库不做。<br>' +
         '金额是<b>成本金额</b>不是售价；导购（GUIDE）看不到这一屏。</p>';
@@ -149,14 +149,14 @@
           (d > 0 ? '+' + d : String(d)) + ' 件</span>';
     }
 
-    /* 落地动作（2026-11-15 新增）：入库 PENDING → 确认上架；盘点 DRAFT → 完成盘点。
+    /* 落地动作（2026-11-15 新增）：入库 PENDING → 确认入库；盘点 DRAFT → 完成盘点。
        在此之前这两张单在 App 里只能看，真要动账面库存必须回电脑端。
        只给「待处理」状态出按钮，已完成/已驳回不出现（后端也会拒重复提交）。 */
     var acts = '';
     if (x.id !== null && x.id !== undefined) {
       if (state.tab === 'in' && x.status === 'PENDING') {
         acts = '<div style="margin-top:9px"><button class="btn sm" data-inbconf="' + x.id + '">' +
-          '确认上架</button></div>';
+          '确认入库</button></div>';
       } else if (state.tab === 'pd' && x.status === 'DRAFT') {
         acts = '<div style="margin-top:9px"><button class="btn sm" data-pdconf="' + x.id + '">' +
           '完成盘点</button></div>';
@@ -316,7 +316,7 @@
       (shown.length ? shown.map(cardHtml).join('') : emptyTxt) +
       (shown.length
         ? '<div style="font-size:11px; color:var(--sub-2); line-height:1.6; margin:10px 2px 0">' +
-          '入库点「确认上架」、盘点点「完成盘点」后才改账面库存，点之前先核对件数。</div>'
+          '入库点「确认入库」、盘点点「完成盘点」后才改账面库存，点之前先核对件数。</div>'
         : '');
   }
 
@@ -367,7 +367,7 @@
 
   /* ---------- 事件 ---------- */
 
-  /* ---------- 落地动作：确认上架 / 完成盘点（2026-11-15 新增）----------
+  /* ---------- 落地动作：确认入库 / 完成盘点（2026-11-15 新增）----------
    * 两个动作都会**直接改账面库存**，所以都要先让店员在站内弹层点头。
    * 不用 window.confirm：WebView 缺 WebChromeClient 时它直接返回 false，
    * 真机上会表现为「点了没反应」（app-core 的 AppConfirm 就是为这个场景加的）。
@@ -378,22 +378,22 @@
       if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
       AppApi.confirmInbound(id).then(function (r) {
         if (!r || !r.success) {
-          if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
-          toast((r && r.message) || '上架失败');
+          if (btn) { btn.disabled = false; btn.textContent = '确认入库'; }
+          toast((r && r.message) || '入库失败');
           return;
         }
-        toast(r.message || '已上架');
+        toast(r.message || '已入库');
         load(state.tab);
       }).catch(function () {
-        if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+        if (btn) { btn.disabled = false; btn.textContent = '确认入库'; }
         toast('网络异常，未提交');
       });
     }
     if (typeof window.AppConfirm === 'function') {
       window.AppConfirm({
-        title: '确认上架',
-        message: '确认后这批货会加到账面库存，单据变「已入库」。\n上错了要再走一张反单，先核对件数。',
-        okText: '确认上架'
+        title: '确认入库',
+        message: '确认后这批货会加到账面库存，单据变「已入库」。\n入错了要再走一张反单，先核对件数。',
+        okText: '确认入库'
       }).then(function (ok) { if (ok) go(); });
     } else {
       go();

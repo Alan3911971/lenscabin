@@ -197,7 +197,7 @@
       '<div class="block" style="padding:2px 14px">';
     if (S.tab === 'in') {
       h += fieldHtml('供应商名称', 'supplierName', S.form.supplierName,
-        '可留空', '入库单生成后是 PENDING，确认上架在电脑端。');
+        '可留空', '入库单生成后待确认，到「进销存 → 待确认入库」点「确认入库」才加库存。');
     } else if (S.tab === 'out') {
       h += fieldHtml('出库类型', 'outboundType', S.form.outboundType,
         '按电脑端口径填写（如 SALE / DAMAGE）', '取值由服务端校验，前端不预判。');

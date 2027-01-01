@@ -3,7 +3,7 @@
 """店员端 App 入库 v2 双视图 + 带图选品真实闭环（2027-01-01，LC-APP-INBOUND-V2-0101）
 
 生产机运行：DISPLAY=:55 python3 /root/_lc_app_inbound_v2_e2e.py
-路径：login → home → 底部「商品」→ 四键「入库」→ 带图选品卡片 → 提交 → 自动落入库单列表 → 确认上架
+路径：login → home → 底部「商品」→ 四键「入库」→ 带图选品卡片 → 提交 → 自动落只读入库单列表 → 去进销存确认入库
 VISUAL_ONLY=1 只落图不写库。
 """
 import json
@@ -127,17 +127,21 @@ def main():
         assert order_no, '未按预期落到入库单列表'
         page.screenshot(path='/root/_lc_in2_4_list.png', full_page=True)
 
-        # 5. 列表点「确认上架」
-        card = page.locator('#s-erpnew .e5-ord').filter(has_text=order_no)
-        assert card.count() >= 1, '入库单列表未找到新单 ' + order_no
-        card.first.locator('[data-e5conf]').click()
+        # 5. 新建入库页只读：点「去进销存确认入库 ›」→ 进销存点「确认入库」
+        assert page.locator('#s-erpnew [data-e5conf]').count() == 0, '新建入库页不得出现确认入库按钮'
+        page.locator('#s-erpnew .e5-ord-foot [data-go="erp"]').click()
+        page.wait_for_selector('#s-erp.on', timeout=10000)
+        page.wait_for_timeout(1200)
+        erp_card = page.locator('#s-erp .block').filter(has_text=order_no)
+        assert erp_card.count() >= 1, '进销存未找到新单 ' + order_no
+        erp_card.first.locator('[data-inbconf]').click()
         page.wait_for_selector('#_acYes', timeout=10000)
         page.locator('#_acYes').click()
         page.wait_for_timeout(1500)
-        card2 = page.locator('#s-erpnew .e5-ord').filter(has_text=order_no)
-        txt2 = card2.first.inner_text() if card2.count() else ''
+        erp_card2 = page.locator('#s-erp .block').filter(has_text=order_no)
+        txt2 = erp_card2.first.inner_text() if erp_card2.count() else ''
         print('STEP5 after confirm=', txt2.replace('\n', ' | ')[:220])
-        assert '已入库' in txt2, '确认上架后未变已入库'
+        assert '已入库' in txt2, '确认入库后未变已入库'
         page.screenshot(path='/root/_lc_in2_5_done.png', full_page=True)
         print('PAGE ERRORS', errs)
         browser.close()

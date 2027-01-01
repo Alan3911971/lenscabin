@@ -2354,12 +2354,12 @@ public class MerchantAppWriteController {
         r.put("id", o.getId());
         r.put("orderNo", o.getOrderNo());
         r.put("status", o.getStatus());
-        r.put("message", "入库单已创建，待确认上架");
+        r.put("message", "入库单已创建，待确认入库");
         return r;
     }
 
     /**
-     * 确认入库上架（PENDING → APPROVED，同时把库存加上去）
+     * 确认入库（PENDING → APPROVED，同时把库存加上去）
      * POST /merchant/api/app/inventory/inbound/{id}/confirm
      *
      * <p><b>为什么加（2026-11-15，P1）</b>：App 能建入库单，但建完只能停在 PENDING，

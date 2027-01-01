@@ -10,7 +10,7 @@
  * ★ 五条边界（照后端契约逐条写，不是推测）：
  *   1. 服务端 message 一律**原样回显**：失败时 success:false 且 message 是服务端原文，
  *      前端不许改写、不许吞掉、不许「好心」替换成自己的话。成功也只用服务端 message。
- *   2. 入库提交后状态是 PENDING（App 进销存点「确认上架」才入账），前端不推断「刚建完应该已入库」。
+ *   2. 入库提交后状态是 PENDING（App 进销存点「确认入库」才入账），前端不推断「刚建完应该已入库」。
  *   3. 出库**关联单据由服务端强校验**：relatedOrderNo 只给「必填提示」，前端不预判
  *      「应该可以」，也不在本地硬拦；服务端拒绝时把它的 message 原文回显。
  *   4. 盘点复用 createStocktake，**只建 DRAFT、不改账面数**；systemQty/diff 由后端重算，
@@ -142,8 +142,8 @@
     if (!note) return;
     var tip = S.tab === 'in'
       ? (S.view === 'list'
-        ? '点单据上的「确认上架」才会加库存；点「＋ 新建入库单」继续建单。'
-        : '提交后到「进销存 → 待确认入库」点「确认上架」，库存才会增加。')
+        ? '这里只查单据；确认入库请到「进销存 → 待确认入库」，库存才会增加。'
+        : '提交后到「进销存 → 待确认入库」点「确认入库」，库存才会增加；本页「入库单」可查刚建的单。')
       : (S.tab === 'out'
         ? '出库需关联真实订单或报损单，提交后可在「进销存」查看。'
         : '提交后只是草稿，到「进销存 · 盘点」点「完成盘点」才会覆盖账面库存。');
@@ -284,7 +284,7 @@
       '<div class="block" style="padding:2px 14px">';
     if (S.tab === 'in') {
       h += fieldHtml('供应商名称', 'supplierName', S.form.supplierName,
-        '填供应商，可留空', '提交后到「进销存」点「确认上架」，库存才会增加。', false);
+        '填供应商，可留空', '提交后到「进销存」点「确认入库」，库存才会增加。', false);
       h += fieldHtml('备注', 'remark', S.form.remark, '可留空', '', false);
     } else if (S.tab === 'out') {
       /* 2026-11-16（P2-4）：出库类型从手打英文改成下拉。
@@ -432,7 +432,6 @@
       '<div class="e5-ord-hd"><span class="e5-ord-no">' + esc(x.no || ('单据#' + x.id)) + '</span>' + st + '</div>' +
       '<div class="e5-ord-body">' + esc(x.itemsText || '—') + '</div>' +
       '<div class="e5-ord-meta">' + esc(meta.join(' · ')) + '</div>' +
-      (pend ? '<button type="button" data-e5conf="' + esc(x.id) + '">确认上架</button>' : '') +
       '</div>';
   }
 
@@ -449,18 +448,22 @@
       '<button type="button" data-e5filter="all" class="' + (S.ordersPendOnly ? '' : 'on') + '">全部</button>' +
       '<button type="button" data-e5filter="pend" class="' + (S.ordersPendOnly ? 'on' : '') + '">待确认</button>' +
       '<button type="button" data-e5new>＋ 新建入库单</button></div>';
+    /* 本页只读查单；确认入库（改账面库存）统一在「进销存 → 待确认入库」做，
+       避免把商品上架/入账动作混进新建入库页。入口置顶常驻，不埋在长列表底部。 */
+    var foot = '<div class="e5-ord-foot"><button type="button" class="btn sm ghost" ' +
+      'data-go="erp" data-ertab="in">去进销存确认入库 ›</button></div>';
     if (S.ordersErr) {
-      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
+      return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
         '单据没拉到<div style="margin-top:8px"><button class="btn sm ghost" data-e5reload>重试</button></div></div>';
     }
     if (S.orders === null) {
-      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">正在拉单据…</div>';
+      return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">正在拉单据…</div>';
     }
     if (!shown.length) {
-      return head + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
+      return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
         (S.ordersPendOnly ? '没有待确认的入库单' : '还没有入库单，点「＋ 新建入库单」创建') + '</div>';
     }
-    return head + bar + shown.map(orderCard).join('');
+    return head + foot + bar + shown.map(orderCard).join('');
   }
 
   function loadOrders() {
@@ -483,31 +486,6 @@
       render();
       toast('网络异常：' + ((e && e.message) || '未知错误'));
     });
-  }
-
-  function doOrderConfirm(id, btn) {
-    function go() {
-      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
-      AppApi.confirmInbound(id).then(function (r) {
-        if (!r || r.success !== true) {
-          if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
-          toast((r && r.message) || '上架失败');
-          return;
-        }
-        toast(r.message || '已入库');
-        loadOrders();
-      }).catch(function () {
-        if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
-        toast('网络异常，未提交');
-      });
-    }
-    if (typeof window.AppConfirm === 'function') {
-      window.AppConfirm({
-        title: '确认上架',
-        message: '确认后这批货会加到账面库存，单据变「已入库」。\n上错了要再走一张反单，先核对件数。',
-        okText: '确认上架'
-      }).then(function (ok) { if (ok) go(); });
-    } else go();
   }
 
   function actionsHtml() {
@@ -613,7 +591,7 @@
         supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
         stocktakeType: 'RANDOM'
       };
-      // 入库提交成功直接落到「入库单」列表，单据立刻可见、可确认上架
+      // 入库提交成功直接落到「入库单」列表，单据立刻可见（只读查单，确认入库在进销存）
       if (S.tab === 'in') {
         S.view = 'list';
         loadOrders();
@@ -690,8 +668,6 @@
     }
     var rld = t.closest('#s-erpnew [data-e5reload]');
     if (rld) { e.preventDefault(); loadOrders(); return; }
-    var conf = t.closest('#s-erpnew [data-e5conf]');
-    if (conf) { e.preventDefault(); doOrderConfirm(conf.getAttribute('data-e5conf'), conf); return; }
     var pc = t.closest('#s-erpnew [data-e5pick]');
     if (pc) {
       e.preventDefault();

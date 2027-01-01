@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   B. 入库/出库/盘点三页签共用 v5 皮肤，JS 契约 ID 与 data-* 全部保留；
  *   C. WCAG AA 对比度与触控目标；
  *   D. 版本戳与静态引用可达、服务端 message 原文回显规则不动；
- *   E. 入库流程文案与后端真链路一致（建单 → 进销存确认上架，无「在电脑端」过时口径）。
+ *   E. 入库流程文案与后端真链路一致（建单 → 进销存确认入库，无「在电脑端」过时口径）。
  */
 class StoreAppErpNewV5VisualTest {
 
@@ -133,7 +133,7 @@ class StoreAppErpNewV5VisualTest {
         }
         String core = readRepo(CORE_JS);
         assertTrue(core.contains("/merchant/api/app/inventory/inbound"), "入库创建未走真接口");
-        assertTrue(core.contains("/merchant/api/app/inventory/inbound/${id}/confirm"), "确认上架未走真接口");
+        assertTrue(core.contains("/merchant/api/app/inventory/inbound/${id}/confirm"), "确认入库未走真接口");
         assertTrue(js.contains("AppApi.createInbound(body)"), "AppErpDoc.submit 未分派入库真接口");
     }
 
@@ -178,8 +178,8 @@ class StoreAppErpNewV5VisualTest {
     void erpnewFlow_usesStaffLanguageAndAppSideConfirm() throws Exception {
         String newJs = readRepo(NEW_JS);
         String erpJs = readRepo(ERP_JS);
-        assertTrue(newJs.contains("提交后到「进销存 → 待确认入库」点「确认上架」，库存才会增加"),
-                "入库下一步说明未指向 App 内确认上架");
+        assertTrue(newJs.contains("提交后到「进销存 → 待确认入库」点「确认入库」，库存才会增加"),
+                "入库下一步说明未指向 App 内确认入库");
         assertTrue(newJs.contains("function patchNote()") && newJs.contains("patchNote();"),
                 "下一步说明未按当前页签动态更新");
         assertFalse(newJs.contains("确认上架在电脑端"), "仍残留「确认上架在电脑端」过时文案");
@@ -189,8 +189,8 @@ class StoreAppErpNewV5VisualTest {
         String note = newJs.substring(noteAt, noteEnd);
         assertFalse(note.contains("GET /merchant/api/app/products"), "店员可见说明不得暴露接口路径与技术术语");
         assertFalse(note.contains("PENDING"), "店员可见说明不得暴露状态码");
-        assertTrue(erpJs.contains("确认上架") && erpJs.contains("AppApi.confirmInbound(id)"),
-                "进销存列表缺少确认上架落地动作");
+        assertTrue(erpJs.contains("确认入库") && erpJs.contains("AppApi.confirmInbound(id)"),
+                "进销存列表缺少确认入库落地动作");
         assertFalse(erpJs.contains("入库单在电脑端 ERP 建"), "进销存空态仍指向电脑端建单");
         assertFalse(erpJs.contains("App 只读，不提供写按钮"), "进销存仍残留只读过时文案");
     }
