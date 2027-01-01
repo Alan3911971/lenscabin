@@ -193,14 +193,26 @@ class StoreAppGoodsV5VisualTest {
         int ops = html.indexOf("class=\"g5-ops\"");
         int kw = html.indexOf("id=\"gdKw\"");
         assertTrue(ledger > 0 && ops > ledger && kw > ops,
-                "入库/出库/盘点三键须位于概览卡下方、搜索框上方");
+                "入库/出库/盘点/进销存四键须位于概览卡下方、搜索框上方");
 
-        for (String doc : new String[]{"in", "out", "pd"}) {
+        for (String doc : new String[]{"in", "out"}) {
             assertTrue(html.contains("class=\"g5-op\" type=\"button\" data-go=\"erpnew\" data-doc=\"" + doc + "\""),
                     "库存作业按钮缺少真实建单屏跳转 data-doc=" + doc);
         }
-        assertTrue(css.contains("#s-goods .g5-ops{") && css.contains("grid-template-columns:repeat(3,minmax(0,1fr))"),
-                "库存作业三键未采用整块白卡三等分");
+        assertTrue(html.contains("class=\"g5-op\" type=\"button\" data-go=\"scan\""),
+                "盘点按钮须直达扫码盘点 s-scan");
+        assertTrue(html.contains("class=\"g5-op\" type=\"button\" data-go=\"erp\""),
+                "须提供进销存总览入口 s-erp");
+        int opsEnd = html.indexOf("class=\"fbar\"", ops);
+        String opsPart = html.substring(ops, opsEnd);
+        assertEquals(4, opsPart.split("class=\"g5-op\"", -1).length - 1, "库存作业行应为四键");
+        assertEquals(List.of("<span>入库</span>", "<span>出库</span>", "<span>盘点</span>", "<span>进销存</span>"),
+                java.util.regex.Pattern.compile("<span>([^<]+)</span>")
+                        .matcher(opsPart).results().map(m -> "<span>" + m.group(1) + "</span>")
+                        .collect(java.util.stream.Collectors.toList()),
+                "库存作业四键顺序应为 入库/出库/盘点/进销存");
+        assertTrue(css.contains("#s-goods .g5-ops{") && css.contains("grid-template-columns:repeat(4,minmax(0,1fr))"),
+                "库存作业四键未采用整块白卡四等分");
 
         int grp = html.indexOf("class=\"grp\"");
         int cnt = html.indexOf("id=\"gdCnt\"");
