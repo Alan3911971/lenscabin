@@ -217,7 +217,7 @@
     }
     return '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
       '本店还没有入库单<br>' +
-      '<span style="font-size:11px">入库单在电脑端 ERP 建，建完会出现在这里</span></div>';
+      '<span style="font-size:11px">在「手动建单」或「文本解析建单」创建，建完会出现在这里</span></div>';
   }
 
   function render() {
@@ -316,7 +316,7 @@
       (shown.length ? shown.map(cardHtml).join('') : emptyTxt) +
       (shown.length
         ? '<div style="font-size:11px; color:var(--sub-2); line-height:1.6; margin:10px 2px 0">' +
-          '确认入库 / 驳回 / 完成盘点都在电脑端。App 只读，不提供写按钮。</div>'
+          '入库点「确认上架」、盘点点「完成盘点」后才改账面库存，点之前先核对件数。</div>'
         : '');
   }
 

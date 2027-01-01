@@ -10,7 +10,7 @@
  * ★ 五条边界（照后端契约逐条写，不是推测）：
  *   1. 服务端 message 一律**原样回显**：失败时 success:false 且 message 是服务端原文，
  *      前端不许改写、不许吞掉、不许「好心」替换成自己的话。成功也只用服务端 message。
- *   2. 入库提交后状态是 PENDING（确认上架在电脑端），前端不推断「刚建完应该已入库」。
+ *   2. 入库提交后状态是 PENDING（App 进销存点「确认上架」才入账），前端不推断「刚建完应该已入库」。
  *   3. 出库**关联单据由服务端强校验**：relatedOrderNo 只给「必填提示」，前端不预判
  *      「应该可以」，也不在本地硬拦；服务端拒绝时把它的 message 原文回显。
  *   4. 盘点复用 createStocktake，**只建 DRAFT、不改账面数**；systemQty/diff 由后端重算，
@@ -127,19 +127,19 @@
     var bar = scr.querySelector('.dgbar');
     if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
 
-    var note = el('newNote');
-    if (note) {
-      note.innerHTML =
-        '<div class="hh"><b>这一屏是真实建单</b><span class="tag jade"><i></i>已接 App</span></div>' +
-        '<p>商品列表读 <code>GET /merchant/api/app/products</code>（本店在售，含账面数）。<br>' +
-        '入库写 <code>POST /merchant/api/app/inventory/inbound</code>，提交后状态是 <b>PENDING</b>，' +
-        '确认上架仍在电脑端做；出库写 <code>POST /merchant/api/app/inventory/outbound</code>，' +
-        '<b>关联单据号由服务端强校验</b>——前端只给提示，能不能建单以服务端返回的原文为准；' +
-        '盘点写 <code>POST /merchant/api/app/stocktake</code>，<b>只建 DRAFT、不改账面数</b>，' +
-        '差异由你复核后再提交。<br>' +
-        '提交结果一律按服务端 <code>message</code> 原文回显；建完的单据能在「进销存」列表里查到。</p>';
-    }
     S.patched = true;
+  }
+
+  /* 按当前页签只给一句「下一步」，不把三套规则堆给店员 */
+  function patchNote() {
+    var note = el('newNote');
+    if (!note) return;
+    var tip = S.tab === 'in'
+      ? '提交后到「进销存 → 待确认入库」点「确认上架」，库存才会增加。'
+      : (S.tab === 'out'
+        ? '出库需关联真实订单或报损单，提交后可在「进销存」查看。'
+        : '提交后只是草稿，到「进销存 · 盘点」点「完成盘点」才会覆盖账面库存。');
+    note.innerHTML = '<div class="hh"><b>下一步</b></div><p>' + tip + '</p>';
   }
 
   /* s-erp（进销存列表）原来靠预览稿演示脚本在 #erPane 里塞「手动建单 / AI 录入」两个按钮，
@@ -271,7 +271,7 @@
       '<div class="block" style="padding:2px 14px">';
     if (S.tab === 'in') {
       h += fieldHtml('供应商名称', 'supplierName', S.form.supplierName,
-        '填供应商，可留空', '入库单生成后是 PENDING，确认上架在电脑端。', false);
+        '填供应商，可留空', '提交后到「进销存」点「确认上架」，库存才会增加。', false);
       h += fieldHtml('备注', 'remark', S.form.remark, '可留空', '', false);
     } else if (S.tab === 'out') {
       /* 2026-11-16（P2-4）：出库类型从手打英文改成下拉。
@@ -385,6 +385,7 @@
 
   function render() {
     patchShell();
+    patchNote();
     patchEntry();
     var btns = document.querySelectorAll('#newTab button[data-newdoc]');
     for (var i = 0; i < btns.length; i++) {

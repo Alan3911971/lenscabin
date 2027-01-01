@@ -202,7 +202,7 @@ class MerchantProductKindLoopTest {
     @Test
     void customProduct_mustBeArchivedAsIncompleteAndInbound() throws Exception {
         // 商品库里没有这款
-        when(productRepo.findByFactoryId(anyLong())).thenReturn(new ArrayList<>());
+        when(productRepo.findByFactoryVisibleToStore(anyLong(), anyLong())).thenReturn(new ArrayList<>());
         when(productRepo.save(any(MerchantProduct.class))).thenAnswer(inv -> {
             MerchantProduct p = inv.getArgument(0);
             p.setId(77L);
@@ -249,7 +249,7 @@ class MerchantProductKindLoopTest {
         exist.setFactoryId(1L);
         exist.setName("国仔1015 C1");
         exist.setInfoIncomplete(Boolean.TRUE);
-        when(productRepo.findByFactoryId(anyLong())).thenReturn(List.of(exist));
+        when(productRepo.findByFactoryVisibleToStore(anyLong(), anyLong())).thenReturn(List.of(exist));
         when(frameInvRepo.findByStoreIdAndFrameId(anyLong(), anyLong())).thenReturn(Optional.empty());
 
         List<Map<String, Object>> items = new ArrayList<>();
@@ -286,7 +286,7 @@ class MerchantProductKindLoopTest {
     @Test
     void archiveFailure_mustNotThrow() throws Exception {
         // 用户明确「手动开单和智能开单不受限制」：建档写库炸了也绝不能把一笔真实成交拒掉
-        when(productRepo.findByFactoryId(anyLong())).thenThrow(new RuntimeException("库挂了"));
+        when(productRepo.findByFactoryVisibleToStore(anyLong(), anyLong())).thenThrow(new RuntimeException("库挂了"));
 
         List<Map<String, Object>> items = new ArrayList<>();
         items.add(customItem("国仔1015 C1", "FRAME", "42.00"));

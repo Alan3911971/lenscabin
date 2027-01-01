@@ -72,7 +72,7 @@ class MerchantAppAiCustomItemTest {
         List<MerchantProduct> pool = new ArrayList<>();
         pool.add(product(1L, "黑金系列复古圆框眼镜", "288.00"));
         pool.add(product(2L, "商务钛金方形眼镜", "458.00"));
-        when(productRepo.findByFactoryId(anyLong())).thenReturn(pool);
+        when(productRepo.findByFactoryVisibleToStore(anyLong(), anyLong())).thenReturn(pool);
     }
 
     private MerchantProduct product(Long id, String name, String price) {
@@ -226,7 +226,7 @@ class MerchantAppAiCustomItemTest {
         d.setFrameName("黑金系列复古圆框眼镜");   // 与 LC-001 命中的商品同名 → 真编码
         d.setItemsJson("[{\"code\":\"LC-001\",\"qty\":1}]");
         // 给商品补 productNo=LC-001
-        productRepo.findByFactoryId(anyLong()).get(0).setProductNo("LC-001");
+        productRepo.findByFactoryVisibleToStore(anyLong(), anyLong()).get(0).setProductNo("LC-001");
 
         Map<String, Object> pc = precheck(d);
         @SuppressWarnings("unchecked")
