@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="app-split.css?v=20261212scan">
 <link rel="stylesheet" href="skin-ybg.css?v=20261201spec14">
 <!-- 2027-01-01 商品页 v5 浅色工具台（LC-APP-GOODS-V5-0101）：仅 #s-goods 作用域，JS 契约全保留 -->
-<link rel="stylesheet" href="goods-v5.css?v=20270101goodsv5bal">
+<link rel="stylesheet" href="goods-v5.css?v=20270101goodsops2">
 </head>
 <body>
 <div class="device">
@@ -25,15 +25,71 @@
               <div id="gdPaneMain">
               <div class="ledger" id="gdLedger" style="grid-template-columns:repeat(3,1fr)"></div>
 
+              <div class="g5-ops" aria-label="库存作业">
+                <button class="g5-op" type="button" data-go="erpnew" data-doc="in">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+                  <span>入库</span>
+                </button>
+                <button class="g5-op" type="button" data-go="erpnew" data-doc="out">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+                  <span>出库</span>
+                </button>
+                <button class="g5-op" type="button" data-go="erpnew" data-doc="pd">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path d="m8.8 12.2 2.1 2.1 4.3-4.5"/></svg>
+                  <span>盘点</span>
+                </button>
+              </div>
+
               <div class="fbar" style="margin-top:10px">
                 <input type="search" id="gdKw" placeholder="搜商品：名称 / 条码 / 货号 / 品牌" autocomplete="off">
               </div>
 
-              <div class="grp"><b>商品</b><em id="gdCnt">—</em></div>
+              <div class="grp"><b>商品</b><em id="gdCnt">—</em><button class="g5-add" type="button" id="gdAddBtn">＋ 新增商品</button></div>
               <div id="gdList"></div>
               <div id="gdNote" class="menote"></div>
               </div>
               <div id="gdPane" hidden></div>
+              <div class="g5-sheet-mask" id="gdAddMask" hidden>
+                <div class="g5-sheet" role="dialog" aria-modal="true" aria-labelledby="gdAddTitle">
+                  <div class="g5-sheet-h">
+                    <b id="gdAddTitle">新增商品</b>
+                    <button type="button" class="g5-sheet-x" id="gdAddClose" aria-label="关闭">×</button>
+                  </div>
+                  <div class="g5-sheet-b">
+                    <label class="g5-f"><span>商品名称 <i>*</i></span><input type="text" id="gdAddName" placeholder="如 1.67防蓝光近视镜片" autocomplete="off"></label>
+                    <div class="g5-f2">
+                      <label class="g5-f"><span>售价（元）<i>*</i></span><input type="number" id="gdAddPrice" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+                      <label class="g5-f"><span>拿货成本</span><input type="number" id="gdAddCost" min="0" step="0.01" inputmode="decimal" placeholder="选填"></label>
+                    </div>
+                    <label class="g5-f"><span>品类</span>
+                      <select id="gdAddCat">
+                        <option value="FRAME">镜框</option>
+                        <option value="LENS">镜片</option>
+                        <option value="FINISHED">成镜</option>
+                        <option value="SUNGLASSES">太阳镜</option>
+                        <option value="KIDS">儿童</option>
+                        <option value="CARE">护理</option>
+                      </select>
+                    </label>
+                    <div class="g5-f2">
+                      <label class="g5-f"><span>条码</span><input type="text" id="gdAddBarcode" placeholder="选填" autocomplete="off"></label>
+                      <label class="g5-f"><span>货号</span><input type="text" id="gdAddNo" placeholder="选填" autocomplete="off"></label>
+                    </div>
+                    <label class="g5-f"><span>品牌</span><input type="text" id="gdAddBrand" placeholder="选填" autocomplete="off"></label>
+                    <div class="g5-f">
+                      <span>商品标签照 <i>*</i></span>
+                      <div class="g5-photo">
+                        <button type="button" id="gdAddPhotoBtn">拍照 / 选图上传标签照</button>
+                        <img id="gdAddPhotoPrev" alt="标签照预览" hidden>
+                        <span class="g5-photo-tip" id="gdAddPhotoTip">未上传 · 标签照是事后核价的唯一依据</span>
+                      </div>
+                      <input type="file" id="gdAddPhoto" accept="image/*" capture="environment" hidden>
+                    </div>
+                    <div class="g5-sheet-err" id="gdAddErr" hidden></div>
+                    <button type="button" class="g5-sheet-sub" id="gdAddSubmit">确认建档</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 <div class="screen" id="s-scan">
@@ -128,7 +184,8 @@
 <script src="app-core.js?v=20261201spec13"></script>
 <script>window.__APP_DEFAULT__ = "goods";</script>
 <script src="screens.js?v=20261201spec13"></script>
-<script src="page-goods.js?v=20270101goodsv5bal"></script>
+<script src="page-goods.js?v=20270101goodsops2"></script>
+<script src="page-goods-add.js?v=20270101goodsops2"></script>
 <script src="page-scan.js?v=20261201spec13"></script>
 <script src="page-erp.js?v=20261201spec13"></script>
 <script src="page-erpnew.js?v=20261201spec13"></script>

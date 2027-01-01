@@ -424,6 +424,9 @@
   // goods.html 的默认屏就是 s-goods，落地即拉（不像 home 页要等进屏）
   var scr = el('s-goods');
   if (scr && scr.classList && scr.classList.contains('on')) load('');
+
+  /* 2027-01-01 新增商品建档成功后广播刷新，保留当前搜索词与品类筛选 */
+  document.addEventListener('goods:reload', function () { load(state.kw); });
 })();
 
 

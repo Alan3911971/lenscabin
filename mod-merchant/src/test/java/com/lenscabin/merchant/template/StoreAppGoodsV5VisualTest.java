@@ -141,6 +141,7 @@ class StoreAppGoodsV5VisualTest {
         assertTrue(m.find(), "goods-v5.css 未带 ?v= 版本戳，WebView 会用缓存旧样式");
         assertTrue(m.group(1).matches("\\d+[A-Za-z0-9]*"), "版本戳格式异常: " + m.group(1));
         assertTrue(html.contains("page-goods.js?v=" + m.group(1)), "page-goods.js 版本戳未同步");
+        assertTrue(html.contains("page-goods-add.js?v=" + m.group(1)), "page-goods-add.js 版本戳未同步");
         Matcher refs = Pattern.compile("(?:href|src)=\"([^\"]+\\.(?:css|js)(?:\\?[^\"]*)?)\"").matcher(html);
         int checked = 0;
         while (refs.find()) {
@@ -179,5 +180,43 @@ class StoreAppGoodsV5VisualTest {
                 "技术口径说明未默认折叠");
         assertTrue(css.contains(":focus-visible") && css.contains("prefers-reduced-motion"),
                 "缺少焦点可见性与动效降级");
+    }
+
+    @Test
+    void goodsPage_addsInventoryOpsAndNewProductSheet() throws Exception {
+        String html = readRepo(HTML);
+        String css = stripComments(readRepo(CSS));
+        String js = readRepo(JS);
+        String addJs = readRepo("_app_v2/_live_js/page-goods-add.js");
+
+        int ledger = html.indexOf("id=\"gdLedger\"");
+        int ops = html.indexOf("class=\"g5-ops\"");
+        int kw = html.indexOf("id=\"gdKw\"");
+        assertTrue(ledger > 0 && ops > ledger && kw > ops,
+                "入库/出库/盘点三键须位于概览卡下方、搜索框上方");
+
+        for (String doc : new String[]{"in", "out", "pd"}) {
+            assertTrue(html.contains("class=\"g5-op\" type=\"button\" data-go=\"erpnew\" data-doc=\"" + doc + "\""),
+                    "库存作业按钮缺少真实建单屏跳转 data-doc=" + doc);
+        }
+        assertTrue(css.contains("#s-goods .g5-ops{") && css.contains("grid-template-columns:repeat(3,minmax(0,1fr))"),
+                "库存作业三键未采用整块白卡三等分");
+
+        int grp = html.indexOf("class=\"grp\"");
+        int cnt = html.indexOf("id=\"gdCnt\"");
+        int add = html.indexOf("id=\"gdAddBtn\"");
+        assertTrue(grp > 0 && cnt > grp && add > cnt,
+                "「新增商品」须位于「商品 N 个」同一行右侧");
+        assertTrue(html.contains("＋ 新增商品"), "新增商品按钮文案缺失");
+
+        assertTrue(html.contains("id=\"gdAddMask\"") && html.contains("id=\"gdAddName\"")
+                && html.contains("id=\"gdAddPrice\"") && html.contains("id=\"gdAddPhoto\"")
+                && html.contains("id=\"gdAddSubmit\""), "新增商品抽屉表单结构缺失");
+        assertTrue(addJs.contains("AppApi.aiUploadImage(file)"), "标签照未走真实上传接口");
+        assertTrue(addJs.contains("AppApi.quickCreateProduct(body)"), "新增商品未走 quick-create 真接口");
+        assertTrue(addJs.contains("new CustomEvent('goods:reload')"), "建档成功后未广播刷新商品列表");
+        assertTrue(js.contains("addEventListener('goods:reload'"), "page-goods.js 未监听建档刷新广播");
+        assertTrue(css.contains("#s-goods .g5-sheet-mask[hidden]{ display:none !important; }"),
+                "抽屉隐藏态未锁死，会遮挡整个商品页");
     }
 }
