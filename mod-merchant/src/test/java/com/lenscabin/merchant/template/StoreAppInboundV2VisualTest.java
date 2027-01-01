@@ -72,10 +72,11 @@ class StoreAppInboundV2VisualTest {
         String erpJs = readRepo(ERP_JS);
         assertTrue(js.contains("S.view = 'list';") && js.contains("loadOrders();"),
                 "入库提交成功后须自动落到入库单列表");
-        assertTrue(js.contains("AppApi.inventoryOrders('IN', 30)"), "入库单列表未走真实单据接口");
+        assertTrue(js.contains("AppApi.inventoryOrders(doc(), 30)"), "单据列表未走真实单据接口（按 IN/OUT 页签分派）");
         assertTrue(js.contains("data-e5filter=") && js.contains("data-e5new"),
                 "入库单列表缺少筛选/新建入口");
-        assertTrue(js.contains("data-go=\"erp\" data-ertab=\"in\"") && js.contains("去进销存确认入库 ›"),
+        assertTrue(js.contains("data-go=\"erp\" data-ertab=\"' + (isIn ? 'in' : 'out') + '\"")
+                && js.contains("去进销存确认入库 ›"),
                 "只读入库单列表须给出进销存确认入库入口");
         assertFalse(js.contains("AppApi.confirmInbound(id)") || js.contains("data-e5conf=")
                 || js.contains("doOrderConfirm"), "确认入库动作必须移出新建入库页");
@@ -87,7 +88,9 @@ class StoreAppInboundV2VisualTest {
         String writeCtrl = readRepo(WRITE_CTRL);
         assertTrue(writeCtrl.contains("入库单已创建，待确认入库"), "后端入库建单提示未正名为「待确认入库」");
         assertFalse(writeCtrl.contains("入库单已创建，待确认上架"), "后端仍残留「待确认上架」错误口径");
-        assertTrue(js.contains("data-e5view=\"list\">查看入库单 ›"), "成功提示须指向本页入库单列表");
+        assertTrue(js.contains("data-e5view=\"list\">查看' +")
+                && js.contains("(S.tab === 'in' ? '入库单' : '出库单') + ' ›</button>"),
+                "成功提示须指向本页对应单据列表");
         assertTrue(js.contains("e5-list-mode") && js.contains("e5-other-doc"),
                 "双视图与出库/盘点页签缺少模式切换");
     }

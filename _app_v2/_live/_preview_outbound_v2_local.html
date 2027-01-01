@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地预览 · 店员端 App 出库双视图（出库单 / 新建出库单）</title>
+<link rel="stylesheet" href="app-split.css?v=20261212scan">
+<link rel="stylesheet" href="skin-ybg.css?v=20261201spec14">
+<link rel="stylesheet" href="goods-v5.css?v=20270101goodsops3">
+<link rel="stylesheet" href="erpnew-v5.css?v=20270101outboundv5">
+<style>
+  body{margin:0;background:#eceff1;color:#17221e;font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}
+  .pv-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px 12px 28px;box-sizing:border-box}
+  .pv-head{width:390px;max-width:100%;background:#fff;border:1px solid #e5eae8;border-radius:12px;padding:10px 14px;box-sizing:border-box}
+  .pv-head b{font-size:13px;font-weight:730;display:block}
+  .pv-head p{margin:4px 0 0;font-size:11px;color:#5c6b66;line-height:1.5}
+  .pv-head .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#e8f4f1;color:#0b564c;font-size:10px;font-weight:700}
+  .pv-stage{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .pv-stage .device{width:390px !important;max-width:390px !important;height:844px !important;flex:none;box-shadow:0 12px 40px rgba(23,34,30,.10)}
+  .pv-legend{width:250px;background:#fff;border:1px solid #e5eae8;border-radius:12px;padding:14px 16px;box-sizing:border-box}
+  .pv-legend h3{margin:0 0 10px;font-size:13px;font-weight:730}
+  .pv-legend ol{margin:0;padding-left:18px;font-size:11.5px;color:#5c6b66;line-height:1.75}
+  .pv-legend .k{display:inline-block;margin-top:12px;padding:6px 9px;border-radius:8px;background:#fff6e5;color:#9a6209;font-size:10.5px;line-height:1.5}
+  .pv-toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#17221e;color:#fff;padding:9px 16px;border-radius:999px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9999}
+  .pv-toast.on{opacity:1}
+  @media (max-width:720px){.pv-legend{display:none}.pv-wrap{padding:10px 0 20px}}
+</style>
+</head>
+<body>
+<div class="pv-wrap">
+  <div class="pv-head">
+    <b>店员端 App · 出库双视图本地交互预览 <span class="tag">20270101outboundv5</span></b>
+    <p>复刻真实 DOM 与四份真实 CSS；使用本地演示数据（生产当前 0 张出库单），不连生产、不改任何单据。</p>
+  </div>
+
+  <div class="pv-stage">
+    <div class="device">
+      <div class="device-inner">
+        <div class="notch"></div>
+        <div class="statusbar"><span>19:53</span><span class="r"><span style="font-family:var(--mono);font-size:10.5px">5G</span><i></i></span></div>
+
+        <!-- ========== 新建出库页 #s-erpnew（双视图，出库单视图只读） ========== -->
+        <div class="screen on" id="s-erpnew">
+          <div class="topbar">
+            <button class="back" data-back>‹</button>
+            <h1 id="newTitle">出库单</h1>
+            <span class="act" id="newAi" data-go="aierp">改用文本解析</span>
+          </div>
+          <div class="scroll">
+            <div class="e5-viewbar" id="newViewBar" aria-label="出库视图">
+              <button type="button" data-e5view="list" class="on">出库单</button>
+              <button type="button" data-e5view="form">新建出库单</button>
+            </div>
+            <div class="segbar" id="newTab">
+              <button data-newdoc="in">入库单</button>
+              <button data-newdoc="out" class="on">出库单</button>
+              <button data-newdoc="pd">盘点单</button>
+            </div>
+            <div id="newBody"></div>
+            <div class="gap" style="margin-top:10px" id="newNote">
+              <div class="hh"><b>下一步</b></div>
+              <p>这里只查出库单；出库确认在电脑端做，确认前账面库存不变。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 进销存 #s-erp（出库页签只读） ========== -->
+        <div class="screen" id="s-erp">
+          <div class="topbar"><button class="back" data-back>‹</button><h1>进销存</h1><span class="act" id="erCnt">2 单</span></div>
+          <div class="scroll">
+            <button class="ai-bar" data-go="aierp">
+              <span class="av">AI</span>
+              <span class="tx"><b>AI 录入 · 语音 / 摄像头</b><small>说一遍、拍一张或录一段，AI 填单并生成登录人的操作单据</small></span>
+              <span class="go">›</span>
+            </button>
+            <div class="segbar" id="erTab">
+              <button data-ert="in">入库</button>
+              <button data-ert="out" class="on">出库</button>
+              <button data-ert="pd">盘点</button>
+            </div>
+            <div id="erPane"></div>
+            <div class="gap" style="margin-top:10px" id="erNote">
+              <div class="hh"><b>说明</b></div>
+              <p>出库单确认在电脑端做，确认后账面库存才会扣减；App 端出库页签只读展示，不伪造确认按钮。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabbar" id="tabbar">
+          <button data-go="home">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z"/><path d="M9 20v-6h6v6"/></svg>工作台</button>
+          <button data-go="goods" class="on">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>商品</button>
+          <button data-go="aipick" class="ai"><span class="ai-ball">AI</span></button>
+          <button data-go="orders">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>单据</button>
+          <button data-go="biz">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V9M10 20V4M16 20v-7M22 20H2"/></svg>经营</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="pv-legend">
+      <h3>可以点这几处验收</h3>
+      <ol>
+        <li>默认首屏即「出库单」只读列表：顶部常驻「去进销存看出库单 ›」，卡片显示关联单据号。</li>
+        <li>切「全部 / 待确认」筛单据；点「＋ 新建出库单」看带图商品卡片与出库类型、关联单据号。</li>
+        <li>关联单据号为空时，服务端会原文拒绝并回显提示（前端不预判）。</li>
+        <li>提交成功后自动落回本页「出库单」列表，状态「待确认」。</li>
+        <li>点「去进销存看出库单 ›」进入进销存出库页签，只有只读列表，无确认出库按钮。</li>
+      </ol>
+      <div class="k">口径：出库确认在电脑端做；App 端只管建单与查单，不扣账面库存、不做商品上架。</div>
+    </aside>
+  </div>
+</div>
+<div class="pv-toast" id="pvToast"></div>
+
+<script>
+(function(){
+  var S = {
+    screen: 'erpnew',
+    view: 'list',
+    filter: 'all',
+    pickKw: '',
+    pickId: '1',
+    items: [],
+    outboundType: '',
+    relatedOrderNo: '',
+    remark: '',
+    errText: '',
+    orders: [
+      { id: 2, no: 'CK2027010117354401', status: 'APPROVED', itemsText: '1.67防蓝光近视镜片 ×1', party: 'LC-ORD-20270101-148', qty: 1, amount: 0, itemCount: 1, by: '店员 865', at: '2027-01-01 17:35（演示）' },
+      { id: 1, no: 'CK2027010114201102', status: 'PENDING', itemsText: '黑金半框光学镜架 ×1', party: 'BC-20270101-003', qty: 1, amount: 0, itemCount: 1, by: '店员 865', at: '2027-01-01 14:20（演示）' }
+    ]
+  };
+  var TYPE_LABEL = { PROCESS_USE:'加工领用', SALE:'销售出库', TRANSFER:'调拨出库', STOCKTAKE_LOSS:'盘亏出库', DAMAGE:'损耗出库' };
+  var products = [
+    { id: '1', name: '黑金半框光学镜架', code: 'LC-FR-001', stock: 158, image: imgSvg('#26312d','#c9a227','FRAME') },
+    { id: '2', name: '1.67防蓝光近视镜片', code: 'LC-LN-167', stock: 42, image: imgSvg('#0d6b5e','#9fd8cc','LENS') },
+    { id: '3', name: '钛合金商务镜架', code: 'LC-FR-018', stock: 24, image: imgSvg('#3c4652','#c6d0da','FRAME') },
+    { id: '4', name: '复古圆框太阳镜', code: 'LC-SN-006', stock: 11, image: imgSvg('#5a3b2e','#e5b98f','SUN') },
+    { id: '5', name: '儿童硅胶轻量镜架', code: 'LC-KD-003', stock: 19, image: imgSvg('#2b6f8f','#a9d9ed','KIDS') },
+    { id: '6', name: '镜片清洁护理套装', code: 'LC-CR-002', stock: 63, image: '' }
+  ];
+  function imgSvg(bg, fg, kind){
+    var shape = kind === 'LENS'
+      ? '<circle cx="18" cy="22" r="9" fill="none" stroke="'+fg+'" stroke-width="2.4"/><circle cx="46" cy="22" r="9" fill="none" stroke="'+fg+'" stroke-width="2.4"/><path d="M27 21h10" stroke="'+fg+'" stroke-width="2.4"/>'
+      : '<rect x="8" y="16" width="20" height="13" rx="6" fill="none" stroke="'+fg+'" stroke-width="2.4"/><rect x="36" y="16" width="20" height="13" rx="6" fill="none" stroke="'+fg+'" stroke-width="2.4"/><path d="M28 21h8M8 21H3M56 21h5" stroke="'+fg+'" stroke-width="2.4"/>';
+    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 44"><rect width="64" height="44" fill="'+bg+'"/>'+shape+'</svg>');
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function el(id){ return document.getElementById(id); }
+  function toast(msg){ var t = el('pvToast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._tm); t._tm = setTimeout(function(){ t.classList.remove('on'); }, 2200); }
+  function pad(n){ return n < 10 ? '0'+n : ''+n; }
+  function nowNo(){
+    var d = new Date();
+    return 'CK20270101' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '9901';
+  }
+  function sumQty(){ var q = 0; S.items.forEach(function(it){ q += it.qty; }); return q; }
+
+  function orderCard(x){
+    var ok = x.status === 'APPROVED';
+    var st = ok ? '<span class="e5-ord-st ok">已出库</span>' : '<span class="e5-ord-st pend">待确认</span>';
+    var meta = [];
+    if (x.party) meta.push('关联单据 ' + x.party);
+    if (x.qty != null) meta.push('共 ' + x.qty + ' 件');
+    if (x.itemCount != null) meta.push(x.itemCount + ' 种商品');
+    if (x.by) meta.push('操作人 ' + x.by);
+    if (x.at) meta.push(x.at);
+    return '<div class="e5-ord">' +
+      '<div class="e5-ord-hd"><span class="e5-ord-no">' + esc(x.no) + '</span>' + st + '</div>' +
+      '<div class="e5-ord-body">' + esc(x.itemsText || '—') + '</div>' +
+      '<div class="e5-ord-meta">' + esc(meta.join(' · ')) + '</div></div>';
+  }
+  function ordersHtml(){
+    var pend = S.orders.filter(function(x){ return x.status === 'PENDING'; }).length;
+    var shown = S.filter === 'pend' ? S.orders.filter(function(x){ return x.status === 'PENDING'; }) : S.orders;
+    var head = '<div class="grp"><b>出库单</b><em>' + (pend ? pend + ' 单待确认 · 共 ' + S.orders.length + ' 单' : '共 ' + S.orders.length + ' 单') + '</em></div>';
+    var foot = '<div class="e5-ord-foot"><button type="button" class="btn sm ghost" data-go="erp" data-ertab="out">去进销存看出库单 ›</button></div>';
+    var bar = '<div class="e5-ordbar">' +
+      '<button type="button" data-e5filter="all" class="' + (S.filter === 'all' ? 'on' : '') + '">全部</button>' +
+      '<button type="button" data-e5filter="pend" class="' + (S.filter === 'pend' ? 'on' : '') + '">待确认</button>' +
+      '<button type="button" data-e5new>＋ 新建出库单</button></div>';
+    if (!shown.length) return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' + (S.filter === 'pend' ? '没有待确认的出库单' : '还没有出库单，点「＋ 新建出库单」创建') + '</div>';
+    return head + foot + bar + shown.map(orderCard).join('');
+  }
+
+  function pickCardsHtml(){
+    var kw = S.pickKw.trim().toLowerCase();
+    var shown = kw ? products.filter(function(p){ return (p.name + ' ' + p.code).toLowerCase().indexOf(kw) >= 0; }) : products;
+    if (!shown.length) return '<div class="e5-pickempty">没有匹配的商品，换个关键词试试</div>';
+    if (!S.pickId || !shown.some(function(p){ return p.id === S.pickId; })) S.pickId = shown[0].id;
+    return shown.map(function(p){
+      var sel = p.id === S.pickId;
+      var img = p.image ? '<img src="' + p.image + '" alt="" loading="lazy">' : '';
+      return '<button type="button" class="e5-pickcard' + (sel ? ' on' : '') + '" data-e5pick="' + p.id + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
+        '<span class="e5-pickimg">' + p.name.slice(0,1) + img + '</span>' +
+        '<span class="e5-picktx">' + esc(p.name) + '<small>库存 ' + p.stock + ' · ' + esc(p.code) + '</small></span></button>';
+    }).join('');
+  }
+  function fieldHtml(label, key, val, ph){
+    return '<div style="padding:9px 0;border-bottom:1px solid var(--e5-line-2)">' +
+      '<div style="font-size:11.5px;color:var(--e5-ink-2);margin-bottom:5px">' + esc(label) + '</div>' +
+      '<input data-nf="' + key + '" value="' + esc(val) + '" placeholder="' + esc(ph) + '"' +
+      ' style="width:100%;box-sizing:border-box;height:40px;border:1px solid var(--e5-line);border-radius:10px;background:var(--e5-card);padding:0 11px;font:inherit;font-size:12.5px;color:var(--e5-ink)"></div>';
+  }
+  function formHtml(){
+    var opt = '<option value="">默认：销售出库（SALE）</option>';
+    Object.keys(TYPE_LABEL).forEach(function(k){ opt += '<option value="' + k + '"' + (S.outboundType === k ? ' selected' : '') + '>' + TYPE_LABEL[k] + '（' + k + '）</option>'; });
+    var h = '<div class="grp"><b>单据信息</b><em>提交前可改</em></div>' +
+      '<div class="block" style="padding:2px 14px">' +
+      '<div style="padding:9px 0;border-bottom:1px solid var(--e5-line-2)">' +
+      '<div style="font-size:11.5px;color:var(--e5-ink-2);margin-bottom:5px">出库类型</div>' +
+      '<select data-nf="outboundType" style="width:100%;box-sizing:border-box;height:40px;border:1px solid var(--e5-line);border-radius:10px;background:var(--e5-card);padding:0 11px;font:inherit;font-size:12.5px;color:var(--e5-ink)">' + opt + '</select>' +
+      '<div style="font-size:11px;color:var(--e5-ink-2);margin-top:5px;line-height:1.55">与电脑端同一套口径。加工领用绑订单号、报损绑报损单号。</div></div>' +
+      fieldHtml('关联单据号', 'relatedOrderNo', S.relatedOrderNo, '加工领用填订单号 / 报损填报损单号') +
+      '<div style="padding:9px 0"><div style="font-size:11.5px;color:var(--e5-ink-2);margin-bottom:5px">备注</div>' +
+      '<input data-nf="remark" value="' + esc(S.remark) + '" placeholder="可留空"' +
+      ' style="width:100%;box-sizing:border-box;height:40px;border:1px solid var(--e5-line);border-radius:10px;background:var(--e5-card);padding:0 11px;font:inherit;font-size:12.5px;color:var(--e5-ink)">' +
+      '<div style="font-size:11px;color:var(--e5-ink-2);margin-top:5px;line-height:1.55">必填提示：出库绑单据由服务端强校验；为空或无效时服务端会拒绝，原文会回显在这里。</div></div></div>';
+    h += '<div class="grp"><b>商品明细</b><em>' + S.items.length + ' 行 · 合计 ' + sumQty() + ' 件</em></div>' +
+      '<div class="block" style="padding:10px 14px">' +
+      '<input id="newPickKw" class="e5-picksearch" type="search" placeholder="搜商品名 / 条码 / 货号" value="' + esc(S.pickKw) + '">' +
+      '<div id="newPick" role="listbox" aria-label="选择商品">' + pickCardsHtml() + '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button class="btn sm" data-newact="add">＋ 添加选中商品</button></div>';
+    h += S.items.length
+      ? S.items.map(function(it, i){
+          return '<div class="item-row" style="flex-wrap:wrap;align-items:center">' +
+            '<span class="nm" style="flex:1 1 100%">' + esc(it.name) + '<small>' + esc(it.code) + ' · 账面 ' + it.stock + '</small></span>' +
+            '<span style="font-size:11px;color:var(--e5-ink-2);flex:none">数量</span>' +
+            '<input type="number" min="1" step="1" data-nq="' + i + '" value="' + it.qty + '" style="width:66px;height:32px;text-align:center;border:1px solid var(--e5-line);border-radius:8px;font-family:var(--mono);font-size:13px;color:var(--e5-ink);background:var(--e5-card);box-sizing:border-box">' +
+            '<button class="btn sm ghost" data-ndel="' + i + '" style="height:34px;min-height:34px;padding:0 11px;margin-left:auto">删</button></div>';
+        }).join('')
+      : '<div class="mempty" style="padding:18px 6px">还没有商品行<span>点上方商品图卡选中，再点「＋ 添加选中商品」；数量按实际填写</span></div>';
+    h += '</div>';
+    if (S.errText) h += '<div class="block" style="padding:11px 13px;margin-bottom:9px;border-color:#e6d6ac;background:var(--amber-soft);font-size:12px;line-height:1.7;color:#6b4d10">' + esc(S.errText) + '</div>';
+    h += '<div style="margin:14px 0 6px"><button class="btn" style="width:100%" data-newact="submit">提交出库单</button></div>';
+    return h;
+  }
+
+  function erpHtml(){
+    var h = '<div class="grp"><b>出库单</b><em>共 ' + S.orders.length + ' 单</em></div>';
+    h += S.orders.map(orderCard).join('');
+    h += '<div class="block" style="padding:12px 14px;text-align:center;color:var(--e5-ink-2);font-size:11.5px;line-height:1.6">出库确认在电脑端做；App 端只建单与查单，不提供确认出库按钮。</div>';
+    return h;
+  }
+
+  function render(){
+    var isErp = S.screen === 'erp';
+    var listMode = !isErp && S.view === 'list';
+    el('s-erpnew').classList.toggle('on', !isErp);
+    el('s-erp').classList.toggle('on', isErp);
+    el('newTitle').textContent = listMode ? '出库单' : '新建出库单';
+    el('s-erpnew').classList.toggle('e5-list-mode', listMode);
+    el('s-erpnew').classList.remove('e5-other-doc');
+    var vb = el('newViewBar').querySelectorAll('button[data-e5view]');
+    for (var i = 0; i < vb.length; i++) vb[i].classList.toggle('on', vb[i].getAttribute('data-e5view') === (listMode ? 'list' : 'form'));
+    el('newTab').style.display = listMode ? 'none' : '';
+    el('newBody').innerHTML = listMode ? ordersHtml() : formHtml();
+    el('newNote').innerHTML = '<div class="hh"><b>下一步</b></div><p>' +
+      (listMode ? '这里只查出库单；出库确认在电脑端做，确认前账面库存不变。' : '出库需关联真实订单或报损单，提交后可在「出库单」查到；出库确认在电脑端做。') + '</p>';
+    if (isErp) { el('erPane').innerHTML = erpHtml(); el('erCnt').textContent = S.orders.length + ' 单'; }
+  }
+
+  document.addEventListener('click', function(e){
+    var t = e.target.closest('button');
+    if (!t) return;
+    if (t.hasAttribute('data-back')) { S.screen = 'erpnew'; S.view = 'list'; render(); return; }
+    if (t.getAttribute('data-go') === 'erp') { S.screen = 'erp'; render(); return; }
+    if (t.getAttribute('data-go') === 'goods') { S.screen = 'erpnew'; render(); return; }
+    if (t.hasAttribute('data-e5view')) { S.view = t.getAttribute('data-e5view'); render(); return; }
+    if (t.hasAttribute('data-e5filter')) { S.filter = t.getAttribute('data-e5filter'); render(); return; }
+    if (t.hasAttribute('data-e5new')) { S.view = 'form'; S.errText = ''; render(); return; }
+    if (t.hasAttribute('data-e5pick')) { S.pickId = t.getAttribute('data-e5pick'); render(); return; }
+    if (t.getAttribute('data-newact') === 'add') {
+      var p = products.filter(function(x){ return x.id === S.pickId; })[0];
+      if (!p) return;
+      if (S.items.some(function(x){ return x.pid === p.id; })) { toast('该商品已在明细里，请直接改数量'); return; }
+      S.items.push({ pid: p.id, name: p.name, code: p.code, stock: p.stock, qty: 1 });
+      render(); return;
+    }
+    if (t.hasAttribute('data-ndel')) { S.items.splice(Number(t.getAttribute('data-ndel')), 1); render(); return; }
+    if (t.getAttribute('data-newact') === 'submit') {
+      if (!S.items.length) { toast('请至少添加一行商品'); return; }
+      // 模拟服务端强校验：原文回显，不做本地改写
+      if (!S.relatedOrderNo.trim()) {
+        S.errText = '出库必须绑定关联单据：加工领用填订单号、报损填报损单号，请填写后再提交';
+        render(); toast(S.errText); return;
+      }
+      var qty = 0, tx = [];
+      S.items.forEach(function(it){ qty += it.qty; tx.push(it.name + ' ×' + it.qty); });
+      S.orders.unshift({ id: Date.now(), no: nowNo(), status: 'PENDING', itemsText: tx.join('、'), party: S.relatedOrderNo.trim(), qty: qty, amount: 0, itemCount: S.items.length, by: '店员 865', at: '2027-01-01 19:53（演示）' });
+      S.items = []; S.errText = ''; S.view = 'list'; S.filter = 'all';
+      render(); toast('出库单已创建'); return;
+    }
+  });
+  document.addEventListener('input', function(e){
+    var t = e.target;
+    if (t.id === 'newPickKw') { var pos = t.selectionStart; S.pickKw = t.value; render(); var n = el('newPickKw'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } return; }
+    if (t.hasAttribute('data-nf')) { S[t.getAttribute('data-nf')] = t.value; return; }
+    if (t.hasAttribute('data-nq')) {
+      var i = Number(t.getAttribute('data-nq'));
+      if (S.items[i]) S.items[i].qty = Math.max(1, Number(t.value) || 1);
+    }
+  });
+  document.addEventListener('change', function(e){
+    var t = e.target;
+    if (t.hasAttribute('data-nf')) S[t.getAttribute('data-nf')] = t.value;
+  });
+  render();
+})();
+</script>
+</body>
+</html>

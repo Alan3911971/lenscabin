@@ -57,8 +57,8 @@
     },
     busy: false,
     result: null,                     // {ok, text, orderNo, status}
-    view: 'form',                     // 入库双视图：form=新建入库单，list=入库单列表
-    orders: null,                     // 入库单列表缓存（GET /inventory/orders?type=IN）
+    view: 'form',                     // 入库/出库双视图：form=新建单据，list=单据列表
+    orders: null,                     // 当前单据列表缓存（GET /inventory/orders?type=IN|OUT）
     ordersErr: false,
     ordersPendOnly: false,
     pickId: '',                       // 带图选品卡片当前选中商品 ID
@@ -145,7 +145,9 @@
         ? '这里只查单据；确认入库请到「进销存 → 待确认入库」，库存才会增加。'
         : '提交后到「进销存 → 待确认入库」点「确认入库」，库存才会增加；本页「入库单」可查刚建的单。')
       : (S.tab === 'out'
-        ? '出库需关联真实订单或报损单，提交后可在「进销存」查看。'
+        ? (S.view === 'list'
+          ? '这里只查出库单；出库确认在电脑端做，确认前账面库存不变。'
+          : '出库需关联真实订单或报损单，提交后可在「出库单」查到；出库确认在电脑端做。')
         : '提交后只是草稿，到「进销存 · 盘点」点「完成盘点」才会覆盖账面库存。');
     note.innerHTML = '<div class="hh"><b>下一步</b></div><p>' + tip + '</p>';
   }
@@ -236,9 +238,10 @@
     }
     var link = '';
     if (r.ok) {
-      // 入库提交后直接落到本页「入库单」列表，不必再跳进销存找单据
-      link = S.tab === 'in'
-        ? '<div style="margin-top:8px"><button class="btn sm ghost" data-e5view="list">查看入库单 ›</button></div>'
+      // 入库/出库提交后直接落到本页对应单据列表，不必再跳进销存找单据
+      link = (S.tab === 'in' || S.tab === 'out')
+        ? '<div style="margin-top:8px"><button class="btn sm ghost" data-e5view="list">查看' +
+          (S.tab === 'in' ? '入库单' : '出库单') + ' ›</button></div>'
         : '<div style="margin-top:8px"><button class="btn sm ghost" data-go="erp" data-ertab="' +
           esc(S.tab) + '">去进销存看单据 ›</button></div>';
     }
@@ -415,14 +418,14 @@
     return h + '</div>';
   }
 
-  /* ---------- 入库单列表（双视图，GET /inventory/orders?type=IN） ---------- */
-  function orderCard(x) {
+  /* ---------- 单据列表（入库/出库双视图，GET /inventory/orders?type=IN|OUT） ---------- */
+  function orderCard(x, isIn) {
     var ok = x.status === 'APPROVED';
     var pend = x.status === 'PENDING';
-    var st = ok ? '<span class="e5-ord-st ok">已入库</span>'
+    var st = ok ? '<span class="e5-ord-st ok">' + (isIn ? '已入库' : '已出库') + '</span>'
       : '<span class="e5-ord-st pend">' + esc(pend ? '待确认' : (x.status || '')) + '</span>';
     var meta = [];
-    if (x.party) meta.push('供应商 ' + x.party);
+    if (x.party) meta.push((isIn ? '供应商 ' : '关联单据 ') + x.party);
     if (x.qty !== null && x.qty !== undefined) meta.push('共 ' + x.qty + ' 件');
     if (x.amount !== null && x.amount !== undefined) meta.push('成本 ¥' + Number(x.amount).toFixed(2));
     if (x.itemCount !== null && x.itemCount !== undefined) meta.push(x.itemCount + ' 种商品');
@@ -436,22 +439,25 @@
   }
 
   function ordersHtml() {
+    var isIn = S.tab === 'in';
+    var label = isIn ? '入库单' : '出库单';
     var pend = 0;
     var list = S.orders || [];
     for (var i = 0; i < list.length; i++) if (list[i].status === 'PENDING') pend++;
     var shown = S.ordersPendOnly
       ? list.filter(function (x) { return x.status === 'PENDING'; })
       : list;
-    var head = '<div class="grp"><b>入库单</b><em>' +
+    var head = '<div class="grp"><b>' + label + '</b><em>' +
       (pend ? pend + ' 单待确认 · 共 ' + list.length + ' 单' : '共 ' + list.length + ' 单') + '</em></div>';
     var bar = '<div class="e5-ordbar">' +
       '<button type="button" data-e5filter="all" class="' + (S.ordersPendOnly ? '' : 'on') + '">全部</button>' +
       '<button type="button" data-e5filter="pend" class="' + (S.ordersPendOnly ? 'on' : '') + '">待确认</button>' +
-      '<button type="button" data-e5new>＋ 新建入库单</button></div>';
+      '<button type="button" data-e5new>＋ 新建' + label + '</button></div>';
     /* 本页只读查单；确认入库（改账面库存）统一在「进销存 → 待确认入库」做，
-       避免把商品上架/入账动作混进新建入库页。入口置顶常驻，不埋在长列表底部。 */
+       出库确认在电脑端做，都不混入新建单据页。入口置顶常驻，不埋在长列表底部。 */
     var foot = '<div class="e5-ord-foot"><button type="button" class="btn sm ghost" ' +
-      'data-go="erp" data-ertab="in">去进销存确认入库 ›</button></div>';
+      'data-go="erp" data-ertab="' + (isIn ? 'in' : 'out') + '">' +
+      (isIn ? '去进销存确认入库 ›' : '去进销存看出库单 ›') + '</button></div>';
     if (S.ordersErr) {
       return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
         '单据没拉到<div style="margin-top:8px"><button class="btn sm ghost" data-e5reload>重试</button></div></div>';
@@ -461,16 +467,16 @@
     }
     if (!shown.length) {
       return head + foot + bar + '<div class="e5-ord" style="text-align:center;color:var(--e5-ink-2)">' +
-        (S.ordersPendOnly ? '没有待确认的入库单' : '还没有入库单，点「＋ 新建入库单」创建') + '</div>';
+        (S.ordersPendOnly ? '没有待确认的' + label : '还没有' + label + '，点「＋ 新建' + label + '」创建') + '</div>';
     }
-    return head + foot + bar + shown.map(orderCard).join('');
+    return head + foot + bar + shown.map(function (x) { return orderCard(x, isIn); }).join('');
   }
 
   function loadOrders() {
     S.orders = null;
     S.ordersErr = false;
     render();
-    AppApi.inventoryOrders('IN', 30).then(function (r) {
+    AppApi.inventoryOrders(doc(), 30).then(function (r) {
       if (!r || r.success !== true) {
         S.ordersErr = true;
         S.orders = [];
@@ -503,18 +509,21 @@
     patchNote();
     patchEntry();
     var isIn = S.tab === 'in';
-    var listMode = isIn && S.view === 'list';
+    var isDual = isIn || S.tab === 'out';
+    var listMode = isDual && S.view === 'list';
+    var label = isIn ? '入库单' : '出库单';
     var scr = el('s-erpnew');
     if (scr && scr.classList) {
       scr.classList.toggle('e5-list-mode', listMode);
-      scr.classList.toggle('e5-other-doc', !isIn);
+      scr.classList.toggle('e5-other-doc', !isDual);
     }
     var vb = el('newViewBar');
     if (vb) {
       var vbs = vb.querySelectorAll('button[data-e5view]');
       for (var v = 0; v < vbs.length; v++) {
-        vbs[v].classList.toggle('on',
-          vbs[v].getAttribute('data-e5view') === (listMode ? 'list' : 'form'));
+        var vw = vbs[v].getAttribute('data-e5view');
+        vbs[v].classList.toggle('on', vw === (listMode ? 'list' : 'form'));
+        if (isDual) vbs[v].textContent = vw === 'list' ? label : ('新建' + label);
       }
     }
     var btns = document.querySelectorAll('#newTab button[data-newdoc]');
@@ -522,7 +531,7 @@
       btns[i].classList.toggle('on', btns[i].getAttribute('data-newdoc') === S.tab);
     }
     var t = el('newTitle');
-    if (t) t.textContent = listMode ? '入库单' : TITLE[S.tab];
+    if (t) t.textContent = listMode ? label : TITLE[S.tab];
     var ai = el('newAi');
     if (ai) ai.setAttribute('data-doc', S.tab);   // 改用文本解析时带上当前单据类型
 
@@ -591,8 +600,8 @@
         supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
         stocktakeType: 'RANDOM'
       };
-      // 入库提交成功直接落到「入库单」列表，单据立刻可见（只读查单，确认入库在进销存）
-      if (S.tab === 'in') {
+      // 入库/出库提交成功直接落到对应单据列表，单据立刻可见（只读查单，确认动作在进销存/电脑端）
+      if (S.tab === 'in' || S.tab === 'out') {
         S.view = 'list';
         loadOrders();
       } else {
@@ -696,6 +705,9 @@
       var want = tb.getAttribute('data-newdoc');
       if (TABS.indexOf(want) < 0 || want === S.tab) return;
       S.tab = want;
+      S.view = 'form';
+      S.orders = null;
+      S.ordersPendOnly = false;
       S.items = [];
       S.dup = {};
       S.result = null;
@@ -740,6 +752,8 @@
     S.view = 'form';
     if (TABS.indexOf(want) >= 0 && want !== S.tab) {
       S.tab = want;
+      S.orders = null;
+      S.ordersPendOnly = false;
       S.items = [];
       S.dup = {};
       S.result = null;
