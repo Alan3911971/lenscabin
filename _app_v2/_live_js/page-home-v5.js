@@ -226,14 +226,23 @@
     ['pendingDelivery', 'readyPickup', 'pendingProcess', 'refundReview'].forEach(function (k) {
       var cfg = SEGS[k];
       var items = (r && r[k + 'List']) || [];
+      function toProc(b, o) {
+        b.removeAttribute('data-go');
+        b.removeAttribute('data-seg');
+        b.setAttribute('data-open', 'processing');
+        if (o && o.id) b.setAttribute('data-oid', String(o.id));
+        return b;
+      }
       items.slice(0, 2).forEach(function (o) {
         var name = o.consumerName || '顾客';
         var sub = (o.orderNo || ('#' + o.id)) + ' · ' + ((F.money && F.money(o.actualPayAmount)) || '—');
-        rows.push(row(cfg.ic, cfg.cls, cfg.label + ' · ' + name, sub, '', cfg.label, true, 'orders', cfg.seg));
+        var b = row(cfg.ic, cfg.cls, cfg.label + ' · ' + name, sub, '', cfg.label, true, 'orders', cfg.seg);
+        rows.push(k === 'pendingProcess' ? toProc(b, o) : b);
       });
       if (!items.length && counts[k]) {
-        rows.push(row(cfg.ic, cfg.cls, cfg.label, '共 ' + counts[k] + ' 单，点进单据看全量', '',
-          String(counts[k]), false, 'orders', cfg.seg));
+        var b = row(cfg.ic, cfg.cls, cfg.label, '共 ' + counts[k] + ' 单，点进单据看全量', '',
+          String(counts[k]), false, 'orders', cfg.seg);
+        rows.push(k === 'pendingProcess' ? toProc(b, null) : b);
       }
     });
     var frag = document.createDocumentFragment();
@@ -268,6 +277,19 @@
     if (!b) return;
     if (e.preventDefault) e.preventDefault();
     if (window.AppGo) AppGo('ai.html#s-chat&agent=GOODS&intent=PRODUCT_SHELF');
+  });
+
+  /* ---------- 加工台入口（新首页 → 加工台页）：
+     首页「待办速览 → 待加工」与今日待办清单的待加工行直达 processing.html，
+     补齐两壳并存导致的「拍备料照」真机入口断层。 */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-open="processing"]') : null;
+    if (!b) return;
+    if (e.preventDefault) e.preventDefault();
+    var id = b.getAttribute('data-oid');
+    var url = 'processing.html' + (id ? '?id=' + encodeURIComponent(id) : '');
+    if (window.AppGo) AppGo(url);
+    else location.href = url;
   });
 
   /* ---------- 下拉刷新（仅顶部起手且明确下拽） ---------- */

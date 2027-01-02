@@ -129,6 +129,7 @@
       (spec ? '<div class="spec">' + spec + '</div>' : '') +
       '<div class="t-acts">' +
       '<button class="btn sm" data-proc="' + o.id + '">处理</button>' +
+      '<button class="btn ghost sm" data-proc-open="' + o.id + '">去加工</button>' +
       '<button class="btn ghost sm" data-go="detail" data-oid="' + o.id + '">看详情</button></div>' +
       '</div>';
   }
@@ -875,6 +876,15 @@
     /* 加工段的处理按钮（2026-11-15 新增）：串在 data-oid 卡片里，同样必须先于卡片判断 */
     var procBtn = e.target.closest ? e.target.closest('[data-proc]') : null;
     if (procBtn) { openProcess(procBtn.getAttribute('data-proc')); return; }
+    /* 加工段「去加工」→ 直达加工台页（拍备料照/派单送厂所在页），
+       补新首页与旧待办壳之间的入口断层。必须早于卡片 data-oid 判断。 */
+    var procOpenBtn = e.target.closest ? e.target.closest('[data-proc-open]') : null;
+    if (procOpenBtn) {
+      var pid = procOpenBtn.getAttribute('data-proc-open');
+      var pu = 'processing.html' + (pid ? '?id=' + encodeURIComponent(pid) : '');
+      if (window.AppGo) window.AppGo(pu); else location.href = pu;
+      return;
+    }
     var pickBtn = e.target.closest ? e.target.closest('[data-pickup]') : null;
     if (pickBtn) { openComplete(pickBtn.getAttribute('data-pickup'), true); return; }
     var signBtn = e.target.closest ? e.target.closest('[data-sign]') : null;
