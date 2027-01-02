@@ -512,6 +512,24 @@ else
       [ -x "$_m" ] && MVN_BIN="$_m" && break
     done
   fi
+  # 2027-01-02 坑：Git Bash 下 JAVA_HOME 常未设/失效，mvn 启动即退出 1，
+  # 日志只有一句 "The JAVA_HOME environment variable is not defined correctly"；
+  # 若仅 WARN 会拿旧 surefire 报告放行（fail-open 假绿灯）。先自动探测合法 JDK。
+  _jh_valid() {
+    [ -n "${1:-}" ] || return 1
+    local _u; _u="$(cygpath -u "$1" 2>/dev/null || echo "$1")"
+    [ -x "$_u/bin/java" ]
+  }
+  if ! _jh_valid "${JAVA_HOME:-}"; then
+    for _jh in "${JAVA_HOME:-}" /c/Users/Alan-su/devtools/jdk-17.0.21.1+2 \
+               /d/devtools/jdk /c/devtools/jdk* /opt/jdk*; do
+      if _jh_valid "$_jh"; then
+        export JAVA_HOME="$_jh"
+        ok "3e 自动探测 JAVA_HOME=$JAVA_HOME"
+        break
+      fi
+    done
+  fi
   if command -v "$MVN_BIN" >/dev/null 2>&1 || [ -x "$MVN_BIN" ]; then
     TEST_LOG="${TMPDIR:-/tmp}/lenscabin-predeploy-test.log"
     echo "  执行 $MVN_BIN -B -fae test（全模块跑完，约 4 分钟；日志 $TEST_LOG）"
@@ -524,7 +542,13 @@ else
       tail -8 "$TEST_LOG" | sed 's/^/     /'
     fi
     if [ "$TEST_EXIT" -ne 0 ]; then
-      wn "mvn test 退出码 $TEST_EXIT（含基线内存量失败，交由棘轮判定是否新增）"
+      # mvn 根本没启动 ≠ 测试基线失败：必须 fail-closed，禁止拿旧报告放行。
+      if grep -qE 'The JAVA_HOME environment variable is not defined correctly|Unable to find a valid Java|command not found|Could not find or load main class' "$TEST_LOG" 2>/dev/null; then
+        ng "3e mvn 启动环境失败（退出码 $TEST_EXIT），禁止拿旧 surefire 报告放行；日志尾部："
+        tail -8 "$TEST_LOG" | sed 's/^/     /'
+      else
+        wn "mvn test 退出码 $TEST_EXIT（含基线内存量失败，交由棘轮判定是否新增）"
+      fi
     fi
     TG_RAW="$(python3 "$GATE_ROOT/scripts/check-test-gate.py" --root "$GATE_ROOT" 2>&1)"
     TG_EXIT=$?

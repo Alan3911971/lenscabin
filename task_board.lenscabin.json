@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2027-01-02 15:40",
+  "updated_at": "2027-01-02 16:04",
   "hermes_wake": true,
   "notes": "2026-12-31 08:36：智能开单页改「底部动作区+上方留白收口」上线（LC-APP-CHAT-DOCK-1231）：顶栏统一换岗位、上方收口一行、底部满宽实心拍照开单主按钮、输入区去旧横线连成一体；版本戳 20261231chatdock，三静态文件 md5 对齐 HTTP 200，StoreAppChatV6VisualTest 4/4，门禁 PASS，静态备份 *.bak-20261231_080550。2026-12-31 00:25：智能开单页 v6 上线 + 大宝/小宝数据订正（LC-APP-CHAT-V6-1230）已上线：① 品名 国仔·大宝→圆仔·大宝、手机号 18105293078→13851918986（草稿36/37、订单150/151、明细133、站点单158/159、商品57 全链路一致）；② 智能开单页统一 v6 极简对话（ai-chat-v6.css + ai.html + page-ai.js，版本戳 20261230chatv6），过滤空壳草稿 #24、草稿摘要卡、拍照开单主按钮；③ 全量单测 793/bad=0/PASS，静态 md5 对齐、HTTP 200、H5 与生产 Playwright 实测通过。DB 备份 db-lenscabin_com-20261230_230244.sql.gz，静态备份 storeapp/*.bak-20261230_235055。2026-12-30 22:15：三项遗留收尾（LC-MCH-WX-NOTIFY-1230）已上线：① 微信支付回调 401 根因=MerchantWebConfig 白名单漏 /merchant/api/pay/wechat/notify，补齐后线上 POST 探测由 401 变 200+回调请求缺少签名头；② 退款完成同步站点单 lc_order（MerchantRefundController 3 分支 + MerchantAppWriteController RECEIVE），存量站点单 49/125/156/157 补 REFUNDED，全表不一致归零；③ 删验收残留 PENDING 草稿 #33/#34。790 单测 0 失败、门禁 FAIL=0 WARN=0、jar 9fcd3138fbd97a790c09de8c9dd1b2ad、DEPLOY_TS=20261230-220944、NRestarts=0、DB 备份 db-lenscabin_com-20261230_215457.sql.gz。NAS 已推；GitHub 已于 2026-12-31 00:25 网络恢复后补推成功（含 4bb73e1c/45baceeb/a3c13088），双推齐平。2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -5463,6 +5463,30 @@
         "生产 SQL 实证：lc_inbound_order PENDING #1/#2/#4 的 items_json 与 total_amount；lc_store_inventory_log 共 16 条，remark 命中三张 RK 单号 0 条",
         "生产 SQL 实证：lc_stocktake #1 DRAFT / #2 IN_PROGRESS 均 diff=0；lc_spectacle_order #150 GO202612302229462162 / #151 GO202612302229465966 均 PENDING / 562.00",
         "源码实证：lc_spectacle_order 无照片列；lc_proc_factory_job.ocr_image_url 仅工厂自建单；MerchantWebConfig /merchant/ai-files/** 已放行；FactoryPortalController.bench 卡片无照片字段"
+      ]
+    },
+    {
+      "id": "LC-GATE-JAVAHOME-FAILCLOSED-0102",
+      "title": "发版门禁 JAVA_HOME 自动探测与 fail-closed，消除 mvn 未启动假绿灯",
+      "status": "done",
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "created_at": "2027-01-02 16:04",
+      "updated": "2027-01-02 16:04",
+      "progress": "100",
+      "tags": [
+        "发版门禁",
+        "fail-closed",
+        "技术债",
+        "契约测试",
+        "2027-01-02"
+      ],
+      "summary": "门禁 3e 报 mvn test 退出码 1 却拿 age=1.98h 旧 surefire 报告放行；日志只有 The JAVA_HOME environment variable is not defined correctly，mvn 未启动。修 scripts/pre-deploy-verify.sh：JAVA_HOME 自动探测置于 mvn -B -fae test 之前，TEST_EXIT!=0 命中启动环境错误一律 ng 判 FAIL 并禁复用旧报告。新增 PreDeployVerifyGateTest 3 条。重跑门禁真跑 859 项 / 117 报告 / bad=0 / age=0.00h，WARN 4→2，GATE_RC=0；定向契约 6/6。",
+      "next": "无（纯门禁工具与契约变更，未动生产静态层 / jar / DB）",
+      "evidence": [
+        "门禁日志 ${TMPDIR:-/tmp}/lenscabin-predeploy-test.log 修复前仅一行 JAVA_HOME 未定义；修复后 [PASS] 3e 自动探测 JAVA_HOME=/c/Users/Alan-su/devtools/jdk-17.0.21.1+2",
+        "APPROVED=1 CHANGE_TYPE=java MVN_BIN=... bash scripts/pre-deploy-verify.sh ⇒ SUMMARY tests=859 reports=117 bad=0 baseline=0 new=0 fixed=0 age=0.00h，结论：全部通过（WARN × 2），GATE_RC=0",
+        "定向契约 PreDeployVerifyGateTest + SplitAppPagesGuardTest 6/6；规矩 299 / 坑 2027-01-02-05"
       ]
     }
   ]
