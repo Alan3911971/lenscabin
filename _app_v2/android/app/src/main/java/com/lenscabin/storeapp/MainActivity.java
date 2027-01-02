@@ -96,6 +96,44 @@ public class MainActivity extends Activity {
 
     /** 下拉刷新容器：WebView 自己没有这个手势 */
     private SwipeRefreshLayout swipe;
+    /** 网页真实滚动偏移；WebView.getScrollY() 对网页内容滚动恒为 0，不能作为判据 */
+    private volatile int webScrollY = 0;
+    /**
+     * 安装网页滚动监听并立即回报当前位置（幂等）。
+     * 同时覆盖 window 滚动与旧壳 .scroll / .sh-list 等内部滚动容器；
+     * 只有真实滚到顶（<=2px）才允许下拉刷新，中途反向回划不会误触 reload。
+     */
+    private static final String SCROLL_SYNC_JS =
+        "(function(){" +
+        "if(!window.__lcScrollBridgeInstalled){" +
+          "window.__lcScrollBridgeInstalled=true;" +
+          "function topOf(el){" +
+            "var y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;" +
+            "var n=el;" +
+            "while(n&&n!==document.body&&n!==document.documentElement){" +
+              "var st=n.scrollTop||0;" +
+              "if(st>0){y=Math.max(y,st);break;}" +
+              "n=n.parentElement;" +
+            "}" +
+            "if(y<=0){" +
+              "var c=document.querySelector('.scroll,.sh-list,.sheet .bd');" +
+              "if(c&&(c.scrollTop||0)>0)y=Math.max(y,c.scrollTop);" +
+            "}" +
+            "return Math.round(y);" +
+          "}" +
+          "function report(e){" +
+            "if(window.LCScroll&&window.LCScroll.onScroll)window.LCScroll.onScroll(topOf(e&&e.target));" +
+          "}" +
+          "window.addEventListener('scroll',report,true);" +
+          "document.addEventListener('touchstart',report,true);" +
+          "document.addEventListener('touchmove',report,true);" +
+          "document.addEventListener('touchend',report,true);" +
+        "}" +
+        "var y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;" +
+        "var c=document.querySelector('.scroll,.sh-list,.sheet .bd');" +
+        "if(c&&(c.scrollTop||0)>y)y=c.scrollTop;" +
+        "if(window.LCScroll&&window.LCScroll.onScroll)window.LCScroll.onScroll(Math.round(y));" +
+        "})();";
     /** 顶部 3dp 加载进度条 */
     private ProgressBar progress;
 
@@ -144,20 +182,21 @@ public class MainActivity extends Activity {
         // 顶部再加一条细进度，网络慢时不至于对着白屏不知道在不在转。
         // =============================================================
         FrameLayout root = new FrameLayout(this);
-        // 只有页面滚到顶部才允许下拉刷新：SwipeRefreshLayout 默认无法感知 WebView
-        // 的真实滚动位置，上滑看长列表后再往回划会误触发 reload（用户明确反馈）。
+        // 只有页面真正滚到顶部才允许下拉刷新。
+        // 坑（2027-01-02-09）：WebView.getScrollY() 对网页内容滚动恒为 0，
+        // 旧判据等于没生效，长列表滑到一半反向回划仍会误触 reload；
+        // 改由网页 JS 桥回报真实 scrollTop（含内部滚动容器），见 SCROLL_SYNC_JS。
         swipe = new SwipeRefreshLayout(this) {
             @Override
             public boolean canChildScrollUp() {
-                return web != null && web.getScrollY() > 0;
+                return webScrollY > 2;
             }
         };
         swipe.addView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         swipe.setColorSchemeColors(0xFF2563EB);        // 店员端品牌蓝
         swipe.setOnRefreshListener(() -> web.reload());
-        web.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> syncSwipeEnabled());
-        syncSwipeEnabled();
+        web.addJavascriptInterface(new ScrollBridge(), "LCScroll");
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
@@ -307,6 +346,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 // 下拉刷新的圈必须收掉，否则拉一下就永远转下去
                 if (swipe != null) swipe.setRefreshing(false);
+                // 新文档重建了 window，重新安装滚动监听并回报初始位置
                 syncSwipeEnabled();
                 if (progress != null) progress.setVisibility(View.GONE);
             }
@@ -360,10 +400,24 @@ public class MainActivity extends Activity {
      * CSS/JS 子资源照样命中缓存 → "服务器改了、手机上还是旧的"，且新文件
      * （native.css）根本不在旧缓存里，页面直接裸奔无样式。
      */
-    /** 页面未滚到顶部时禁用下拉刷新手势，避免往上回划时误触 reload */
+    /** 向网页注入滚动监听；真实 scrollTop 由 ScrollBridge 回报后决定 swipe 是否放行 */
     private void syncSwipeEnabled() {
-        if (swipe != null && web != null) {
-            swipe.setEnabled(web.getScrollY() <= 0);
+        if (web != null) {
+            web.evaluateJavascript(SCROLL_SYNC_JS, null);
+        }
+    }
+
+    /** 网页 → 原生：真实滚动位置；只有滚到顶（<=2px）才开启下拉刷新 */
+    private class ScrollBridge {
+        @JavascriptInterface
+        public void onScroll(final int y) {
+            webScrollY = y;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (swipe != null) swipe.setEnabled(y <= 2);
+                }
+            });
         }
     }
 
