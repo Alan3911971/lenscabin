@@ -1443,6 +1443,7 @@ public class MerchantAppWriteController {
         //   实测：传 PROCESSING 后 processing_status 仍 PENDING、progress 仍 20，三端全不生效。
         //   现在补上状态推进分支，口径与后台 /merchant/processing/update-status 完全一致。
         String newProcessingStatus = str(body.get("processingStatus"));
+        String prepPhotoUrl = str(body.get("prepPhotoUrl"));
 
         if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
         SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
@@ -1477,6 +1478,13 @@ public class MerchantAppWriteController {
             // ★ 2026-12-01 二修：门店可能挂多家厂，派单时前端可带 procFactoryId 指定送哪家；
             //   不带就落到该店默认厂。指定的厂必须真的绑过本店，否则拦下。
             if ("SENT".equals(newProcessingStatus)) {
+                // 备料实拍照：可选，只允许本服务 /ai/upload 返回的相对路径，防止任意 URL 注入
+                if (!prepPhotoUrl.isEmpty()
+                        && (!prepPhotoUrl.startsWith("/merchant/ai-files/")
+                            || prepPhotoUrl.contains(".."))) {
+                    r.put("message", "备料照片地址无效，请重新拍照上传");
+                    return r;
+                }
                 Long wantFid = lng(body.get("procFactoryId"));
                 if (o.getProcFactoryId() != null && wantFid != null
                         && !wantFid.equals(o.getProcFactoryId())) {
@@ -1517,6 +1525,10 @@ public class MerchantAppWriteController {
                 if (fid != null) {
                     o.setProcFactoryId(fid);
                     changed.add("送厂归属加工厂");
+                }
+                if (!prepPhotoUrl.isEmpty()) {
+                    o.setPrepPhotoUrl(prepPhotoUrl);
+                    changed.add("备料实拍照");
                 }
             }
             o.setProcessingStatus(newProcessingStatus);

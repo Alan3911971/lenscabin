@@ -869,6 +869,7 @@ public class FactoryPortalController {
             m.put("createdAt", o.getCreatedAt() == null ? "" :
                     o.getCreatedAt().toLocalDate().toString());
             m.put("notes", o.getNotes());
+            m.put("prepPhotoUrl", o.getPrepPhotoUrl());
             rows.add(m);
         }
         return rows;

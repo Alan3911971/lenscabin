@@ -287,6 +287,10 @@ public class SpectacleOrder {
     private LocalDateTime marketingStartAt; // 活动开始时间
     private LocalDateTime marketingEndAt;   // 活动结束时间
 
+    /** 门店送厂备料实拍照（相对地址 /merchant/ai-files/...，复用已有上传目录与静态放行） */
+    @Column(length = 255)
+    private String prepPhotoUrl;
+
     @Transient private String receiveStatus;  // pending/partial/paid/partial_refund/full_refund
     @PreUpdate
     public void preUpdate() { this.updatedAt = LocalDateTime.now(); }

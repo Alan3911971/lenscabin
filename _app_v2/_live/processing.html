@@ -376,6 +376,7 @@ window.__READY = true;
   /* 2026-12-01 按真实流程重排（用户口径：门店备料 → 送厂 → 工厂接单 → 加工 → 完工 → 取镜）
      SENT / ACCEPTED 是新增的两段在途，原来只能全塞在 PENDING 里。 */
   var PF = [];   /* 本店绑定的加工厂（默认厂在前），派单时可选 */
+  var PREP = {}; /* 本页待送厂单的备料实拍照：orderId -> /merchant/ai-files/... 相对地址 */
 var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
   var STEP_CN = {
     'PENDING': '待送厂', 'SENT': '已送厂', 'ACCEPTED': '工厂接单',
@@ -417,6 +418,11 @@ var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
   function actBtn(o) {
     var st = stepOf(o);
     if (st === 'PENDING') {
+      /* 备料实拍：可选，送厂前拍一张随 SENT 一起送给加工厂，工厂作业台卡片直接看缩略图 */
+      var prepBtn = '<button class="b" onclick="prepPhoto(' + o.id + ')">' +
+        (PREP[o.id] ? '已拍 · 重拍' : '拍备料照') + '</button>' +
+        '<input type="file" accept="image/*" capture="environment" id="pfimg' + o.id +
+        '" style="display:none" onchange="onPrepFile(' + o.id + ',this)">';
       /* 2026-12-01：一店可挂多家厂。绑了多家就给下拉选送哪家（默认厂预选）；
          只绑一家就直接送，按钮上带厂名，免得店员不知道送去了哪。 */
       if (PF.length > 1) {
@@ -426,10 +432,10 @@ var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
           op += '<option value="' + pf.id + '"' + (pf.isDefault ? ' selected' : '') + '>' +
                 F.esc(pf.name) + '</option>';
         }
-        return '<select class="pfs" id="pf' + o.id + '">' + op + '</select>' +
+        return prepBtn + '<select class="pfs" id="pf' + o.id + '">' + op + '</select>' +
                '<button class="b pri" onclick="ship(' + o.id + ')">派单送厂</button>';
       }
-      return '<button class="b pri" onclick="ship(' + o.id + ')">派单送厂' +
+      return prepBtn + '<button class="b pri" onclick="ship(' + o.id + ')">派单送厂' +
              (PF.length === 1 ? ' · ' + F.esc(PF[0].name) : '') + '</button>';
     }
     if (st === 'SENT')     return '<button class="b" disabled>已送厂，等工厂接单</button>';
@@ -611,8 +617,8 @@ var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
   //   拦完仍会继续往下走 doAdvance —— 用户看到「⛔ 先分配加工人再开工」的同时，
   //   状态其实已经被推进了。改为口径统一的拦截：
   //   拿不到该单信息 → 直接拦（不猜）；加工人为空 / 处方为空 → 拦。
-  function advance(id, to, fid) {
-    if (to !== 'PROCESSING') { doAdvance(id, to, fid); return; }
+  function advance(id, to, fid, prepUrl) {
+    if (to !== 'PROCESSING') { doAdvance(id, to, fid, prepUrl); return; }
     AppApi.processing({ status: 'PROCESSING', size: 60 }).then(function (r) {
       var o = (r.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
       if (!o) { toast(sc, '⛔ 没查到这一单，无法开工（可能状态已变，下拉刷新）'); return; }
@@ -620,7 +626,7 @@ var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
       // 2026-12-01：去掉"处方未录入不能开工"。
       //   加工只管装配，处方属开单环节；库里 PRESCRIPTION_PENDING 一条都没有，
       //   这条拦截实际把所有没录度数的单永久卡在"待开工"。
-      doAdvance(id, to, fid);
+      doAdvance(id, to, fid, prepUrl);
     });
   }
   /* 取镜核销：顾客来拿眼镜时确认，取件码可填空（门店当面确认时不必强制扫码） */
@@ -639,18 +645,39 @@ var STEPS = ['PENDING', 'SENT', 'ACCEPTED', 'PROCESSING', 'READY'];
   }
   window.pickup = pickup;
 
+  /* 备料实拍：复用 /merchant/api/app/ai/upload，返回 /merchant/ai-files/... 相对地址 */
+  function prepPhoto(id) {
+    var inp = document.getElementById('pfimg' + id);
+    if (inp) inp.click();
+  }
+  window.prepPhoto = prepPhoto;
+
+  function onPrepFile(id, inp) {
+    var f = inp && inp.files && inp.files[0];
+    if (!f) return;
+    AppApi.aiUploadImage(f).then(function (url) {
+      if (!url) { toast(sc, '备料照上传失败，请重试'); return; }
+      PREP[id] = url;
+      toast(sc, '备料照已拍好，派单送厂时随单送给工厂');
+      load();
+    }).catch(function () { toast(sc, '备料照上传失败，请重试'); });
+  }
+  window.onPrepFile = onPrepFile;
+
   /* 派单送厂：页面上有选厂下拉就按选中的送，没有就走后端默认厂 */
   function ship(id) {
     var sel = document.getElementById('pf' + id);
-    advance(id, 'SENT', sel ? sel.value : null);
+    advance(id, 'SENT', sel ? sel.value : null, PREP[id] || null);
   }
   window.ship = ship;
 
-  function doAdvance(id, to, fid) {
+  function doAdvance(id, to, fid, prepUrl) {
     var body = { orderId: id, processingStatus: to };
     if (fid) body.procFactoryId = Number(fid);   /* 指定送哪家厂；不带=后端取默认厂 */
+    if (prepUrl) body.prepPhotoUrl = prepUrl;    /* 备料实拍相对地址，随 SENT 写入订单 */
     AppApi.assignProcessor(body).then(function (r) {
       if (r.success) {
+        if (to === 'SENT') delete PREP[id];
         toast(sc, '已更新为「' + (STEP_CN[to] || to) + '」'
           + (to === 'READY' ? '，订单已转待交付' : ''));
         load();
