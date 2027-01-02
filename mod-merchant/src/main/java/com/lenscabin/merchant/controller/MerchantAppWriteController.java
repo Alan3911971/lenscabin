@@ -8,6 +8,7 @@ import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.OutboundOrder;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.Stocktake;
+import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.repository.GuideProfileRepository;
@@ -24,6 +25,7 @@ import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.AfterSaleSettlementService;
@@ -120,6 +122,9 @@ public class MerchantAppWriteController {
     /** 会员配镜参数档案（开单页改完自动保存，复用 lc_prescription，不新增 DDL） */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.lenscabin.common.repository.PrescriptionRepository prescriptionRepo;
+    /** 本门店仓名称（新建入库单写齐仓库字段，与电脑端列表口径一致） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StoreRepository storeRepo;
     private final MemberWalletService walletService;
     private final AfterSaleSettlementService afterSaleSettlement;
     private final ObjectMapper objectMapper;
@@ -2376,6 +2381,24 @@ public class MerchantAppWriteController {
             return r;
         }
 
+        // 单头口径与电脑端 MerchantInboundController#save 逐项对齐（2027-01-02）
+        // strict=true 仅由 App「新建入库单」表单传：采购供应商必填、进价不得空；
+        // s-aierp 文本解析建单沿用旧宽松口径，避免解析不出进价时整单失败。
+        boolean strict = Boolean.TRUE.equals(body.get("strict"));
+        String type = str(body.get("inboundType"));
+        if (type.isEmpty()) type = "PURCHASE";
+        if (!"PURCHASE".equals(type) && !"TRANSFER".equals(type)
+                && !"RETURN".equals(type) && !"STOCKTAKE_PROFIT".equals(type)) {
+            r.put("message", "入库方式无效：" + type);
+            return r;
+        }
+        String supplier = str(body.get("supplierName"));
+        if (strict && "PURCHASE".equals(type) && supplier.isEmpty()) {
+            r.put("message", "采购入库必须填写供应商");
+            return r;
+        }
+        String purchaser = str(body.get("purchaser"));
+
         List<Map<String, Object>> items = itemRows(body.get("items"));
         if (items == null || items.isEmpty()) {
             r.put("message", "请至少添加一行入库商品");
@@ -2414,17 +2437,21 @@ public class MerchantAppWriteController {
             }
             int qty = qtyRaw.intValue();
             BigDecimal unitPrice = dec(item.get("unitPrice"));
-            if (unitPrice == null) unitPrice = BigDecimal.ZERO;   // PC /complete 对无 price 的行按 0 处理
-            if (unitPrice.compareTo(BigDecimal.ZERO) < 0) {
-                r.put("message", "「" + p.getName() + "」的入库单价不能为负数");
+            if (unitPrice == null && !strict) unitPrice = BigDecimal.ZERO;  // 文本解析建单兼容旧口径
+            // 与 PC parseItems 同一口径：进价默认取门店可见结算价，未维护必须手填，不允许空/负数当 0 入账
+            if (unitPrice == null || unitPrice.signum() < 0) {
+                r.put("message", "「" + p.getName() + "」未维护进价，请手填进价");
                 return r;
             }
+            unitPrice = unitPrice.setScale(2, BigDecimal.ROUND_HALF_UP);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", pid);
             row.put("productId", pid);
             row.put("name", p.getName());
+            row.put("productCode", p.getProductCode() == null ? "" : p.getProductCode());
             row.put("barcode", p.getBarcode());
             row.put("productNo", p.getProductNo());
+            row.put("image", p.getMainImage() == null ? "" : p.getMainImage());
             row.put("qty", qty);
             row.put("quantity", qty);
             row.put("unitPrice", unitPrice);
@@ -2442,13 +2469,44 @@ public class MerchantAppWriteController {
             return r;
         }
 
+        String warehouseType = "STORE";
+        Long warehouseId = storeId;
+        String warehouseName = "本门店仓";
+        if (storeRepo != null) {
+            Store st = storeRepo.findById(storeId).orElse(null);
+            if (st != null && st.getStoreName() != null && !st.getStoreName().trim().isEmpty()) {
+                warehouseName = st.getStoreName().trim();
+            }
+        }
+
+        // 10 秒内同门店、同仓库、同供应商、同明细的待审核单复用，防止双击产生两张单（PC 同口径）
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime threshold = now.minusSeconds(10);
+        for (InboundOrder old : inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            if (!"PENDING".equals(old.getStatus())) continue;
+            if (!java.util.Objects.equals(old.getWarehouseId(), warehouseId)
+                    || !java.util.Objects.equals(old.getWarehouseType(), warehouseType)
+                    || !supplier.equals(old.getSupplierName() == null ? "" : old.getSupplierName().trim())
+                    || !itemsJson.equals(old.getItemsJson())) continue;
+            if (old.getCreatedAt() == null || !old.getCreatedAt().isAfter(threshold)) break;
+            r.put("success", true);
+            r.put("id", old.getId());
+            r.put("orderNo", old.getOrderNo());
+            r.put("status", old.getStatus());
+            r.put("message", "已存在相同入库单 " + old.getOrderNo() + "，未重复创建");
+            return r;
+        }
+
         // 第二步：落库（PC /save 的字段逐项对齐）
         InboundOrder o = new InboundOrder();
         o.setStoreId(storeId);
         o.setOrderNo(genInventoryNo("RK"));
-        o.setSupplierName(str(body.get("supplierName")));
-        o.setCreatedBy(currentStaffName());
-        o.setInboundType("PURCHASE");
+        o.setSupplierName(supplier.isEmpty() ? null : supplier);
+        o.setCreatedBy(purchaser.isEmpty() ? currentStaffName() : purchaser);
+        o.setInboundType(type);
+        o.setWarehouseType(warehouseType);
+        o.setWarehouseId(warehouseId);
+        o.setWarehouseName(warehouseName);
         o.setStatus("PENDING");
         o.setItemsJson(itemsJson);
         o.setRemark(str(body.get("remark")));
@@ -2456,7 +2514,7 @@ public class MerchantAppWriteController {
         // price×qty 公式预填，让只读列表能显示真实件数/成本，/complete 会按 itemsJson 重算覆盖。
         o.setTotalQty(totalQty);
         o.setTotalAmount(totalAmount);
-        o.setCreatedAt(LocalDateTime.now());
+        o.setCreatedAt(now);
         inboundRepo.save(o);
 
         r.put("success", true);

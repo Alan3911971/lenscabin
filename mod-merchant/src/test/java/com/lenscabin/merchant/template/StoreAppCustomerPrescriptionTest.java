@@ -66,7 +66,7 @@ class StoreAppCustomerPrescriptionTest {
     @Test
     void homeLoadsBumpedOrderScriptAndApi() throws Exception {
         String home = read("_app_v2/_live/home.html");
-        assertTrue(home.contains("app-core.js?v=20270102rxautosave"), "API 脚本戳须推进，避免浏览器缓存旧接口");
+        assertTrue(home.contains("app-core.js?v=20270102inboundpc"), "API 脚本戳须推进，避免浏览器缓存旧接口");
         assertTrue(home.contains("page-order.js?v=20270102rxautosave"), "开单脚本戳须推进");
     }
 

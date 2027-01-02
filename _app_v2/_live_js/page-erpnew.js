@@ -52,9 +52,10 @@
     items: [],                        // {pid, name, code, stock, qty, unitPrice}
     dup: {},                          // pid -> 出现次数（>1 即重复行）
     form: {
-      supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
-      stocktakeType: 'RANDOM'
+      inboundType: 'PURCHASE', supplierName: '', purchaser: '', remark: '',
+      outboundType: '', relatedOrderNo: '', stocktakeType: 'RANDOM'
     },
+    meta: null,                       // 入库单头元信息（GET /inventory/inbound/meta）
     busy: false,
     result: null,                     // {ok, text, orderNo, status}
     view: 'form',                     // 入库/出库双视图：form=新建单据，list=单据列表
@@ -84,6 +85,20 @@
   }
   function sumText() {
     return S.items.length + ' 行 · 合计 ' + sumQty() + ' 件';
+  }
+  function sumAmount() {
+    var t = 0;
+    for (var i = 0; i < S.items.length; i++) {
+      var p = num(S.items[i].unitPrice, NaN);
+      if (!isNaN(p) && isFinite(p)) t += p * num(S.items[i].qty, 0);
+    }
+    return t;
+  }
+  function moneyText(v) {
+    return '¥' + (isNaN(v) || !isFinite(v) ? 0 : v).toFixed(2);
+  }
+  function sumAmountText() {
+    return sumText() + ' · 入库成本 ' + moneyText(sumAmount());
   }
   function recomputeDup() {
     var m = {};
@@ -194,11 +209,17 @@
         var id = String(p.id);
         if (seen[id]) continue;
         seen[id] = 1;
+        var rawCost = (p.costPrice === null || p.costPrice === undefined) ? '' : String(p.costPrice);
+        var costNum = rawCost === '' ? NaN : Number(rawCost);
+        var costOk = !isNaN(costNum) && isFinite(costNum) && costNum > 0;
         list.push({
           id: p.id,
           name: p.name || ('商品#' + id),
           code: p.barcode || p.productNo || '',
           stock: (p.stock === null || p.stock === undefined) ? null : Number(p.stock),
+          // 门店可见结算价（2026-12-03 口径：不下发总部成本价），与电脑端进价默认口径对齐
+          costPrice: costOk ? costNum.toFixed(2) : '',
+          costMissing: !costOk,
           image: p.image || p.mainImage || ''
         });
       }
@@ -223,6 +244,14 @@
       if (String(S.products[i].id) === k) return S.products[i];
     }
     return null;
+  }
+
+  /* 入库单头元信息：服务器日期 / 采购人 / 员工 / 历史供应商 / 本门店仓 / 四类入库方式 */
+  function loadInboundMeta() {
+    if (!AppApi.inboundMeta) return;
+    AppApi.inboundMeta().then(function (r) {
+      if (r && r.success) { S.meta = r; render(); }
+    }).catch(function () { /* 元信息失败不阻塞建单，前端用默认口径 */ });
   }
 
   /* ---------- 渲染小件 ---------- */
@@ -282,13 +311,73 @@
       '</div>';
   }
 
+  function selectHtml(label, key, val, opts, hint) {
+    return '<div style="padding:9px 0;border-bottom:1px solid var(--line-2)">' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-bottom:5px">' + esc(label) + '</div>' +
+      '<select data-nf="' + esc(key) + '" style="width:100%;box-sizing:border-box;height:40px;' +
+      'border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;' +
+      'font:inherit;font-size:12.5px;color:var(--ink)">' + opts + '</select>' +
+      (hint ? '<div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
+        esc(hint) + '</div>' : '') + '</div>';
+  }
+  function readonlyHtml(label, val, hint) {
+    return '<div style="padding:9px 0;border-bottom:1px solid var(--line-2)">' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-bottom:5px">' + esc(label) + '</div>' +
+      '<div style="height:40px;display:flex;align-items:center;padding:0 10px;box-sizing:border-box;' +
+      'border:1px solid var(--line);border-radius:8px;background:var(--e5-canvas);' +
+      'font-size:12.5px;color:var(--e5-ink-2)">' + esc(val) + '</div>' +
+      (hint ? '<div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
+        esc(hint) + '</div>' : '') + '</div>';
+  }
+
   function formHtml() {
     var h = '<div class="grp"><b>单据信息</b><em>提交前可改</em></div>' +
       '<div class="block" style="padding:2px 14px">';
     if (S.tab === 'in') {
-      h += fieldHtml('供应商名称', 'supplierName', S.form.supplierName,
-        '填供应商，可留空', '提交后到「进销存」点「确认入库」，库存才会增加。', false);
-      h += fieldHtml('备注', 'remark', S.form.remark, '可留空', '', false);
+      var meta = S.meta || {};
+      var types = meta.inboundTypes || [
+        { value: 'PURCHASE', label: '采购入库' }, { value: 'TRANSFER', label: '调拨入库' },
+        { value: 'RETURN', label: '退货入库' }, { value: 'STOCKTAKE_PROFIT', label: '盘盈入库' }
+      ];
+      var curType = S.form.inboundType || 'PURCHASE';
+      var typeOpts = types.map(function (t) {
+        return '<option value="' + esc(t.value) + '"' + (curType === t.value ? ' selected' : '') + '>' +
+          esc(t.label) + '</option>';
+      }).join('');
+      var staff = meta.staff || [];
+      var curBuyer = S.form.purchaser || '';
+      var buyerOpts = '<option value="">默认当前账号' +
+        (meta.purchaser ? '（' + esc(meta.purchaser) + '）' : '') + '</option>' +
+        staff.map(function (n) {
+          return '<option value="' + esc(n) + '"' + (curBuyer === n ? ' selected' : '') + '>' +
+            esc(n) + '</option>';
+        }).join('');
+      var suppliers = meta.suppliers || [];
+      var wh = meta.warehouse || {};
+      var whName = wh.warehouseName || '本门店仓';
+      var today = meta.todayText || '';
+      var purchase = curType === 'PURCHASE';
+      h += readonlyHtml('入库单号', '保存后自动生成', '');
+      h += selectHtml('入库方式', 'inboundType', curType, typeOpts,
+        purchase ? '采购入库必须填写供应商；调拨 / 退货 / 盘盈可不填' : '调拨 / 退货 / 盘盈入库可不填供应商');
+      h += '<div style="padding:9px 0;border-bottom:1px solid var(--line-2)">' +
+        '<div style="font-size:11.5px;color:var(--sub);margin-bottom:5px">供应商' +
+        (purchase ? ' <span style="color:#b4461f">*</span>' : '') + '</div>' +
+        '<input data-nf="supplierName" list="newSupplierHistory" value="' + esc(S.form.supplierName) +
+        '" placeholder="' + (purchase ? '采购入库必填，可选历史供应商' : '可留空，可选历史供应商') +
+        '" autocomplete="off" style="width:100%;box-sizing:border-box;height:40px;' +
+        'border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;' +
+        'font:inherit;font-size:12.5px;color:var(--ink)">' +
+        '<datalist id="newSupplierHistory">' + suppliers.map(function (s) {
+          return '<option value="' + esc(s) + '"></option>';
+        }).join('') + '</datalist></div>';
+      h += selectHtml('采购人', 'purchaser', curBuyer, buyerOpts, '默认当前登录店员');
+      h += readonlyHtml('入库仓库', whName + '（门店仓）', '门店入库记入本门店仓');
+      h += readonlyHtml('制单日期', today || '以服务器保存时间为准', '以服务器保存时间为准');
+      h += fieldHtml('备注', 'remark', S.form.remark, '如：供应商批次、送货单号、验收说明', '', false);
+      h += '<div style="font-size:11px;color:var(--sub-2);line-height:1.6;padding:6px 0 2px">' +
+        '进价默认取商品结算价（未维护需手填），入库成本由服务端按「进价 × 数量」重算；' +
+        '保存后为待确认，到「进销存 · 待确认入库」确认后库存才会增加。</div>';
     } else if (S.tab === 'out') {
       /* 2026-11-16（P2-4）：出库类型从手打英文改成下拉。
        * 原来是 placeholder「如 SALE / DAMAGE」的自由输入——店员手打枚举必错，
@@ -356,10 +445,13 @@
       '<input type="number" min="1" step="1" inputmode="numeric" data-nq="' + i + '"' +
         ' value="' + esc(it.qty) + '" style="' + inputStyle + '">' +
       (isIn
-        ? '<span style="font-size:11px;color:var(--sub);flex:none">单价</span>' +
+        ? '<span style="font-size:11px;color:var(--sub);flex:none">进价</span>' +
           '<input type="number" min="0" step="0.01" inputmode="decimal" data-np="' + i + '"' +
           ' value="' + esc(it.unitPrice) + '" placeholder="0.00" style="' +
-          inputStyle.replace('width:66px', 'width:78px') + '">'
+          inputStyle.replace('width:66px', 'width:78px') + '">' +
+          '<span class="e5-sub">小计 ' + moneyText(
+            (it.unitPrice === '' || it.unitPrice === null || it.unitPrice === undefined)
+              ? 0 : num(it.unitPrice, 0) * num(it.qty, 0)) + '</span>'
         : '') +
       '<button class="btn sm ghost" data-ndel="' + i + '"' +
         ' style="height:32px;min-height:32px;padding:0 10px;margin-left:auto">删</button>' +
@@ -395,12 +487,21 @@
         '<span class="e5-pickimg">' + badge + img + '</span>' +
         '<span class="e5-picktx">' + esc(p.name) +
         '<small>' + (p.stock === null || p.stock === undefined ? '库存 —' : '库存 ' + p.stock) +
-        (p.code ? ' · ' + esc(p.code) : '') + '</small></span></button>';
+        (p.code ? ' · ' + esc(p.code) : '') + '</small>' +
+        '<small class="e5-pickcost">' +
+        (p.costMissing ? '待填进价' : '进价 ' + moneyText(Number(p.costPrice))) + '</small>' +
+        '</span>' +
+        (S.tab === 'in'
+          ? '<span class="e5-pickplus" data-e5add="' + esc(p.id) +
+            '" aria-label="添加 ' + esc(p.name) + '">＋</span>'
+          : '') +
+        '</button>';
     }).join('');
   }
 
   function itemsHtml() {
-    var h = '<div class="grp"><b>商品明细</b><em id="newSum">' + esc(sumText()) + '</em></div>' +
+    var h = '<div class="grp"><b>商品明细</b><em id="newSum">' +
+      esc(S.tab === 'in' ? sumAmountText() : sumText()) + '</em></div>' +
       '<div class="block" style="padding:10px 14px">';
     h += '<input id="newPickKw" class="e5-picksearch" type="search" placeholder="搜商品名 / 条码 / 货号" value="' +
       esc(S.pickKw) + '">';
@@ -414,6 +515,10 @@
         (S.tab === 'in' ? '单价' : '实盘数') + '按实际填写</span></div>';
     } else {
       h += S.items.map(rowHtml).join('');
+    }
+    if (S.tab === 'in') {
+      h += '<div class="e5-total"><span>合计数量 <b>' + sumQty() + ' 件</b></span>' +
+        '<span>入库成本 <b>' + moneyText(sumAmount()) + '</b></span></div>';
     }
     return h + '</div>';
   }
@@ -495,8 +600,8 @@
   }
 
   function actionsHtml() {
-    var label = S.busy ? '提交中…'
-      : (S.tab === 'in' ? '提交入库单' : (S.tab === 'out' ? '提交出库单' : '提交盘点单'));
+    var label = S.busy ? '保存中…'
+      : (S.tab === 'in' ? '保存入库单' : (S.tab === 'out' ? '提交出库单' : '提交盘点单'));
     // ⚠️ 不能用 class="btn block"：.block 是卡片类（白底 + border），
     //    同为单类选择器且定义在后面，会把深色底盖成白底 → 白字白底（坑 #253）。
     return '<div style="margin:14px 0 6px">' +
@@ -553,7 +658,14 @@
       } else items.push({ productId: it.pid, qty: num(it.qty, 0) });
     }
     if (S.tab === 'in') {
-      return { supplierName: S.form.supplierName, remark: S.form.remark, items: items };
+      return {
+        strict: true,
+        inboundType: S.form.inboundType || 'PURCHASE',
+        supplierName: S.form.supplierName,
+        purchaser: S.form.purchaser,
+        remark: S.form.remark,
+        items: items
+      };
     }
     if (S.tab === 'out') {
       return {
@@ -564,13 +676,34 @@
     return { stocktakeType: S.form.stocktakeType || 'RANDOM', items: items };
   }
 
+  function addPick(pid) {
+    var p = productById(pid);
+    if (!p) { toast('这个商品不在列表里，请重新加载'); return; }
+    S.items.push({
+      pid: p.id, name: p.name, code: p.code, stock: p.stock,
+      qty: 1, unitPrice: p.costPrice || ''
+    });
+    recomputeDup();
+    render();
+  }
+
   function submit() {
     if (S.busy) return;
     if (!S.items.length) { toast('请至少添加一行商品'); return; }
+    if (S.tab === 'in' && (S.form.inboundType || 'PURCHASE') === 'PURCHASE'
+        && !String(S.form.supplierName || '').trim()) {
+      toast('采购入库必须填写供应商'); return;
+    }
     var i, q;
     for (i = 0; i < S.items.length; i++) {
       q = num(S.items[i].qty, 0);
       if (!(q > 0)) { toast('第 ' + (i + 1) + ' 行数量要大于 0'); return; }
+      if (S.tab === 'in') {
+        var pr = S.items[i].unitPrice;
+        if (pr === '' || pr === null || pr === undefined || !(num(pr, -1) >= 0)) {
+          toast('「' + S.items[i].name + '」未维护进价，请手填进价'); return;
+        }
+      }
     }
     recomputeDup();
     if (hasDup()) {
@@ -597,8 +730,8 @@
       S.items = [];
       S.dup = {};
       S.form = {
-        supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
-        stocktakeType: 'RANDOM'
+        inboundType: 'PURCHASE', supplierName: '', purchaser: '', remark: '',
+        outboundType: '', relatedOrderNo: '', stocktakeType: 'RANDOM'
       };
       // 入库/出库提交成功直接落到对应单据列表，单据立刻可见（只读查单，确认动作在进销存/电脑端）
       if (S.tab === 'in' || S.tab === 'out') {
@@ -634,15 +767,40 @@
       var i = Number(nq);
       if (S.items[i]) S.items[i].qty = t.value;
       var sum = el('newSum');
-      if (sum) sum.textContent = sumText();
+      if (sum) sum.textContent = S.tab === 'in' ? sumAmountText() : sumText();
+      syncSubtotal(i);
+      syncTotalBar();
       return;
     }
     var np = t.getAttribute('data-np');
     if (np !== null) {
       var j = Number(np);
       if (S.items[j]) S.items[j].unitPrice = t.value;
+      var sum2 = el('newSum');
+      if (sum2) sum2.textContent = S.tab === 'in' ? sumAmountText() : sumText();
+      syncSubtotal(j);
+      syncTotalBar();
     }
   });
+
+  function syncSubtotal(i) {
+    var row = document.querySelector('#s-erpnew [data-nrow="' + i + '"]');
+    var sub = row && row.querySelector('.e5-sub');
+    var it = S.items[i];
+    if (!sub || !it) return;
+    var v = (it.unitPrice === '' || it.unitPrice === null || it.unitPrice === undefined)
+      ? 0 : num(it.unitPrice, 0) * num(it.qty, 0);
+    sub.textContent = '小计 ' + moneyText(v);
+  }
+  function syncTotalBar() {
+    var bar = document.querySelector('#s-erpnew .e5-total');
+    if (!bar) return;
+    var bs = bar.querySelectorAll('b');
+    if (bs.length >= 2) {
+      bs[0].textContent = sumQty() + ' 件';
+      bs[1].textContent = moneyText(sumAmount());
+    }
+  }
 
   // select 的取值用 change（input 在部分老 WebView 的 <select> 上不触发）
   document.addEventListener('change', function (e) {
@@ -677,6 +835,13 @@
     }
     var rld = t.closest('#s-erpnew [data-e5reload]');
     if (rld) { e.preventDefault(); loadOrders(); return; }
+    // 商品卡右下「＋」直接加入明细（与电脑端商品池点「＋」一致）
+    var qa = t.closest('#s-erpnew [data-e5add]');
+    if (qa) {
+      e.preventDefault();
+      addPick(qa.getAttribute('data-e5add'));
+      return;
+    }
     var pc = t.closest('#s-erpnew [data-e5pick]');
     if (pc) {
       e.preventDefault();
@@ -712,10 +877,11 @@
       S.dup = {};
       S.result = null;
       S.form = {
-        supplierName: '', remark: '', outboundType: '', relatedOrderNo: '',
-        stocktakeType: 'RANDOM'
+        inboundType: 'PURCHASE', supplierName: '', purchaser: '', remark: '',
+        outboundType: '', relatedOrderNo: '', stocktakeType: 'RANDOM'
       };
       render();
+      if (want === 'in') loadInboundMeta();
       return;
     }
 
@@ -727,14 +893,7 @@
     if (a === 'dismiss') { S.result = null; render(); return; }
     if (a === 'add') {
       if (!S.pickId) { toast('请先选一个商品'); return; }
-      var p = productById(S.pickId);
-      if (!p) { toast('这个商品不在列表里，请重新加载'); return; }
-      S.items.push({
-        pid: p.id, name: p.name, code: p.code, stock: p.stock,
-        qty: 1, unitPrice: ''
-      });
-      recomputeDup();
-      render();
+      addPick(S.pickId);
       return;
     }
     if (a === 'submit') { submit(); return; }
@@ -760,6 +919,7 @@
     }
     render();
     if (S.prodState === 'idle' || S.prodState === 'err') loadProducts();
+    loadInboundMeta();
   });
 
   /* 深链直接落在 #s-erpnew 时，screen:enter 已在脚本加载前广播过 → 补一次 */
@@ -771,5 +931,6 @@
     if (TABS.indexOf(w0) >= 0) S.tab = w0;
     render();
     loadProducts();
+    loadInboundMeta();
   }
 })();

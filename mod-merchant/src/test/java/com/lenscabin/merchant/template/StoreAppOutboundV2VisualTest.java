@@ -91,9 +91,9 @@ class StoreAppOutboundV2VisualTest {
     @Test
     void outboundV2_pinsVersionedAssetStamp() throws Exception {
         String html = readRepo(HTML);
-        assertTrue(html.contains("erpnew-v5.css?v=20270102erptext2"), "样式版本戳未更新");
-        assertTrue(html.contains("page-erpnew.js?v=20270102erptext2"), "脚本版本戳未更新");
-        assertTrue(html.contains("page-erp.js?v=20270102erptext2"), "进销存脚本版本戳未同步");
-        assertTrue(html.contains("page-aierp.js?v=20270102erptext2"), "文本解析脚本版本戳未同步");
+        assertTrue(html.contains("erpnew-v5.css?v=20270102inboundpc"), "样式版本戳未更新");
+        assertTrue(html.contains("page-erpnew.js?v=20270102inboundpc"), "脚本版本戳未更新");
+        assertTrue(html.contains("page-erp.js?v=20270102inboundpc"), "进销存脚本版本戳未同步");
+        assertTrue(html.contains("page-aierp.js?v=20270102inboundpc"), "文本解析脚本版本戳未同步");
     }
 }

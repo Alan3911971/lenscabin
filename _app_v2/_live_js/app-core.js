@@ -406,6 +406,11 @@ function AppGo(u) {
       return request('/merchant/api/app/inventory/orders',
         { query: { type: type || 'IN', size: size || 30 } });
     },
+    // 新建入库单单头元信息（服务器日期 / 采购人 / 员工 / 历史供应商 / 本门店仓 / 入库方式）
+    // 与电脑端 inbound-create.html 同源，按当前门店隔离
+    inboundMeta: function () {
+      return request('/merchant/api/app/inventory/inbound/meta');
+    },
     /* 确认入库上架 / 完成盘点（2026-11-15 新增）
        —— 在此之前 App 只能建单（入库 PENDING / 盘点 DRAFT），真正动账面库存必须回电脑端：
        店员拿手机盘一圈，最后还要再坐到电脑前点一次，等于半件事。

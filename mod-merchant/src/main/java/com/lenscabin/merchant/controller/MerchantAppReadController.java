@@ -5,6 +5,7 @@ import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.StoreConfig;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.MemberWallet;
@@ -28,6 +29,7 @@ import com.lenscabin.common.entity.ProductCreateLog;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreConfigRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
@@ -46,6 +48,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -83,6 +86,9 @@ public class MerchantAppReadController {
     /** 会员配镜参数档案（开单页改完自动保存后，下次开单优先带出） */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.lenscabin.common.repository.PrescriptionRepository prescriptionRepo;
+    /** 本门店仓名称（新建入库单单头元信息，与电脑端对齐） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StoreRepository storeRepo;
     private final GuideProfileRepository guideRepo;
     private final StoreStaffRepository staffRepo;
     private final StoreRefundRepository refundRepo;
@@ -1090,6 +1096,69 @@ public class MerchantAppReadController {
 
         r.put("pending", pending);
         r.put("list", list);
+        return r;
+    }
+
+    /**
+     * 新建入库单单头元信息（2027-01-02 与电脑端 inbound-create.html 全量对齐）
+     * <p>GET /merchant/api/app/inventory/inbound/meta
+     * <p>返回服务器制单日期、当前采购人、本店员工、历史供应商（真实入库单去重）、
+     * 本门店仓与入库方式四类。全部按当前登录门店隔离，不暴露总部仓库与其它门店数据。
+     */
+    @GetMapping("/inventory/inbound/meta")
+    public Map<String, Object> inboundMeta() {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("todayText", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
+        r.put("purchaser", MerchantAppContext.currentRealName());
+
+        List<String> staff = new ArrayList<>();
+        for (StoreStaff s : staffRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            String name = (s.getRealName() == null || s.getRealName().trim().isEmpty())
+                    ? (s.getUsername() == null ? "" : s.getUsername().trim())
+                    : s.getRealName().trim();
+            if (!name.isEmpty() && !staff.contains(name)) staff.add(name);
+        }
+        r.put("staff", staff);
+
+        List<String> suppliers = new ArrayList<>();
+        for (InboundOrder o : inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            String n = o.getSupplierName() == null ? "" : o.getSupplierName().trim();
+            if (!n.isEmpty() && !suppliers.contains(n)) {
+                suppliers.add(n);
+                if (suppliers.size() >= 20) break;
+            }
+        }
+        r.put("suppliers", suppliers);
+
+        String storeName = "本门店仓";
+        if (storeRepo != null) {
+            Store st = storeRepo.findById(storeId).orElse(null);
+            if (st != null && st.getStoreName() != null && !st.getStoreName().trim().isEmpty()) {
+                storeName = st.getStoreName().trim();
+            }
+        }
+        Map<String, Object> wh = new LinkedHashMap<>();
+        wh.put("warehouseType", "STORE");
+        wh.put("warehouseId", storeId);
+        wh.put("warehouseName", storeName);
+        r.put("warehouse", wh);
+
+        String[][] typeDefs = {
+            {"PURCHASE", "采购入库"},
+            {"TRANSFER", "调拨入库"},
+            {"RETURN", "退货入库"},
+            {"STOCKTAKE_PROFIT", "盘盈入库"}
+        };
+        List<Map<String, Object>> types = new ArrayList<>();
+        for (String[] d : typeDefs) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("value", d[0]);
+            m.put("label", d[1]);
+            types.add(m);
+        }
+        r.put("inboundTypes", types);
         return r;
     }
 
