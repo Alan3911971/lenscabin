@@ -80,6 +80,9 @@ public class MerchantAppReadController {
     private final ProductCreateLogRepository createLogRepo;
     private final TryonRecordRepository tryonRepo;
     private final StoreMemberRepository memberRepo;
+    /** 会员配镜参数档案（开单页改完自动保存后，下次开单优先带出） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.common.repository.PrescriptionRepository prescriptionRepo;
     private final GuideProfileRepository guideRepo;
     private final StoreStaffRepository staffRepo;
     private final StoreRefundRepository refundRepo;
@@ -722,6 +725,31 @@ public class MerchantAppReadController {
         BigDecimal totalSales = BigDecimal.ZERO;
         List<Map<String, Object>> orderList = new ArrayList<>();
         List<Map<String, Object>> prescriptions = new ArrayList<>();
+        // 配镜参数档案优先：开单页修改后自动保存到 lc_prescription，
+        // 下次从会员选人时优先带出这份最新值，再回退历史订单里的验光列。
+        if (prescriptionRepo != null) {
+            for (com.lenscabin.common.entity.Prescription p
+                    : prescriptionRepo.findByMemberIdOrderByCreatedAtDesc(m.getId())) {
+                if (p == null || (p.getStoreId() != null && !p.getStoreId().equals(storeId))) continue;
+                boolean any = p.getSphRight() != null || p.getSphLeft() != null
+                        || p.getCylRight() != null || p.getCylLeft() != null
+                        || p.getAxisRight() != null || p.getAxisLeft() != null
+                        || p.getPdRight() != null || p.getPdLeft() != null;
+                if (!any) continue;
+                Map<String, Object> rx = new LinkedHashMap<>();
+                rx.put("source", "PROFILE");
+                rx.put("updatedAt", p.getUpdatedAt() == null ? null : p.getUpdatedAt().toString());
+                rx.put("leftSph", p.getSphLeft());
+                rx.put("leftCyl", p.getCylLeft());
+                rx.put("leftAxis", p.getAxisLeft());
+                rx.put("leftPd", p.getPdLeft());
+                rx.put("rightSph", p.getSphRight());
+                rx.put("rightCyl", p.getCylRight());
+                rx.put("rightAxis", p.getAxisRight());
+                rx.put("rightPd", p.getPdRight());
+                prescriptions.add(rx);
+            }
+        }
         for (SpectacleOrder o : orders) {
             orderList.add(fullOrder(o));
             if (o.getActualPayAmount() != null) totalSales = totalSales.add(o.getActualPayAmount());

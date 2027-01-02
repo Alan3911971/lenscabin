@@ -162,6 +162,9 @@ function AppGo(u) {
     orders: function (q) { return request('/merchant/api/app/orders', { query: q || {} }); },
     tryonRecords: function (q) { return request('/merchant/api/app/tryon-records', { query: q || {} }); },
     customer: function (id) { return request('/merchant/api/app/customers/' + id); },
+    saveCustomerPrescription: function (id, data) {
+      return request('/merchant/api/app/customers/' + id + '/prescription', { method: 'POST', body: data || {} });
+    },
     processing: function (q) { return request('/merchant/api/app/processing', { query: q || {} }); },
     refunds: function (q) { return request('/merchant/api/app/refunds', { query: q || {} }); },
     staff: function () { return request('/merchant/api/app/staff'); },

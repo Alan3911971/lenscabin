@@ -117,6 +117,9 @@ public class MerchantAppWriteController {
     private final OrderRepository siteOrderRepo;
     private final GuideOrderPricingService pricing;
     private final StoreMemberRepository memberRepo;
+    /** 会员配镜参数档案（开单页改完自动保存，复用 lc_prescription，不新增 DDL） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.common.repository.PrescriptionRepository prescriptionRepo;
     private final MemberWalletService walletService;
     private final AfterSaleSettlementService afterSaleSettlement;
     private final ObjectMapper objectMapper;
@@ -851,6 +854,86 @@ public class MerchantAppWriteController {
         if (role == null) return false;
         return "MANAGER".equals(role) || "STORE_ADMIN".equals(role)
                 || "FACTORY_ADMIN".equals(role) || "OWNER".equals(role);
+    }
+
+    // =================================================================
+    // 会员配镜参数自动保存（开单页从会员选人 → 修改后防抖自动存档案）
+    // =================================================================
+
+    /**
+     * 自动保存会员配镜参数（验光处置单档案）
+     * POST /merchant/api/app/customers/{id}/prescription
+     * body: {rightSph, rightCyl, rightAxis, rightPd, leftSph, leftCyl, leftAxis, leftPd}
+     *
+     * <p>口径：开单选会员后带出最近一次配镜参数（会员档案优先，回退历史订单验光列）；
+     * 店员修改后前端防抖自动调本接口，按 member_id 更新 {@code lc_prescription} 最近一条，
+     * 没有档案则新建一条。空串 = 清空该字段；8 个字段全空时返回 saved=false 不落空档案。
+     * 校验失败只返回 success=false，不阻塞开单主流程。
+     */
+    @PostMapping("/customers/{id}/prescription")
+    @Transactional
+    public Map<String, Object> saveCustomerPrescription(@PathVariable Long id,
+                                                        @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+        if (id == null) { r.put("message", "会员 ID 无效"); return r; }
+        if (prescriptionRepo == null) { r.put("message", "配镜参数档案暂不可用"); return r; }
+        com.lenscabin.common.entity.StoreMember m = memberRepo.findById(id).orElse(null);
+        if (m == null) { r.put("message", "会员不存在"); return r; }
+        if (m.getStoreId() != null && !storeId.equals(m.getStoreId())) {
+            r.put("message", "该会员不属于本店"); return r;
+        }
+        Map<String, Object> b = (body == null) ? new LinkedHashMap<>() : body;
+        Num nLSph = decIn(b.get("leftSph"), SPH_MIN, SPH_MAX, "左眼球镜(SPH)");
+        Num nLCyl = decIn(b.get("leftCyl"), CYL_MIN, CYL_MAX, "左眼散光(CYL)");
+        Num nLAxis = intIn(b.get("leftAxis"), 0, 180, "左眼轴位(AXIS)");
+        Num nLPd = intIn(b.get("leftPd"), 20, 90, "左眼瞳距(PD)");
+        Num nRSph = decIn(b.get("rightSph"), SPH_MIN, SPH_MAX, "右眼球镜(SPH)");
+        Num nRCyl = decIn(b.get("rightCyl"), CYL_MIN, CYL_MAX, "右眼散光(CYL)");
+        Num nRAxis = intIn(b.get("rightAxis"), 0, 180, "右眼轴位(AXIS)");
+        Num nRPd = intIn(b.get("rightPd"), 20, 90, "右眼瞳距(PD)");
+        for (Num n : new Num[]{nLSph, nLCyl, nLAxis, nLPd, nRSph, nRCyl, nRAxis, nRPd}) {
+            if (n.err != null) { r.put("message", n.err); return r; }
+        }
+        boolean any = nLSph.v != null || nLCyl.v != null || nLAxis.iv != null || nLPd.iv != null
+                || nRSph.v != null || nRCyl.v != null || nRAxis.iv != null || nRPd.iv != null;
+        if (!any) {
+            r.put("success", true);
+            r.put("saved", false);
+            r.put("message", "配镜参数为空，未保存");
+            return r;
+        }
+        com.lenscabin.common.entity.Prescription p = null;
+        for (com.lenscabin.common.entity.Prescription old
+                : prescriptionRepo.findByMemberIdOrderByCreatedAtDesc(id)) {
+            if (old != null && (old.getStoreId() == null || storeId.equals(old.getStoreId()))) {
+                p = old; break;
+            }
+        }
+        if (p == null) {
+            p = new com.lenscabin.common.entity.Prescription();
+            p.setStoreId(storeId);
+            p.setMemberId(id);
+            p.setMemberName(m.getName());
+            p.setMemberPhone(m.getPhone());
+            p.setStatus("ACTIVE");
+        }
+        p.setSphLeft(nLSph.v); p.setCylLeft(nLCyl.v); p.setAxisLeft(nLAxis.iv); p.setPdLeft(nLPd.iv);
+        p.setSphRight(nRSph.v); p.setCylRight(nRCyl.v); p.setAxisRight(nRAxis.iv); p.setPdRight(nRPd.iv);
+        p.setStaffName(MerchantAppContext.currentRealName());
+        prescriptionRepo.save(p);
+        Map<String, Object> rx = new LinkedHashMap<>();
+        rx.put("leftSph", p.getSphLeft()); rx.put("leftCyl", p.getCylLeft());
+        rx.put("leftAxis", p.getAxisLeft()); rx.put("leftPd", p.getPdLeft());
+        rx.put("rightSph", p.getSphRight()); rx.put("rightCyl", p.getCylRight());
+        rx.put("rightAxis", p.getAxisRight()); rx.put("rightPd", p.getPdRight());
+        r.put("success", true);
+        r.put("saved", true);
+        r.put("prescription", rx);
+        r.put("message", "配镜参数已自动保存");
+        return r;
     }
 
     // =================================================================

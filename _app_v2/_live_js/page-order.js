@@ -56,6 +56,9 @@
       member: null,              // {id,name,phone,memberLevel,orderCount,totalSales}
       name: '', phone: '',
       rx: { rightSph: '', rightCyl: '', rightAxis: '', leftSph: '', leftCyl: '', leftAxis: '', rightPd: '', leftPd: '' },
+      rxSave: '',                // '' | saving | saved | error（配镜参数自动保存状态）
+      _rxSaved: '',              // 上次已保存快照，避免带出后无谓保存
+      _rxTimer: null, _rxSeq: 0,
       rows: [],                  // {key,id,name,price,qty,itemType,notDiscountable}
       discount: '100',
       fee: '0',
@@ -154,9 +157,12 @@
     if (!box) return;
     var rx = S.rx;
     var has = RX_KEYS.some(function (k) { return String(rx[k] || '').trim() !== ''; });
-    var hint = has
-      ? '<em>已带出最近一次 · 改了会写进本单</em>'
-      : '<em>无历史 · 留空也能开单，加工前补</em>';
+    var hintText = S.rxSave === 'saving' ? '正在自动保存…'
+      : S.rxSave === 'saved' ? '已自动保存 · 下次开单自动带出'
+      : S.rxSave === 'error' ? '自动保存失败，稍后重试'
+      : has ? '已带出最近一次 · 改了会自动保存'
+      : S.mid ? '无历史 · 录入后会自动保存' : '留空也能开单，加工前补';
+    var hint = '<em id="ordRxHint">' + hintText + '</em>';
     box.innerHTML =
       '<div class="grp"><b>验光处置单</b>' + hint + '</div>' +
       '<div style="font-size:11.5px; color:var(--ink-2); font-weight:650; margin:2px 0 6px">右眼 ' +
@@ -462,8 +468,61 @@
     });
   }
 
+  /* ---------- 配镜参数自动保存（会员档案 lc_prescription） ---------- */
+
+  function rxSnapshot() {
+    return RX_KEYS.map(function (k) { return String(S.rx[k] == null ? '' : S.rx[k]).trim(); }).join('|');
+  }
+
+  function updateRxHint() {
+    var h = el('ordRxHint');
+    if (!h) return;
+    var has = RX_KEYS.some(function (k) { return String(S.rx[k] || '').trim() !== ''; });
+    h.textContent = S.rxSave === 'saving' ? '正在自动保存…'
+      : S.rxSave === 'saved' ? '已自动保存 · 下次开单自动带出'
+      : S.rxSave === 'error' ? '自动保存失败，稍后重试'
+      : has ? '已带出最近一次 · 改了会自动保存'
+      : S.mid ? '无历史 · 录入后会自动保存' : '留空也能开单，加工前补';
+  }
+
+  function saveRxNow() {
+    if (!S.mid || !AppApi.saveCustomerPrescription) return;
+    if (S._rxTimer) { clearTimeout(S._rxTimer); S._rxTimer = null; }
+    var snap = rxSnapshot();
+    if (snap === S._rxSaved) return;
+    var seq = ++S._rxSeq;
+    var mid = S.mid;
+    S.rxSave = 'saving'; updateRxHint();
+    var body = {};
+    RX_KEYS.forEach(function (k) { body[k] = String(S.rx[k] == null ? '' : S.rx[k]).trim(); });
+    Promise.resolve(AppApi.saveCustomerPrescription(mid, body)).then(function (r) {
+      if (seq !== S._rxSeq || mid !== S.mid) return;
+      if (r && r.success) {
+        S._rxSaved = snap;
+        S.rxSave = r.saved === false ? '' : 'saved';
+      } else {
+        S.rxSave = 'error';
+      }
+      updateRxHint();
+    }).catch(function () {
+      if (seq !== S._rxSeq || mid !== S.mid) return;
+      S.rxSave = 'error'; updateRxHint();
+    });
+  }
+
+  function scheduleRxSave() {
+    if (!S.mid) return;
+    if (S._rxTimer) clearTimeout(S._rxTimer);
+    S._rxTimer = setTimeout(saveRxNow, 700);
+    if (S.rxSave !== 'saving') { S.rxSave = 'saving'; updateRxHint(); }
+  }
+
   function loadMember(mid) {
     var seq = ++S.seq;
+    // 换人先清空上一次的验光值，避免甲的配镜参数串到乙
+    RX_KEYS.forEach(function (k) { S.rx[k] = ''; });
+    S._rxSaved = ''; S.rxSave = ''; S._rxSeq++;
+    if (S._rxTimer) { clearTimeout(S._rxTimer); S._rxTimer = null; }
     AppApi.customer(mid).then(function (r) {
       if (seq !== S.seq) return;
       if (!r || !r.success) {
@@ -483,11 +542,13 @@
       S.hist = mm.orders || [];
       var rxs = mm.prescriptions || [];
       if (rxs.length) {
-        var rx = rxs[0];                      // 最近一次（接口按时间倒序）
+        var rx = rxs[0];                      // 最近一次（会员档案优先，回退历史订单验光列）
         RX_KEYS.forEach(function (k) {
           S.rx[k] = (rx[k] === null || rx[k] === undefined) ? '' : String(rx[k]);
         });
       }
+      S._rxSaved = rxSnapshot();
+      S.rxSave = '';
       renderAll();
     }).catch(function () {
       if (seq !== S.seq) return;
@@ -557,6 +618,7 @@
 
   function submit() {
     if (S.submitting) return;
+    saveRxNow();                              // 提交前把待防抖的配镜参数改动立即落会员档案
     var bad = validate(calc());
     if (bad) { setMsg('err', bad); renderSum(); return; }
     S.submitting = true; S.msg = null;
@@ -765,7 +827,7 @@
     var a;
     if ((a = t.getAttribute('data-ordname')) !== null) { S.name = t.value; return; }
     if ((a = t.getAttribute('data-ordphone')) !== null) { S.phone = t.value; return; }
-    if ((a = t.getAttribute('data-ordrx')) !== null) { S.rx[a] = t.value; return; }
+    if ((a = t.getAttribute('data-ordrx')) !== null) { S.rx[a] = t.value; scheduleRxSave(); return; }
     if ((a = t.getAttribute('data-ordprice')) !== null) {
       var pi = Number(a);
       if (S.rows[pi]) { S.rows[pi].price = t.value; renderSum(); }
