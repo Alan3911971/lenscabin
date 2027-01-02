@@ -9,17 +9,22 @@
   - c tab 的 4 屏每屏一页（cact/cgroup/corder/cpaid.html，C 端承接不带底栏与状态栏、不加载 app-core）。
   - 其余 5 页（home/goods/ai/orders/biz）带状态栏 + 底栏，页内 show() 显隐 + #s-xxx 深链，
     加载 app-core.js（生产版公共 JS 全量复制在 split-src/）+ 各页接线脚本 page-<key>.js。
-  - 手写源都在 _app_v2/split-src/（版本管理），split/ 永远整体重建 —— 改接线改 split-src 再重跑，
-    直接改 split/ 会在下次重跑时被冲掉。
+  - ⛔ 2026-11-24 起本脚本默认禁止重跑（fail-closed 闸门见 guard_before_build）：
+    真源已迁至 _app_v2/_live/，split/ 与 split-src/ 是 11-09 的旧构建产物。
+    重跑会 rmtree(OUT) 冲掉全部手工补丁、把 ASSET_V 打回旧戳并注入 split-src 未跟踪 WIP。
+    需要重建时必须先把 _live 独有补丁回迁 split-src、同步 ASSET_V、清理 WIP，
+    三项预检全过后再显式设置 LC_ALLOW_SPLIT_REBUILD=1；日常双份同步靠定向 cp。
   - 每页默认屏 = 底栏主屏（ai 页默认 aipick）；默认屏带 class "on"。
   - 跨页跳转优先走 AppGo（自动加 ?v= 时间戳，避开 WebView 缓存停在旧版的坑）；无 AppGo 时退回 location.href。
   - 预览稿的演示脚本（8600 行）不带过来：骨架只做导航壳，屏内交互随"逐屏接真数据"迁移。
 
-用法：python _tools/split_app_pages.py   （重跑幂等，输出目录整体重建）
+用法：python _tools/split_app_pages.py   （默认拒绝；仅在三项预检通过后允许 LC_ALLOW_SPLIT_REBUILD=1）
 """
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +33,8 @@ PREVIEW = ROOT / "_app_full_preview.html"
 NAV = ROOT / "_app_v2" / "_nav_map.json"
 SRC = ROOT / "_app_v2" / "split-src"
 OUT = ROOT / "_app_v2" / "split"
+LIVE = ROOT / "_app_v2" / "_live"
+LIVE_JS = ROOT / "_app_v2" / "_live_js"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
@@ -1134,7 +1141,59 @@ ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_ap
 """
 
 
+def guard_before_build():
+    """运行前 fail-closed 闸门（规矩 297 / 坑 2027-01-02-03，必须在任何写操作前调用）。
+
+    保护三件真实事故，不靠「别重跑」的口头规矩：
+      1. ASSET_V 落后于线上最新版本戳 → 重跑会把全站 ?v= 打回旧值，老客户端静默失效；
+      2. _live 已上线但 split-src 未回迁的皮肤/脚本 → rmtree(OUT) 会冲掉手工补丁；
+      3. split-src 有未跟踪 WIP → 末轮 shutil.copyfile 无 git 过滤，会把 WIP 注入 split/。
+    """
+    reasons = []
+    stamps = []
+    if LIVE.is_dir():
+        for f in sorted(LIVE.glob("*.html")):
+            stamps += re.findall(r"\?v=(20\d{6}[0-9a-z]*)",
+                                 f.read_text(encoding="utf-8", errors="ignore"))
+    latest = max(stamps) if stamps else ""
+    if latest and ASSET_V < latest:
+        reasons.append(f"ASSET_V={ASSET_V} 落后于线上最新戳 {latest}（重跑会把全站 ?v= 打回旧值）")
+
+    if LIVE.is_dir() and SRC.is_dir():
+        src_names = {p.name for p in SRC.iterdir() if p.is_file()}
+        js_dir = LIVE_JS if LIVE_JS.is_dir() else LIVE
+        live_assets = {p.name for p in LIVE.glob("*.css")} | {p.name for p in js_dir.glob("*.js")}
+        only_live = sorted(a for a in live_assets if a not in src_names)
+        if only_live:
+            reasons.append(
+                f"_live 有 {len(only_live)} 个 split-src 未回迁的已上线皮肤/脚本 "
+                f"（{', '.join(only_live[:6])}…），重跑会冲掉这些功能")
+
+    if SRC.is_dir():
+        try:
+            raw = subprocess.check_output(
+                ["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard",
+                 "--", "_app_v2/split-src"],
+                text=True, stderr=subprocess.DEVNULL)
+            untracked = [x for x in raw.splitlines() if x.strip()]
+        except Exception:
+            untracked = []
+        if untracked:
+            reasons.append(
+                f"split-src 有 {len(untracked)} 个未跟踪 WIP，末轮 copyfile 无过滤会注入 split/："
+                + ", ".join(untracked[:5]))
+
+    if reasons:
+        sys.exit("FATAL[BUILD-GUARD] 禁止重跑 _tools/split_app_pages.py"
+                 "（真源=_app_v2/_live/，见规矩 297 / 坑 2027-01-02-03）：\n  - "
+                 + "\n  - ".join(reasons)
+                 + "\n  先回迁补丁、同步 ASSET_V、清理 WIP，再显式设置 LC_ALLOW_SPLIT_REBUILD=1。")
+    if os.environ.get("LC_ALLOW_SPLIT_REBUILD") != "1":
+        sys.exit("FATAL[BUILD-GUARD] 三项预检通过，但仍需显式 LC_ALLOW_SPLIT_REBUILD=1 才允许重建。")
+
+
 def build():
+    guard_before_build()
     html = PREVIEW.read_text(encoding="utf-8")
     nav = json.loads(NAV.read_text(encoding="utf-8"))
     css, prefix, tabbar, blocks = extract_parts(html)

@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2027-01-02 00:50",
+  "updated_at": "2027-01-02 13:40",
   "hermes_wake": true,
   "notes": "2026-12-31 08:36：智能开单页改「底部动作区+上方留白收口」上线（LC-APP-CHAT-DOCK-1231）：顶栏统一换岗位、上方收口一行、底部满宽实心拍照开单主按钮、输入区去旧横线连成一体；版本戳 20261231chatdock，三静态文件 md5 对齐 HTTP 200，StoreAppChatV6VisualTest 4/4，门禁 PASS，静态备份 *.bak-20261231_080550。2026-12-31 00:25：智能开单页 v6 上线 + 大宝/小宝数据订正（LC-APP-CHAT-V6-1230）已上线：① 品名 国仔·大宝→圆仔·大宝、手机号 18105293078→13851918986（草稿36/37、订单150/151、明细133、站点单158/159、商品57 全链路一致）；② 智能开单页统一 v6 极简对话（ai-chat-v6.css + ai.html + page-ai.js，版本戳 20261230chatv6），过滤空壳草稿 #24、草稿摘要卡、拍照开单主按钮；③ 全量单测 793/bad=0/PASS，静态 md5 对齐、HTTP 200、H5 与生产 Playwright 实测通过。DB 备份 db-lenscabin_com-20261230_230244.sql.gz，静态备份 storeapp/*.bak-20261230_235055。2026-12-30 22:15：三项遗留收尾（LC-MCH-WX-NOTIFY-1230）已上线：① 微信支付回调 401 根因=MerchantWebConfig 白名单漏 /merchant/api/pay/wechat/notify，补齐后线上 POST 探测由 401 变 200+回调请求缺少签名头；② 退款完成同步站点单 lc_order（MerchantRefundController 3 分支 + MerchantAppWriteController RECEIVE），存量站点单 49/125/156/157 补 REFUNDED，全表不一致归零；③ 删验收残留 PENDING 草稿 #33/#34。790 单测 0 失败、门禁 FAIL=0 WARN=0、jar 9fcd3138fbd97a790c09de8c9dd1b2ad、DEPLOY_TS=20261230-220944、NRestarts=0、DB 备份 db-lenscabin_com-20261230_215457.sql.gz。NAS 已推；GitHub 已于 2026-12-31 00:25 网络恢复后补推成功（含 4bb73e1c/45baceeb/a3c13088），双推齐平。2026-12-26 22:05：工单管理重设计（LC-WO-BOARD-1226）已上线、记账并提交 9513509，NAS 已推（546e334f..9513509e，差异 0 0）。★ GitHub 双推仍阻塞且已查清真因：origin/main 只有单提交「源码快照」3d2f269b，与本地主线 merge-base 为空（两条完全无关的历史），git push origin main 报 non-fast-forward，落后计数 1/1120；不可 merge/rebase/强推，需用户决策（新建备份分支 or 保留 NAS 为唯一真源）。[2026-12-26 22:27] 用户选择「推备份分支」；实推 `HEAD:refs/heads/backup-20261226` 仍失败：curl 55 Send failure: Connection was reset / schannel: server closed abruptly，改用 HTTP/1.1 + 大 postBuffer 重试挂起 17 分钟后终止。★ 结论：GitHub 侧是**代理/网络层故障**（长期 502 同源），与历史分叉是两层独立问题；代码已完整在 NAS（nas/main 差异 0 0），待网络恢复或换网络后重推备份分支即可。2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
@@ -3730,22 +3730,24 @@
     {
       "id": "LC-APP-SPLITSRC-DEBT-1118",
       "title": "技术债：店员端 split/ 是脚本产物 + 事后手工补丁双源，重跑 _tools/split_app_pages.py 会静默删功能",
-      "status": "pending",
+      "status": "in_progress",
       "priority": "P2",
       "owner": "",
       "created_at": "2026-11-18 00:45",
-      "updated": "2026-11-18 00:45",
-      "progress": "0%",
+      "updated": "2027-01-02 13:40",
+      "progress": "50%",
       "tags": [
         "技术债",
         "App",
         "split-src",
-        "重建脚本"
+        "重建脚本",
+        "机械闸门已落地",
+        "fail-closed"
       ],
       "summary": "split/ 目录由 _tools/split_app_pages.py 整体重建，但其中若干文件在生成后又被人手工改过，导致重建结果与线上不一致。已实测确认两处。",
-      "next": "单独立项：把 WIP 兜底块与 page-print.js 补进脚本模板或明确改为 split-src 手写真源；补完后重跑脚本必须 git diff 为 0。",
-      "evidence": "①split/screens.js:109 的 var WIP = {（8 个交互降级开关 mf-rule/co-share/co-solo/co-shop/order|FLASH/order|GROUP/pay/again）在 committed split/ 里存在，而脚本模板 _tools/split_app_pages.py 里 'WIP = {' 计数=0 ⇒ 重跑会删掉它；②split/page-print.js 只存在于 committed split/，split-src/ 无此文件 ⇒ 重跑会删掉；③pay-qr.html 在 split-src/ 是未跟踪新文件 ⇒ 重跑会带进 split/。",
-      "notes": "[2026-11-18 00:45] 工程师发现并已回滚未夹带提交；我独立复核属实（grep 计数与文件存在性双向确认）。处置共识：**本期不碰脚本模板**（属他人模块，改它扩大爆炸半径），只把本次改动双份同步到 split-src 与 split、且**禁止跑重建脚本**。已回填的 v1.1（commit de2dd1c2）已消除『重跑即抹掉整个 Agent 对话能力』这一最严重后果，但 WIP 块与 page-print.js 仍会掉。另：本次上架实现期间同样禁止跑重建脚本，验收改为人工核对两份逐字节一致。 [2026-11-18 01:35] 本次上架功能全程遵守「双份改 + 禁跑重建脚本 + 逐字节 cmp」，split-src 与 split 6 文件全一致；债务本身未处理。"
+      "next": "误跑风险已由 _tools/split_app_pages.py 的 guard_before_build() fail-closed 硬闸门拦住（ASSET_V 倒退 / _live 独有补丁 / split-src 未跟踪 WIP 三项预检 + 显式 LC_ALLOW_SPLIT_REBUILD=1）。彻底消除双源仍需把 _live 独有 29 个皮肤/脚本回迁 split-src、同步 ASSET_V 并清理 WIP，属独立大工程，未在本次授权范围；日常继续以 _app_v2/_live/ 为真源、定向 cp 双份同步。",
+      "evidence": "[2027-01-02 13:40] 闸门实测：python _tools/split_app_pages.py 返回 RC=1，输出 FATAL[BUILD-GUARD] （ASSET_V=20261109i 落后线上 20270102erptext2；_live 有 29 个 split-src 未回迁补丁），_app_v2/split/goods.html md5 前后一致 ccb547006e15395bb4954a3e4a50077c；契约 SplitAppPagesGuardTest 3 条真实执行验证拒绝且产物零改动。\n①split/screens.js:109 的 var WIP = {（8 个交互降级开关 mf-rule/co-share/co-solo/co-shop/order|FLASH/order|GROUP/pay/again）在 committed split/ 里存在，而脚本模板 _tools/split_app_pages.py 里 'WIP = {' 计数=0 ⇒ 重跑会删掉它；②split/page-print.js 只存在于 committed split/，split-src/ 无此文件 ⇒ 重跑会删掉；③pay-qr.html 在 split-src/ 是未跟踪新文件 ⇒ 重跑会带进 split/。",
+      "notes": "[2026-11-18 00:45] 工程师发现并已回滚未夹带提交；我独立复核属实（grep 计数与文件存在性双向确认）。处置共识：**本期不碰脚本模板**（属他人模块，改它扩大爆炸半径），只把本次改动双份同步到 split-src 与 split、且**禁止跑重建脚本**。已回填的 v1.1（commit de2dd1c2）已消除『重跑即抹掉整个 Agent 对话能力』这一最严重后果，但 WIP 块与 page-print.js 仍会掉。另：本次上架实现期间同样禁止跑重建脚本，验收改为人工核对两份逐字节一致。 [2026-11-18 01:35] 本次上架功能全程遵守「双份改 + 禁跑重建脚本 + 逐字节 cmp」，split-src 与 split 6 文件全一致；债务本身未处理。 [2027-01-02 13:40] 风险从「靠人记禁止重跑」升级为「运行前硬拦截」：新增 guard_before_build() 置于 build() 首行、rmtree(OUT) 之前，三项预检任一命中即 sys.exit；即使全过仍须显式 LC_ALLOW_SPLIT_REBUILD=1。双源债务本体未清，故保持 in_progress 50%。"
     },
     {
       "id": "LC-MP-TRYON-TAB-FLAG-1118",
